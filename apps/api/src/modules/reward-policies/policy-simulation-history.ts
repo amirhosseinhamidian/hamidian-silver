@@ -51,7 +51,7 @@ export async function replayPurchaseRewards(
       ...purchaseRewardOrderSelect,
       purchaseRewardJob: { select: { calculation: true, paidAt: true, sequence: true } },
       firstReferralPurchase: {
-        select: { grantJob: { select: { calculation: true, lotId: true } } },
+        select: { grantJobs: { where: { lotId: { not: null } }, select: { calculation: true } } },
       },
     },
   });
@@ -66,18 +66,16 @@ export async function replayPurchaseRewards(
   for (const order of sample) {
     const job = order.purchaseRewardJob;
     const recorded = job?.calculation as unknown as RecordedPurchaseReward | null;
-    const referral = order.firstReferralPurchase?.grantJob;
-    const referralCalculation = referral?.calculation as
-      { rule?: { allowPurchaseReward?: boolean } } | undefined;
+    const referralExcludesPurchase = order.firstReferralPurchase?.grantJobs.some(
+      ({ calculation }) =>
+        (calculation as { rule?: { allowPurchaseReward?: boolean } } | null)?.rule
+          ?.allowPurchaseReward === false,
+    );
     let context: Parameters<typeof evaluatePurchaseReward>[3];
     if (pendingOnly) {
       if (!job || !order.purchaseRewardBasis || !isRewardablePurchase(order)) continue;
       const basis = resolvePurchaseRewardBasis(order);
-      if (
-        basis.referralAllowsPurchaseReward === false ||
-        (referral?.lotId && referralCalculation?.rule?.allowPurchaseReward === false)
-      )
-        continue;
+      if (basis.referralAllowsPurchaseReward === false || referralExcludesPurchase) continue;
       const rank = await previousPurchases(tx, order.userId, order.id, job.sequence, job.paidAt);
       const budget = await readPurchaseRewardBudget(tx, order.userId, order.id, job.paidAt);
       context = { ...budget, basis, previousCompletedPurchases: rank };

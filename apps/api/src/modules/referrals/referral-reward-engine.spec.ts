@@ -120,4 +120,38 @@ describe('referral reward policies', () => {
       }),
     ).toThrow();
   });
+
+  it('rejects conflicting bands in explicit policies while legacy definitions remain replayable', () => {
+    const rules = [rule, { ...rule, code: 'overlap' }];
+    expect(() => validateReferralRewardPolicy({ ...definition, rules })).not.toThrow();
+    expect(() =>
+      validateReferralRewardPolicy({ ...definition, referredBenefit: 'FUTURE_CREDIT', rules }),
+    ).toThrow('هم‌پوشانی');
+    expect(() =>
+      validateReferralRewardPolicy({
+        ...definition,
+        referredBenefit: 'FUTURE_CREDIT',
+        rules: [rule, { ...rules[1], minimumToman: 100_000, maximumExclusiveToman: null }],
+      }),
+    ).not.toThrow();
+  });
+
+  it('previews deferred buyer credit using the shared balance after the referrer grant', () => {
+    const future: ReferralRewardDefinitionDto = {
+      ...definition,
+      referredBenefit: 'FUTURE_CREDIT',
+      periodBudgetToman: 4_000,
+      rules: [rule, { ...rule, recipient: 'REFERRED', code: 'buyer', priority: 30 }],
+    };
+    expect(evaluateReferralRewards(future, sample)).toMatchObject({
+      referredBenefit: 'FUTURE_CREDIT',
+      totalToman: 4_000,
+      recipients: [
+        { recipient: 'REFERRER', amountToman: 3_750 },
+        { recipient: 'REFERRED', amountToman: 250 },
+      ],
+    });
+    future.rules[1].purchaseRank = 'SECOND';
+    expect(() => validateReferralRewardPolicy(future)).toThrow('خرید اول');
+  });
 });

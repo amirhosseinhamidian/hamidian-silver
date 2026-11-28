@@ -13,6 +13,41 @@ import {
 const basisPointsPerUnit = 10_000;
 export class ReferralRewardPolicyError extends Error {}
 
+function overlappingRules(left: ReferralRewardRuleDto, right: ReferralRewardRuleDto) {
+  const categoriesOverlap =
+    !left.allowedCategoryIds.length ||
+    !right.allowedCategoryIds.length ||
+    left.allowedCategoryIds.some((id) =>
+      right.allowedCategoryIds.some((other) => other.toLowerCase() === id.toLowerCase()),
+    );
+  const campaignsOverlap =
+    (!left.campaignIds.length && !right.campaignIds.length) ||
+    (left.allowCampaign &&
+      right.allowCampaign &&
+      (!left.campaignIds.length ||
+        !right.campaignIds.length ||
+        left.campaignIds.some((id) =>
+          right.campaignIds.some((other) => other.toLowerCase() === id.toLowerCase()),
+        )));
+  return (
+    left.enabled &&
+    right.enabled &&
+    left.recipient === right.recipient &&
+    left.priority === right.priority &&
+    (left.purchaseRank === 'ANY' ||
+      right.purchaseRank === 'ANY' ||
+      left.purchaseRank === right.purchaseRank) &&
+    categoriesOverlap &&
+    campaignsOverlap &&
+    left.minimumToman < (right.maximumExclusiveToman ?? Infinity) &&
+    right.minimumToman < (left.maximumExclusiveToman ?? Infinity) &&
+    (left.startsAt ? Date.parse(left.startsAt) : -Infinity) <
+      (right.endsAt ? Date.parse(right.endsAt) : Infinity) &&
+    (right.startsAt ? Date.parse(right.startsAt) : -Infinity) <
+      (left.endsAt ? Date.parse(left.endsAt) : Infinity)
+  );
+}
+
 export function validateReferralRewardPolicy(definition: ReferralRewardDefinitionDto) {
   const codes = new Set<string>();
   for (const rule of definition.rules) {
@@ -39,6 +74,28 @@ export function validateReferralRewardPolicy(definition: ReferralRewardDefinitio
   if (definition.enabled && !definition.rules.some(({ enabled }) => enabled)) {
     throw new ReferralRewardPolicyError('برای فعال کردن برنامه دست‌کم یک قانون فعال تعریف کنید.');
   }
+  // Explicit-mode definitions use the new validation. Published legacy JSON stays replayable.
+  if (!definition.referredBenefit) return;
+  if (
+    definition.rules.some(
+      (rule) =>
+        rule.enabled &&
+        rule.recipient === 'REFERRED' &&
+        rule.purchaseRank !== 'FIRST' &&
+        rule.purchaseRank !== 'ANY',
+    )
+  )
+    throw new ReferralRewardPolicyError(
+      'سفارش مبنای معرفی، خرید اول دوست است. مرتبهٔ خرید را بررسی کنید.',
+    );
+  if (
+    definition.rules.some((rule, index) =>
+      definition.rules.slice(0, index).some((other) => overlappingRules(rule, other)),
+    )
+  )
+    throw new ReferralRewardPolicyError(
+      'دو قانون فعال هم‌اولویت برای یک دریافت‌کننده هم‌پوشانی دارند. بازه یا اولویت را تغییر دهید.',
+    );
 }
 
 function candidate(rule: ReferralRewardRuleDto, sample: ReferralRewardSampleDto, now: number) {
@@ -102,6 +159,7 @@ export function evaluateReferralRewards(
   }
   if (!definition.enabled || !sample.confirmed) {
     return {
+      ...(definition.referredBenefit && { referredBenefit: definition.referredBenefit }),
       recipients: referralRecipients.map((recipient) =>
         empty(recipient, definition.enabled ? 'UNCONFIRMED' : 'PROGRAM_DISABLED'),
       ),
@@ -114,6 +172,10 @@ export function evaluateReferralRewards(
     .filter((match) => match !== null)
     .sort(
       (left, right) =>
+        (definition.referredBenefit === 'FUTURE_CREDIT'
+          ? referralRecipients.indexOf(left.rule.recipient) -
+            referralRecipients.indexOf(right.rule.recipient)
+          : 0) ||
         right.rule.priority - left.rule.priority ||
         left.rule.code.localeCompare(right.rule.code, 'en'),
     );
@@ -154,5 +216,9 @@ export function evaluateReferralRewards(
     remaining -= amountToman;
   }
   const rows = Array.from(recipients.values());
-  return { recipients: rows, totalToman: rows.reduce((sum, row) => sum + row.amountToman, 0) };
+  return {
+    ...(definition.referredBenefit && { referredBenefit: definition.referredBenefit }),
+    recipients: rows,
+    totalToman: rows.reduce((sum, row) => sum + row.amountToman, 0),
+  };
 }

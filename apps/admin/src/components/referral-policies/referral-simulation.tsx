@@ -217,6 +217,13 @@ export function ReferralSimulation({
                     {formatAdminToman(row.amountToman)}
                   </p>
                   <p>{reasonLabels[row.reason] ?? row.reason}</p>
+                  {row.recipient === 'REFERRED' && row.amountToman > 0 && (
+                    <p>
+                      {result.referredBenefit === 'FUTURE_CREDIT'
+                        ? 'اعتبار برای خرید بعدی'
+                        : 'هدیه در پرداخت خرید اول'}
+                    </p>
+                  )}
                   {row.ruleCode && (
                     <p>
                       قانون <bdi>{row.ruleCode}</bdi> · مبلغ مشمول{' '}

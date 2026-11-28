@@ -34,6 +34,7 @@ const reasonLabels: Record<string, string> = {
   RETURN_PENDING: 'در انتظار تعیین تکلیف مرجوعی',
   REFERRER_INELIGIBLE: 'سابقهٔ خرید معرف واجد شرایط نیست',
   POLICY_INELIGIBLE: 'نسخهٔ سیاست معرفی واجد شرایط نیست',
+  BUYER_DISCOUNT_ALREADY_APPLIED: 'هدیهٔ خرید اول در سفارش اعمال شده است',
   WALLET_POLICY_INELIGIBLE: 'سیاست اعتباری در زمان پرداخت فعال نبوده',
   NO_MATCH: 'قانون منطبق پیدا نشد',
   USE_LIMIT: 'سقف دفعات استفاده تکمیل شده',
@@ -82,7 +83,7 @@ const countLabels = {
 } as const;
 const costLabels = {
   buyerDiscountToman: 'تخفیف خرید اول',
-  grantedToman: 'اعتبار صادرشدهٔ معرف',
+  grantedToman: 'اعتبار صادرشدهٔ دو طرف',
   revokedToman: 'اعتبار کسرشده',
   recoveryDueToman: 'اعتبار نیازمند پیگیری',
 } as const;

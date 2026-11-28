@@ -211,6 +211,11 @@ export class WalletLedgerService {
     const version = input.referralPolicyVersion ?? input.policyVersion;
     if (version === undefined)
       throw new BadRequestException('A wallet grant needs a policy version.');
+    const buyerReferral =
+      input.referralPolicyVersion !== undefined && input.sourceKey.endsWith(':referred');
+    const attributionId = buyerReferral
+      ? input.sourceKey.slice(0, -':referred'.length)
+      : input.sourceKey;
     const details = [
       input.orderId.toLowerCase(),
       ...(input.referralPolicyVersion === undefined ? [version] : ['referral-policy', version]),
@@ -231,7 +236,8 @@ export class WalletLedgerService {
           db.order.findFirst({
             where: {
               id: input.orderId,
-              ...(input.source === 'PURCHASE' ? { userId } : {}),
+              ...(input.source === 'PURCHASE' || buyerReferral ? { userId } : {}),
+              ...(buyerReferral ? { referralCheckoutAttributionId: null } : {}),
               status: { notIn: ['CANCELLED', 'EXPIRED'] },
               paidAt: { not: null },
               payment: { status: { in: ['PAID', 'PARTIALLY_REFUNDED'] } },
@@ -249,8 +255,8 @@ export class WalletLedgerService {
                   effectiveAt: { lte: now },
                   attributions: {
                     some: {
-                      id: input.sourceKey,
-                      referrerUserId: userId,
+                      id: attributionId,
+                      ...(buyerReferral ? { referredUserId: userId } : { referrerUserId: userId }),
                       firstOrderId: input.orderId,
                     },
                   },
@@ -264,7 +270,8 @@ export class WalletLedgerService {
           !definition ||
           typeof definition !== 'object' ||
           Array.isArray(definition) ||
-          definition.enabled !== true
+          definition.enabled !== true ||
+          (buyerReferral && definition.referredBenefit !== 'FUTURE_CREDIT')
         )
           throw new ConflictException(
             'A wallet grant needs a paid order and an effective enabled policy.',
@@ -290,23 +297,37 @@ export class WalletLedgerService {
     );
   }
 
-  activate(input: WalletLotRequest, tx?: Prisma.TransactionClient) {
+  activate(
+    input: WalletLotRequest,
+    tx?: Prisma.TransactionClient,
+    validityFromActivationDays?: number,
+  ) {
     return this.operate(
       'ACTIVATE',
       input,
-      [input.lotId.toLowerCase()],
+      [
+        input.lotId.toLowerCase(),
+        ...(validityFromActivationDays === undefined ? [] : [validityFromActivationDays]),
+      ],
       async (context) => {
         const lot = await this.getLot(context, input.lotId);
         if (lot.activatedAt) return;
         if (lot.expiresAt <= context.now || lot.pendingToman === 0)
           throw new ConflictException('This lot has no pending credit to activate.');
         await this.move(context, lot.id, lot.pendingToman, 'PENDING', 'AVAILABLE');
-        await context.db.walletLot.update({
+        const expiresAt =
+          validityFromActivationDays === undefined
+            ? lot.expiresAt
+            : new Date(+context.now + validityFromActivationDays * 86_400_000);
+        const activated = await context.db.walletLot.update({
           where: { id: lot.id },
-          data: { activatedAt: context.now },
+          data: {
+            activatedAt: context.now,
+            ...(validityFromActivationDays === undefined ? {} : { expiresAt }),
+          },
         });
         if (this.config?.get<boolean>('WALLET_ACTIVATION_SMS_ENABLED') !== false)
-          await enqueueWalletCreditActivation(context.db, context.userId, lot, context.now);
+          await enqueueWalletCreditActivation(context.db, context.userId, activated, context.now);
       },
       tx,
     );

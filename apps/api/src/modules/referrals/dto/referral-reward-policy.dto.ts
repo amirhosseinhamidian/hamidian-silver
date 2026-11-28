@@ -18,6 +18,7 @@ import {
   Max,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import {
   BooleanField,
@@ -28,6 +29,8 @@ import {
 
 export const referralRecipients = ['REFERRER', 'REFERRED'] as const;
 export type ReferralRecipient = (typeof referralRecipients)[number];
+export const referredBenefits = ['FIRST_ORDER_DISCOUNT', 'FUTURE_CREDIT'] as const;
+export type ReferredBenefit = (typeof referredBenefits)[number];
 const timestampPattern = /T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export class ReferralRewardRuleDto extends RewardGrantRuleDto {
@@ -60,6 +63,11 @@ export class ReferralRewardRuleDto extends RewardGrantRuleDto {
 export class ReferralRewardDefinitionDto {
   @BooleanField() enabled!: boolean;
   @Integer() periodBudgetToman!: number;
+
+  @ApiPropertyOptional({ enum: [...referredBenefits], default: 'FIRST_ORDER_DISCOUNT' })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(referredBenefits)
+  referredBenefit?: ReferredBenefit;
 
   @ApiProperty({ type: () => [ReferralRewardRuleDto], maxItems: 30 })
   @IsArray()
@@ -242,4 +250,6 @@ export class ReferralRewardPreviewDto {
   @ApiProperty({ type: () => [ReferralRewardPreviewLineDto] })
   recipients!: ReferralRewardPreviewLineDto[];
   totalToman!: number;
+  @ApiPropertyOptional({ enum: [...referredBenefits] })
+  referredBenefit?: ReferredBenefit;
 }

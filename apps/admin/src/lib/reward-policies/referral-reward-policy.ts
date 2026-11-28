@@ -10,6 +10,11 @@ export const referralRecipients = [
   { value: 'REFERRER', label: 'معرف' },
   { value: 'REFERRED', label: 'معرفی‌شونده' },
 ] as const;
+export const referredBenefitOptions = [
+  { value: 'FIRST_ORDER_DISCOUNT', label: 'هدیه در خرید اول' },
+  { value: 'FUTURE_CREDIT', label: 'اعتبار برای خرید بعدی' },
+] as const;
+export type ReferredBenefit = (typeof referredBenefitOptions)[number]['value'];
 export const purchaseRanks = [
   { value: 'FIRST', label: 'خرید اول' },
   { value: 'SECOND', label: 'خرید دوم' },
@@ -48,6 +53,7 @@ export type ReferralDefinition = {
   enabled: boolean;
   periodBudgetToman: number;
   rules: ReferralRule[];
+  referredBenefit?: ReferredBenefit;
 };
 export type ReferralVersion = {
   version: number;
@@ -76,6 +82,7 @@ export type ReferralRewardPreview = {
     expiryDays: number | null;
   }[];
   totalToman: number;
+  referredBenefit?: ReferredBenefit;
 };
 
 const tehranDateTime = new Intl.DateTimeFormat('en-GB', {

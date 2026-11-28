@@ -166,6 +166,7 @@ export class ReferralRewardPoliciesService {
       const row = await tx.referralRewardPolicyVersion.findUniqueOrThrow({ where: { version } });
       if (row.publishedAt) return detail(row);
       const definition = definitionOf(row);
+      validate(() => validateReferralRewardPolicy(definition));
       await this.validateReferences(tx, definition);
       const [{ now }] = await tx.$queryRaw<Array<{ now: Date }>>`
         SELECT clock_timestamp()::timestamptz(3) AS now

@@ -30,8 +30,8 @@ const warnings: Record<string, string> = {
   REFERRAL_NO_UNEXPIRED_BUYER_RULE:
     'برای معرفی‌شونده قانون قابل استفاده در سن معرفی نمونه وجود ندارد.',
   REFERRER_RULE_CONDITIONS: 'قانون پاداش معرف با شرایط خرید یا مشوق‌های اعمال‌شده تطبیق ندارد.',
-  REFERRAL_RETURN_PENDING: 'پاداش معرف تا تعیین تکلیف مرجوعی در انتظار می‌ماند.',
-  REFERRAL_DELIVERY_PENDING: 'پاداش معرف پس از تحویل سفارش بررسی می‌شود.',
+  REFERRAL_RETURN_PENDING: 'اعتبار خرید بعدی تا تعیین تکلیف مرجوعی در انتظار می‌ماند.',
+  REFERRAL_DELIVERY_PENDING: 'اعتبار خرید بعدی پس از تحویل سفارش بررسی می‌شود.',
   REFERRAL_BUDGET_LIMIT: 'ظرفیت بودجهٔ معرفی یا مجموع مشوق‌ها کافی نیست.',
   REFERRAL_RISK_REVIEW: 'پاداش معرف به بازبینی ریسک نیاز دارد.',
   REFERRAL_RISK_HOLD: 'پاداش معرف به‌دلیل امتیاز ریسک در انتظار می‌ماند.',
@@ -166,6 +166,11 @@ export function BasketSimulationResult({ result }: { result: PolicyBasketResult 
               <li key={line.recipient}>
                 {line.recipient === 'REFERRER' ? 'معرف' : 'معرفی‌شونده'}،{' '}
                 {formatAdminToman(line.amountToman)}، {referralReasons[line.reason]}
+                {line.recipient === 'REFERRED' &&
+                  line.amountToman > 0 &&
+                  (referral.referredBenefit === 'FUTURE_CREDIT'
+                    ? '، اعتبار خرید بعدی'
+                    : '، هدیهٔ خرید اول')}
                 {line.expiryDays ? `، مهلت ${formatAdminInteger(line.expiryDays)} روز` : ''}
                 {line.ruleCode && (
                   <>

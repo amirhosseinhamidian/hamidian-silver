@@ -15,6 +15,7 @@ import {
   referralInstant,
   referralCalendarValue,
   type ReferralRule,
+  type ReferredBenefit,
 } from '@/lib/reward-policies/referral-reward-policy';
 import { ReferralScopeField } from './referral-scope-field';
 
@@ -121,39 +122,63 @@ function SelectField({
 export function ReferralRuleFields({
   index,
   rule,
-}: Readonly<{ index: number; rule: ReferralRule }>) {
-  const [recipient, setRecipient] = useState<string>(rule.recipient);
+  benefit,
+}: Readonly<{ index: number; rule: ReferralRule; benefit: ReferredBenefit }>) {
+  const isGift = rule.recipient === 'REFERRED' && benefit === 'FIRST_ORDER_DISCOUNT';
   const [method, setMethod] = useState<string>(rule.method);
   const key = `rule-${index}-`;
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <FormField id={`${key}code`} label="کد یکتای قانون" hint="حروف کوچک انگلیسی و عدد" required>
-          {(props) => (
-            <Input
-              {...props}
-              name={`${key}code`}
-              defaultValue={rule.code}
-              dir="ltr"
-              pattern="[a-z0-9][a-z0-9_\-]{0,39}"
-              maxLength={40}
-              required
-            />
-          )}
-        </FormField>
-        <SelectField
-          name={`${key}recipient`}
-          label="دریافت‌کنندهٔ پاداش"
-          value={rule.recipient}
-          options={referralRecipients}
-          onValueChange={setRecipient}
-        />
+      <input type="hidden" name={`${key}recipient`} value={rule.recipient} />
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-semibold">شرایط خرید</legend>
+        <Toggle name={`${key}enabled`} label="قانون فعال باشد" checked={rule.enabled} />
         <SelectField
           name={`${key}rank`}
           label="مرتبهٔ خرید"
           value={rule.purchaseRank}
           options={purchaseRanks}
         />
+        <NumberField
+          name={`${key}minimum`}
+          label="حداقل مبلغ مشمول به تومان"
+          value={rule.minimumToman}
+          money
+        />
+        <NumberField
+          name={`${key}maximum`}
+          label="مرز بالای بازه (تومان، خودِ مرز مشمول نیست)"
+          value={rule.maximumExclusiveToman}
+          optional
+          money
+        />
+      </fieldset>
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-semibold">روش و مبلغ پاداش</legend>
+        <details className="sm:col-span-2">
+          <summary className="cursor-pointer text-sm">شناسه و اولویت قانون</summary>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <FormField
+              id={`${key}code`}
+              label="کد یکتای قانون"
+              hint="حروف کوچک انگلیسی و عدد"
+              required
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  name={`${key}code`}
+                  defaultValue={rule.code}
+                  dir="ltr"
+                  pattern="[a-z0-9][a-z0-9_\-]{0,39}"
+                  maxLength={40}
+                  required
+                />
+              )}
+            </FormField>
+            <NumberField name={`${key}priority`} label="اولویت (۰ تا ۱۰۰)" value={rule.priority} />
+          </div>
+        </details>
         <SelectField
           name={`${key}method`}
           label="نوع پاداش"
@@ -181,26 +206,15 @@ export function ReferralRuleFields({
             money
           />
         )}
-        <NumberField name={`${key}priority`} label="اولویت (۰ تا ۱۰۰)" value={rule.priority} />
-        <NumberField
-          name={`${key}minimum`}
-          label="حداقل مبلغ مشمول به تومان"
-          value={rule.minimumToman}
-          money
-        />
-        <NumberField
-          name={`${key}maximum`}
-          label="سقف بازه (تومان، خودِ سقف مشمول نیست)"
-          value={rule.maximumExclusiveToman}
-          optional
-          money
-        />
         <NumberField
           name={`${key}cap`}
           label="سقف پاداش هر خرید به تومان"
           value={rule.capToman}
           money
         />
+      </fieldset>
+      <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="mb-2 text-sm font-semibold">بودجه و زمان‌بندی</legend>
         <NumberField
           name={`${key}uses`}
           label="حداکثر استفادهٔ هر دریافت‌کننده در ماه"
@@ -209,9 +223,7 @@ export function ReferralRuleFields({
         <NumberField
           name={`${key}expiry`}
           label={
-            recipient === 'REFERRED'
-              ? 'مهلت استفاده از زمان ثبت کد به روز'
-              : 'مهلت مصرف از زمان صدور پاداش به روز'
+            isGift ? 'مهلت استفاده از زمان ثبت معرفی به روز' : 'مهلت مصرف از زمان فعال‌سازی به روز'
           }
           value={rule.expiryDays}
         />
@@ -223,13 +235,9 @@ export function ReferralRuleFields({
         />
         <DateField name={`${key}starts`} label="شروع اثر قانون" value={rule.startsAt} />
         <DateField name={`${key}ends`} label="پایان اثر قانون" value={rule.endsAt} />
-      </div>
-      <p className="text-sm">
-        {recipient === 'REFERRED'
-          ? 'اعتبار معرفی‌شونده در پرداخت خرید اول واجد شرایط اعمال می‌شود.'
-          : 'پاداش معرف پس از تحویل خرید اول دوست و تأیید شرایط آن قابل صدور است.'}
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      </fieldset>
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-semibold">محدودهٔ کالا و کمپین</legend>
         <ReferralScopeField
           name={`${key}categories`}
           label="دسته‌های مجاز (خالی یعنی همه)"
@@ -242,9 +250,9 @@ export function ReferralRuleFields({
           kind="campaign"
           values={rule.campaignIds}
         />
-      </div>
-      <div className="grid gap-1 sm:grid-cols-2">
-        <Toggle name={`${key}enabled`} label="قانون فعال باشد" checked={rule.enabled} />
+      </fieldset>
+      <fieldset className="grid gap-1 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-semibold">ترکیب با سایر مشوق‌ها</legend>
         <Toggle
           name={`${key}allowCampaign`}
           label="ترکیب با کمپین مجاز باشد"
@@ -260,7 +268,7 @@ export function ReferralRuleFields({
           label="ترکیب با پاداش خرید مجاز باشد"
           checked={rule.allowPurchaseReward}
         />
-      </div>
+      </fieldset>
     </div>
   );
 }

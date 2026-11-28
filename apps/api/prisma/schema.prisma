@@ -2227,7 +2227,7 @@ model ReferralAttribution {
   checkoutOrders       Order[]   @relation("ReferralCheckoutOrders")
   rewardPolicy         ReferralRewardPolicyVersion? @relation(fields: [rewardPolicyVersion], references: [version], onDelete: Restrict)
   riskAssessment       ReferralRiskAssessment?
-  grantJob             ReferralGrantJob?
+  grantJobs            ReferralGrantJob[]
 
   @@index([referrerUserId, claimedAt, id], map: "referral_attributions_history_idx")
   @@index([rewardPolicyVersion])
@@ -2347,8 +2347,14 @@ enum ReferralGrantStatus {
   EXPIRED
 }
 
+enum ReferralGrantRecipient {
+  REFERRER
+  REFERRED
+}
+
 model ReferralGrantJob {
-  attributionId      String              @id @db.Uuid
+  attributionId      String              @db.Uuid
+  recipient          ReferralGrantRecipient @default(REFERRER)
   status             ReferralGrantStatus @default(PENDING)
   nextAttemptAt      DateTime?           @db.Timestamptz(3)
   attempts           Int                 @default(0)
@@ -2364,6 +2370,7 @@ model ReferralGrantJob {
   attribution        ReferralAttribution @relation(fields: [attributionId], references: [id], onDelete: Restrict)
   lot                WalletLot?          @relation(fields: [lotId], references: [id], onDelete: Restrict)
 
+  @@id([attributionId, recipient])
   @@index([nextAttemptAt, attributionId])
   @@index([budgetAt])
   @@map("referral_grant_jobs")

@@ -10,6 +10,7 @@ import { readJsonResponse, requestAdminCatalog } from '@/lib/catalog/catalog-api
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import {
   referralPolicyPath,
+  referredBenefitOptions,
   type ReferralVersionDetail,
   type ReferralVersionList,
 } from '@/lib/reward-policies/referral-reward-policy';
@@ -80,10 +81,35 @@ export default async function ReferralRewardPoliciesPage({
         <>
           <Card title="نسخهٔ مؤثر">
             {active ? (
-              <p className="text-sm">
-                نسخهٔ {formatAdminInteger(active.version)} · {active.enabled ? 'فعال' : 'غیرفعال'} ·{' '}
-                {active.effectiveAt && formatAdminDateTime(active.effectiveAt)}
-              </p>
+              <div className="space-y-1 text-sm">
+                <p>
+                  نسخهٔ {formatAdminInteger(active.version)} · {active.enabled ? 'فعال' : 'غیرفعال'}{' '}
+                  · {active.effectiveAt && formatAdminDateTime(active.effectiveAt)}
+                </p>
+                <p>
+                  معرفی‌شونده ·{' '}
+                  {
+                    referredBenefitOptions.find(
+                      ({ value }) =>
+                        value === (active.definition.referredBenefit ?? 'FIRST_ORDER_DISCOUNT'),
+                    )?.label
+                  }
+                </p>
+                <p>
+                  قوانین فعال معرف{' '}
+                  {formatAdminInteger(
+                    active.definition.rules.filter(
+                      ({ enabled, recipient }) => enabled && recipient === 'REFERRER',
+                    ).length,
+                  )}{' '}
+                  · قوانین فعال معرفی‌شونده{' '}
+                  {formatAdminInteger(
+                    active.definition.rules.filter(
+                      ({ enabled, recipient }) => enabled && recipient === 'REFERRED',
+                    ).length,
+                  )}
+                </p>
+              </div>
             ) : (
               <p className="text-sm">هنوز نسخهٔ مؤثری منتشر نشده است.</p>
             )}

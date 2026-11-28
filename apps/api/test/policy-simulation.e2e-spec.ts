@@ -299,6 +299,48 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       },
       warnings: expect.arrayContaining(['PURCHASE_REWARD_REFERRAL_EXCLUDED']),
     });
+    const futurePolicy = await db.referralRewardPolicyVersion.create({
+      data: {
+        requestId: randomUUID(),
+        createdById: actor.id,
+        definition: {
+          ...(referralPolicy.definition as Prisma.InputJsonObject),
+          referredBenefit: 'FUTURE_CREDIT',
+        },
+      },
+    });
+    const futureRequest = { ...basket, referral: { ...referral, version: futurePolicy.version } };
+    await api
+      .post(root + '/basket')
+      .set('x-test-role', 'reader')
+      .send(futureRequest)
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          referralDiscountToman: 0,
+          referral: {
+            referredBenefit: 'FUTURE_CREDIT',
+            recipients: [
+              { recipient: 'REFERRER', amountToman: 5_000 },
+              { recipient: 'REFERRED', amountToman: 0 },
+            ],
+          },
+        }),
+      );
+    await api
+      .post(root + '/basket')
+      .set('x-test-role', 'reader')
+      .send({
+        ...futureRequest,
+        referral: { ...futureRequest.referral, delivered: false },
+      })
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          referralDiscountToman: 0,
+          referral: { totalToman: 0 },
+        }),
+      );
     const ineligible = await api
       .post(root + '/basket')
       .set('x-test-role', 'reader')

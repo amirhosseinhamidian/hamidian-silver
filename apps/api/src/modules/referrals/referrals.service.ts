@@ -104,7 +104,10 @@ export class ReferralsService {
         take: pageSize + 1,
         select: {
           ...historySelect,
-          grantJob: { select: { status: true, resultCode: true, nextAttemptAt: true } },
+          grantJobs: {
+            where: { recipient: 'REFERRER' },
+            select: { status: true, resultCode: true, nextAttemptAt: true },
+          },
         },
       }),
       findQualifyingReferralPurchase(this.db, userId, now),
@@ -118,7 +121,10 @@ export class ReferralsService {
       outgoing: {
         items: outgoing.slice(0, pageSize).map((claim) => {
           const item = historyItem(claim, now);
-          return { ...item, rewardStatus: outgoingRewardStatus(item.status, claim.grantJob) };
+          return {
+            ...item,
+            rewardStatus: outgoingRewardStatus(item.status, claim.grantJobs[0] ?? null),
+          };
         }),
         page,
         hasMore: outgoing.length > pageSize,

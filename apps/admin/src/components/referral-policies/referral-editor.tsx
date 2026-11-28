@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Select } from '@/components/ui/select';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import {
   readReferralNumber,
@@ -12,10 +14,13 @@ import {
   referralInstant,
   referralPolicyPath,
   referralPolicyResponse,
+  referralRecipients,
+  referredBenefitOptions,
   type ReferralDefinition,
   type ReferralRecipient,
   type ReferralRule,
   type ReferralVersionDetail,
+  type ReferredBenefit,
 } from '@/lib/reward-policies/referral-reward-policy';
 import {
   DateField,
@@ -70,10 +75,18 @@ export function ReferralEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [benefit, setBenefit] = useState<ReferredBenefit>(
+    policy.referredBenefit ?? 'FIRST_ORDER_DISCOUNT',
+  );
 
   function addRule(recipient: ReferralRecipient) {
     const id = nextId.current++;
-    setRules((current) => [...current, { id, rule: newRule(id, recipient) }]);
+    setRules((current) => {
+      const rule = newRule(id, recipient);
+      if (current.some(({ rule: existing }) => existing.code === rule.code))
+        rule.code = `r-${crypto.randomUUID()}`;
+      return [...current, { id, rule }];
+    });
   }
   function readPolicy() {
     const form = formRef.current;
@@ -81,6 +94,9 @@ export function ReferralEditor({
     const data = new FormData(form);
     return {
       enabled: data.has('program-enabled'),
+      ...(canWrite || policy.referredBenefit || benefit === 'FUTURE_CREDIT'
+        ? { referredBenefit: benefit }
+        : {}),
       periodBudgetToman: readReferralNumber(data, 'program-budget', 'بودجهٔ برنامه'),
       rules: rules.map(({ id }) => readReferralRule(data, id)),
     };
@@ -149,44 +165,60 @@ export function ReferralEditor({
                 />
               )}
             </div>
-            {rules.map(({ id, rule }, index) => (
-              <Card
-                key={id}
-                title={`قانون ${formatAdminInteger(index + 1)}`}
-                action={
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setRules((current) => current.filter((row) => row.id !== id))}
-                  >
-                    حذف قانون از فرم
-                  </Button>
-                }
-              >
-                <ReferralRuleFields index={id} rule={rule} />
-              </Card>
+            <FormField id="referred-benefit" label="روش دریافت پاداش معرفی‌شونده">
+              {(props) => (
+                <Select
+                  {...props}
+                  value={benefit}
+                  options={referredBenefitOptions}
+                  onValueChange={(value) => setBenefit(value as ReferredBenefit)}
+                />
+              )}
+            </FormField>
+            <p className="text-sm">
+              {benefit === 'FUTURE_CREDIT'
+                ? 'اعتبار پس از تحویل و تأیید خرید اول به کیف پول معرفی‌شونده می‌رسد. مهلت مصرف از فعال‌سازی محاسبه می‌شود.'
+                : 'هدیه در پرداخت خرید اول اعمال می‌شود. مهلت استفاده از ثبت معرفی محاسبه می‌شود.'}
+            </p>
+            {referralRecipients.map(({ value: recipient, label }) => (
+              <section key={recipient} aria-label={`قوانین ${label}`} className="space-y-3">
+                <h3 className="font-bold">قوانین {label}</h3>
+                {rules
+                  .filter(({ rule }) => rule.recipient === recipient)
+                  .map(({ id, rule }, index) => (
+                    <Card
+                      key={id}
+                      title={`قانون ${formatAdminInteger(index + 1)}`}
+                      action={
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setRules((current) => current.filter((row) => row.id !== id))
+                          }
+                        >
+                          حذف قانون از فرم
+                        </Button>
+                      }
+                    >
+                      <ReferralRuleFields index={id} rule={rule} benefit={benefit} />
+                    </Card>
+                  ))}
+                {!rules.some(({ rule }) => rule.recipient === recipient) && (
+                  <p className="text-sm text-[var(--admin-color-muted)]">
+                    هنوز قانونی تعیین نشده است.
+                  </p>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={rules.length >= 30}
+                  onClick={() => addRule(recipient)}
+                >
+                  افزودن قانون {label}
+                </Button>
+              </section>
             ))}
-            {rules.length === 0 && (
-              <p className="text-sm text-[var(--admin-color-muted)]">هنوز قانونی تعیین نشده است.</p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={rules.length >= 30}
-                onClick={() => addRule('REFERRER')}
-              >
-                افزودن قانون معرف
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={rules.length >= 30}
-                onClick={() => addRule('REFERRED')}
-              >
-                افزودن قانون معرفی‌شونده
-              </Button>
-            </div>
             {canWrite && (
               <Button type="submit" loading={busy}>
                 ذخیرهٔ پیش‌نویس جدید

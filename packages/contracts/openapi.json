@@ -23789,6 +23789,13 @@
               "$ref": "#/components/schemas/ReferralRewardPreviewLineDto"
             }
           },
+          "referredBenefit": {
+            "enum": [
+              "FIRST_ORDER_DISCOUNT",
+              "FUTURE_CREDIT"
+            ],
+            "type": "string"
+          },
           "totalToman": {
             "type": "number"
           }
@@ -29690,6 +29697,14 @@
             "type": "number",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "referredBenefit": {
+            "enum": [
+              "FIRST_ORDER_DISCOUNT",
+              "FUTURE_CREDIT"
+            ],
+            "type": "string",
+            "default": "FIRST_ORDER_DISCOUNT"
           },
           "rules": {
             "maxItems": 30,

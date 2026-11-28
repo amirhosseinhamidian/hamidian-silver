@@ -7461,6 +7461,8 @@ export interface components {
         };
         ReferralRewardPreviewDto: {
             recipients: components["schemas"]["ReferralRewardPreviewLineDto"][];
+            /** @enum {string} */
+            referredBenefit?: "FIRST_ORDER_DISCOUNT" | "FUTURE_CREDIT";
             totalToman: number;
         };
         ReferralRiskEvidenceDto: {
@@ -8896,6 +8898,11 @@ export interface components {
         ReferralRewardDefinitionDto: {
             enabled: boolean;
             periodBudgetToman: number;
+            /**
+             * @default FIRST_ORDER_DISCOUNT
+             * @enum {string}
+             */
+            referredBenefit: "FIRST_ORDER_DISCOUNT" | "FUTURE_CREDIT";
             rules: components["schemas"]["ReferralRewardRuleDto"][];
         };
         ReferralPolicyDetailDto: {
