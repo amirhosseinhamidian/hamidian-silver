@@ -1,31 +1,28 @@
 import { cookies } from 'next/headers';
+import { ClubCreditTrend } from '@/components/customer-club/club-credit-trend';
 import {
+  ClubCreditSources,
   ClubKeyMetrics,
   ClubOperationsOverview,
+  ClubRecentActivity,
   ClubReferralOverview,
+  ClubRiskCases,
 } from '@/components/customer-club/club-overview';
-import { ClubManagementLinks, ClubWorkflow } from '@/components/customer-club/club-workflow';
+import { ClubQuickActions, ClubWorkflow } from '@/components/customer-club/club-workflow';
 import { AdminIcon } from '@/components/layout/admin-icon';
-import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { getAdminNavigation } from '@/lib/navigation/admin-navigation';
-import { formatAdminInteger } from '@/lib/presentation/formatters';
+import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import {
   clubReportPeriods,
   loadCustomerClubDashboard,
   readClubReportPeriod,
 } from '@/lib/reward-policies/customer-club-dashboard';
-import { issuanceLabels } from '@/lib/reward-policies/growth-rollout';
 
 export const dynamic = 'force-dynamic';
 const path = '/customer-club';
-const issuanceTones = {
-  LIVE: 'success',
-  SHADOW: 'info',
-  PAUSED: 'warning',
-} as const satisfies Record<keyof typeof issuanceLabels, BadgeTone>;
 
 export default async function CustomerClubPage({
   searchParams,
@@ -34,7 +31,7 @@ export default async function CustomerClubPage({
 }>) {
   const user = await requireAdminSession({ permissions: ['finance.read'], returnTo: path });
   const days = readClubReportPeriod((await searchParams).days);
-  const periodLabel = `${formatAdminInteger(days)} روز اخیر`;
+  const periodLabel = formatAdminInteger(days) + ' روز اخیر';
   const navigation = getAdminNavigation(user);
   const club = navigation.find(({ id }) => id === 'customer-club');
   const items = club?.items.filter(({ href }) => href !== path) ?? [];
@@ -43,84 +40,83 @@ export default async function CustomerClubPage({
     .find(({ id }) => id === 'wallet-reconciliation')?.href;
   const rolloutHref = items.find(({ id }) => id === 'club-operations')?.href;
   const referralHref = items.find(({ id }) => id === 'club-reports')?.href;
+  const riskHref = items.find(({ id }) => id === 'club-referral-risk')?.href;
 
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const data = await loadCustomerClubDashboard(token, days);
+  const asOf = data.wallet?.asOf ?? data.activity?.asOf;
+
+  const periodControl = (
+    <nav aria-label="بازهٔ آمار معرفی" className="flex flex-wrap gap-1">
+      {clubReportPeriods.map((period) => (
+        <ButtonLink
+          key={period}
+          href={path + '?days=' + period}
+          size="sm"
+          className="px-2 text-xs"
+          variant={period === days ? 'secondary' : 'ghost'}
+          aria-current={period === days ? 'true' : undefined}
+        >
+          {formatAdminInteger(period)} روز
+        </ButtonLink>
+      ))}
+    </nav>
+  );
 
   return (
-    <main className="admin-container space-y-5 py-6 sm:py-8 lg:py-10">
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[var(--admin-color-border)] bg-linear-to-bl from-[var(--admin-color-primary-soft)] to-[var(--admin-color-surface)] p-4 sm:p-6">
-        <div className="min-w-0 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <AdminIcon
-              name="dashboard"
-              className="size-10 shrink-0 rounded-xl bg-[var(--admin-color-primary)] p-2 text-white"
-            />
-            <h1 className="text-2xl font-black sm:text-3xl">داشبورد باشگاه مشتریان</h1>
-          </div>
-          <p className="text-sm leading-6 text-[var(--admin-color-muted)]">
-            وضعیت پاداش خرید، معرفی دوستان و اعتبار مشتریان را ببین و موارد نیازمند پیگیری را پیدا
-            کن.
+    <main className="admin-container space-y-4 py-5 sm:py-7">
+      <header className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black sm:text-3xl">داشبورد باشگاه مشتریان</h1>
+          <p className="mt-2 text-sm leading-6 text-[var(--admin-color-muted)]">
+            ماندهٔ اعتبار مشتریان، عملکرد معرفی دوستان و مواردی که نیاز به پیگیری دارند.
           </p>
-          {data.issuance && (
-            <Badge dot tone={issuanceTones[data.issuance.mode]}>
-              {issuanceLabels[data.issuance.mode]}
-            </Badge>
-          )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {items.length > 0 && (
-            <ButtonLink href="#club-workflow" variant="secondary" size="sm">
-              مسیرهای کار باشگاه
-            </ButtonLink>
-          )}
-          {reconciliationHref && (
-            <ButtonLink href={reconciliationHref} variant="outline" size="sm">
-              تطبیق مالی کیف پول
-            </ButtonLink>
-          )}
-        </div>
+        {asOf && (
+          <p className="flex items-center gap-2 rounded-lg border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] px-3 py-2 text-xs text-[var(--admin-color-muted)]">
+            <AdminIcon name="clock" className="size-4" />
+            گزارش کیف پول
+            <time dateTime={asOf}>{formatAdminDateTime(asOf)}</time>
+          </p>
+        )}
       </header>
 
-      <section aria-labelledby="club-metrics-title" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="club-metrics-title" className="text-lg font-bold">
-            باشگاه در یک نگاه
-          </h2>
-          <nav aria-label="بازهٔ آمار معرفی" className="flex flex-wrap items-center gap-1.5">
-            <span className="me-1 text-xs text-[var(--admin-color-muted)]">بازهٔ معرفی</span>
-            {clubReportPeriods.map((period) => (
-              <ButtonLink
-                key={period}
-                href={`${path}?days=${period}`}
-                size="sm"
-                variant={period === days ? 'secondary' : 'ghost'}
-                aria-current={period === days ? 'true' : undefined}
-              >
-                {formatAdminInteger(period)} روز
-              </ButtonLink>
-            ))}
-          </nav>
-        </div>
-        <ClubKeyMetrics data={data} periodLabel={periodLabel} />
-      </section>
+      <ClubKeyMetrics data={data} periodLabel={periodLabel} riskHref={riskHref} />
 
-      <ClubWorkflow items={items} />
-
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <ClubReferralOverview
-          referrals={data.referrals}
-          periodLabel={periodLabel}
-          reportHref={referralHref ? `${referralHref}?days=${days}` : undefined}
-        />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.65fr)]">
         <ClubOperationsOverview
           data={data}
           rolloutHref={rolloutHref}
           reconciliationHref={reconciliationHref}
         />
+        <ClubCreditSources activity={data.activity} />
+        <div className="min-w-0 sm:col-span-2 xl:col-span-1 [&>section]:h-full">
+          <ClubCreditTrend activity={data.activity} />
+        </div>
       </div>
 
-      <ClubManagementLinks items={items} />
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-3">
+          <ClubReferralOverview
+            referrals={data.referrals}
+            periodLabel={periodLabel}
+            reportHref={referralHref ? referralHref + '?days=' + days : undefined}
+            periodControl={periodControl}
+          />
+          <div className="grid items-start gap-3 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <ClubRiskCases
+              risks={data.risks}
+              wallet={data.wallet}
+              riskHref={riskHref}
+              reconciliationHref={reconciliationHref}
+            />
+            <ClubRecentActivity activity={data.activity} />
+          </div>
+        </div>
+        <ClubQuickActions items={items} />
+      </div>
+
+      <ClubWorkflow items={items} />
     </main>
   );
 }

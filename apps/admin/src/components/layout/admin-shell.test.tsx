@@ -32,11 +32,11 @@ const user: AdminCurrentUser = {
   permissions: ['orders.read', 'catalog.read', 'inventory.read'],
 };
 
-function renderShell() {
+function renderShell(currentUser = user) {
   return render(
     <AdminShell
       account={account}
-      navigation={getAdminNavigation(user)}
+      navigation={getAdminNavigation(currentUser)}
       profile={{ firstName: 'ادمین', lastName: 'حمیدیان' }}
     >
       <main>محتوای صفحه</main>
@@ -80,6 +80,20 @@ describe('AdminShell', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'منوی مدیریت' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('expands the active club group and allows opening another navigation group', () => {
+    navigationMocks.pathname = '/customer-club';
+    renderShell({ ...user, permissions: [...user.permissions, 'finance.read'] });
+    const nav = within(screen.getByTestId('desktop-admin-sidebar'));
+    const activeLink = nav.getByRole('link', { name: 'داشبورد باشگاه' });
+    expect(activeLink).toHaveAttribute('aria-current', 'page');
+    expect(activeLink.closest('details')).toHaveAttribute('open');
+    const commerce = nav.getByText('فروش و کالا', { exact: true }).closest('summary');
+    expect(commerce?.closest('details')).not.toHaveAttribute('open');
+    if (!commerce) throw new Error('Missing navigation group');
+    fireEvent.click(commerce);
+    expect(commerce.closest('details')).toHaveAttribute('open');
   });
 
   it('requires confirmation before logging out through the BFF', async () => {

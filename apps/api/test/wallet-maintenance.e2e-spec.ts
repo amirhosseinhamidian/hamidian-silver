@@ -188,6 +188,23 @@ it('expires only uncommitted credit, recovers failed reservations, and reports b
         expect.objectContaining({ subjectId: receipt, code: 'RECEIPT_PENDING' }),
       ]),
     });
+    const dashboard = await reports.dashboard();
+    expect(dashboard).toMatchObject({
+      activeCustomers: 1,
+      expiringInSevenDaysToman: 1_000,
+      purchaseIssuedToman: 6_000,
+      referralIssuedToman: 2_000,
+      activity: expect.arrayContaining([
+        expect.objectContaining({ kind: 'CAPTURE', amountToman: 500 }),
+      ]),
+    });
+    expect(dashboard.months).toHaveLength(12);
+    expect(dashboard.months.reduce((sum, row) => sum + row.issuedToman, 0)).toBe(8_000);
+    expect(dashboard.months.reduce((sum, row) => sum + row.capturedToman, 0)).toBe(500);
+    const beforeNowruz = await reports.dashboard(new Date('2026-03-20T20:29:59Z'));
+    const afterNowruz = await reports.dashboard(new Date('2026-03-20T20:30:00Z'));
+    expect(beforeNowruz.months.at(-1)?.month).toBe('1404-12');
+    expect(afterNowruz.months.at(-1)?.month).toBe('1405-01');
     await db.paymentAttempt.update({
       where: { id: uncertainAttempt.id },
       data: { status: 'FAILED', failureMessage: 'Test payment declined after inquiry.' },

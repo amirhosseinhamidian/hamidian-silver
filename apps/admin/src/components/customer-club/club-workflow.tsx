@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { AdminIcon } from '@/components/layout/admin-icon';
+import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { AdminNavigationItem } from '@/lib/navigation/admin-navigation';
+import { ClubCardTitle } from './club-overview';
 
 const descriptions: Record<string, string> = {
   'reward-policies':
@@ -78,35 +80,39 @@ export function ClubWorkflow({ items }: Readonly<{ items: readonly AdminNavigati
   );
 }
 
-export function ClubManagementLinks({
-  items,
-}: Readonly<{ items: readonly AdminNavigationItem[] }>) {
-  const groups = [
-    {
-      title: 'پیش از انتشار',
-      links: items.filter(({ id }) => id === 'club-policy-history' || id === 'club-simulator'),
-    },
-    {
-      title: 'پس از اجرا و برای پیگیری',
-      links: items.filter(
-        ({ id }) =>
-          id === 'club-operations' || id === 'club-referral-risk' || id === 'club-reports',
-      ),
-    },
-  ];
+export function ClubQuickActions({ items }: Readonly<{ items: readonly AdminNavigationItem[] }>) {
+  const actions = [
+    { id: 'reward-policies', label: 'تنظیم سیاست پاداش' },
+    { id: 'club-wallet', label: 'بررسی کیف پول مشتری' },
+    { id: 'club-referral-risk', label: 'رسیدگی به پروندهٔ ریسک' },
+    { id: 'club-simulator', label: 'شبیه‌سازی سیاست‌ها' },
+    { id: 'club-policy-history', label: 'مرور تاریخچهٔ سیاست‌ها' },
+  ].flatMap(({ id, label }) => {
+    const item = items.find((item) => item.id === id);
+    return item ? [{ ...item, label }] : [];
+  });
+  if (!actions.length) return null;
+
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      {groups
-        .filter(({ links }) => links.length > 0)
-        .map(({ title, links }) => (
-          <Card key={title} title={title}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {links.map((item) => (
-                <WorkflowLink key={item.id} item={item} />
-              ))}
-            </div>
-          </Card>
+    <Card title={<ClubCardTitle icon="pulse">اقدامات سریع</ClubCardTitle>} className="min-w-0">
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+        {actions.map((item, index) => (
+          <li key={item.id}>
+            <ButtonLink
+              href={item.href}
+              size="sm"
+              variant={index === 0 ? 'primary' : 'outline'}
+              leadingIcon={<AdminIcon name={item.icon} className="size-4 shrink-0" />}
+              className="w-full justify-start whitespace-normal text-start"
+            >
+              {item.label}
+            </ButtonLink>
+            <p className="mt-1.5 text-xs leading-5 text-[var(--admin-color-muted)]">
+              {descriptions[item.id] ?? item.description}
+            </p>
+          </li>
         ))}
-    </div>
+      </ul>
+    </Card>
   );
 }

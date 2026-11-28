@@ -14595,6 +14595,27 @@
           "PolicyProductOptions"
         ]
       }
+    },
+    "/api/v1/wallet/admin/maintenance/dashboard": {
+      "get": {
+        "operationId": "WalletMaintenanceController_dashboard_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletDashboardDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "WalletMaintenance"
+        ]
+      }
     }
   },
   "info": {
@@ -35821,6 +35842,104 @@
             }
           }
         }
+      },
+      "WalletDashboardDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletDashboardMonthDto"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletDashboardActivityDto"
+            }
+          },
+          "activeCustomers": {
+            "type": "number"
+          },
+          "expiringInSevenDaysToman": {
+            "type": "number"
+          },
+          "purchaseIssuedToman": {
+            "type": "number"
+          },
+          "referralIssuedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "months",
+          "activity",
+          "activeCustomers",
+          "expiringInSevenDaysToman",
+          "purchaseIssuedToman",
+          "referralIssuedToman"
+        ]
+      },
+      "WalletDashboardMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "1405-09",
+            "description": "Persian calendar month in Tehran"
+          },
+          "issuedToman": {
+            "type": "number"
+          },
+          "capturedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "issuedToman",
+          "capturedToman"
+        ]
+      },
+      "WalletDashboardActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "GRANT",
+              "ACTIVATE",
+              "RESERVE",
+              "RELEASE",
+              "CAPTURE",
+              "EXPIRE",
+              "REVOKE_GRANT",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "recordedAt",
+          "amountToman"
+        ]
       }
     }
   }

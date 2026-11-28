@@ -3,6 +3,8 @@ import {
   readClubReferrals,
   readClubReportPeriod,
   readClubRewardQueue,
+  readClubRiskQueue,
+  readClubWalletActivity,
 } from './customer-club-dashboard';
 
 const empty = {
@@ -44,5 +46,32 @@ describe('customer club dashboard', () => {
     ).toEqual({ due: 2, failed: 1 });
     expect(readClubRewardQueue({ due: -1, statuses: [] })).toBeNull();
     expect(readClubRewardQueue({ due: 0 })).toBeNull();
+  });
+
+  it('accepts a full yearly wallet series with genuine zeroes and rejects gaps', () => {
+    const report = {
+      asOf: '2026-11-29T08:00:00.000Z',
+      activeCustomers: 0,
+      expiringInSevenDaysToman: 0,
+      purchaseIssuedToman: 0,
+      referralIssuedToman: 0,
+      months: Array.from({ length: 12 }, (_, index) => ({
+        month: '1405-' + String(index + 1).padStart(2, '0'),
+        issuedToman: 0,
+        capturedToman: 0,
+      })),
+      activity: [],
+    };
+    expect(readClubWalletActivity(report)).toEqual(report);
+    expect(
+      readClubWalletActivity({ ...report, months: [...report.months.slice(1), report.months[11]] }),
+    ).toBeNull();
+    expect(readClubWalletActivity(null)).toBeNull();
+  });
+
+  it('keeps an empty open risk queue distinct from unavailable data', () => {
+    expect(readClubRiskQueue({ items: [], hasMore: false })).toEqual({ items: [], hasMore: false });
+    expect(readClubRiskQueue({ items: [{ action: 'ALLOW' }], hasMore: false })).toBeNull();
+    expect(readClubRiskQueue(null)).toBeNull();
   });
 });

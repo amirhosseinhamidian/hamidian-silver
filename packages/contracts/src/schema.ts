@@ -5364,6 +5364,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wallet/admin/maintenance/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletMaintenanceController_dashboard_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10314,6 +10330,34 @@ export interface components {
         };
         PolicySelectedProductsDto: {
             selected?: string[];
+        };
+        WalletDashboardDto: {
+            /** Format: date-time */
+            asOf: string;
+            months: components["schemas"]["WalletDashboardMonthDto"][];
+            activity: components["schemas"]["WalletDashboardActivityDto"][];
+            activeCustomers: number;
+            expiringInSevenDaysToman: number;
+            purchaseIssuedToman: number;
+            referralIssuedToman: number;
+        };
+        WalletDashboardMonthDto: {
+            /**
+             * @description Persian calendar month in Tehran
+             * @example 1405-09
+             */
+            month: string;
+            issuedToman: number;
+            capturedToman: number;
+        };
+        WalletDashboardActivityDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /** Format: date-time */
+            recordedAt: string;
+            amountToman: number;
         };
     };
     responses: never;
@@ -19312,6 +19356,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PolicyVariantOptionDto"][];
+                };
+            };
+        };
+    };
+    WalletMaintenanceController_dashboard_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletDashboardDto"];
                 };
             };
         };

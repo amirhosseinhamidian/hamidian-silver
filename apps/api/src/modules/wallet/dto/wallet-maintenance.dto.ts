@@ -3,6 +3,7 @@ import { IsIn, IsOptional } from 'class-validator';
 import {
   WalletReconciliationCode,
   WalletReconciliationSubject,
+  WalletOperationKind,
 } from '../../../generated/prisma/enums';
 import { WalletLedgerQueryDto } from './wallet.dto';
 
@@ -63,4 +64,41 @@ export class WalletMaintenanceReportDto {
 
   page!: number;
   hasMore!: boolean;
+}
+
+class WalletDashboardMonthDto {
+  @ApiProperty({ example: '1405-09', description: 'Persian calendar month in Tehran' })
+  month!: string;
+
+  issuedToman!: number;
+  capturedToman!: number;
+}
+
+class WalletDashboardActivityDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ enum: WalletOperationKind })
+  kind!: WalletOperationKind;
+
+  @ApiProperty({ format: 'date-time' })
+  recordedAt!: string;
+
+  amountToman!: number;
+}
+
+export class WalletDashboardDto {
+  @ApiProperty({ format: 'date-time' })
+  asOf!: string;
+
+  activeCustomers!: number;
+  expiringInSevenDaysToman!: number;
+  purchaseIssuedToman!: number;
+  referralIssuedToman!: number;
+
+  @ApiProperty({ type: () => [WalletDashboardMonthDto] })
+  months!: WalletDashboardMonthDto[];
+
+  @ApiProperty({ type: () => [WalletDashboardActivityDto] })
+  activity!: WalletDashboardActivityDto[];
 }

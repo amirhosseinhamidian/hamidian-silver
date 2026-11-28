@@ -57,34 +57,20 @@ function getMobileQuickLinks(groups: readonly AdminNavigationGroup[]) {
   );
 }
 
-function AccountSummary({
-  account,
-  inverse = false,
-}: Readonly<{
-  account: AdminShellAccount;
-  inverse?: boolean;
-}>) {
+function AccountSummary({ account }: Readonly<{ account: AdminShellAccount }>) {
   return (
     <div className="flex min-w-0 items-center gap-3">
       <span
         aria-hidden="true"
-        className={cn(
-          'grid size-9 shrink-0 place-items-center rounded-full text-xs font-black',
-          inverse ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-800',
-        )}
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--admin-color-primary-soft)] text-xs font-black text-[var(--admin-color-primary)]"
       >
         {account.initials}
       </span>
       <span className="min-w-0 text-start">
-        <span className={cn('block truncate text-sm font-bold', inverse && 'text-white')}>
-          {account.roleLabel}
-        </span>
+        <span className="block truncate text-sm font-bold">{account.roleLabel}</span>
         <span
           dir="ltr"
-          className={cn(
-            'mt-0.5 block truncate text-xs tabular-nums',
-            inverse ? 'text-slate-400' : 'text-[var(--admin-color-muted)]',
-          )}
+          className="mt-0.5 block truncate text-xs text-[var(--admin-color-muted)] tabular-nums"
         >
           {toPersianDigits(account.phone)}
         </span>
@@ -93,14 +79,11 @@ function AccountSummary({
   );
 }
 
-function OperationalStatus({ inverse = false }: Readonly<{ inverse?: boolean }>) {
+function OperationalStatus() {
   return (
     <div
       role="status"
-      className={cn(
-        'flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold',
-        inverse ? 'bg-white/[0.06] text-slate-300' : 'text-[var(--admin-color-muted)]',
-      )}
+      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--admin-color-muted)]"
     >
       <span className="relative flex size-2">
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:animate-none" />
@@ -159,19 +142,18 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
       <AdminProfileCompletionGate profile={profile} />
       <aside
         data-testid="desktop-admin-sidebar"
-        className="fixed inset-y-0 right-0 z-40 hidden w-72 flex-col border-l border-slate-800 bg-slate-950 text-white lg:flex"
+        className="fixed inset-y-0 right-0 z-40 hidden w-72 flex-col border-l border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] text-[var(--admin-color-ink)] lg:flex"
       >
-        <div className="border-b border-white/10 px-5 py-5">
-          <AdminBrand inverse />
+        <div className="grid min-h-32 place-items-center border-b border-[var(--admin-color-border)] bg-slate-950 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] p-4">
+          <AdminBrand inverse stacked />
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5">
-          <AdminNavigationList groups={navigation} pathname={pathname} appearance="dark" />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+          <AdminNavigationList groups={navigation} pathname={pathname} />
         </div>
 
-        <div className="space-y-3 border-t border-white/10 p-4">
-          <OperationalStatus inverse />
-          <AccountSummary account={account} inverse />
+        <div className="border-t border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] px-4 py-3">
+          <AccountSummary account={account} />
         </div>
       </aside>
 
@@ -346,9 +328,9 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           <DialogPrimitive.Overlay className="admin-drawer-overlay fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] lg:hidden" />
           <DialogPrimitive.Content
             aria-describedby="admin-mobile-navigation-description"
-            className="admin-drawer-content fixed inset-y-0 right-0 z-[51] flex w-[min(88vw,22rem)] flex-col border-l border-slate-800 bg-slate-950 text-white shadow-[var(--admin-shadow-lg)] outline-none lg:hidden"
+            className="admin-drawer-content fixed inset-y-0 right-0 z-[51] flex w-[min(88vw,22rem)] flex-col border-l border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] text-[var(--admin-color-ink)] shadow-[var(--admin-shadow-lg)] outline-none lg:hidden"
           >
-            <header className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-4">
+            <header className="flex items-center justify-between gap-4 border-b border-[var(--admin-color-border)] bg-slate-950 px-4 py-4">
               <DialogPrimitive.Title className="sr-only">منوی مدیریت</DialogPrimitive.Title>
               <DialogPrimitive.Description
                 id="admin-mobile-navigation-description"
@@ -372,15 +354,14 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
               <AdminNavigationList
                 groups={navigation}
                 pathname={pathname}
-                appearance="dark"
                 onNavigate={() => setMobileNavigationOpen(false)}
               />
             </div>
 
-            <footer className="border-t border-white/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <AccountSummary account={account} inverse />
+            <footer className="border-t border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <AccountSummary account={account} />
               {logoutError ? (
-                <p role="alert" className="mt-3 text-xs leading-5 text-red-300">
+                <p role="alert" className="mt-3 text-xs leading-5 text-[var(--admin-color-danger)]">
                   {logoutError}
                 </p>
               ) : null}
@@ -388,7 +369,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
                 type="button"
                 disabled={logoutPending}
                 onClick={requestLogout}
-                className="mt-4 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/15 text-sm font-bold text-slate-200 outline-none transition-colors hover:bg-white/10 focus-visible:shadow-[var(--admin-focus-ring)] disabled:cursor-default disabled:opacity-50"
+                className="mt-4 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--admin-color-border)] text-sm font-bold text-[var(--admin-color-ink)] outline-none transition-colors hover:bg-[var(--admin-color-surface-hover)] focus-visible:shadow-[var(--admin-focus-ring)] disabled:cursor-default disabled:opacity-50"
               >
                 <AdminIcon name="logout" className="size-4" />
                 {logoutPending ? 'در حال خروج…' : 'خروج از حساب'}

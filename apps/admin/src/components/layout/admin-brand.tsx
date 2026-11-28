@@ -2,12 +2,18 @@ import Link from 'next/link';
 
 import { cn } from '@/lib/ui/cn';
 
-export function AdminBrand({ inverse = false }: Readonly<{ inverse?: boolean }>) {
+export function AdminBrand({
+  inverse = false,
+  stacked = false,
+}: Readonly<{ inverse?: boolean; stacked?: boolean }>) {
   return (
     <Link
       href="/"
       aria-label="داشبورد مدیریت نقره حمیدیان"
-      className="inline-flex items-center gap-3 rounded-lg outline-none focus-visible:shadow-[var(--admin-focus-ring)]"
+      className={cn(
+        'inline-flex items-center gap-3 rounded-lg outline-none focus-visible:shadow-[var(--admin-focus-ring)]',
+        stacked && 'flex-col gap-2.5 text-center',
+      )}
     >
       <span
         aria-hidden="true"
