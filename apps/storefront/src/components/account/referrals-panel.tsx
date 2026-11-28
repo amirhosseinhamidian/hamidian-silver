@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/form-control';
@@ -17,6 +17,7 @@ import {
   referralRewardLabels,
   type ReceivedReferral,
   type ReferralHistoryItem,
+  type ReferralLinkResult,
   type ReferralOverview,
 } from '@/lib/referrals/presentation';
 import { formatWalletDate } from '@/lib/wallet/wallet-presentation';
@@ -31,15 +32,6 @@ const statuses: Record<ReferralHistoryItem['status'], string> = {
 const persianNumber = new Intl.NumberFormat('fa-IR');
 const sectionClass =
   'min-w-0 space-y-4 rounded-sm border border-[var(--sf-color-border)] p-4 sm:p-5';
-
-function subscribeToReferralLink(callback: () => void) {
-  window.addEventListener('hashchange', callback);
-  return () => window.removeEventListener('hashchange', callback);
-}
-
-function referralFromLocation() {
-  return referralCodeFromHash(window.location.hash);
-}
 
 function ReferralRecord({ item }: Readonly<{ item: ReferralHistoryItem }>) {
   return (
@@ -64,8 +56,8 @@ function ReferralRecord({ item }: Readonly<{ item: ReferralHistoryItem }>) {
 }
 
 export function ReferralsPanel() {
-  const linkedCode = useSyncExternalStore(subscribeToReferralLink, referralFromLocation, () => '');
-  const [input, setInput] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [link, setLink] = useState<ReferralLinkResult>({ status: 'none' });
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [view, setView] = useState<View>({ status: 'idle' });
@@ -76,23 +68,73 @@ export function ReferralsPanel() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/referrals?page=${page}`, { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
-        if (controller.signal.aborted) return;
-        if (response.status === 401) {
-          setView({ status: 'anonymous' });
-          return;
+    const { signal } = controller;
+    async function load() {
+      if (page === 1) {
+        const hash = window.location.hash;
+        const code = referralCodeFromHash(hash);
+        try {
+          const response = await fetch('/api/referrals/link', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(code === null ? {} : { code }),
+            signal,
+          });
+          if (!response.ok) throw new Error('Referral link unavailable');
+          const result = (await response.json()) as ReferralLinkResult;
+          if (signal.aborted) return;
+          setLink(result);
+          if (
+            code &&
+            (result.status === 'pending' || result.status === 'registered') &&
+            window.location.hash === hash
+          ) {
+            window.history.replaceState(
+              window.history.state,
+              '',
+              window.location.pathname + window.location.search,
+            );
+          }
+        } catch {
+          if (signal.aborted) return;
+          setLink({ status: 'unavailable' });
         }
-        if (!response.ok) throw new Error('Referral overview unavailable');
-        const data = (await response.json()) as ReferralOverview;
-        if (typeof data.enabled !== 'boolean' || !Array.isArray(data.outgoing?.items)) {
-          throw new Error('Invalid referral overview');
+      }
+
+      const response = await fetch(`/api/referrals?page=${page}`, { cache: 'no-store', signal });
+      if (signal.aborted) return;
+      if (response.status === 401) {
+        setView({ status: 'anonymous' });
+        return;
+      }
+      if (!response.ok) throw new Error('Referral overview unavailable');
+      const data = (await response.json()) as ReferralOverview;
+      if (typeof data.enabled !== 'boolean' || !Array.isArray(data.outgoing?.items)) {
+        throw new Error('Invalid referral overview');
+      }
+      if (page === 1 && data.enabled && data.referrerEligible && !data.code) {
+        try {
+          const issued = await fetch('/api/referrals/code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.any([signal, AbortSignal.timeout(4_000)]),
+          });
+          if (issued.ok) {
+            const { code } = (await issued.json()) as { code: string };
+            if (referralCodePattern.test(code)) data.code = code;
+          } else if (!signal.aborted) {
+            const message = await referralError(issued);
+            if (!signal.aborted) setError(message);
+          }
+        } catch {
+          if (!signal.aborted) setError('صدور کد معرفی انجام نشد. دوباره تلاش کنید.');
         }
-        if (!controller.signal.aborted) setView({ status: 'ready', data });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setView({ status: 'error' });
-      });
+      }
+      if (!signal.aborted) setView({ status: 'ready', data });
+    }
+    void load().catch(() => {
+      if (!signal.aborted) setView({ status: 'error' });
+    });
     function signOut() {
       controller.abort();
       write.current?.abort();
@@ -100,18 +142,21 @@ export function ReferralsPanel() {
       setView({ status: 'anonymous' });
       setBusy(null);
       setPage(1);
-      setInput(null);
+      setInput('');
       setError('');
       setNotice('');
     }
     function signIn() {
       setView({ status: 'idle' });
+      setPage(1);
       setRevision((value) => value + 1);
     }
+    window.addEventListener('hashchange', signIn);
     window.addEventListener(AUTHENTICATION_SUCCEEDED_EVENT, signIn);
     window.addEventListener(AUTHENTICATION_ENDED_EVENT, signOut);
     return () => {
       controller.abort();
+      window.removeEventListener('hashchange', signIn);
       window.removeEventListener(AUTHENTICATION_SUCCEEDED_EVENT, signIn);
       window.removeEventListener(AUTHENTICATION_ENDED_EVENT, signOut);
     };
@@ -165,7 +210,7 @@ export function ReferralsPanel() {
             : current,
         );
         setInput('');
-        if (linkedCode)
+        if (referralCodeFromHash(window.location.hash) !== null)
           window.history.replaceState(
             window.history.state,
             '',
@@ -204,6 +249,11 @@ export function ReferralsPanel() {
     return (
       <EmptyState
         title="برای ثبت یا مشاهدهٔ معرفی وارد شوید"
+        description={
+          link.status === 'pending'
+            ? 'لینک دعوت برای بررسی پس از ورود در این مرورگر ذخیره شد.'
+            : link.message
+        }
         action={<Button onClick={openAuthModal}>ورود یا ثبت‌نام</Button>}
       />
     );
@@ -228,9 +278,15 @@ export function ReferralsPanel() {
   const { data } = view;
   const ownCode = data.code;
   const available = data.enabled;
+  function retryLink() {
+    setError('');
+    setView({ status: 'idle' });
+    setPage(1);
+    setRevision((value) => value + 1);
+  }
   const claim = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void submit('claim', (input ?? linkedCode).trim());
+    void submit('claim', input.trim());
   };
 
   return (
@@ -279,7 +335,7 @@ export function ReferralsPanel() {
                 disabled={Boolean(busy)}
                 onClick={() => void submit('code')}
               >
-                دریافت کد معرفی
+                تلاش دوباره برای دریافت کد
               </Button>
             )
           )}
@@ -308,8 +364,27 @@ export function ReferralsPanel() {
                 </ButtonLink>
               )}
             </>
+          ) : available && link.status === 'pending' ? (
+            <div className="space-y-3">
+              <p role="status" className="text-sm">
+                {link.message ?? 'لینک دعوت ذخیره شده و در انتظار ثبت است.'}
+              </p>
+              <Button variant="outline" onClick={retryLink}>
+                تلاش دوباره برای ثبت لینک
+              </Button>
+            </div>
           ) : available ? (
             <form onSubmit={claim} className="space-y-3">
+              {(link.status === 'invalid' || link.status === 'unavailable') && (
+                <p role="status" className="text-sm">
+                  {link.message ?? 'بررسی لینک دعوت انجام نشد.'}
+                </p>
+              )}
+              {link.status === 'unavailable' && (
+                <Button type="button" variant="outline" onClick={retryLink}>
+                  بررسی دوبارهٔ لینک
+                </Button>
+              )}
               <p className="text-sm">
                 کد را پیش از اولین پرداخت قطعی ثبت کنید. مهلت خرید پس از ثبت کد{' '}
                 {persianNumber.format(data.attributionDays)} روز است.
@@ -325,7 +400,7 @@ export function ReferralsPanel() {
                 dir="ltr"
                 maxLength={24}
                 autoComplete="off"
-                value={input ?? linkedCode}
+                value={input}
                 onChange={(event) => setInput(event.currentTarget.value)}
                 required
               />

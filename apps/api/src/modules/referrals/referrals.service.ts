@@ -89,6 +89,16 @@ export class ReferralsService {
     return { available: this.enabled() && (await referralCheckoutAvailable(this.db, userId)) };
   }
 
+  async validateLink(code: string) {
+    if (!this.enabled()) return { valid: false };
+    const inviter = await this.findInviter(this.db, code, this.policy().requireVerifiedPhone);
+    return {
+      valid: Boolean(
+        inviter && (await findQualifyingReferralPurchase(this.db, inviter, new Date())),
+      ),
+    };
+  }
+
   async overview(userId: string, page: number): Promise<ReferralOverviewDto> {
     const now = new Date();
     const [code, incoming, outgoing, purchase] = await Promise.all([
@@ -175,34 +185,21 @@ export class ReferralsService {
         select: { isActive: true, deletedAt: true, phoneVerifiedAt: true, createdAt: true },
       });
       const identity = this.requireIdentity(user, policy.requireVerifiedPhone);
-      const inviter = await tx.referralCode.findUnique({
-        where: { code },
-        select: {
-          userId: true,
-          user: { select: { isActive: true, deletedAt: true, phoneVerifiedAt: true } },
-        },
-      });
-      if (
-        !inviter ||
-        !inviter.user.isActive ||
-        inviter.user.deletedAt ||
-        (policy.requireVerifiedPhone && !inviter.user.phoneVerifiedAt)
-      ) {
-        throw new DomainException(ErrorCode.REFERRAL_INVALID_CODE);
-      }
-      if (inviter.userId === userId) throw new DomainException(ErrorCode.REFERRAL_SELF);
+      const inviterId = await this.findInviter(tx, code, policy.requireVerifiedPhone);
+      if (!inviterId) throw new DomainException(ErrorCode.REFERRAL_INVALID_CODE);
+      if (inviterId === userId) throw new DomainException(ErrorCode.REFERRAL_SELF);
 
       const existing = await tx.referralAttribution.findUnique({
         where: { referredUserId: userId },
         select: { ...historySelect, referrerUserId: true },
       });
       if (existing) {
-        if (existing.referrerUserId !== inviter.userId) {
+        if (existing.referrerUserId !== inviterId) {
           throw new DomainException(ErrorCode.REFERRAL_ALREADY_CLAIMED);
         }
         return received(existing, now);
       }
-      const referrerPurchase = await findQualifyingReferralPurchase(tx, inviter.userId, now);
+      const referrerPurchase = await findQualifyingReferralPurchase(tx, inviterId, now);
       if (!referrerPurchase) {
         throw new DomainException(ErrorCode.REFERRAL_REFERRER_PURCHASE_REQUIRED);
       }
@@ -230,7 +227,7 @@ export class ReferralsService {
       const attribution = await tx.referralAttribution.create({
         data: {
           referredUserId: userId,
-          referrerUserId: inviter.userId,
+          referrerUserId: inviterId,
           referrerPurchaseOrderId: referrerPurchase.id,
           policySnapshot: policy,
           rewardPolicyVersion: rewardPolicy?.version ?? null,
@@ -241,6 +238,28 @@ export class ReferralsService {
       });
       return received(attribution, now);
     });
+  }
+
+  private async findInviter(
+    db: Prisma.TransactionClient,
+    code: string,
+    requireVerifiedPhone: boolean,
+  ) {
+    const inviter = await db.referralCode.findUnique({
+      where: { code },
+      select: {
+        userId: true,
+        user: { select: { isActive: true, deletedAt: true, phoneVerifiedAt: true } },
+      },
+    });
+    if (
+      !inviter?.user.isActive ||
+      inviter.user.deletedAt ||
+      (requireVerifiedPhone && !inviter.user.phoneVerifiedAt)
+    ) {
+      return null;
+    }
+    return inviter.userId;
   }
 
   private requireIdentity<T extends Identity>(user: T | null, requireVerifiedPhone: boolean): T {

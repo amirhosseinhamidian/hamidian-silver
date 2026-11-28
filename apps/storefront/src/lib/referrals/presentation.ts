@@ -35,6 +35,11 @@ export type ReferralOverview = {
   outgoing: { items: ReferralHistoryItem[]; page: number; hasMore: boolean };
 };
 
+export type ReferralLinkResult = {
+  status: 'none' | 'pending' | 'registered' | 'invalid' | 'unavailable';
+  message?: string;
+};
+
 const messages: Record<string, string> = {
   REFERRAL_DISABLED: 'ثبت معرفی در حال حاضر فعال نیست.',
   REFERRAL_INVALID_CODE: 'این کد معرفی معتبر نیست.',
@@ -48,18 +53,25 @@ const messages: Record<string, string> = {
   BAD_REQUEST: 'کد معرفی را کامل و بدون فاصله وارد کنید.',
 };
 
-export async function referralError(response: Response) {
-  if (response.status === 429) return 'تعداد درخواست‌ها زیاد است. چند دقیقه بعد دوباره تلاش کنید.';
+export async function referralErrorCode(response: Response) {
   const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
-  const code = body?.error?.code;
+  return body?.error?.code;
+}
+
+export function referralErrorMessage(code?: string) {
   return code && Object.hasOwn(messages, code)
     ? messages[code]
     : 'نتیجهٔ درخواست مشخص نیست. وضعیت معرفی را بررسی کنید و دوباره تلاش کنید.';
 }
 
+export async function referralError(response: Response) {
+  if (response.status === 429) return 'تعداد درخواست‌ها زیاد است. چند دقیقه بعد دوباره تلاش کنید.';
+  return referralErrorMessage(await referralErrorCode(response));
+}
+
 export function referralCodeFromHash(hash: string) {
   const code = new URLSearchParams(hash.slice(1)).get('code');
-  return code && referralCodePattern.test(code) ? code : '';
+  return code === null || referralCodePattern.test(code) ? code : '';
 }
 
 export function referralLink(code: string) {

@@ -35,6 +35,11 @@ export class IssuedReferralCodeDto {
   code!: string;
 }
 
+export class ReferralLinkValidityDto {
+  @ApiProperty()
+  valid!: boolean;
+}
+
 export class ReferralHistoryItemDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;

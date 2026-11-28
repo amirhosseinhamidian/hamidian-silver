@@ -2,6 +2,7 @@ import type { components } from '@hamidian/contracts';
 import { cookies } from 'next/headers';
 
 import { createServerApiClient } from '@/lib/api/server-client';
+import { claimReferralLinkAfterLogin } from '@/lib/referrals/bff';
 
 import {
   createClearedSessionCookieOptions,
@@ -79,6 +80,7 @@ export async function verifyOtp(request: Request): Promise<Response> {
   }
 
   await setSessionCookie(data.accessToken, data.expiresAt);
+  await claimReferralLinkAfterLogin(request, data.accessToken);
 
   return Response.json(toBrowserLoginResponse(data));
 }

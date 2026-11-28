@@ -3972,6 +3972,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/referrals/link/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReferralsController_validateLink_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/referrals/code": {
         parameters: {
             query?: never;
@@ -8845,6 +8861,9 @@ export interface components {
         };
         ReferralCheckoutAvailabilityDto: {
             available: boolean;
+        };
+        ReferralLinkValidityDto: {
+            valid: boolean;
         };
         IssuedReferralCodeDto: {
             code: string;
@@ -17108,6 +17127,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferralCheckoutAvailabilityDto"];
+                };
+            };
+        };
+    };
+    ReferralsController_validateLink_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralClaimDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralLinkValidityDto"];
                 };
             };
         };

@@ -10965,6 +10965,37 @@
         ]
       }
     },
+    "/api/v1/referrals/link/validate": {
+      "post": {
+        "operationId": "ReferralsController_validateLink_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralLinkValidityDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Referrals"
+        ]
+      }
+    },
     "/api/v1/referrals/code": {
       "post": {
         "operationId": "ReferralsController_issueCode_v1",
@@ -29480,6 +29511,17 @@
         },
         "required": [
           "available"
+        ]
+      },
+      "ReferralLinkValidityDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid"
         ]
       },
       "IssuedReferralCodeDto": {

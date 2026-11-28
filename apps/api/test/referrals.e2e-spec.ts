@@ -56,14 +56,30 @@ it('stores one attribution before first payment, confirms it once and never gran
     const oldCode = await db.referralCode.create({
       data: { userId: expired.id, code: 'ABCDEFGHIJKLMNOPQRSTUVWX' },
     });
+    await expect(referrals.validateLink(oldCode.code)).resolves.toEqual({ valid: false });
     await expect(referrals.claim(buyer.id, oldCode.code)).rejects.toMatchObject({
       code: 'REFERRAL_REFERRER_PURCHASE_REQUIRED',
     });
-    const firstPurchase = await seedReferralPurchase(db, first.id);
+    const historicalDate = new Date(+before - 365 * day);
+    await db.user.update({ where: { id: first.id }, data: { createdAt: historicalDate } });
+    const firstPurchase = await seedReferralPurchase(db, first.id, historicalDate);
     const secondPurchase = await seedReferralPurchase(db, second.id);
-    const firstCode = await referrals.issueCode(first.id);
+    await expect(referrals.overview(first.id, 1)).resolves.toMatchObject({
+      referrerEligible: true,
+      code: null,
+    });
+    const [firstCode, parallelCode] = await Promise.all([
+      referrals.issueCode(first.id),
+      referrals.issueCode(first.id),
+    ]);
+    expect(parallelCode).toEqual(firstCode);
+    await expect(db.referralCode.count({ where: { userId: first.id } })).resolves.toBe(1);
     const secondCode = await referrals.issueCode(second.id);
     expect(firstCode.code).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    await expect(referrals.validateLink(firstCode.code)).resolves.toEqual({ valid: true });
+    await expect(referrals.validateLink('xxxxxxxxxxxxxxxxxxxxxxxx')).resolves.toEqual({
+      valid: false,
+    });
     await expect(referrals.issueCode(first.id)).resolves.toEqual(firstCode);
     await expect(referrals.claim(first.id, firstCode.code)).rejects.toMatchObject({
       code: 'REFERRAL_SELF',
