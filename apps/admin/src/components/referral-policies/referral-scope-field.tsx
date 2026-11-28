@@ -10,6 +10,7 @@ import { useCampaignSelection } from '@/lib/campaigns/campaign-selection';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 type Scope = { id: string; name: string };
+const scopeLabels = { category: 'دسته', campaign: 'کمپین', product: 'کالا' };
 
 export function ReferralScopeField({
   name,
@@ -20,7 +21,7 @@ export function ReferralScopeField({
 }: Readonly<{
   name: string;
   label: string;
-  kind: 'category' | 'campaign';
+  kind: keyof typeof scopeLabels;
   values?: readonly string[];
   max?: number;
 }>) {
@@ -69,7 +70,7 @@ export function ReferralScopeField({
         </ul>
       )}
       {selected.length < max && (
-        <FormField id={id} label={`جست‌وجوی ${kind === 'category' ? 'دسته' : 'کمپین'} با نام`}>
+        <FormField id={id} label={`جست‌وجوی ${scopeLabels[kind]} با نام`}>
           {(props) => (
             <Input
               {...props}

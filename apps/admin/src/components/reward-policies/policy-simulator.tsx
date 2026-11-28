@@ -37,17 +37,17 @@ type Result =
   { mode: 'basket'; value: PolicyBasketResult } | { mode: 'history'; value: PolicyHistoryResult };
 
 export function PolicySimulator({
-  activeVersion,
+  initialVersion,
   versions,
   canWrite,
 }: {
-  activeVersion: number | null;
+  initialVersion: number | null;
   versions: readonly number[];
   canWrite: boolean;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('basket');
-  const [versionInput, setVersionInput] = useState(() => String(activeVersion ?? ''));
+  const [versionInput, setVersionInput] = useState(() => String(initialVersion ?? ''));
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -136,7 +136,7 @@ export function PolicySimulator({
       <Card title="ورودی شبیه‌سازی">
         <form
           onSubmit={submit}
-          onReset={() => setVersionInput(String(activeVersion ?? ''))}
+          onReset={() => setVersionInput(String(initialVersion ?? ''))}
           className="space-y-5"
         >
           <div className="grid gap-3 sm:grid-cols-2">

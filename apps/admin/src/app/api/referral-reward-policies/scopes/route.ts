@@ -16,11 +16,11 @@ export async function GET(request: Request) {
   const q = query.get('q')?.trim();
   const ids = query.get('ids');
   if (
-    (kind !== 'category' && kind !== 'campaign') ||
+    (kind !== 'category' && kind !== 'campaign' && kind !== 'product') ||
     (!q && !ids) ||
     (q && ids) ||
     (q && q.length > 80) ||
-    (ids && ids.length > 1849)
+    (ids && ids.length > (kind === 'product' ? 3699 : 1849))
   ) {
     return Response.json(null, { status: 400, headers });
   }

@@ -1,5 +1,7 @@
 import type { components } from '@hamidian/contracts';
 import { cookies } from 'next/headers';
+import { PurchasePolicyEditor } from '@/components/reward-policies/purchase-policy-editor';
+import { PurchasePolicyRules } from '@/components/reward-policies/purchase-policy-rules';
 import { RewardActivationTimingForm } from '@/components/reward-policies/reward-activation-timing-form';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -8,13 +10,8 @@ import { Card } from '@/components/ui/card';
 import { requireAdminSession } from '@/lib/auth/session';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { readJsonResponse, requestAdminCatalog } from '@/lib/catalog/catalog-api';
-import {
-  formatAdminDateTime,
-  formatAdminInteger,
-  formatAdminToman,
-} from '@/lib/presentation/formatters';
+import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import { parseRewardActivationTiming } from '@/lib/reward-policies/activation-timing';
-import { purchaseRanks } from '@/lib/reward-policies/referral-reward-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,17 +25,23 @@ async function loadPolicy<T>(token: string | undefined, path: string): Promise<T
   }
 }
 
-const rate = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 2 });
-
-export default async function RewardPoliciesPage() {
+export default async function RewardPoliciesPage({
+  searchParams,
+}: Readonly<{
+  searchParams: Promise<{ base?: string }>;
+}>) {
   const user = await requireAdminSession({
     permissions: ['finance.read'],
     returnTo: '/reward-policies',
   });
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const [state, rawTiming] = await Promise.all([
+  const canWrite = user.permissions.includes('finance.write');
+  const base = (await searchParams).base ?? '';
+  const copyVersion = canWrite && /^[1-9]\d{0,9}$/.test(base) && Number(base) <= 2_147_483_647;
+  const [state, rawTiming, selected] = await Promise.all([
     loadPolicy<components['schemas']['ActiveRewardPolicyDto']>(token, 'active'),
     loadPolicy<unknown>(token, 'activation-timing'),
+    copyVersion ? loadPolicy<components['schemas']['RewardPolicyDetailDto']>(token, base) : null,
   ]);
   const timing = parseRewardActivationTiming(rawTiming);
   const policy = state?.policy;
@@ -70,41 +73,12 @@ export default async function RewardPoliciesPage() {
               <span>نسخهٔ {formatAdminInteger(policy.version)}</span>
               {policy.effectiveAt && <span>از {formatAdminDateTime(policy.effectiveAt)}</span>}
             </div>
-            {policy.definition.grantRules.length ? (
-              <ul className="divide-y divide-[var(--admin-color-border)] text-sm">
-                {policy.definition.grantRules.map((rule) => (
-                  <li key={rule.code} className="flex flex-wrap items-center gap-2 py-2">
-                    <span>
-                      {purchaseRanks.find(({ value }) => value === rule.purchaseRank)?.label}
-                    </span>
-                    <strong>
-                      {rule.method === 'PERCENT'
-                        ? rate.format(rule.value / 10_000)
-                        : formatAdminToman(rule.value)}
-                    </strong>
-                    <span>از {formatAdminToman(rule.minimumToman)}</span>
-                    {rule.maximumExclusiveToman != null && (
-                      <span>تا کمتر از {formatAdminToman(rule.maximumExclusiveToman)}</span>
-                    )}
-                    <span>سقف {formatAdminToman(rule.capToman)}</span>
-                    {!rule.enabled && <Badge tone="neutral">قانون غیرفعال</Badge>}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm">قانون کسب پاداش در این نسخه ثبت نشده است.</p>
-            )}
-            <p className="text-sm">
-              بودجهٔ ماهانهٔ پاداش {formatAdminToman(policy.definition.budget.rewardPerPeriodToman)}
-            </p>
+            <PurchasePolicyRules definition={policy.definition} />
           </div>
         )}
       </Card>
       {timing ? (
-        <RewardActivationTimingForm
-          initialTiming={timing}
-          canWrite={user.permissions.includes('finance.write')}
-        />
+        <RewardActivationTimingForm initialTiming={timing} canWrite={canWrite} />
       ) : (
         <Alert
           tone="danger"
@@ -116,6 +90,15 @@ export default async function RewardPoliciesPage() {
         >
           دریافت تنظیمات پاداش خرید انجام نشد.
         </Alert>
+      )}
+      {copyVersion && !selected && (
+        <Alert tone="danger">دریافت نسخهٔ مبنای پیش‌نویس انجام نشد.</Alert>
+      )}
+      {state && canWrite && (!copyVersion || selected) && (
+        <PurchasePolicyEditor
+          key={selected?.version ?? policy?.version ?? 'empty'}
+          initial={selected ?? policy ?? undefined}
+        />
       )}
     </main>
   );

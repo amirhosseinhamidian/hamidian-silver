@@ -96,14 +96,23 @@ export class ReferralRewardPoliciesService {
     const ids = query.ids?.split(',');
     if ((query.q === undefined) === (ids === undefined))
       throw new BadRequestException('Provide either a search term or selected identifiers.');
+    const maxIds = query.kind === 'product' ? 100 : 50;
+    if (ids && ids.length > maxIds) throw new BadRequestException('Too many selected identifiers.');
     if (!input && !ids) return [];
     const name = { contains: input?.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } as const;
     const match = ids ? { id: { in: ids } } : { OR: [{ name }, { slug: name }] };
     const base = {
-      take: ids ? 50 : 20,
+      take: ids ? maxIds : 20,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true },
     } as const;
+    if (query.kind === 'product') {
+      return this.db.product.findMany({
+        ...base,
+        orderBy: [...base.orderBy],
+        where: { ...match, ...(ids ? {} : { status: 'ACTIVE', deletedAt: null }) },
+      });
+    }
     if (query.kind === 'category') {
       return this.db.category.findMany({
         ...base,

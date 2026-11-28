@@ -7286,8 +7286,10 @@ export interface components {
             priority: number;
             minimumToman: number;
             maximumExclusiveToman?: number | null;
-            capToman: number;
-            rateBps: number;
+            capToman: number | null;
+            rateBps: number | null;
+            /** @default 0 */
+            minimumAvailableToman: number;
         };
         RewardPolicyDefinitionDto: {
             enabled: boolean;
@@ -17192,9 +17194,9 @@ export interface operations {
     ReferralRewardPoliciesController_scopes_v1: {
         parameters: {
             query: {
-                kind: "category" | "campaign";
+                kind: "category" | "campaign" | "product";
                 q?: string;
-                /** @description Comma-separated UUIDs for existing selections */
+                /** @description Comma-separated UUIDs for up to 50 categories or campaigns, or 100 products */
                 ids?: string;
             };
             header?: never;

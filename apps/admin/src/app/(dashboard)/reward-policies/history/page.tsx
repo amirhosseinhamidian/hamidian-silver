@@ -1,4 +1,6 @@
 import { cookies } from 'next/headers';
+import { PurchasePolicyPublish } from '@/components/reward-policies/purchase-policy-publish';
+import { PurchasePolicyRules } from '@/components/reward-policies/purchase-policy-rules';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -16,7 +18,7 @@ export default async function RewardPolicyHistory({
 }: Readonly<{
   searchParams: Promise<{ page?: string; version?: string }>;
 }>) {
-  await requireAdminSession({ permissions: ['finance.read'], returnTo: path });
+  const user = await requireAdminSession({ permissions: ['finance.read'], returnTo: path });
   const query = await searchParams;
   const requested = Number(query.page);
   const page = Number.isInteger(requested) && requested >= 1 && requested <= 10_000 ? requested : 1;
@@ -47,28 +49,55 @@ export default async function RewardPolicyHistory({
       {selected && (
         <Card title={`تنظیمات نسخهٔ ${formatAdminInteger(version)}`} id="version-detail">
           {detail ? (
-            <dl className="grid gap-2 text-sm sm:grid-cols-2">
-              <dt>صدور پاداش</dt>
-              <dd>{detail.definition.enabled ? 'فعال' : 'غیرفعال'}</dd>
-              <dt>زمان فعال‌سازی</dt>
-              <dd>
-                {(detail.definition.activationDelayDays ?? 7) === 0
-                  ? 'بلافاصله پس از تحویل'
-                  : `${formatAdminInteger(detail.definition.activationDelayDays ?? 7)} روز پس از تحویل`}
-              </dd>
-              <dt>مهلت مصرف</dt>
-              <dd>{formatAdminInteger(detail.definition.expiryDays)} روز پس از صدور</dd>
-              <dt>زمان اثرگذاری</dt>
-              <dd>{detail.effectiveAt ? formatAdminDateTime(detail.effectiveAt) : 'پیش‌نویس'}</dd>
-              {detail.publishedById && (
-                <>
-                  <dt>شناسهٔ منتشرکننده</dt>
-                  <dd>
-                    <bdi>{detail.publishedById}</bdi>
-                  </dd>
-                </>
+            <div className="space-y-3">
+              <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                <dt>صدور پاداش</dt>
+                <dd>{detail.definition.enabled ? 'فعال' : 'غیرفعال'}</dd>
+                <dt>زمان فعال‌سازی</dt>
+                <dd>
+                  {(detail.definition.activationDelayDays ?? 7) === 0
+                    ? 'بلافاصله پس از تحویل'
+                    : `${formatAdminInteger(detail.definition.activationDelayDays ?? 7)} روز پس از تحویل`}
+                </dd>
+                <dt>مهلت مصرف</dt>
+                <dd>{formatAdminInteger(detail.definition.expiryDays)} روز پس از صدور</dd>
+                <dt>زمان اثرگذاری</dt>
+                <dd>{detail.effectiveAt ? formatAdminDateTime(detail.effectiveAt) : 'پیش‌نویس'}</dd>
+                {detail.publishedById && (
+                  <>
+                    <dt>شناسهٔ منتشرکننده</dt>
+                    <dd>
+                      <bdi>{detail.publishedById}</bdi>
+                    </dd>
+                  </>
+                )}
+              </dl>
+              <PurchasePolicyRules definition={detail.definition} />
+              {user.permissions.includes('finance.write') && (
+                <ButtonLink
+                  href={`/reward-policies?base=${detail.version}#purchase-policy-draft`}
+                  variant="outline"
+                  size="sm"
+                >
+                  ساخت پیش‌نویس از این نسخه
+                </ButtonLink>
               )}
-            </dl>
+              {!detail.publishedAt && user.permissions.includes('finance.write') ? (
+                <PurchasePolicyPublish
+                  key={detail.version}
+                  version={detail.version}
+                  effectiveAt={detail.requestedEffectiveAt}
+                />
+              ) : (
+                <ButtonLink
+                  href={`/reward-policies/simulator?version=${detail.version}`}
+                  variant="outline"
+                  size="sm"
+                >
+                  شبیه‌سازی این نسخه
+                </ButtonLink>
+              )}
+            </div>
           ) : (
             <Alert tone="danger">دریافت جزئیات نسخه انجام نشد.</Alert>
           )}

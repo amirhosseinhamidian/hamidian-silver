@@ -11090,7 +11090,8 @@
               "type": "string",
               "enum": [
                 "category",
-                "campaign"
+                "campaign",
+                "product"
               ]
             }
           },
@@ -11108,10 +11109,10 @@
             "name": "ids",
             "required": false,
             "in": "query",
-            "description": "Comma-separated UUIDs for existing selections",
+            "description": "Comma-separated UUIDs for up to 50 categories or campaigns, or 100 products",
             "schema": {
-              "maxLength": 1849,
-              "pattern": "^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}(?:,[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}){0,49}$",
+              "maxLength": 3699,
+              "pattern": "^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}(?:,[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}){0,99}$",
               "type": "string"
             }
           }
@@ -23008,13 +23009,21 @@
           },
           "capToman": {
             "type": "number",
-            "minimum": 1,
+            "nullable": true,
+            "minimum": 0,
             "maximum": 2147483647
           },
           "rateBps": {
             "type": "number",
-            "minimum": 1,
+            "nullable": true,
+            "minimum": 0,
             "maximum": 10000
+          },
+          "minimumAvailableToman": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "default": 0
           }
         },
         "required": [

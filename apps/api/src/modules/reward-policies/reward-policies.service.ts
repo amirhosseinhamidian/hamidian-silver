@@ -220,7 +220,6 @@ export class RewardPoliciesService {
     input: CreateRewardPolicyDto,
     actorUserId: string,
   ): Promise<RewardPolicyDetailDto> {
-    validate(() => validateRewardPolicy(input.definition));
     const requestedEffectiveAt = input.requestedEffectiveAt
       ? new Date(input.requestedEffectiveAt)
       : null;
@@ -228,18 +227,26 @@ export class RewardPoliciesService {
       throw new BadRequestException('Enter a valid effective time.');
     const definition = JSON.parse(JSON.stringify(input.definition)) as Prisma.InputJsonObject;
     return this.db.$transaction(async (tx) => {
-      const inserted = await tx.rewardPolicyVersion.createMany({
-        data: {
-          requestId: input.requestId,
-          createdById: actorUserId,
-          definition,
-          requestedEffectiveAt,
-        },
-        skipDuplicates: true,
-      });
-      const policy = await tx.rewardPolicyVersion.findUniqueOrThrow({
+      let policy = await tx.rewardPolicyVersion.findUnique({
         where: { requestId: input.requestId },
       });
+      let created = false;
+      if (!policy) {
+        validate(() => validateRewardPolicy(input.definition));
+        const inserted = await tx.rewardPolicyVersion.createMany({
+          data: {
+            requestId: input.requestId,
+            createdById: actorUserId,
+            definition,
+            requestedEffectiveAt,
+          },
+          skipDuplicates: true,
+        });
+        created = inserted.count > 0;
+        policy = await tx.rewardPolicyVersion.findUniqueOrThrow({
+          where: { requestId: input.requestId },
+        });
+      }
       if (
         policy.createdById !== actorUserId ||
         policy.requestedEffectiveAt?.valueOf() !== requestedEffectiveAt?.valueOf() ||
@@ -247,10 +254,10 @@ export class RewardPoliciesService {
       )
         throw new ConflictException('This draft request was already used with different values.');
       return attachHumanAuditEvent(detail(policy), {
-        title: inserted.count ? 'پیش‌نویس سیاست اعتبار ثبت شد.' : 'پیش‌نویس قبلی بازیابی شد.',
+        title: created ? 'پیش‌نویس سیاست اعتبار ثبت شد.' : 'پیش‌نویس قبلی بازیابی شد.',
         operationType: 'CREATE',
         entityName: String(policy.version),
-        changes: inserted.count
+        changes: created
           ? [{ field: 'version', label: 'نسخهٔ سیاست', before: null, after: policy.version }]
           : [],
       });
@@ -266,7 +273,9 @@ export class RewardPoliciesService {
       if (!locked) throw new NotFoundException('Reward policy version not found.');
       const policy = await tx.rewardPolicyVersion.findUniqueOrThrow({ where: { version } });
       if (policy.publishedAt) return detail(policy);
-      await this.validateEligibilityReferences(tx, definitionOf(policy));
+      const definition = definitionOf(policy);
+      validate(() => validateRewardPolicy(definition));
+      await this.validateEligibilityReferences(tx, definition);
       const [{ now }] = await tx.$queryRaw<Array<{ now: Date }>>`
         SELECT clock_timestamp()::timestamptz(3) AS now
       `;

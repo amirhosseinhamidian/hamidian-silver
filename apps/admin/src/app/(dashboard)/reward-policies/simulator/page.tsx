@@ -30,10 +30,15 @@ async function loadResource(path: string, token?: string) {
 export default async function PolicySimulatorPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<{ page?: string | string[]; version?: string | string[] }>;
 }) {
   const user = await requireAdminSession({ permissions: ['finance.read'], returnTo: route });
-  const rawPage = (await searchParams).page;
+  const { page: rawPage, version: rawVersion } = await searchParams;
+  const parsedVersion = Number(typeof rawVersion === 'string' ? rawVersion : undefined);
+  const selectedVersion =
+    Number.isInteger(parsedVersion) && parsedVersion > 0 && parsedVersion <= 2_147_483_647
+      ? parsedVersion
+      : null;
   const parsed = Number(Array.isArray(rawPage) ? rawPage[0] : rawPage);
   const page = Number.isInteger(parsed) && parsed >= 1 && parsed <= 10000 ? parsed : 1;
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
@@ -70,7 +75,8 @@ export default async function PolicySimulatorPage({
         </ButtonLink>
       </header>
       <PolicySimulator
-        activeVersion={timing?.policyVersion ?? null}
+        key={selectedVersion ?? 'active'}
+        initialVersion={selectedVersion ?? timing?.policyVersion ?? null}
         versions={versions}
         canWrite={user.permissions.includes('finance.write')}
       />

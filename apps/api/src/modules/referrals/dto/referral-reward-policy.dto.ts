@@ -165,9 +165,9 @@ export class ReferralPolicyVersionParamDto {
 }
 
 export class ReferralScopeQueryDto {
-  @ApiProperty({ enum: ['category', 'campaign'] })
-  @IsIn(['category', 'campaign'])
-  kind!: 'category' | 'campaign';
+  @ApiProperty({ enum: ['category', 'campaign', 'product'] })
+  @IsIn(['category', 'campaign', 'product'])
+  kind!: 'category' | 'campaign' | 'product';
 
   @ApiPropertyOptional({ minLength: 1, maxLength: 80 })
   @IsOptional()
@@ -177,13 +177,13 @@ export class ReferralScopeQueryDto {
   q?: string;
 
   @ApiPropertyOptional({
-    description: 'Comma-separated UUIDs for existing selections',
-    maxLength: 1849,
+    description: 'Comma-separated UUIDs for up to 50 categories or campaigns, or 100 products',
+    maxLength: 3699,
   })
   @IsOptional()
   @IsString()
   @Matches(
-    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}(?:,[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}){0,49}$/i,
+    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}(?:,[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}){0,99}$/i,
   )
   ids?: string;
 }

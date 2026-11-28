@@ -97,6 +97,35 @@ it('authorizes policy publication and previews immutable versions across an effe
     const draft = { requestId: randomUUID(), definition };
     await api.get(root).expect(401);
     await api.post(root).set('x-test-role', 'reader').send(draft).expect(403);
+    const redemption = {
+      code: 'open',
+      enabled: true,
+      priority: 10,
+      minimumToman: 0,
+      capToman: null,
+      rateBps: null,
+      minimumAvailableToman: 500_000,
+    };
+    await api
+      .post(root)
+      .set('x-test-role', 'writer')
+      .send({
+        requestId: randomUUID(),
+        definition: {
+          ...definition,
+          redemptionBands: [redemption, { ...redemption, code: 'overlap', priority: 20 }],
+        },
+      })
+      .expect(400);
+    const limits = await api
+      .post(root)
+      .set('x-test-role', 'writer')
+      .send({
+        requestId: randomUUID(),
+        definition: { ...definition, redemptionBands: [redemption] },
+      })
+      .expect(201);
+    expect(limits.body.definition.redemptionBands).toEqual([redemption]);
     await api
       .post(root)
       .set('x-test-role', 'writer')

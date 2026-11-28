@@ -4,6 +4,7 @@ import type {
   RewardEligibilityDto,
   RewardGrantRuleDto,
   RewardPolicyDefinitionDto,
+  RewardRedemptionBandDto,
   RewardSampleLineDto,
   RewardSimulationDto,
   SimulateRewardPolicyDto,
@@ -13,9 +14,12 @@ const basisPointsPerUnit = 10_000;
 
 export class RewardPolicyValidationError extends Error {}
 
-function validateBands<T extends RewardBandDto>(
+type PolicyRange = Omit<RewardBandDto, 'capToman'>;
+
+function validateBands<T extends PolicyRange>(
   bands: readonly T[],
   shareAudience: (left: T, right: T) => boolean,
+  overlapMessage: (code: string) => string,
 ) {
   const codes = new Set<string>();
   const enabled: T[] = [];
@@ -28,15 +32,11 @@ function validateBands<T extends RewardBandDto>(
     if (!band.enabled) continue;
     const overlaps = enabled.some(
       (other) =>
-        band.priority === other.priority &&
         shareAudience(band, other) &&
         band.minimumToman < (other.maximumExclusiveToman ?? Infinity) &&
         other.minimumToman < (band.maximumExclusiveToman ?? Infinity),
     );
-    if (overlaps)
-      throw new RewardPolicyValidationError(
-        `Rule ${band.code} overlaps another enabled rule at the same priority.`,
-      );
+    if (overlaps) throw new RewardPolicyValidationError(overlapMessage(band.code));
     enabled.push(band);
   }
 }
@@ -45,11 +45,17 @@ export function validateRewardPolicy(policy: RewardPolicyDefinitionDto) {
   validateBands(
     policy.grantRules,
     (left, right) =>
-      left.purchaseRank === 'ANY' ||
-      right.purchaseRank === 'ANY' ||
-      left.purchaseRank === right.purchaseRank,
+      left.priority === right.priority &&
+      (left.purchaseRank === 'ANY' ||
+        right.purchaseRank === 'ANY' ||
+        left.purchaseRank === right.purchaseRank),
+    (code) => `Rule ${code} overlaps another enabled rule at the same priority.`,
   );
-  validateBands(policy.redemptionBands, () => true);
+  validateBands(
+    policy.redemptionBands,
+    () => true,
+    () => 'بازهٔ دو پلکان فعال مصرف هم‌پوشانی دارد. کف و مرز بالای بازه‌ها را بررسی کنید.',
+  );
   if (
     policy.grantRules.some((rule) => rule.method === 'PERCENT' && rule.value > basisPointsPerUnit)
   )
@@ -61,7 +67,7 @@ export function validateRewardPolicy(policy: RewardPolicyDefinitionDto) {
     throw new RewardPolicyValidationError('An enabled policy needs at least one enabled rule.');
 }
 
-function applicableBand<T extends RewardBandDto>(bands: readonly T[], amount: number): T | null {
+function applicableBand<T extends PolicyRange>(bands: readonly T[], amount: number): T | null {
   if (amount <= 0) return null;
   let selected: T | null = null;
   for (const band of bands) {
@@ -99,6 +105,22 @@ function remaining(limit: number, used: number) {
   return Math.max(0, limit - used);
 }
 
+function redemptionLimit(
+  band: RewardRedemptionBandDto,
+  netToman: number,
+  availableToman: number,
+  payableCapToman: number,
+) {
+  if (availableToman < (band.minimumAvailableToman ?? 0)) return 0;
+  return Math.min(
+    availableToman,
+    netToman,
+    band.capToman ?? netToman,
+    band.rateBps == null ? netToman : percentage(netToman, band.rateBps),
+    payableCapToman,
+  );
+}
+
 export function calculateRedemption(
   policy: RewardPolicyDefinitionDto,
   lines: readonly Pick<
@@ -120,12 +142,7 @@ export function calculateRedemption(
     redemptionBaseToman,
     bandCode: band?.code ?? null,
     maximumToman: band
-      ? Math.min(
-          availableCreditToman,
-          band.capToman,
-          percentage(redemptionBaseToman, band.rateBps),
-          campaignCapToman,
-        )
+      ? redemptionLimit(band, redemptionBaseToman, availableCreditToman, campaignCapToman)
       : 0,
   };
 }

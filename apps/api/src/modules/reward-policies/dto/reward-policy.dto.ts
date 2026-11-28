@@ -73,7 +73,7 @@ export class RewardEligibilityDto {
   excludedProductIds!: string[];
 }
 
-export class RewardBandDto {
+class RewardRangeDto {
   @ApiProperty({ maxLength: 40 })
   @Type(() => Object)
   @IsString()
@@ -96,7 +96,9 @@ export class RewardBandDto {
   @Min(1)
   @Max(TOMAN_INT_MAX)
   maximumExclusiveToman?: number | null;
+}
 
+export class RewardBandDto extends RewardRangeDto {
   @Integer(1)
   capToman!: number;
 }
@@ -114,9 +116,21 @@ export class RewardGrantRuleDto extends RewardBandDto {
   value!: number;
 }
 
-export class RewardRedemptionBandDto extends RewardBandDto {
-  @Integer(1, 10_000)
-  rateBps!: number;
+export class RewardRedemptionBandDto extends RewardRangeDto {
+  @ApiProperty({ type: Number, nullable: true, minimum: 0, maximum: TOMAN_INT_MAX })
+  @ValidateIf((_object, value) => value !== null)
+  @Integer()
+  capToman!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true, minimum: 0, maximum: 10_000 })
+  @ValidateIf((_object, value) => value !== null)
+  @Integer(0, 10_000)
+  rateBps!: number | null;
+
+  @ApiPropertyOptional({ type: Number, minimum: 0, maximum: TOMAN_INT_MAX, default: 0 })
+  @ValidateIf((_object, value) => value !== undefined)
+  @Integer()
+  minimumAvailableToman?: number;
 }
 
 export class RewardBudgetDto {

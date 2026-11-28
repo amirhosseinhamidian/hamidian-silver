@@ -1,6 +1,14 @@
 import { TOMAN_INT_MAX } from '../../common/toman';
-import type { RewardPolicyDefinitionDto, SimulateRewardPolicyDto } from './dto/reward-policy.dto';
-import { calculateRewardPolicy, validateRewardPolicy } from './reward-policy-engine';
+import type {
+  RewardPolicyDefinitionDto,
+  RewardRedemptionBandDto,
+  SimulateRewardPolicyDto,
+} from './dto/reward-policy.dto';
+import {
+  calculateRedemption,
+  calculateRewardPolicy,
+  validateRewardPolicy,
+} from './reward-policy-engine';
 
 const normalProduct = '456886e4-7a4c-4cb4-90c2-eed836202d31';
 const excludedProduct = '3e40752a-572d-4c0c-a1d8-29202aa91447';
@@ -138,6 +146,62 @@ describe('reward policy calculator', () => {
       redemptionBandCode: code,
       maxRedemptionToman: limit,
     });
+  });
+
+  it('rejects overlapping active redemption bands regardless of priority while retaining legacy evaluation', () => {
+    const first = policy.redemptionBands[0];
+    const overlap = { ...first, code: 'overlap', priority: 90, capToman: 40_000 };
+    const definition = { ...policy, redemptionBands: [first, overlap] };
+    expect(() => validateRewardPolicy(definition)).toThrow('هم‌پوشانی');
+    expect(() =>
+      validateRewardPolicy({
+        ...definition,
+        redemptionBands: [first, { ...overlap, enabled: false }],
+      }),
+    ).not.toThrow();
+    expect(calculateRewardPolicy(1, definition, sample(4_000_000))).toMatchObject({
+      redemptionBandCode: 'overlap',
+      maxRedemptionToman: 40_000,
+    });
+  });
+
+  it('distinguishes zero from unlimited and caps by active balance, eligible merchandise and payable amount', () => {
+    const baseBand = {
+      ...policy.redemptionBands[0],
+      rateBps: null,
+      capToman: null,
+      minimumAvailableToman: 500_000,
+    };
+    const [line] = sample(4_000_000).lines;
+    const lines = [
+      { ...line, directDiscountToman: 200_000 },
+      { ...line, productId: excludedProduct },
+    ];
+    const quote = (
+      balance: number,
+      payableCap: number,
+      limits: Partial<RewardRedemptionBandDto> = {},
+    ) =>
+      calculateRedemption(
+        { ...policy, redemptionBands: [{ ...baseBand, ...limits }] },
+        lines,
+        false,
+        balance,
+        payableCap,
+      );
+    expect(quote(499_999, 8_000_000)).toMatchObject({
+      redemptionBaseToman: 3_800_000,
+      maximumToman: 0,
+    });
+    expect(quote(500_000, 8_000_000)).toMatchObject({ maximumToman: 500_000 });
+    expect(quote(10_000_000, 8_000_000)).toMatchObject({ maximumToman: 3_800_000 });
+    expect(quote(10_000_000, 300_000)).toMatchObject({ maximumToman: 300_000 });
+    expect(quote(10_000_000, 8_000_000, { rateBps: 500 })).toMatchObject({ maximumToman: 190_000 });
+    expect(quote(10_000_000, 8_000_000, { capToman: 700_000 })).toMatchObject({
+      maximumToman: 700_000,
+    });
+    expect(quote(10_000_000, 8_000_000, { rateBps: 0 })).toMatchObject({ maximumToman: 0 });
+    expect(quote(10_000_000, 8_000_000, { capToman: 0 })).toMatchObject({ maximumToman: 0 });
   });
 
   it('caps the second purchase and selects the first and repeat rules separately', () => {
