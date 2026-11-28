@@ -205,6 +205,31 @@ it('expires only uncommitted credit, recovers failed reservations, and reports b
     const afterNowruz = await reports.dashboard(new Date('2026-03-20T20:30:00Z'));
     expect(beforeNowruz.months.at(-1)?.month).toBe('1404-12');
     expect(afterNowruz.months.at(-1)?.month).toBe('1405-01');
+    const operations = await reports.operations(7, 1);
+    expect(operations).toMatchObject({
+      expiringCustomers: 1,
+      expiringToman: 1_000,
+      totals: expect.arrayContaining([
+        { kind: 'GRANT', count: 2, amountToman: 8_000 },
+        { kind: 'ACTIVATE', count: 2, amountToman: 8_000 },
+        { kind: 'CAPTURE', count: 1, amountToman: 500 },
+      ]),
+      items: expect.arrayContaining([
+        expect.objectContaining({ kind: 'CAPTURE', recordedByAdmin: false, amountToman: 500 }),
+      ]),
+    });
+    expect(operations.daily).toHaveLength(7);
+    expect(operations.daily.reduce((sum, row) => sum + row.issued, 0)).toBe(2);
+    expect(operations.daily.reduce((sum, row) => sum + row.activated, 0)).toBe(2);
+    await expect(reports.operations(30, 2)).resolves.toMatchObject({
+      page: 2,
+      items: [],
+      hasMore: false,
+    });
+    const priorTehranDay = await reports.operations(7, 1, new Date('2026-03-20T20:29:59Z'));
+    const nextTehranDay = await reports.operations(7, 1, new Date('2026-03-20T20:30:00Z'));
+    expect(priorTehranDay.daily.at(-1)?.day).toBe('2026-03-20');
+    expect(nextTehranDay.daily.at(-1)?.day).toBe('2026-03-21');
     await db.paymentAttempt.update({
       where: { id: uncertainAttempt.id },
       data: { status: 'FAILED', failureMessage: 'Test payment declined after inquiry.' },

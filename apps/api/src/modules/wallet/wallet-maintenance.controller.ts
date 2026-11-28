@@ -6,6 +6,8 @@ import {
   WalletDashboardDto,
   WalletMaintenanceQueryDto,
   WalletMaintenanceReportDto,
+  WalletOperationsQueryDto,
+  WalletOperationsReportDto,
 } from './dto/wallet-maintenance.dto';
 import { WalletMaintenanceReportService } from './wallet-maintenance-report.service';
 
@@ -27,5 +29,13 @@ export class WalletMaintenanceController {
   @ApiOkResponse({ type: WalletDashboardDto })
   dashboard() {
     return this.maintenance.dashboard();
+  }
+
+  @Get('operations')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
+  @ApiOkResponse({ type: WalletOperationsReportDto })
+  operations(@Query() query: WalletOperationsQueryDto) {
+    return this.maintenance.operations(query.days ?? 7, query.page ?? 1);
   }
 }

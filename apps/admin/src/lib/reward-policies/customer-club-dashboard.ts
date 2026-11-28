@@ -151,7 +151,7 @@ export function readClubRiskQueue(value: unknown) {
   return { items: queue.items, hasMore: queue.hasMore };
 }
 
-async function readClubSource(token: string | undefined, path: string) {
+export async function readClubSource(token: string | undefined, path: string) {
   if (!token) return null;
   try {
     const response = await requestAdminCatalog(`/api/v1${path}`, token, {

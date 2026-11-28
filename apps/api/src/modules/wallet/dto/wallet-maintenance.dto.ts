@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import { IsIn, IsOptional } from 'class-validator';
 import {
   WalletReconciliationCode,
@@ -101,4 +102,53 @@ export class WalletDashboardDto {
 
   @ApiProperty({ type: () => [WalletDashboardActivityDto] })
   activity!: WalletDashboardActivityDto[];
+}
+
+export class WalletOperationsQueryDto extends WalletLedgerQueryDto {
+  @ApiPropertyOptional({ enum: [7, 30] })
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn([7, 30])
+  days?: 7 | 30;
+}
+
+class WalletOperationTotalDto {
+  @ApiProperty({ enum: WalletOperationKind })
+  kind!: WalletOperationKind;
+
+  count!: number;
+  amountToman!: number;
+}
+
+class WalletOperationsDayDto {
+  @ApiProperty({ format: 'date' })
+  day!: string;
+
+  issued!: number;
+  activated!: number;
+  returned!: number;
+}
+
+class WalletOperationHistoryItemDto extends WalletDashboardActivityDto {
+  recordedByAdmin!: boolean;
+}
+
+export class WalletOperationsReportDto {
+  @ApiProperty({ format: 'date-time' })
+  asOf!: string;
+
+  expiringCustomers!: number;
+  expiringToman!: number;
+
+  @ApiProperty({ type: () => [WalletOperationTotalDto] })
+  totals!: WalletOperationTotalDto[];
+
+  @ApiProperty({ type: () => [WalletOperationsDayDto] })
+  daily!: WalletOperationsDayDto[];
+
+  @ApiProperty({ type: () => [WalletOperationHistoryItemDto] })
+  items!: WalletOperationHistoryItemDto[];
+
+  page!: number;
+  hasMore!: boolean;
 }

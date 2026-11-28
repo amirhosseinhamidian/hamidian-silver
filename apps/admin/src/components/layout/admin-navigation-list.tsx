@@ -30,10 +30,10 @@ export function AdminNavigationList({ groups, pathname, onNavigate }: AdminNavig
             <summary
               id={headingId}
               className={cn(
-                'flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-lg px-3 text-sm font-bold outline-none transition-colors focus-visible:shadow-[var(--admin-focus-ring)] [&::-webkit-details-marker]:hidden',
+                'flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-lg px-3 text-sm font-bold transition-colors focus-visible:outline-slate-300 [&::-webkit-details-marker]:hidden',
                 activeGroup
-                  ? 'bg-[var(--admin-color-primary)] text-white hover:bg-[var(--admin-color-primary-hover)]'
-                  : 'text-[var(--admin-color-ink)] hover:bg-[var(--admin-color-surface-hover)]',
+                  ? 'bg-white/10 text-white hover:bg-white/15'
+                  : 'text-slate-200 hover:bg-white/10 hover:text-white',
               )}
             >
               <AdminIcon
@@ -48,7 +48,7 @@ export function AdminNavigationList({ groups, pathname, onNavigate }: AdminNavig
             </summary>
             <ul
               aria-labelledby={headingId}
-              className="ms-3 mt-1.5 space-y-1 border-s border-[var(--admin-color-border)] ps-2"
+              className="ms-3 mt-1.5 space-y-1 border-s border-white/15 ps-2"
             >
               {group.items.map((item) => {
                 const active = item.id === current?.id;
@@ -60,10 +60,10 @@ export function AdminNavigationList({ groups, pathname, onNavigate }: AdminNavig
                       title={item.description}
                       onClick={onNavigate}
                       className={cn(
-                        'flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm leading-5 outline-none transition-colors focus-visible:shadow-[var(--admin-focus-ring)]',
+                        'flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm leading-5 transition-colors focus-visible:outline-slate-300',
                         active
-                          ? 'bg-[var(--admin-color-primary-soft)] font-bold text-[var(--admin-color-primary)]'
-                          : 'font-medium text-[var(--admin-color-muted)] hover:bg-[var(--admin-color-surface-hover)] hover:text-[var(--admin-color-ink)]',
+                          ? 'bg-[var(--admin-color-primary)] font-bold !text-white hover:bg-[var(--admin-color-primary-hover)]'
+                          : 'font-medium !text-slate-300 hover:bg-white/10 hover:!text-white',
                       )}
                     >
                       <AdminIcon name={item.icon} className="size-4 shrink-0" />

@@ -60,7 +60,11 @@ describe('AdminShell', () => {
       '#admin-main-content',
     );
     expect(document.getElementById('admin-main-content')).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByTestId('desktop-admin-sidebar')).toHaveClass('hidden', 'lg:flex');
+    expect(screen.getByTestId('desktop-admin-sidebar')).toHaveClass(
+      'hidden',
+      'lg:flex',
+      'bg-slate-950',
+    );
     expect(screen.getByTestId('desktop-admin-sidebar')).toHaveClass('right-0');
     expect(screen.getByTestId('desktop-admin-sidebar').parentElement).toHaveClass('lg:pr-72');
     expect(screen.getByTestId('mobile-admin-navigation')).toHaveClass('lg:hidden');

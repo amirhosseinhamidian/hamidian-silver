@@ -1,11 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '../../generated/prisma/client';
 import type { WalletOperationKind } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import type { WalletDashboardDto, WalletMaintenanceReportDto } from './dto/wallet-maintenance.dto';
+import type {
+  WalletDashboardDto,
+  WalletMaintenanceReportDto,
+  WalletOperationsReportDto,
+} from './dto/wallet-maintenance.dto';
 import { exactWalletToman } from './wallet-ledger.service';
 
 const pageSize = 25;
+const operationPageSize = 8;
+const tehranDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Tehran',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
 const tehranMonth = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
   timeZone: 'Asia/Tehran',
   year: 'numeric',
@@ -118,6 +130,96 @@ export class WalletMaintenanceReportService {
         recordedAt: recordedAt.toISOString(),
         amountToman: exactWalletToman(amount),
       })),
+    };
+  }
+
+  async operations(
+    days: 7 | 30,
+    page: number,
+    asOf = new Date(),
+  ): Promise<WalletOperationsReportDto> {
+    const window = Prisma.sql`operation.kind IN ('GRANT', 'ACTIVATE', 'CAPTURE', 'EXPIRE', 'REVOKE_GRANT', 'REVERSE_CAPTURE')
+      AND operation."recordedAt" >= ((((${asOf}::timestamptz AT TIME ZONE 'Asia/Tehran')::date - ${days - 1}::int)::timestamp) AT TIME ZONE 'Asia/Tehran')
+      AND operation."recordedAt" <= ${asOf}`;
+    const [groups, history, [expiry]] = await Promise.all([
+      this.db.$queryRaw<
+        Array<{ day: string; kind: WalletOperationKind; count: bigint; amount: bigint }>
+      >`
+        SELECT to_char(operation."recordedAt" AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS day,
+          operation.kind, COUNT(DISTINCT operation.id) AS count, SUM(entry."amountToman") AS amount
+        FROM "wallet_operations" operation JOIN "wallet_ledger_entries" entry
+          ON entry."operationId" = operation.id
+        WHERE ${window}
+        GROUP BY 1, 2
+      `,
+      this.db.$queryRaw<
+        Array<{
+          id: string;
+          kind: WalletOperationKind;
+          recordedAt: Date;
+          amount: bigint;
+          recordedByAdmin: boolean;
+        }>
+      >`
+        SELECT recent.id, recent.kind, recent."recordedAt", recent."recordedByAdmin", SUM(entry."amountToman") AS amount
+        FROM (
+          SELECT operation.id, operation.sequence, operation.kind, operation."recordedAt", operation."actorUserId" IS NOT NULL AS "recordedByAdmin"
+          FROM "wallet_operations" operation
+          WHERE ${window}
+            AND EXISTS (SELECT 1 FROM "wallet_ledger_entries" WHERE "operationId" = operation.id)
+          ORDER BY operation."recordedAt" DESC, operation.sequence DESC
+          LIMIT ${operationPageSize + 1} OFFSET ${(page - 1) * operationPageSize}
+        ) recent JOIN "wallet_ledger_entries" entry ON entry."operationId" = recent.id
+        GROUP BY recent.id, recent.sequence, recent.kind, recent."recordedAt", recent."recordedByAdmin"
+        ORDER BY recent."recordedAt" DESC, recent.sequence DESC
+      `,
+      this.db.$queryRaw<Array<{ customers: bigint; amount: bigint }>>`
+        SELECT COUNT(DISTINCT "userId") AS customers, COALESCE(SUM("availableToman"), 0) AS amount
+        FROM "wallet_lots"
+        WHERE "availableToman" > 0 AND "createdAt" <= ${asOf} AND "expiresAt" > ${asOf}
+          AND "expiresAt" <= ${new Date(asOf.getTime() + 7 * dayMs)}
+      `,
+    ]);
+
+    const finalDay = new Date(`${tehranDay.format(asOf)}T00:00:00Z`).getTime();
+    const daily = Array.from({ length: days }, (_, index) => ({
+      day: new Date(finalDay - (days - 1 - index) * dayMs).toISOString().slice(0, 10),
+      issued: 0,
+      activated: 0,
+      returned: 0,
+    }));
+    const series = { GRANT: 'issued', ACTIVATE: 'activated', REVERSE_CAPTURE: 'returned' } as const;
+    const byDay = new Map(daily.map((day) => [day.day, day]));
+    const totals = new Map<WalletOperationKind, { count: bigint; amount: bigint }>();
+    for (const { day, kind, count, amount } of groups) {
+      const total = totals.get(kind) ?? { count: 0n, amount: 0n };
+      totals.set(kind, { count: total.count + count, amount: total.amount + amount });
+      const row = byDay.get(day);
+      if (row && (kind === 'GRANT' || kind === 'ACTIVATE' || kind === 'REVERSE_CAPTURE')) {
+        row[series[kind]] = exactWalletToman(count);
+      }
+    }
+    return {
+      asOf: asOf.toISOString(),
+      expiringCustomers: exactWalletToman(expiry.customers),
+      expiringToman: exactWalletToman(expiry.amount),
+      totals: [...totals].map(([kind, { count, amount }]) => ({
+        kind,
+        count: exactWalletToman(count),
+        amountToman: exactWalletToman(amount),
+      })),
+      daily,
+      items: history
+        .slice(0, operationPageSize)
+        .map(({ id, kind, recordedAt, amount, recordedByAdmin }) => ({
+          id,
+          kind,
+          recordedAt: recordedAt.toISOString(),
+          amountToman: exactWalletToman(amount),
+          recordedByAdmin,
+        })),
+      page,
+      hasMore: history.length > operationPageSize,
     };
   }
 
