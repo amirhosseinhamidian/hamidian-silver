@@ -11418,6 +11418,27 @@
         ]
       }
     },
+    "/api/v1/referral-risk/cases/summary": {
+      "get": {
+        "operationId": "ReferralRiskController_summary_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralRiskSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ReferralRisk"
+        ]
+      }
+    },
     "/api/v1/referral-risk/cases/{id}": {
       "get": {
         "operationId": "ReferralRiskController_detail_v1",
@@ -30527,6 +30548,33 @@
           "items",
           "page",
           "hasMore"
+        ]
+      },
+      "ReferralRiskSummaryDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "number"
+          },
+          "resolved": {
+            "type": "number"
+          },
+          "held": {
+            "type": "number"
+          },
+          "overdue": {
+            "type": "number"
+          },
+          "reviewedLastSevenDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "open",
+          "resolved",
+          "held",
+          "overdue",
+          "reviewedLastSevenDays"
         ]
       },
       "ReviewReferralRiskDto": {

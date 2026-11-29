@@ -170,68 +170,87 @@ export function ReferralRiskPolicyForm({
   }
 
   return (
-    <Card title="سیاست سیگنال‌های ریسک">
-      <form onSubmit={(event) => void submit(event)} className="space-y-5">
-        <fieldset disabled={busy !== null} className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <Card
+      title="سیاست سیگنال‌های ریسک"
+      description="آستانه‌ها، مهلت رسیدگی و وزن سیگنال‌ها را تنظیم کنید."
+    >
+      <form onSubmit={(event) => void submit(event)} className="space-y-6">
+        <fieldset disabled={busy !== null} className="min-w-0 space-y-8">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {policyFields.map(([key, label]) => (
               <NumberField key={key} name={key} label={label} value={policy.definition[key]} />
             ))}
           </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            {policy.definition.signals.map((signal) => (
-              <fieldset
-                key={signal.code}
-                className="space-y-2 rounded border border-[var(--admin-color-border)] p-3"
-              >
-                <legend className="px-1 font-bold">{riskLabels[signal.code]}</legend>
-                <Toggle
-                  name={`${signal.code}-enabled`}
-                  label="سیگنال فعال باشد"
-                  checked={signal.enabled}
-                />
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <NumberField
-                    name={`${signal.code}-window`}
-                    label="بازهٔ بررسی به روز"
-                    value={signal.windowDays}
+          <section
+            aria-labelledby="risk-policy-signals"
+            className="space-y-4 border-t border-[var(--admin-color-border)] pt-6"
+          >
+            <h3 id="risk-policy-signals" className="font-bold">
+              سیگنال‌ها
+            </h3>
+            <div className="grid gap-x-6 gap-y-4 xl:grid-cols-2">
+              {policy.definition.signals.map((signal) => (
+                <fieldset
+                  key={signal.code}
+                  className="min-w-0 space-y-3 rounded-lg border border-[var(--admin-color-border)] p-4"
+                >
+                  <legend className="px-1 font-bold">{riskLabels[signal.code]}</legend>
+                  <Toggle
+                    name={`${signal.code}-enabled`}
+                    label="سیگنال فعال باشد"
+                    checked={signal.enabled}
                   />
-                  <NumberField
-                    name={`${signal.code}-weight`}
-                    label="وزن سیگنال"
-                    value={signal.weight}
-                  />
-                  {!binaryRiskSignals.has(signal.code) ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <NumberField
-                      name={`${signal.code}-threshold`}
-                      label={
-                        signal.code === 'FAST_PAYMENT'
-                          ? 'حداکثر فاصله به ثانیه'
-                          : similarityRiskSignals.has(signal.code)
-                            ? 'حداقل درصد شباهت'
-                            : 'حداقل تعداد'
-                      }
-                      value={signal.threshold}
+                      name={`${signal.code}-window`}
+                      label="بازهٔ بررسی به روز"
+                      value={signal.windowDays}
                     />
-                  ) : (
-                    <p className="self-end text-sm">آستانهٔ تطابق یک مورد است.</p>
-                  )}
-                  <NumberField
-                    name={`${signal.code}-sample`}
-                    label={
-                      binaryRiskSignals.has(signal.code)
-                        ? 'مقدار نمونه (صفر یا یک)'
-                        : 'مقدار نمونهٔ مشاهده‌شده'
-                    }
-                    value={null}
-                    optional
-                  />
-                </div>
-              </fieldset>
-            ))}
-          </div>
-          <div className="space-y-3">
-            <h3 className="font-bold">استثناهای موقت</h3>
+                    <NumberField
+                      name={`${signal.code}-weight`}
+                      label="وزن سیگنال"
+                      value={signal.weight}
+                    />
+                    {!binaryRiskSignals.has(signal.code) ? (
+                      <NumberField
+                        name={`${signal.code}-threshold`}
+                        label={
+                          signal.code === 'FAST_PAYMENT'
+                            ? 'حداکثر فاصله به ثانیه'
+                            : similarityRiskSignals.has(signal.code)
+                              ? 'حداقل درصد شباهت'
+                              : 'حداقل تعداد'
+                        }
+                        value={signal.threshold}
+                      />
+                    ) : (
+                      <p className="self-end text-sm">آستانهٔ تطابق یک مورد است.</p>
+                    )}
+                    <NumberField
+                      name={`${signal.code}-sample`}
+                      label={
+                        binaryRiskSignals.has(signal.code)
+                          ? 'مقدار نمونه (صفر یا یک)'
+                          : 'مقدار نمونهٔ مشاهده‌شده'
+                      }
+                      value={null}
+                      optional
+                    />
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </section>
+          <section
+            aria-labelledby="risk-policy-exceptions"
+            className="space-y-4 border-t border-[var(--admin-color-border)] pt-6"
+          >
+            <h3 id="risk-policy-exceptions" className="font-bold">
+              استثناهای موقت
+            </h3>
+            <p className="text-sm leading-6 text-[var(--admin-color-muted)]">
+              استثنا فقط روی سیگنال‌های انتخاب‌شده اثر دارد. قواعد قطعی مالی همچنان اجرا می‌شوند.
+            </p>
             {exceptions.map(({ id, value }) => (
               <fieldset
                 key={id}
@@ -322,8 +341,14 @@ export function ReferralRiskPolicyForm({
             >
               افزودن استثنا
             </Button>
-          </div>
-          <div className="space-y-3 border-t border-[var(--admin-color-border)] pt-3">
+          </section>
+          <section
+            aria-labelledby="risk-policy-preview"
+            className="space-y-4 border-t border-[var(--admin-color-border)] pt-6"
+          >
+            <h3 id="risk-policy-preview" className="font-bold">
+              پیش‌نمایش و انتشار
+            </h3>
             <FormField id="preview-attribution" label="پروندهٔ نمونه برای اعمال استثنا">
               {(props) => (
                 <Select
@@ -356,7 +381,7 @@ export function ReferralRiskPolicyForm({
                 </Button>
               </div>
             )}
-          </div>
+          </section>
         </fieldset>
         {error && <Alert tone="danger">{error}</Alert>}
         {notice && <Alert tone="success">{notice}</Alert>}

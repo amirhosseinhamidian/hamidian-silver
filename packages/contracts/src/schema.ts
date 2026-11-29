@@ -4148,6 +4148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/referral-risk/cases/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReferralRiskController_summary_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/referral-risk/cases/{id}": {
         parameters: {
             query?: never;
@@ -9125,6 +9141,13 @@ export interface components {
             items: components["schemas"]["ReferralRiskCaseDto"][];
             page: number;
             hasMore: boolean;
+        };
+        ReferralRiskSummaryDto: {
+            open: number;
+            resolved: number;
+            held: number;
+            overdue: number;
+            reviewedLastSevenDays: number;
         };
         ReviewReferralRiskDto: {
             expectedRevision: number;
@@ -17558,6 +17581,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferralRiskQueueDto"];
+                };
+            };
+        };
+    };
+    ReferralRiskController_summary_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralRiskSummaryDto"];
                 };
             };
         };

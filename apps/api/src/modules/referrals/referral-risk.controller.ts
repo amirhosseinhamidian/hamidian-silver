@@ -23,6 +23,7 @@ import {
   ReferralRiskPreviewDto,
   ReferralRiskQueueDto,
   ReferralRiskQueueQueryDto,
+  ReferralRiskSummaryDto,
   ReviewReferralRiskDto,
   SimulateReferralRiskDto,
 } from './dto/referral-risk.dto';
@@ -69,6 +70,14 @@ export class ReferralRiskController {
   @ApiOkResponse({ type: ReferralRiskQueueDto })
   queue(@Query() query: ReferralRiskQueueQueryDto) {
     return this.risk.queue(query.page ?? 1, query.queue ?? 'open');
+  }
+
+  @Get('cases/summary')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
+  @ApiOkResponse({ type: ReferralRiskSummaryDto })
+  summary() {
+    return this.risk.summary();
   }
 
   @Get('cases/:id')

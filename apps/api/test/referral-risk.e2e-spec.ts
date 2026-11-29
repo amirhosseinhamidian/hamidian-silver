@@ -175,6 +175,7 @@ it('isolates shared-network matches, records concurrent cases once and enforces 
     const api = request(app.getHttpServer());
     const queue = '/api/v1/referral-risk/cases';
     await api.get(queue).expect(401);
+    await api.get(`${queue}/summary`).expect(401);
     await api
       .post('/api/v1/referrals/claim')
       .set('x-test-role', 'reviewer')
@@ -189,6 +190,17 @@ it('isolates shared-network matches, records concurrent cases once and enforces 
       reason: 'Verified qualifying purchase',
     };
     permissionCodes = [PERMISSION_CODES.FINANCE_READ];
+    const summary = await api.get(`${queue}/summary`).set('x-test-role', 'reviewer').expect(200);
+    expect(summary.body).toEqual({
+      open: 1,
+      resolved: 1,
+      held: 1,
+      overdue: 0,
+      reviewedLastSevenDays: 0,
+    });
+    await expect(risk.summary(new Date(+assessedAt + 2 * day))).resolves.toMatchObject({
+      overdue: 1,
+    });
     await api
       .post(`${queue}/${underReview.id}/decisions`)
       .set('x-test-role', 'reviewer')
@@ -206,6 +218,13 @@ it('isolates shared-network matches, records concurrent cases once and enforces 
       .send(decision)
       .expect(409);
     const afterExpiry = new Date(+assessedAt + 91 * day);
+    await expect(risk.summary()).resolves.toEqual({
+      open: 0,
+      resolved: 2,
+      held: 0,
+      overdue: 0,
+      reviewedLastSevenDays: 1,
+    });
     await risk.cleanup(afterExpiry);
     await expect(db.referralRiskObservation.count()).resolves.toBe(0);
     await expect(risk.read(underReview.id, afterExpiry)).resolves.toMatchObject({
