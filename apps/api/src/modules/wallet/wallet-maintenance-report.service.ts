@@ -1,10 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../../generated/prisma/client';
-import type { WalletOperationKind } from '../../generated/prisma/enums';
+import { WalletSource, type WalletOperationKind } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import type {
   WalletDashboardDto,
+  WalletLoyaltyKind,
+  WalletLoyaltyReportDto,
+  WalletLoyaltyReportQueryDto,
   WalletMaintenanceReportDto,
   WalletOperationsReportDto,
 } from './dto/wallet-maintenance.dto';
@@ -12,6 +15,8 @@ import { exactWalletToman } from './wallet-ledger.service';
 
 const pageSize = 25;
 const operationPageSize = 8;
+const loyaltyPageSize = 25;
+const loyaltyMaximumDays = 366;
 const tehranDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Tehran',
   year: 'numeric',
@@ -26,6 +31,36 @@ const tehranMonth = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
 const dayMs = 86_400_000;
 // Read enough civil days to cover all twelve displayed Persian months near a month boundary.
 const trendLookbackDays = 380;
+
+const loyaltyAmountKeys = {
+  GRANT: 'issuedToman',
+  CAPTURE: 'consumedToman',
+  EXPIRE: 'expiredToman',
+  REVERSE_CAPTURE: 'returnedToman',
+} as const;
+
+type LoyaltyTotals = WalletLoyaltyReportDto['totals'];
+type LoyaltyTransaction = WalletLoyaltyReportDto['items'][number];
+
+function emptyLoyaltyTotals(): LoyaltyTotals {
+  return { issuedToman: 0, consumedToman: 0, expiredToman: 0, returnedToman: 0 };
+}
+
+function accumulateToman(previous: number, amount: bigint) {
+  return exactWalletToman(BigInt(previous) + amount);
+}
+
+function loyaltyWindow(query: WalletLoyaltyReportQueryDto, asOf: Date) {
+  const to = query.to ?? tehranDay.format(asOf);
+  const lastDay = Date.parse(`${to}T00:00:00Z`);
+  const from = query.from ?? new Date(lastDay - 29 * dayMs).toISOString().slice(0, 10);
+  const firstDay = Date.parse(`${from}T00:00:00Z`);
+  const days = (lastDay - firstDay) / dayMs + 1;
+  if (!Number.isInteger(days) || days < 1 || days > loyaltyMaximumDays) {
+    throw new BadRequestException('Select a loyalty report period of at most 366 civil days.');
+  }
+  return { from, to, firstDay, days };
+}
 
 function persianMonth(date: Date) {
   const parts = tehranMonth.formatToParts(date);
@@ -224,6 +259,127 @@ export class WalletMaintenanceReportService {
         })),
       page,
       hasMore: history.length > operationPageSize,
+    };
+  }
+
+  async loyaltyReport(
+    query: WalletLoyaltyReportQueryDto,
+    canReadOrders: boolean,
+    asOf = new Date(),
+  ): Promise<WalletLoyaltyReportDto> {
+    const { from, to, firstDay, days } = loyaltyWindow(query, asOf);
+    const page = query.page ?? 1;
+    const period = Prisma.sql`operation.kind IN ('GRANT', 'CAPTURE', 'EXPIRE', 'REVERSE_CAPTURE', 'RELEASE')
+      AND operation."recordedAt" >= (${from}::date::timestamp AT TIME ZONE 'Asia/Tehran')
+      AND operation."recordedAt" < ((${to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran')
+      AND operation."recordedAt" <= ${asOf}`;
+    const sourceFilter = query.source
+      ? Prisma.sql`AND lot.source = ${query.source}::"WalletSource"`
+      : Prisma.empty;
+    const movements = Prisma.sql`
+      SELECT operation.id, operation.sequence, operation.kind AS "operationKind",
+        operation."recordedAt", operation.reason, lot.source, lot."orderId" AS "lotOrderId",
+        entry."reservationId", entry."amountToman",
+        CASE WHEN entry."toBucket" = 'EXPIRED' THEN 'EXPIRE'::"WalletOperationKind"
+          ELSE operation.kind END AS kind
+      FROM "wallet_operations" operation
+      JOIN "wallet_ledger_entries" entry ON entry."operationId" = operation.id
+      JOIN "wallet_lots" lot ON lot.id = entry."lotId"
+      WHERE ${period} ${sourceFilter}
+        AND (operation.kind <> 'RELEASE' OR entry."toBucket" = 'EXPIRED')
+    `;
+    const kindFilter = query.kind
+      ? Prisma.sql`WHERE kind = ${query.kind}::"WalletOperationKind"`
+      : Prisma.empty;
+    const orderJoin = canReadOrders
+      ? Prisma.sql`LEFT JOIN "wallet_reservations" reservation ON reservation.id = movement."reservationId"
+          LEFT JOIN "orders" orders ON orders.id = CASE
+            WHEN movement."operationKind" IN ('CAPTURE', 'REVERSE_CAPTURE', 'RELEASE') THEN reservation."orderId"
+            ELSE movement."lotOrderId"
+          END`
+      : Prisma.empty;
+    const orderData = canReadOrders
+      ? Prisma.sql`COALESCE(
+          jsonb_agg(DISTINCT jsonb_build_object('id', orders.id, 'number', orders."orderNumber"))
+            FILTER (WHERE orders.id IS NOT NULL), '[]'::jsonb)`
+      : Prisma.sql`'[]'::jsonb`;
+    // Keep the summary and the page on the same committed snapshot as wallet workers post entries.
+    const [groups, history] = await this.db.$transaction(
+      [
+        this.db.$queryRaw<
+          Array<{ day: string; kind: WalletLoyaltyKind; source: WalletSource; amount: bigint }>
+        >`
+          SELECT to_char("recordedAt" AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS day,
+            kind, source, SUM("amountToman") AS amount
+          FROM (${movements}) movement
+          GROUP BY 1, 2, 3
+        `,
+        this.db.$queryRaw<
+          Array<
+            Omit<LoyaltyTransaction, 'recordedAt' | 'movementCount' | 'amountToman'> & {
+              recordedAt: Date;
+              movementCount: bigint;
+              amountToman: bigint;
+            }
+          >
+        >`
+          WITH movement AS (${movements}), recent AS (
+            SELECT DISTINCT id, sequence, kind, "recordedAt", reason
+            FROM movement
+            ${kindFilter}
+            ORDER BY "recordedAt" DESC, sequence DESC, kind
+            LIMIT ${loyaltyPageSize + 1} OFFSET ${(page - 1) * loyaltyPageSize}
+          )
+          SELECT recent.id, recent.kind, recent."recordedAt", recent.reason,
+            array_agg(DISTINCT movement.source ORDER BY movement.source)::text[] AS sources,
+            SUM(movement."amountToman") AS "amountToman", COUNT(*) AS "movementCount",
+            ${orderData} AS orders
+          FROM recent JOIN movement ON movement.id = recent.id AND movement.kind = recent.kind
+          ${orderJoin}
+          GROUP BY recent.id, recent.kind, recent."recordedAt", recent.reason, recent.sequence
+          ORDER BY recent."recordedAt" DESC, recent.sequence DESC, recent.kind
+        `,
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+
+    const totals = emptyLoyaltyTotals();
+    const sources = (query.source ? [query.source] : Object.values(WalletSource)).map((source) => ({
+      source,
+      ...emptyLoyaltyTotals(),
+    }));
+    const daily = Array.from({ length: days }, (_, index) => ({
+      day: new Date(firstDay + index * dayMs).toISOString().slice(0, 10),
+      issuedToman: 0,
+      consumedToman: 0,
+    }));
+    const byDay = new Map(daily.map((row) => [row.day, row]));
+    const bySource = new Map(sources.map((row) => [row.source, row]));
+    for (const { day, kind, source, amount } of groups) {
+      const key = loyaltyAmountKeys[kind];
+      const sourceRow = bySource.get(source);
+      const dayRow = byDay.get(day);
+      totals[key] = accumulateToman(totals[key], amount);
+      if (sourceRow) sourceRow[key] = accumulateToman(sourceRow[key], amount);
+      if (dayRow && (key === 'issuedToman' || key === 'consumedToman')) {
+        dayRow[key] = accumulateToman(dayRow[key], amount);
+      }
+    }
+    return {
+      asOf: asOf.toISOString(),
+      from,
+      to,
+      totals,
+      sources,
+      daily,
+      items: history.slice(0, loyaltyPageSize).map((row) => ({
+        ...row,
+        recordedAt: row.recordedAt.toISOString(),
+        amountToman: exactWalletToman(row.amountToman),
+        movementCount: exactWalletToman(row.movementCount),
+      })),
+      page,
+      hasMore: history.length > loyaltyPageSize,
     };
   }
 

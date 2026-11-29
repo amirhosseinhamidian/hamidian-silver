@@ -38,14 +38,58 @@ function monthName(key: string) {
 export function ClubCreditTrend({
   activity,
 }: Readonly<{ activity: CustomerClubDashboard['activity'] }>) {
-  const rows = activity?.months ?? [];
+  return (
+    <WalletCreditTrend
+      rows={
+        activity?.months.map(({ month, issuedToman, capturedToman }) => ({
+          key: month,
+          label: monthName(month),
+          fullLabel: `${monthName(month)} ${toPersianDigits(month.slice(0, 4))}`,
+          issuedToman,
+          capturedToman,
+        })) ?? null
+      }
+      periodLabel="۱۲ ماه شمسی اخیر"
+      periodUnit="ماه"
+    />
+  );
+}
+
+export function WalletCreditTrend({
+  rows,
+  periodLabel,
+  periodUnit,
+}: Readonly<{
+  rows:
+    | readonly {
+        key: string;
+        label: string;
+        fullLabel: string;
+        issuedToman: number;
+        capturedToman: number;
+      }[]
+    | null;
+  periodLabel: string;
+  periodUnit: 'ماه' | 'روز';
+}>) {
+  const points = rows ?? [];
   const maximum = Math.max(
     0,
-    ...rows.flatMap(({ issuedToman, capturedToman }) => [issuedToman, capturedToman]),
+    ...points.flatMap(({ issuedToman, capturedToman }) => [issuedToman, capturedToman]),
   );
   const base = 10 ** Math.floor(Math.log10(Math.max(1, maximum / 4)));
   const step = ([1, 2, 5, 10].find((tick) => tick * base >= maximum / 4) ?? 10) * base;
-  const x = (index: number) => chart.left + (index * (chart.right - chart.left)) / 11;
+  const x = (index: number) =>
+    points.length === 1
+      ? (chart.left + chart.right) / 2
+      : chart.left + (index * (chart.right - chart.left)) / Math.max(1, points.length - 1);
+  const tickEvery = Math.max(1, Math.ceil((points.length - 1) / 6));
+  const tickCount = Math.min(7, points.length);
+  const ticks = new Set(
+    Array.from({ length: tickCount }, (_, index) =>
+      Math.round((index * (points.length - 1)) / Math.max(1, tickCount - 1)),
+    ),
+  );
   const y = (amount: number) => chart.bottom - (amount / (step * 4)) * (chart.bottom - chart.top);
   const series = [
     { key: 'issuedToman', label: 'اعتبار صادرشده', color: issuedColor, dash: undefined },
@@ -55,10 +99,10 @@ export function ClubCreditTrend({
   return (
     <Card
       title={<ClubCardTitle icon="pulse">روند صدور و مصرف اعتبار</ClubCardTitle>}
-      description="۱۲ ماه شمسی اخیر · تومان"
+      description={periodLabel + ' · تومان'}
       className="min-w-0"
     >
-      {!activity ? (
+      {!rows ? (
         <Alert tone="warning">دریافت روند اعتبار انجام نشد.</Alert>
       ) : maximum === 0 ? (
         <p className="grid min-h-36 place-items-center rounded-lg bg-[var(--admin-color-surface-subtle)] p-4 text-center text-sm text-[var(--admin-color-muted)]">
@@ -71,7 +115,7 @@ export function ClubCreditTrend({
               viewBox="0 0 490 168"
               className="mx-auto block w-full max-w-[42rem]"
               role="img"
-              aria-label="روند ماهانهٔ مبلغ صدور و مصرف اعتبار کیف پول"
+              aria-label="روند مبلغ صدور و مصرف اعتبار کیف پول"
             >
               {[0, 1, 2, 3, 4].map((tick) => (
                 <g key={tick}>
@@ -94,18 +138,18 @@ export function ClubCreditTrend({
                   </text>
                 </g>
               ))}
-              {rows.map(
-                ({ month }, index) =>
-                  (index % 2 === 0 || index === 11) && (
+              {points.map(
+                ({ key, label }, index) =>
+                  ticks.has(index) && (
                     <text
-                      key={month}
+                      key={key}
                       x={x(index)}
                       y="161"
                       textAnchor="middle"
                       fill="var(--admin-color-muted)"
                       fontSize="10"
                     >
-                      {monthName(month)}
+                      {label}
                     </text>
                   ),
               )}
@@ -117,21 +161,26 @@ export function ClubCreditTrend({
                     strokeWidth="2.5"
                     strokeDasharray={dash}
                     strokeLinejoin="round"
-                    points={rows.map((row, index) => [x(index), y(row[key])].join(',')).join(' ')}
+                    points={points.map((row, index) => [x(index), y(row[key])].join(',')).join(' ')}
                   />
-                  {rows.map((row, index) => (
-                    <circle
-                      key={row.month}
-                      cx={x(index)}
-                      cy={y(row[key])}
-                      r="3"
-                      fill="var(--admin-color-surface)"
-                      stroke={color}
-                      strokeWidth="1.7"
-                    >
-                      <title>{`${monthName(row.month)} · ${label} · ${formatAdminToman(row[key])}`}</title>
-                    </circle>
-                  ))}
+                  {points.map(
+                    (row, index) =>
+                      (points.length <= 35 ||
+                        index % tickEvery === 0 ||
+                        index === points.length - 1) && (
+                        <circle
+                          key={row.key}
+                          cx={x(index)}
+                          cy={y(row[key])}
+                          r="3"
+                          fill="var(--admin-color-surface)"
+                          stroke={color}
+                          strokeWidth="1.7"
+                        >
+                          <title>{`${row.fullLabel} · ${label} · ${formatAdminToman(row[key])}`}</title>
+                        </circle>
+                      ),
+                  )}
                 </g>
               ))}
             </svg>
@@ -150,15 +199,15 @@ export function ClubCreditTrend({
           </figure>
           <details className="mt-3 border-t border-[var(--admin-color-border)] pt-2 text-xs">
             <summary className="w-fit cursor-pointer rounded font-semibold text-[var(--admin-color-primary)]">
-              مبالغ دقیق ماهانه
+              مبالغ دقیق به تفکیک {periodUnit}
             </summary>
-            <TableScrollRegion label="مبالغ ماهانهٔ صدور و مصرف" className="mt-2">
+            <TableScrollRegion label="مبالغ صدور و مصرف به تومان" className="mt-2 max-h-96">
               <table className="w-full min-w-60">
                 <caption className="sr-only">مبالغ به تومان</caption>
                 <thead className="bg-[var(--admin-color-surface-subtle)]">
                   <tr>
                     <th scope="col" className="p-2 text-start">
-                      ماه
+                      {periodUnit}
                     </th>
                     <th scope="col" className="p-2 text-start">
                       صادرشده
@@ -169,10 +218,10 @@ export function ClubCreditTrend({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--admin-color-border)]">
-                  {rows.map(({ month, issuedToman, capturedToman }) => (
-                    <tr key={month}>
+                  {points.map(({ key, fullLabel, issuedToman, capturedToman }) => (
+                    <tr key={key}>
                       <th scope="row" className="p-2 text-start font-semibold">
-                        {monthName(month)} {toPersianDigits(month.slice(0, 4))}
+                        {fullLabel}
                       </th>
                       <td className="p-2 tabular-nums">{formatAdminInteger(issuedToman)}</td>
                       <td className="p-2 tabular-nums">{formatAdminInteger(capturedToman)}</td>

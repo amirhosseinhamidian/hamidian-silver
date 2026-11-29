@@ -1,10 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsOptional } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsOptional, Matches } from 'class-validator';
 import {
   WalletReconciliationCode,
   WalletReconciliationSubject,
   WalletOperationKind,
+  WalletSource,
 } from '../../../generated/prisma/enums';
 import { WalletLedgerQueryDto } from './wallet.dto';
 
@@ -152,6 +153,115 @@ export class WalletOperationsReportDto {
 
   @ApiProperty({ type: () => [WalletOperationHistoryItemDto] })
   items!: WalletOperationHistoryItemDto[];
+
+  page!: number;
+  hasMore!: boolean;
+}
+
+export const walletLoyaltyKinds = ['GRANT', 'CAPTURE', 'EXPIRE', 'REVERSE_CAPTURE'] as const;
+export type WalletLoyaltyKind = (typeof walletLoyaltyKinds)[number];
+
+export class WalletLoyaltyReportQueryDto extends WalletLedgerQueryDto {
+  @ApiPropertyOptional({ format: 'date', description: 'First civil day in Tehran (inclusive).' })
+  @IsOptional()
+  @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ format: 'date', description: 'Last civil day in Tehran (inclusive).' })
+  @IsOptional()
+  @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  to?: string;
+
+  @ApiPropertyOptional({
+    enum: WalletSource,
+    description: 'Filters ledger movements in the report.',
+  })
+  @IsOptional()
+  @IsEnum(WalletSource)
+  source?: WalletSource;
+
+  @ApiPropertyOptional({
+    enum: [...walletLoyaltyKinds],
+    description: 'Filters transaction rows only.',
+  })
+  @IsOptional()
+  @IsIn(walletLoyaltyKinds)
+  kind?: WalletLoyaltyKind;
+}
+
+class WalletLoyaltyTotalsDto {
+  issuedToman!: number;
+  consumedToman!: number;
+  expiredToman!: number;
+  returnedToman!: number;
+}
+
+class WalletLoyaltyDayDto {
+  @ApiProperty({ format: 'date' })
+  day!: string;
+
+  issuedToman!: number;
+  consumedToman!: number;
+}
+
+class WalletLoyaltySourceDto extends WalletLoyaltyTotalsDto {
+  @ApiProperty({ enum: WalletSource })
+  source!: WalletSource;
+}
+
+class WalletLoyaltyOrderDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  number!: string;
+}
+
+class WalletLoyaltyTransactionDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  recordedAt!: string;
+
+  @ApiProperty({ enum: [...walletLoyaltyKinds] })
+  kind!: WalletLoyaltyKind;
+
+  @ApiProperty({ enum: WalletSource, isArray: true })
+  sources!: WalletSource[];
+
+  amountToman!: number;
+  movementCount!: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  reason!: string | null;
+
+  @ApiProperty({ type: () => [WalletLoyaltyOrderDto] })
+  orders!: WalletLoyaltyOrderDto[];
+}
+
+export class WalletLoyaltyReportDto {
+  @ApiProperty({ format: 'date-time' })
+  asOf!: string;
+
+  @ApiProperty({ format: 'date' })
+  from!: string;
+
+  @ApiProperty({ format: 'date' })
+  to!: string;
+
+  @ApiProperty({ type: () => WalletLoyaltyTotalsDto })
+  totals!: WalletLoyaltyTotalsDto;
+
+  @ApiProperty({ type: () => [WalletLoyaltyDayDto] })
+  daily!: WalletLoyaltyDayDto[];
+
+  @ApiProperty({ type: () => [WalletLoyaltySourceDto] })
+  sources!: WalletLoyaltySourceDto[];
+
+  @ApiProperty({ type: () => [WalletLoyaltyTransactionDto] })
+  items!: WalletLoyaltyTransactionDto[];
 
   page!: number;
   hasMore!: boolean;

@@ -1636,6 +1636,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseRewardJobsController_issuanceQueue_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet": {
         parameters: {
             query?: never;
@@ -5412,6 +5428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wallet/admin/maintenance/loyalty-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletMaintenanceController_loyaltyReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/customers/directory": {
         parameters: {
             query?: never;
@@ -7123,6 +7155,52 @@ export interface components {
         };
         ReverseOrderCostDto: {
             reason?: string;
+        };
+        IssuanceQueueEventDto: {
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        IssuanceQueueSummaryDto: {
+            /** Format: date-time */
+            latestProcessingAt: string | null;
+            latestIssue: components["schemas"]["IssuanceQueueEventDto"] | null;
+            pending: number;
+            ready: number;
+            attention: number;
+        };
+        IssuanceQueueItemDto: {
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            /** Format: uuid */
+            referenceId: string;
+            /** Format: uuid */
+            orderId: string | null;
+            orderNumber: string | null;
+            /** @enum {string|null} */
+            recipient: "REFERRER" | "REFERRED" | null;
+            /** @enum {string} */
+            status: "PENDING" | "PROCESSING" | "WAITING" | "COMPLETED" | "SKIPPED" | "DEAD_LETTER" | "APPROVED" | "REJECTED" | "EXPIRED";
+            /** @enum {string} */
+            stage: "WAITING" | "DUE" | "ATTENTION" | "IN_PROGRESS" | "FINISHED";
+            /** @enum {string|null} */
+            reason: "REVIEW_HOLD" | "LEASE_EXPIRED" | "LEASE_EXHAUSTED" | "PROCESSING_FAILED" | "PROCESSING_ERROR" | "RISK_PENDING" | "RECOVERY_DUE" | "DELIVERY_PENDING" | "RETURN_PENDING" | "ORDER_INELIGIBLE" | "POLICY_DISABLED" | "POLICY_INELIGIBLE" | "WALLET_POLICY_INELIGIBLE" | "REFERRAL_COMBINATION_EXCLUDED" | "EXISTING_PURCHASE_CREDIT" | "NO_REWARD" | "NO_PENDING_CREDIT" | "CREDIT_EXPIRED" | "ATTRIBUTION_EXPIRED" | "BUYER_DISCOUNT_ALREADY_APPLIED" | "RISK_REJECTED" | "REFERRER_INELIGIBLE" | "PROGRAM_DISABLED" | "UNCONFIRMED" | "NO_MATCH" | "USE_LIMIT" | "BUDGET_LIMIT" | "VALUE_LIMIT" | "ACTIVATED" | "ISSUED" | "CORRECTED" | "OTHER" | null;
+            /** Format: date-time */
+            lastAttemptAt: string | null;
+            /** Format: date-time */
+            nextRetryAt: string | null;
+            attempts: number;
+            canRetry: boolean;
+        };
+        IssuanceQueuePageDto: {
+            /** Format: date-time */
+            asOf: string;
+            summary: components["schemas"]["IssuanceQueueSummaryDto"];
+            items: components["schemas"]["IssuanceQueueItemDto"][];
+            page: number;
+            pageSize: number;
+            total: number;
         };
         WalletSourceBalanceDto: {
             /** @enum {string} */
@@ -10429,6 +10507,58 @@ export interface components {
             page: number;
             hasMore: boolean;
         };
+        WalletLoyaltyTotalsDto: {
+            issuedToman: number;
+            consumedToman: number;
+            expiredToman: number;
+            returnedToman: number;
+        };
+        WalletLoyaltyDayDto: {
+            /** Format: date */
+            day: string;
+            issuedToman: number;
+            consumedToman: number;
+        };
+        WalletLoyaltySourceDto: {
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            issuedToman: number;
+            consumedToman: number;
+            expiredToman: number;
+            returnedToman: number;
+        };
+        WalletLoyaltyOrderDto: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        WalletLoyaltyTransactionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            kind: "GRANT" | "CAPTURE" | "EXPIRE" | "REVERSE_CAPTURE";
+            sources: ("PURCHASE" | "REFERRAL")[];
+            reason: string | null;
+            orders: components["schemas"]["WalletLoyaltyOrderDto"][];
+            amountToman: number;
+            movementCount: number;
+        };
+        WalletLoyaltyReportDto: {
+            /** Format: date-time */
+            asOf: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            totals: components["schemas"]["WalletLoyaltyTotalsDto"];
+            daily: components["schemas"]["WalletLoyaltyDayDto"][];
+            sources: components["schemas"]["WalletLoyaltySourceDto"][];
+            items: components["schemas"]["WalletLoyaltyTransactionDto"][];
+            page: number;
+            hasMore: boolean;
+        };
         WalletOperationTotalDto: {
             /** @enum {string} */
             kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
@@ -13546,6 +13676,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    PurchaseRewardJobsController_issuanceQueue_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                filter?: "all" | "purchase" | "referral" | "errors";
+                /** @description Exact order number, order UUID, or referral attribution UUID. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuanceQueuePageDto"];
+                };
             };
         };
     };
@@ -19539,6 +19693,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WalletOperationsReportDto"];
+                };
+            };
+        };
+    };
+    WalletMaintenanceController_loyaltyReport_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description First civil day in Tehran (inclusive). */
+                from?: string;
+                /** @description Last civil day in Tehran (inclusive). */
+                to?: string;
+                /** @description Filters ledger movements in the report. */
+                source?: "PURCHASE" | "REFERRAL";
+                /** @description Filters transaction rows only. */
+                kind?: "GRANT" | "CAPTURE" | "EXPIRE" | "REVERSE_CAPTURE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletLoyaltyReportDto"];
                 };
             };
         };

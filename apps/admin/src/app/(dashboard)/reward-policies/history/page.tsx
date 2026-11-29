@@ -13,17 +13,33 @@ import type { PolicyVersion, PolicyVersionPage } from '@/lib/reward-policies/wal
 export const dynamic = 'force-dynamic';
 const path = '/reward-policies/history';
 
+function validVersion(value: number) {
+  return Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
+}
+
+function timing(policy: PolicyVersion) {
+  return [
+    policy.definition.enabled ? 'فعال' : 'غیرفعال',
+    formatAdminInteger(policy.definition.activationDelayDays ?? 7) + ' روز پس از تحویل',
+    formatAdminInteger(policy.definition.expiryDays) + ' روز پس از فعال‌سازی',
+  ];
+}
+
 export default async function RewardPolicyHistory({
   searchParams,
 }: Readonly<{
-  searchParams: Promise<{ page?: string; version?: string }>;
+  searchParams: Promise<{ page?: string; version?: string; compare?: string }>;
 }>) {
   const user = await requireAdminSession({ permissions: ['finance.read'], returnTo: path });
   const query = await searchParams;
   const requested = Number(query.page);
   const page = Number.isInteger(requested) && requested >= 1 && requested <= 10_000 ? requested : 1;
   const version = Number(query.version);
-  const selected = Number.isInteger(version) && version > 0 && version <= 2_147_483_647;
+  const selected = validVersion(version);
+  const compare = Number(query.compare);
+  const comparing = selected && validVersion(compare) && compare !== version;
+  const pageHref = (number: number) =>
+    `${path}?page=${number}${selected ? `&version=${version}` : ''}${comparing ? `&compare=${compare}` : ''}`;
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   async function read<T>(suffix: string): Promise<T | null> {
     if (!token) return null;
@@ -34,10 +50,13 @@ export default async function RewardPolicyHistory({
       return null;
     }
   }
-  const [history, detail] = await Promise.all([
+  const [history, detail, baseline] = await Promise.all([
     read<PolicyVersionPage>(`?page=${page}`),
     selected ? read<PolicyVersion>(`/${version}`) : null,
+    comparing ? read<PolicyVersion>(`/${compare}`) : null,
   ]);
+  const [before, after] =
+    baseline && detail ? [baseline, detail].sort((a, b) => a.version - b.version) : [null, null];
   return (
     <main className="admin-container space-y-6 py-6 sm:py-8 lg:py-10">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -60,7 +79,7 @@ export default async function RewardPolicyHistory({
                     : `${formatAdminInteger(detail.definition.activationDelayDays ?? 7)} روز پس از تحویل`}
                 </dd>
                 <dt>مهلت مصرف</dt>
-                <dd>{formatAdminInteger(detail.definition.expiryDays)} روز پس از صدور</dd>
+                <dd>{formatAdminInteger(detail.definition.expiryDays)} روز پس از فعال‌سازی</dd>
                 <dt>زمان اثرگذاری</dt>
                 <dd>{detail.effectiveAt ? formatAdminDateTime(detail.effectiveAt) : 'پیش‌نویس'}</dd>
                 {detail.publishedById && (
@@ -103,6 +122,36 @@ export default async function RewardPolicyHistory({
           )}
         </Card>
       )}
+      {comparing && (
+        <Card title="مقایسهٔ نسخه‌های سیاست" id="version-comparison">
+          {before && after ? (
+            <div className="grid gap-5 lg:grid-cols-2">
+              {[before, after].map((item, index) => (
+                <section
+                  key={item.version}
+                  className="min-w-0 space-y-4 rounded-lg border border-[var(--admin-color-border)] p-4"
+                >
+                  <h3 className="font-bold">
+                    {index === 0 ? 'نسخهٔ قدیمی‌تر' : 'نسخهٔ جدیدتر'} ·{' '}
+                    {formatAdminInteger(item.version)}
+                  </h3>
+                  <dl className="space-y-2 text-sm">
+                    {timing(item).map((value, field) => (
+                      <div key={field} className="flex flex-wrap justify-between gap-2">
+                        <dt>{['صدور پاداش', 'فعال‌سازی', 'مهلت مصرف'][field]}</dt>
+                        <dd className="font-semibold">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <PurchasePolicyRules definition={item.definition} />
+                </section>
+              ))}
+            </div>
+          ) : (
+            <Alert tone="warning">یکی از نسخه‌ها برای مقایسه در دسترس نیست.</Alert>
+          )}
+        </Card>
+      )}
       <Card title="نسخه‌های سیاست پاداش">
         {!history ? (
           <Alert tone="danger">دریافت تاریخچه انجام نشد.</Alert>
@@ -121,13 +170,24 @@ export default async function RewardPolicyHistory({
                       : `پیش‌نویس ${formatAdminDateTime(item.createdAt)}`}
                   </p>
                 </div>
-                <ButtonLink
-                  href={`${path}?page=${page}&version=${item.version}#version-detail`}
-                  size="sm"
-                  variant="outline"
-                >
-                  مشاهدهٔ تنظیمات
-                </ButtonLink>
+                <div className="flex flex-wrap gap-2">
+                  <ButtonLink
+                    href={`${path}?page=${page}&version=${item.version}#version-detail`}
+                    size="sm"
+                    variant="outline"
+                  >
+                    مشاهدهٔ تنظیمات
+                  </ButtonLink>
+                  {selected && item.version !== version && (
+                    <ButtonLink
+                      href={`${path}?page=${page}&version=${version}&compare=${item.version}#version-comparison`}
+                      size="sm"
+                      variant="outline"
+                    >
+                      مقایسهٔ دو نسخه
+                    </ButtonLink>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -137,13 +197,13 @@ export default async function RewardPolicyHistory({
         {history && (page > 1 || history.hasMore) && (
           <nav aria-label="صفحه‌بندی نسخه‌ها" className="mt-4 flex flex-wrap items-center gap-3">
             {page > 1 && (
-              <ButtonLink href={`${path}?page=${page - 1}`} size="sm" variant="outline">
+              <ButtonLink href={pageHref(page - 1)} size="sm" variant="outline">
                 صفحهٔ قبل
               </ButtonLink>
             )}
             <span className="text-sm">صفحهٔ {formatAdminInteger(page)}</span>
             {history.hasMore && page < 10_000 && (
-              <ButtonLink href={`${path}?page=${page + 1}`} size="sm" variant="outline">
+              <ButtonLink href={pageHref(page + 1)} size="sm" variant="outline">
                 صفحهٔ بعد
               </ButtonLink>
             )}

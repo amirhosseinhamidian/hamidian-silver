@@ -12,6 +12,7 @@ import { WalletMaintenanceController } from './wallet-maintenance.controller';
 import { WalletMaintenanceReportService } from './wallet-maintenance-report.service';
 import { WalletMaintenanceScheduler } from './wallet-maintenance.scheduler';
 import { WalletMaintenanceService } from './wallet-maintenance.service';
+import { IssuanceQueueService } from './issuance-queue.service';
 
 @Module({
   imports: [DatabaseModule, RewardPoliciesModule],
@@ -30,6 +31,7 @@ import { WalletMaintenanceService } from './wallet-maintenance.service';
     WalletMaintenanceService,
     WalletMaintenanceScheduler,
     WalletMaintenanceReportService,
+    IssuanceQueueService,
   ],
   exports: [WalletLedgerService, WalletCheckoutService],
 })

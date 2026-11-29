@@ -84,6 +84,20 @@ export default async function ClubOperationsPage({
               </ButtonLink>
             ))}
           </nav>
+          <ButtonLink
+            href={
+              clubOperationsPath +
+              '/issuance?' +
+              new URLSearchParams({
+                days: String(filters.days),
+                operationPage: String(filters.page),
+              })
+            }
+            size="sm"
+            variant="primary"
+          >
+            وضعیت و خطاهای صدور پاداش
+          </ButtonLink>
           <ClubOperationsRefresh />
         </div>
       </header>

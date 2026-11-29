@@ -17,6 +17,7 @@ const descriptions: Record<string, string> = {
   'club-operations': 'وضعیت صدور و صف پردازش پاداش خرید را ببین و موارد متوقف‌شده را پیگیری کن.',
   'club-referral-risk': 'پرونده‌های معرفیِ نیازمند تصمیم را بررسی کن و دلیل تأیید یا رد را ثبت کن.',
   'club-reports': 'ببین چند معرفی به خرید واجد شرایط رسیده و چه میزان هدیه یا اعتبار ثبت شده است.',
+  'club-loyalty-report': 'صدور، مصرف، انقضا و برگشت اعتبار را در بازهٔ دلخواه بررسی کن.',
 };
 
 function WorkflowLink({
@@ -84,6 +85,7 @@ export function ClubQuickActions({ items }: Readonly<{ items: readonly AdminNavi
   const actions = [
     { id: 'reward-policies', label: 'تنظیم سیاست پاداش' },
     { id: 'club-wallet', label: 'بررسی کیف پول مشتری' },
+    { id: 'club-loyalty-report', label: 'مشاهدهٔ گزارش وفاداری' },
     { id: 'club-referral-risk', label: 'رسیدگی به پروندهٔ ریسک' },
     { id: 'club-simulator', label: 'شبیه‌سازی سیاست‌ها' },
     { id: 'club-policy-history', label: 'مرور تاریخچهٔ سیاست‌ها' },

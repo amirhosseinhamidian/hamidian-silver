@@ -5156,6 +5156,64 @@
         ]
       }
     },
+    "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
+      "get": {
+        "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "purchase",
+                "referral",
+                "errors"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Exact order number, order UUID, or referral attribution UUID.",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuanceQueuePageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PurchaseRewardJobs"
+        ]
+      }
+    },
     "/api/v1/wallet": {
       "get": {
         "operationId": "WalletController_balance_v1",
@@ -14700,6 +14758,88 @@
         ]
       }
     },
+    "/api/v1/wallet/admin/maintenance/loyalty-report": {
+      "get": {
+        "operationId": "WalletMaintenanceController_loyaltyReport_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First civil day in Tehran (inclusive).",
+            "schema": {
+              "format": "date",
+              "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last civil day in Tehran (inclusive).",
+            "schema": {
+              "format": "date",
+              "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "description": "Filters ledger movements in the report.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PURCHASE",
+                "REFERRAL"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "Filters transaction rows only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GRANT",
+                "CAPTURE",
+                "EXPIRE",
+                "REVERSE_CAPTURE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletLoyaltyReportDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "WalletMaintenance"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/customers/directory": {
       "post": {
         "operationId": "WalletController_directory_v1",
@@ -22209,6 +22349,221 @@
             "maxLength": 1000
           }
         }
+      },
+      "IssuanceQueueEventDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "source",
+          "occurredAt"
+        ]
+      },
+      "IssuanceQueueSummaryDto": {
+        "type": "object",
+        "properties": {
+          "latestProcessingAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "latestIssue": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssuanceQueueEventDto"
+              }
+            ]
+          },
+          "pending": {
+            "type": "number"
+          },
+          "ready": {
+            "type": "number"
+          },
+          "attention": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "latestProcessingAt",
+          "latestIssue",
+          "pending",
+          "ready",
+          "attention"
+        ]
+      },
+      "IssuanceQueueItemDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "recipient": {
+            "nullable": true,
+            "enum": [
+              "REFERRER",
+              "REFERRED"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "WAITING",
+              "COMPLETED",
+              "SKIPPED",
+              "DEAD_LETTER",
+              "APPROVED",
+              "REJECTED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "WAITING",
+              "DUE",
+              "ATTENTION",
+              "IN_PROGRESS",
+              "FINISHED"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "enum": [
+              "REVIEW_HOLD",
+              "LEASE_EXPIRED",
+              "LEASE_EXHAUSTED",
+              "PROCESSING_FAILED",
+              "PROCESSING_ERROR",
+              "RISK_PENDING",
+              "RECOVERY_DUE",
+              "DELIVERY_PENDING",
+              "RETURN_PENDING",
+              "ORDER_INELIGIBLE",
+              "POLICY_DISABLED",
+              "POLICY_INELIGIBLE",
+              "WALLET_POLICY_INELIGIBLE",
+              "REFERRAL_COMBINATION_EXCLUDED",
+              "EXISTING_PURCHASE_CREDIT",
+              "NO_REWARD",
+              "NO_PENDING_CREDIT",
+              "CREDIT_EXPIRED",
+              "ATTRIBUTION_EXPIRED",
+              "BUYER_DISCOUNT_ALREADY_APPLIED",
+              "RISK_REJECTED",
+              "REFERRER_INELIGIBLE",
+              "PROGRAM_DISABLED",
+              "UNCONFIRMED",
+              "NO_MATCH",
+              "USE_LIMIT",
+              "BUDGET_LIMIT",
+              "VALUE_LIMIT",
+              "ACTIVATED",
+              "ISSUED",
+              "CORRECTED",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "canRetry": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "referenceId",
+          "orderId",
+          "orderNumber",
+          "recipient",
+          "status",
+          "stage",
+          "reason",
+          "lastAttemptAt",
+          "nextRetryAt",
+          "attempts",
+          "canRetry"
+        ]
+      },
+      "IssuanceQueuePageDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/IssuanceQueueSummaryDto"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuanceQueueItemDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "summary",
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ]
       },
       "WalletSourceBalanceDto": {
         "type": "object",
@@ -36145,6 +36500,209 @@
           "items",
           "expiringCustomers",
           "expiringToman",
+          "page",
+          "hasMore"
+        ]
+      },
+      "WalletLoyaltyTotalsDto": {
+        "type": "object",
+        "properties": {
+          "issuedToman": {
+            "type": "number"
+          },
+          "consumedToman": {
+            "type": "number"
+          },
+          "expiredToman": {
+            "type": "number"
+          },
+          "returnedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "issuedToman",
+          "consumedToman",
+          "expiredToman",
+          "returnedToman"
+        ]
+      },
+      "WalletLoyaltyDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "issuedToman": {
+            "type": "number"
+          },
+          "consumedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "issuedToman",
+          "consumedToman"
+        ]
+      },
+      "WalletLoyaltySourceDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "issuedToman": {
+            "type": "number"
+          },
+          "consumedToman": {
+            "type": "number"
+          },
+          "expiredToman": {
+            "type": "number"
+          },
+          "returnedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "issuedToman",
+          "consumedToman",
+          "expiredToman",
+          "returnedToman"
+        ]
+      },
+      "WalletLoyaltyOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "WalletLoyaltyTransactionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "enum": [
+              "GRANT",
+              "CAPTURE",
+              "EXPIRE",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PURCHASE",
+                "REFERRAL"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltyOrderDto"
+            }
+          },
+          "amountToman": {
+            "type": "number"
+          },
+          "movementCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "recordedAt",
+          "kind",
+          "sources",
+          "reason",
+          "orders",
+          "amountToman",
+          "movementCount"
+        ]
+      },
+      "WalletLoyaltyReportDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/WalletLoyaltyTotalsDto"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltyDayDto"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltySourceDto"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltyTransactionDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asOf",
+          "from",
+          "to",
+          "totals",
+          "daily",
+          "sources",
+          "items",
           "page",
           "hasMore"
         ]

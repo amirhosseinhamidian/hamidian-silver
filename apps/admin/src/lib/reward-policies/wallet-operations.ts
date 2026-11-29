@@ -66,6 +66,13 @@ export function walletDirectoryCsv(items: readonly WalletDirectoryRow[]) {
     'نزدیک انقضا (تومان)',
     'تطبیق',
   ];
+  return walletCsv(headers, rows);
+}
+
+export function walletCsv(
+  headers: readonly string[],
+  rows: readonly (readonly (string | number)[])[],
+) {
   return (
     '\ufeff' +
     [headers, ...rows]

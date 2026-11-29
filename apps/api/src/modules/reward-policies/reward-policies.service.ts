@@ -281,12 +281,14 @@ export class RewardPoliciesService {
       `;
       if (policy.requestedEffectiveAt && policy.requestedEffectiveAt < now)
         throw new BadRequestException('The requested effective time has passed. Save a new draft.');
+      const effectiveAt = policy.requestedEffectiveAt ?? now;
+      const { policy: previous } = await this.active(effectiveAt, tx);
       const published = await tx.rewardPolicyVersion.update({
         where: { version },
         data: {
           publishedAt: now,
           publishedById: actorUserId,
-          effectiveAt: policy.requestedEffectiveAt ?? now,
+          effectiveAt,
         },
       });
       return attachHumanAuditEvent(detail(published), {
@@ -297,10 +299,33 @@ export class RewardPoliciesService {
           {
             field: 'effectiveAt',
             label: 'زمان اثر',
-            before: null,
+            before: previous?.effectiveAt ?? null,
             after: published.effectiveAt?.toISOString() ?? null,
           },
-          { field: 'enabled', label: 'فعال', before: null, after: definitionOf(published).enabled },
+          {
+            field: 'version',
+            label: 'نسخهٔ سیاست',
+            before: previous?.version ?? null,
+            after: version,
+          },
+          {
+            field: 'enabled',
+            label: 'صدور پاداش',
+            before: previous?.definition.enabled ?? null,
+            after: definition.enabled,
+          },
+          {
+            field: 'activationDelayDays',
+            label: 'زمان فعال‌سازی به روز',
+            before: previous ? activationTiming(previous).activationDelayDays : null,
+            after: activationTiming(detail(published)).activationDelayDays,
+          },
+          {
+            field: 'expiryDays',
+            label: 'مهلت مصرف به روز',
+            before: previous?.definition.expiryDays ?? null,
+            after: definition.expiryDays,
+          },
         ],
       });
     });

@@ -71,6 +71,7 @@ describe('admin navigation', () => {
       'club-policy-history',
       'club-operations',
       'club-referral-risk',
+      'club-loyalty-report',
       'club-reports',
       'club-simulator',
       'campaigns',
@@ -91,6 +92,12 @@ describe('admin navigation', () => {
     );
     expect(findAdminNavigationItem('/reward-policies/maintenance', navigation)?.id).toBe(
       'wallet-reconciliation',
+    );
+    expect(findAdminNavigationItem('/reward-policies/loyalty-report', navigation)?.id).toBe(
+      'club-loyalty-report',
+    );
+    expect(findAdminNavigationItem('/reward-policies/rollout/issuance', navigation)?.id).toBe(
+      'club-operations',
     );
     expect(getAdminSection('customer-club')?.permissions).toEqual(['finance.read']);
   });

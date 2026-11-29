@@ -438,6 +438,16 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         permissions: ['finance.read'],
       },
       {
+        id: 'club-loyalty-report',
+        label: 'گزارش وفاداری',
+        shortLabel: 'وفاداری',
+        href: '/reward-policies/loyalty-report',
+        icon: 'finance',
+        description: 'گردش اعتبار، روند صدور و مصرف و سهم منابع',
+        roadmapStage: 31,
+        permissions: ['finance.read'],
+      },
+      {
         id: 'club-reports',
         label: 'گزارش پاداش معرفی',
         shortLabel: 'گزارش باشگاه',
