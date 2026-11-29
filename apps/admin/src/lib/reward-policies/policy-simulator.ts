@@ -9,37 +9,8 @@ export const policyDecisions = {
   REJECT: 'رد سناریو',
 } satisfies Record<PolicyDecision, string>;
 
-type BasketLine = {
-  productSlug: string;
-  variantSku?: string;
-  quantity: number;
-  defaultPriceToman: number | null;
-  unitPriceToman: number;
-  merchandiseDiscountToman: number;
-  referralDiscountToman: number;
-  walletToman: number;
-};
-
-export type PolicyBasketResult = {
-  items: BasketLine[];
-  merchandiseToman: number;
-  merchandiseDiscountToman: number;
-  shippingToman: number;
-  shippingDiscountToman: number;
-  referralDiscountToman: number;
-  walletToman: number;
-  payableToman: number;
-  activationDelayDays: number;
-  campaignRevision: number | null;
-  promotionVersion: number | null;
-  remainingCampaignBudgetToman: number | null;
-  reward: components['schemas']['RewardSimulationDto'];
-  referral: components['schemas']['ReferralRewardPreviewDto'] | null;
-  risk: components['schemas']['ReferralRiskPreviewDto'] | null;
-  resolvedRiskVersion: number | null;
-  warnings: string[];
-  reviewId: string | null;
-};
+export type PolicyBasketQuote = components['schemas']['PolicyBasketQuoteDto'];
+export type PolicyBasketResult = components['schemas']['PolicyBasketResultDto'];
 
 export type PolicyHistoryResult = {
   version: number;
@@ -78,7 +49,15 @@ export function parsePolicyResult(mode: Mode, value: unknown) {
   const result = asObject(value);
   if (!result) return null;
   if (mode === 'basket') {
-    if (!Array.isArray(result.items) || !asObject(result.reward) || !Array.isArray(result.warnings))
+    const isQuote = (quote: Record<string, unknown> | null) =>
+      quote !== null &&
+      Array.isArray(quote.items) &&
+      asObject(quote.reward) &&
+      Array.isArray(quote.warnings);
+    if (
+      !isQuote(result) ||
+      (result.comparison !== undefined && !isQuote(asObject(result.comparison)))
+    )
       return null;
   } else if (typeof result.fingerprint !== 'string' || typeof result.evaluatedOrders !== 'number') {
     return null;

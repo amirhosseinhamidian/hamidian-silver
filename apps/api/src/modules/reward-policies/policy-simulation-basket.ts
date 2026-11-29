@@ -19,7 +19,7 @@ import type { ReferralRiskPolicyDto } from '../referrals/dto/referral-risk.dto';
 import { evaluateReferralRewards } from '../referrals/referral-reward-engine';
 import { assessReferralRisk, defaultReferralRiskPolicy } from '../referrals/referral-risk-engine';
 import { allocateCheckoutDiscount, allocateCheckoutToman } from '../wallet/wallet-checkout';
-import type { PolicyBasketResultDto, PolicyBasketScenarioDto } from './dto/policy-simulation.dto';
+import type { PolicyBasketQuoteDto, PolicyBasketScenarioDto } from './dto/policy-simulation.dto';
 import {
   DEFAULT_REWARD_ACTIVATION_DELAY_DAYS,
   type RewardPolicyDetailDto,
@@ -218,7 +218,7 @@ export async function evaluatePolicyBasket(
   tx: Prisma.TransactionClient,
   policy: RewardPolicyDetailDto,
   input: PolicyBasketScenarioDto,
-): Promise<PolicyBasketResultDto> {
+): Promise<PolicyBasketQuoteDto> {
   const warnings: string[] = [];
   const lines = await readBasket(tx, input.items);
   const merchandise = lines.map(
@@ -441,6 +441,12 @@ export async function evaluatePolicyBasket(
     campaignRevision: campaign?.revision ?? null,
     promotionVersion: campaign?.promotion?.version ?? null,
     remainingCampaignBudgetToman: remaining,
+    remainingReferralBudgetToman: referralContext
+      ? Math.max(
+          0,
+          referralContext.definitions.periodBudgetToman - referralSample.programCommittedToman,
+        )
+      : null,
     reward,
     referral: referralContext
       ? {

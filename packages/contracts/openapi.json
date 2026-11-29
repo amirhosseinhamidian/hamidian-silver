@@ -14870,6 +14870,37 @@
           "Wallet"
         ]
       }
+    },
+    "/api/v1/wallet/admin/customers/simulation-context": {
+      "post": {
+        "operationId": "WalletController_simulationCustomer_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletSimulationCustomerQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletSimulationCustomerDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
     }
   },
   "info": {
@@ -24158,6 +24189,11 @@
           "review": {
             "$ref": "#/components/schemas/PolicySimulationDecisionDto"
           },
+          "comparisonVersion": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
           "items": {
             "uniqueItems": true,
             "minItems": 1,
@@ -24432,6 +24468,10 @@
             "type": "number",
             "nullable": true
           },
+          "remainingReferralBudgetToman": {
+            "type": "number",
+            "nullable": true
+          },
           "reward": {
             "$ref": "#/components/schemas/RewardSimulationDto"
           },
@@ -24467,6 +24507,9 @@
             "type": "string",
             "nullable": true,
             "format": "uuid"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/PolicyBasketQuoteDto"
           },
           "merchandiseToman": {
             "type": "number"
@@ -36907,6 +36950,176 @@
           "items",
           "total",
           "page"
+        ]
+      },
+      "PolicyBasketQuoteDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyBasketResultLineDto"
+            }
+          },
+          "campaignRevision": {
+            "type": "number",
+            "nullable": true
+          },
+          "promotionVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "remainingCampaignBudgetToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "remainingReferralBudgetToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "reward": {
+            "$ref": "#/components/schemas/RewardSimulationDto"
+          },
+          "referral": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReferralRewardPreviewDto"
+              }
+            ]
+          },
+          "risk": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReferralRiskPreviewDto"
+              }
+            ]
+          },
+          "resolvedRiskVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reviewId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "merchandiseToman": {
+            "type": "number"
+          },
+          "merchandiseDiscountToman": {
+            "type": "number"
+          },
+          "shippingToman": {
+            "type": "number"
+          },
+          "shippingDiscountToman": {
+            "type": "number"
+          },
+          "referralDiscountToman": {
+            "type": "number"
+          },
+          "walletToman": {
+            "type": "number"
+          },
+          "payableToman": {
+            "type": "number"
+          },
+          "activationDelayDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "campaignRevision",
+          "promotionVersion",
+          "remainingCampaignBudgetToman",
+          "reward",
+          "referral",
+          "risk",
+          "resolvedRiskVersion",
+          "warnings",
+          "reviewId",
+          "merchandiseToman",
+          "merchandiseDiscountToman",
+          "shippingToman",
+          "shippingDiscountToman",
+          "referralDiscountToman",
+          "walletToman",
+          "payableToman",
+          "activationDelayDays"
+        ]
+      },
+      "WalletSimulationCustomerDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/RewardPeriodUsageDto"
+          },
+          "referralStatus": {
+            "enum": [
+              "NONE",
+              "REGISTERED",
+              "PAID",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "referralVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "availableCreditToman": {
+            "type": "number"
+          },
+          "previousCompletedPurchases": {
+            "type": "number"
+          },
+          "hadPriorPaidOrder": {
+            "type": "boolean"
+          },
+          "referralAgeDays": {
+            "type": "number"
+          },
+          "referrerHasPurchased": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asOf",
+          "usage",
+          "referralStatus",
+          "referralVersion",
+          "availableCreditToman",
+          "previousCompletedPurchases",
+          "hadPriorPaidOrder",
+          "referralAgeDays",
+          "referrerHasPurchased"
+        ]
+      },
+      "WalletSimulationCustomerQueryDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "userId"
         ]
       }
     }

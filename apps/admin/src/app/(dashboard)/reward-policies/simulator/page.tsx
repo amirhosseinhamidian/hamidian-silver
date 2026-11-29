@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { AdminIcon } from '@/components/layout/admin-icon';
 import { PolicySimulator } from '@/components/reward-policies/policy-simulator';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
@@ -6,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { requireAdminSession } from '@/lib/auth/session';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { readJsonResponse, requestAdminCatalog } from '@/lib/catalog/catalog-api';
+import { formatCalendarDay, todayInTehran } from '@/lib/presentation/dual-calendar';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import { parseRewardActivationTiming } from '@/lib/reward-policies/activation-timing';
 import {
@@ -20,11 +22,50 @@ export const dynamic = 'force-dynamic';
 async function loadResource(path: string, token?: string) {
   if (!token) return null;
   try {
-    const response = await requestAdminCatalog('/api/v1/reward-policies' + path, token);
+    const response = await requestAdminCatalog('/api/v1' + path, token);
     return response.ok ? await readJsonResponse(response) : null;
   } catch {
     return null;
   }
+}
+
+function versionOptions(
+  data: unknown,
+  active: number | null,
+  now: Date,
+  selected: number | null = active,
+) {
+  const options = new Map<string, { value: string; label: string }>();
+  function add(version: number, status: string) {
+    const value = String(version);
+    options.set(value, {
+      value,
+      label: `نسخهٔ ${formatAdminInteger(version)}${status ? ` · ${status}` : ''}`,
+    });
+  }
+  const items = asObject(data)?.items;
+  if (active !== null) add(active, 'فعال');
+  if (Array.isArray(items)) {
+    for (const row of items) {
+      const entry = asObject(row);
+      if (
+        typeof entry?.version !== 'number' ||
+        !Number.isSafeInteger(entry.version) ||
+        entry.version === active
+      )
+        continue;
+      add(
+        entry.version,
+        !entry.publishedAt
+          ? 'پیش‌نویس'
+          : typeof entry.effectiveAt === 'string' && Date.parse(entry.effectiveAt) > +now
+            ? 'زمان‌بندی‌شده'
+            : 'منتشرشده',
+      );
+    }
+  }
+  if (selected !== null && !options.has(String(selected))) add(selected, '');
+  return [...options.values()];
 }
 
 export default async function PolicySimulatorPage({
@@ -42,19 +83,33 @@ export default async function PolicySimulatorPage({
   const parsed = Number(Array.isArray(rawPage) ? rawPage[0] : rawPage);
   const page = Number.isInteger(parsed) && parsed >= 1 && parsed <= 10000 ? parsed : 1;
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const [active, recentPolicies, history] = await Promise.all([
-    loadResource('/activation-timing', token),
-    loadResource('?page=1', token),
-    loadResource('/policy-simulator/reviews?page=' + page, token),
+  const [active, recentPolicies, referralPolicies, history] = await Promise.all([
+    loadResource('/reward-policies/activation-timing', token),
+    loadResource('/reward-policies?page=1', token),
+    loadResource('/referral-reward-policies?page=1', token),
+    loadResource('/reward-policies/policy-simulator/reviews?page=' + page, token),
   ]);
   const timing = parseRewardActivationTiming(active);
-  const policyItems = asObject(recentPolicies)?.items;
-  const versions = Array.isArray(policyItems)
-    ? policyItems.flatMap((entry) => {
-        const version = asObject(entry)?.version;
-        return typeof version === 'number' && Number.isInteger(version) ? [version] : [];
-      })
-    : [];
+  const now = new Date();
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tehran',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const defaultOccurredAt = `${formatCalendarDay(todayInTehran(now), 'persian')} ${clock.format(now)}`;
+  const versions = versionOptions(
+    recentPolicies,
+    timing?.policyVersion ?? null,
+    now,
+    selectedVersion,
+  );
+  const referralActive = asObject(asObject(referralPolicies)?.active)?.version;
+  const referralVersions = versionOptions(
+    referralPolicies,
+    typeof referralActive === 'number' ? referralActive : null,
+    now,
+  );
   const historyObject = asObject(history);
   const reviews =
     historyObject && Array.isArray(historyObject.items)
@@ -65,19 +120,31 @@ export default async function PolicySimulatorPage({
     <main className="admin-container space-y-5 py-6 sm:py-8 lg:py-10">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black">شبیه‌ساز سیاست‌های فروش و اعتبار</h1>
-          <p className="mt-2 text-sm text-[var(--admin-color-muted)]">
-            سناریوی نمونه، قیمت و نتیجهٔ سیاست‌ها را بدون ثبت سفارش یا تغییر اعتبار بررسی می‌کند.
+          <h1 className="flex items-center gap-3 text-2xl font-black sm:text-3xl">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--admin-color-info-soft)] text-[var(--admin-color-info)]">
+              <AdminIcon name="products" className="size-6" />
+            </span>
+            شبیه‌ساز مشترک
+          </h1>
+          <p className="mt-2 max-w-3xl text-sm leading-7 text-[var(--admin-color-muted)]">
+            قیمت نهایی، پاداش و شرایط استفاده از اعتبار را برای یک سبد فرضی بررسی کنید. اجرای
+            شبیه‌سازی اثری روی سفارش‌ها و موجودی مشتریان ندارد.
           </p>
         </div>
-        <ButtonLink href="/reward-policies" variant="outline" size="sm">
-          بازگشت به پاداش خرید
+        <ButtonLink href="/customer-club" variant="outline" size="sm">
+          بازگشت به باشگاه
         </ButtonLink>
       </header>
+      {versions.length === 0 && (
+        <Alert tone="warning">فعلاً نسخه‌ای برای شبیه‌سازی در دسترس نیست.</Alert>
+      )}
       <PolicySimulator
         key={selectedVersion ?? 'active'}
         initialVersion={selectedVersion ?? timing?.policyVersion ?? null}
         versions={versions}
+        referralVersions={referralVersions}
+        activeReferralVersion={typeof referralActive === 'number' ? referralActive : null}
+        defaultOccurredAt={defaultOccurredAt}
         canWrite={user.permissions.includes('finance.write')}
       />
       <Card title="بررسی‌های ثبت‌شده">

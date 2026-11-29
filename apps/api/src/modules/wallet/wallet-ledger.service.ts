@@ -24,7 +24,9 @@ import type {
   WalletDirectoryQueryDto,
   WalletLedgerPageDto,
   WalletOperationDto,
+  WalletSimulationCustomerDto,
 } from './dto/wallet.dto';
+import { readPurchaseRewardBudget, rewardablePurchasesAt } from './purchase-reward-calculation';
 import {
   allocateWalletAmount,
   bucketField,
@@ -274,8 +276,67 @@ export class WalletLedgerService {
     };
   }
 
-  async balance(userId: string): Promise<WalletBalanceDto> {
-    const rows = await this.db.$queryRaw<BalanceRow[]>`
+  simulationCustomer(userId: string): Promise<WalletSimulationCustomerDto> {
+    return this.db.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const user = await tx.user.findFirst({
+          where: { id: userId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!user) throw new NotFoundException('مشتری انتخاب‌شده در دسترس نیست.');
+        const [{ asOf }] = await tx.$queryRaw<Array<{ asOf: Date }>>`
+        SELECT CURRENT_TIMESTAMP AS "asOf"
+      `;
+        const [balance, previousCompletedPurchases, hadPriorPaidOrder, budget, referral] =
+          await Promise.all([
+            this.balance(userId, tx),
+            rewardablePurchasesAt(tx, userId, asOf),
+            tx.order.findFirst({
+              where: { userId, paidAt: { lte: asOf } },
+              select: { id: true },
+            }),
+            readPurchaseRewardBudget(tx, userId, null, asOf),
+            tx.referralAttribution.findUnique({
+              where: { referredUserId: userId },
+              select: {
+                claimedAt: true,
+                expiresAt: true,
+                firstPaidAt: true,
+                rewardPolicyVersion: true,
+                referrerUserId: true,
+              },
+            }),
+          ]);
+        const claim = referral && referral.claimedAt <= asOf ? referral : null;
+        const referralStatus = !claim
+          ? 'NONE'
+          : claim.firstPaidAt && claim.firstPaidAt <= asOf
+            ? 'PAID'
+            : claim.expiresAt <= asOf
+              ? 'EXPIRED'
+              : 'REGISTERED';
+        const referrerHasPurchased = claim
+          ? (await rewardablePurchasesAt(tx, claim.referrerUserId, asOf)) > 0
+          : false;
+        return {
+          asOf: asOf.toISOString(),
+          availableCreditToman: balance.availableToman,
+          previousCompletedPurchases,
+          hadPriorPaidOrder: Boolean(hadPriorPaidOrder),
+          usage: budget.usage,
+          referralStatus,
+          referralVersion: claim?.rewardPolicyVersion ?? null,
+          referralAgeDays: claim ? Math.floor((+asOf - +claim.claimedAt) / 86_400_000) : 0,
+          referrerHasPurchased,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  async balance(userId: string, db: Prisma.TransactionClient = this.db): Promise<WalletBalanceDto> {
+    const rows = await db.$queryRaw<BalanceRow[]>`
       WITH lots AS (
         SELECT l.source, "pendingToman", CASE WHEN COALESCE(j."recoveryDueToman", 0) = 0 AND j."nextAttemptAt" IS NULL
             THEN "availableToman" ELSE 0 END AS "availableToman", "reservedToman", "expiresAt",

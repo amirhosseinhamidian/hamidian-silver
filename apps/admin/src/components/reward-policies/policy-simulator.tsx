@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { AdminIcon } from '@/components/layout/admin-icon';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -23,9 +24,12 @@ import {
   BasketScenarioFields,
   parseScenarioCount,
   readBasketScenario,
-  ScenarioInput,
 } from './policy-simulation-fields';
-import { BasketSimulationResult, HistorySimulationResult } from './policy-simulation-result';
+import {
+  BasketPaymentSummary,
+  BasketSimulationResult,
+  HistorySimulationResult,
+} from './policy-simulation-result';
 
 function readDate(data: FormData, name: string) {
   const value = readCalendarValue(readReferralText(data, name), 'date');
@@ -39,15 +43,22 @@ type Result =
 export function PolicySimulator({
   initialVersion,
   versions,
+  referralVersions,
+  activeReferralVersion,
+  defaultOccurredAt,
   canWrite,
 }: {
   initialVersion: number | null;
-  versions: readonly number[];
+  versions: readonly { value: string; label: string }[];
+  referralVersions: readonly { value: string; label: string }[];
+  activeReferralVersion?: number | null;
+  defaultOccurredAt: string;
   canWrite: boolean;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('basket');
   const [versionInput, setVersionInput] = useState(() => String(initialVersion ?? ''));
+  const [compareVersion, setCompareVersion] = useState('');
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -67,7 +78,10 @@ export function PolicySimulator({
       payload = {
         version,
         ...(mode === 'basket'
-          ? readBasketScenario(data)
+          ? {
+              ...readBasketScenario(data),
+              ...(compareVersion ? { comparisonVersion: Number(compareVersion) } : {}),
+            }
           : {
               from: readDate(data, 'from'),
               to: readDate(data, 'to'),
@@ -87,6 +101,7 @@ export function PolicySimulator({
       return;
     }
     setBusy(true);
+    setResult(null);
     try {
       const response = await fetch('/api/reward-policies/policy-simulator/' + mode, {
         method: 'POST',
@@ -131,106 +146,161 @@ export function PolicySimulator({
     }
   }
 
+  const versionField = (
+    <FormField id="simulation-version" label="نسخهٔ سیاست پاداش خرید" required>
+      {(control) => (
+        <Select
+          {...control}
+          name="version"
+          required
+          value={versionInput}
+          disabled={busy}
+          placeholder="انتخاب نسخه"
+          onValueChange={(value) => {
+            setVersionInput(value);
+            if (value === compareVersion) setCompareVersion('');
+          }}
+          options={versions}
+        />
+      )}
+    </FormField>
+  );
+  const compareOptions = versions.filter(({ value }) => value !== versionInput);
+  const basketResult = result?.mode === 'basket' ? result.value : null;
+
   return (
-    <div className="space-y-5">
-      <Card title="ورودی شبیه‌سازی">
-        <form
-          onSubmit={submit}
-          onReset={() => setVersionInput(String(initialVersion ?? ''))}
-          className="space-y-5"
+    <div id="policy-simulator" className="min-w-0 space-y-5">
+      <div role="group" aria-label="نوع شبیه‌سازی" className="flex flex-wrap gap-2">
+        {(
+          [
+            { value: 'basket', label: 'سبد فرضی', icon: 'orders' },
+            { value: 'history', label: 'مرور تاریخی', icon: 'clock' },
+          ] as const
+        ).map(({ value, label, icon }) => (
+          <Button
+            key={value}
+            aria-pressed={mode === value}
+            disabled={busy}
+            variant={mode === value ? 'primary' : 'outline'}
+            leadingIcon={<AdminIcon name={icon} className="size-5" />}
+            onClick={() => {
+              if (mode === value) return;
+              setMode(value);
+              setResult(null);
+              setError('');
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <div
+        className={
+          mode === 'basket'
+            ? 'grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(17rem,1fr)]'
+            : 'space-y-5'
+        }
+      >
+        <Card
+          className="min-w-0"
+          title={
+            <span className="flex items-center gap-2">
+              <AdminIcon name="settings" className="size-5 text-[var(--admin-color-info)]" />
+              {mode === 'basket' ? 'ورودی سناریو' : 'ورودی مرور تاریخی'}
+            </span>
+          }
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField id="policy-simulation-mode" label="نوع شبیه‌سازی">
-              {(props) => (
-                <Select
-                  {...props}
-                  value={mode}
-                  disabled={busy}
-                  onValueChange={(value) => {
-                    if (value === 'basket' || value === 'history') {
-                      setMode(value);
-                      setResult(null);
-                      setError('');
-                    }
-                  }}
-                  options={[
-                    { value: 'basket', label: 'سبد و مشوق‌های نمونه' },
-                    { value: 'history', label: 'مرور تاریخی پاداش خرید' },
-                  ]}
+          <form
+            onSubmit={submit}
+            className="min-w-0 space-y-5"
+            aria-busy={busy}
+            aria-label="ورودی شبیه‌سازی"
+          >
+            <fieldset disabled={busy} className="min-w-0 space-y-5">
+              {mode === 'basket' ? (
+                <BasketScenarioFields
+                  defaultOccurredAt={defaultOccurredAt}
+                  referralVersions={referralVersions}
+                  activeReferralVersion={activeReferralVersion}
+                  versionFields={
+                    <div className="min-w-0 space-y-2">
+                      {versionField}
+                      {compareOptions.length > 0 && (
+                        <FormField id="simulation-comparison" label="مقایسه با نسخهٔ دیگر">
+                          {(control) => (
+                            <Select
+                              {...control}
+                              value={compareVersion}
+                              disabled={busy}
+                              onValueChange={setCompareVersion}
+                              options={[{ value: '', label: 'بدون مقایسه' }, ...compareOptions]}
+                            />
+                          )}
+                        </FormField>
+                      )}
+                    </div>
+                  }
                 />
+              ) : (
+                <>
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {versionField}
+                    <DualCalendarPicker name="from" label="از تاریخ" kind="date" required />
+                    <DualCalendarPicker name="to" label="تا تاریخ" kind="date" required />
+                  </div>
+                  <p className="text-sm leading-7 text-[var(--admin-color-muted)]">
+                    تا ۱۰۰ سفارش اولِ بازهٔ حداکثر ۹۲روزه با سقف‌های ثبت‌شدهٔ زمان محاسبه بررسی
+                    می‌شوند. جمع برآورد مربوط به همین نمونه است.
+                  </p>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="pendingOnly" />
+                    برآورد صف سفارش‌های پرداخت‌شده در حالت شبیه‌سازی
+                  </label>
+                  <p className="text-xs text-[var(--admin-color-muted)]">
+                    در بررسی صف، حداکثر ۱۲ سفارش با ماندهٔ فعلی سقف‌ها جداگانه محاسبه می‌شوند.
+                  </p>
+                </>
               )}
-            </FormField>
-            <ScenarioInput
-              name="version"
-              label="نسخهٔ سیاست پاداش خرید"
-              value={versionInput}
-              onValueChange={setVersionInput}
-              maximum={10}
-            />
-            {versions.length > 0 && (
-              <Select
-                aria-label="نسخه‌های موجود سیاست پاداش خرید"
-                placeholder="انتخاب از نسخه‌های موجود"
-                value=""
-                options={versions.map((version) => ({
-                  value: String(version),
-                  label: String(version),
-                }))}
-                onValueChange={setVersionInput}
-              />
-            )}
-          </div>
-          {mode === 'basket' ? (
-            <BasketScenarioFields />
-          ) : (
-            <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <DualCalendarPicker name="from" label="از تاریخ" kind="date" required />
-                <DualCalendarPicker name="to" label="تا تاریخ" kind="date" required />
-              </div>
-              <p className="text-sm text-[var(--admin-color-muted)]">
-                تا ۱۰۰ سفارش اولِ بازهٔ حداکثر ۹۲روزه با سقف‌های ثبت‌شدهٔ زمان محاسبه بررسی می‌شوند.
-                جمع برآورد مربوط به همین نمونه است.
-              </p>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="pendingOnly" />
-                برآورد صف سفارش‌های پرداخت‌شده در حالت شبیه‌سازی
-              </label>
-              <p className="text-sm text-[var(--admin-color-muted)]">
-                در بررسی صف، حداکثر ۱۲ سفارش با ماندهٔ فعلی سقف‌ها جداگانه محاسبه می‌شوند.
-              </p>
-            </>
-          )}
-          {error && <Alert tone="danger">{error}</Alert>}
-          <div className="flex flex-wrap items-end gap-3">
-            <Button type="submit" loading={busy}>
-              اجرای شبیه‌سازی
+            </fieldset>
+            {error && <Alert tone="danger">{error}</Alert>}
+            <Button type="submit" className="w-full" loading={busy}>
+              {mode === 'basket' ? 'محاسبهٔ سناریو' : 'اجرای مرور تاریخی'}
             </Button>
             {canWrite && (
-              <>
-                <FormField id="policy-decision" label="تصمیم بررسی">
-                  {(props) => (
-                    <Select
-                      {...props}
-                      name="decision"
-                      defaultValue="HOLD"
-                      options={Object.entries(policyDecisions).map(([value, label]) => ({
-                        value,
-                        label,
-                      }))}
-                    />
-                  )}
-                </FormField>
-                <Button type="submit" value="review" disabled={busy} variant="outline">
-                  اجرا و ثبت تصمیم
-                </Button>
-              </>
+              <details className="rounded-lg border border-[var(--admin-color-border)] px-3 py-2.5">
+                <summary className="cursor-pointer text-sm font-semibold">ثبت تصمیم بررسی</summary>
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs leading-6 text-[var(--admin-color-muted)]">
+                    این اقدام تصمیم و نتیجهٔ محاسبه را در سابقهٔ بررسی ذخیره می‌کند.
+                  </p>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <FormField id="policy-decision" label="تصمیم بررسی">
+                      {(control) => (
+                        <Select
+                          {...control}
+                          name="decision"
+                          defaultValue="HOLD"
+                          disabled={busy}
+                          options={Object.entries(policyDecisions).map(([value, label]) => ({
+                            value,
+                            label,
+                          }))}
+                        />
+                      )}
+                    </FormField>
+                    <Button type="submit" value="review" disabled={busy} variant="outline">
+                      اجرا و ثبت تصمیم
+                    </Button>
+                  </div>
+                </div>
+              </details>
             )}
-          </div>
-        </form>
-      </Card>
+          </form>
+        </Card>
+        {mode === 'basket' && <BasketPaymentSummary result={basketResult} />}
+      </div>
       {result && (
-        <div className="space-y-4" aria-label="نتیجهٔ آخرین شبیه‌سازی">
+        <div className="min-w-0 space-y-4" aria-label="نتیجهٔ آخرین شبیه‌سازی">
           {result.value.reviewId && (
             <Alert tone="success">
               نتیجه و تصمیم بررسی ثبت شد. <bdi className="break-all">{result.value.reviewId}</bdi>

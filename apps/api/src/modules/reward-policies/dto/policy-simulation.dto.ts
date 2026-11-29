@@ -119,6 +119,11 @@ export class PolicyReferralScenarioDto {
 }
 
 export class PolicyBasketScenarioDto extends PolicySimulationInputDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 2147483647 })
+  @IsOptional()
+  @Integer(1)
+  comparisonVersion?: number;
+
   @ApiProperty({ type: () => [PolicyBasketLineDto], minItems: 1, maxItems: 20 })
   @IsArray()
   @ArrayMinSize(1)
@@ -208,7 +213,7 @@ export class PolicyBasketResultLineDto extends PolicyBasketLineDto {
   walletToman!: number;
 }
 
-export class PolicyBasketResultDto {
+export class PolicyBasketQuoteDto {
   @ApiProperty({ type: () => [PolicyBasketResultLineDto] })
   items!: PolicyBasketResultLineDto[];
   merchandiseToman!: number;
@@ -225,6 +230,8 @@ export class PolicyBasketResultDto {
   promotionVersion!: number | null;
   @ApiProperty({ type: Number, nullable: true })
   remainingCampaignBudgetToman!: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  remainingReferralBudgetToman?: number | null;
   @ApiProperty({ type: () => RewardSimulationDto })
   reward!: RewardSimulationDto;
   @ApiProperty({ type: () => ReferralRewardPreviewDto, nullable: true })
@@ -237,6 +244,11 @@ export class PolicyBasketResultDto {
   warnings!: string[];
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   reviewId!: string | null;
+}
+
+export class PolicyBasketResultDto extends PolicyBasketQuoteDto {
+  @ApiPropertyOptional({ type: () => PolicyBasketQuoteDto })
+  comparison?: PolicyBasketQuoteDto;
 }
 
 export class PolicyHistoryResultDto {

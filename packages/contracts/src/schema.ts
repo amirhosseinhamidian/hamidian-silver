@@ -5460,6 +5460,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wallet/admin/customers/simulation-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_simulationCustomer_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7585,6 +7601,7 @@ export interface components {
         PolicyBasketScenarioDto: {
             version: number;
             review?: components["schemas"]["PolicySimulationDecisionDto"];
+            comparisonVersion?: number;
             items: components["schemas"]["PolicyBasketLineDto"][];
             /** Format: date-time */
             occurredAt: string;
@@ -7646,6 +7663,7 @@ export interface components {
             campaignRevision: number | null;
             promotionVersion: number | null;
             remainingCampaignBudgetToman: number | null;
+            remainingReferralBudgetToman?: number | null;
             reward: components["schemas"]["RewardSimulationDto"];
             referral: components["schemas"]["ReferralRewardPreviewDto"] | null;
             risk: components["schemas"]["ReferralRiskPreviewDto"] | null;
@@ -7653,6 +7671,7 @@ export interface components {
             warnings: string[];
             /** Format: uuid */
             reviewId: string | null;
+            comparison?: components["schemas"]["PolicyBasketQuoteDto"];
             merchandiseToman: number;
             merchandiseDiscountToman: number;
             shippingToman: number;
@@ -10610,6 +10629,45 @@ export interface components {
             items: components["schemas"]["WalletDirectoryCustomerDto"][];
             total: number;
             page: number;
+        };
+        PolicyBasketQuoteDto: {
+            items: components["schemas"]["PolicyBasketResultLineDto"][];
+            campaignRevision: number | null;
+            promotionVersion: number | null;
+            remainingCampaignBudgetToman: number | null;
+            remainingReferralBudgetToman?: number | null;
+            reward: components["schemas"]["RewardSimulationDto"];
+            referral: components["schemas"]["ReferralRewardPreviewDto"] | null;
+            risk: components["schemas"]["ReferralRiskPreviewDto"] | null;
+            resolvedRiskVersion: number | null;
+            warnings: string[];
+            /** Format: uuid */
+            reviewId: string | null;
+            merchandiseToman: number;
+            merchandiseDiscountToman: number;
+            shippingToman: number;
+            shippingDiscountToman: number;
+            referralDiscountToman: number;
+            walletToman: number;
+            payableToman: number;
+            activationDelayDays: number;
+        };
+        WalletSimulationCustomerDto: {
+            /** Format: date-time */
+            asOf: string;
+            usage: components["schemas"]["RewardPeriodUsageDto"];
+            /** @enum {string} */
+            referralStatus: "NONE" | "REGISTERED" | "PAID" | "EXPIRED";
+            referralVersion: number | null;
+            availableCreditToman: number;
+            previousCompletedPurchases: number;
+            hadPriorPaidOrder: boolean;
+            referralAgeDays: number;
+            referrerHasPurchased: boolean;
+        };
+        WalletSimulationCustomerQueryDto: {
+            /** Format: uuid */
+            userId: string;
         };
     };
     responses: never;
@@ -19745,6 +19803,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WalletDirectoryPageDto"];
+                };
+            };
+        };
+    };
+    WalletController_simulationCustomer_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletSimulationCustomerQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletSimulationCustomerDto"];
                 };
             };
         };

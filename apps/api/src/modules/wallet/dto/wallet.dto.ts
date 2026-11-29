@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 import { TOMAN_INT_MAX } from '../../../common/toman';
 import { WalletBucket, WalletOperationKind, WalletSource } from '../../../generated/prisma/enums';
+import { RewardPeriodUsageDto } from '../../reward-policies/dto/reward-policy.dto';
 
 export class WalletCustomerSearchQueryDto {
   @ApiProperty({ minLength: 2, maxLength: 80 })
@@ -29,6 +30,27 @@ export class WalletCustomerOptionDto {
   @ApiProperty({ type: String, nullable: true }) firstName!: string | null;
   @ApiProperty({ type: String, nullable: true }) lastName!: string | null;
   @ApiProperty() phone!: string;
+}
+
+export class WalletSimulationCustomerQueryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  userId!: string;
+}
+
+const simulationReferralStatuses = ['NONE', 'REGISTERED', 'PAID', 'EXPIRED'] as const;
+
+export class WalletSimulationCustomerDto {
+  @ApiProperty({ format: 'date-time' }) asOf!: string;
+  availableCreditToman!: number;
+  previousCompletedPurchases!: number;
+  hadPriorPaidOrder!: boolean;
+  @ApiProperty({ type: () => RewardPeriodUsageDto }) usage!: RewardPeriodUsageDto;
+  @ApiProperty({ enum: [...simulationReferralStatuses] })
+  referralStatus!: (typeof simulationReferralStatuses)[number];
+  @ApiProperty({ type: Number, nullable: true }) referralVersion!: number | null;
+  referralAgeDays!: number;
+  referrerHasPurchased!: boolean;
 }
 
 export class WalletSourceBalanceDto {

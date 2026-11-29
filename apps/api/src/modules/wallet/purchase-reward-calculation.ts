@@ -1,4 +1,4 @@
-import type { Prisma } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import type {
   RewardPeriodUsageDto,
   RewardPolicyDefinitionDto,
@@ -50,25 +50,43 @@ export function evaluatePurchaseReward(
   });
 }
 
-export async function previousPurchases(
+async function countRewardablePurchases(
+  db: Prisma.TransactionClient,
+  userId: string,
+  preceding: Prisma.Sql,
+) {
+  const [{ count }] = await db.$queryRaw<{ count: bigint }[]>`
+    SELECT COUNT(*) AS count
+    FROM "orders" o JOIN "payments" p ON p."orderId" = o.id
+    LEFT JOIN "purchase_reward_jobs" j ON j."orderId" = o.id
+    WHERE o."userId" = ${userId}::uuid AND o."paidAt" IS NOT NULL
+      AND o.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
+      AND p.status IN ('PAID', 'PARTIALLY_REFUNDED')
+      AND ${preceding}
+      AND EXISTS (SELECT 1 FROM "order_items" item
+        WHERE item."orderId" = o.id AND item."returnedQuantity" < item.quantity)
+  `;
+  return Number(count);
+}
+
+export function previousPurchases(
   db: Prisma.TransactionClient,
   userId: string,
   orderId: string,
   sequence: bigint,
   paidAt: Date,
 ) {
-  const [{ count }] = await db.$queryRaw<{ count: bigint }[]>`
-    SELECT COUNT(*) AS count
-    FROM "orders" o JOIN "payments" p ON p."orderId" = o.id
-    LEFT JOIN "purchase_reward_jobs" j ON j."orderId" = o.id
-    WHERE o."userId" = ${userId}::uuid AND o.id <> ${orderId}::uuid AND o."paidAt" IS NOT NULL
-      AND o.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
-      AND p.status IN ('PAID', 'PARTIALLY_REFUNDED')
-      AND (j.sequence < ${sequence} OR (j.sequence IS NULL AND (o."paidAt", o.id) < (${paidAt}::timestamptz, ${orderId}::uuid)))
-      AND EXISTS (SELECT 1 FROM "order_items" item
-        WHERE item."orderId" = o.id AND item."returnedQuantity" < item.quantity)
-  `;
-  return Number(count);
+  return countRewardablePurchases(
+    db,
+    userId,
+    Prisma.sql`o.id <> ${orderId}::uuid AND (
+      j.sequence < ${sequence} OR (j.sequence IS NULL AND (o."paidAt", o.id) < (${paidAt}::timestamptz, ${orderId}::uuid))
+    )`,
+  );
+}
+
+export function rewardablePurchasesAt(db: Prisma.TransactionClient, userId: string, at: Date) {
+  return countRewardablePurchases(db, userId, Prisma.sql`o."paidAt" <= ${at}`);
 }
 
 export async function purchaseRewardBudget(
@@ -86,7 +104,7 @@ export async function purchaseRewardBudget(
 export async function readPurchaseRewardBudget(
   db: Prisma.TransactionClient,
   userId: string,
-  orderId: string,
+  orderId: string | null,
   paidAt: Date,
 ) {
   type Totals = {
@@ -111,13 +129,13 @@ export async function readPurchaseRewardBudget(
     ), discounts AS (
       SELECT COALESCE(SUM(discount), 0) AS period,
         COALESCE(SUM(discount) FILTER (WHERE "userId" = ${userId}::uuid), 0) AS customer
-      FROM paid_orders WHERE id <> ${orderId}::uuid
+      FROM paid_orders WHERE id IS DISTINCT FROM ${orderId}::uuid
     ), credits AS (
       SELECT
-        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id <> ${orderId}::uuid AND l.source = 'PURCHASE'), 0) AS reward_period,
-        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id <> ${orderId}::uuid AND l.source = 'PURCHASE' AND l."userId" = ${userId}::uuid), 0) AS reward_customer,
-        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id <> ${orderId}::uuid), 0) AS incentive_period,
-        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id <> ${orderId}::uuid AND l."userId" = ${userId}::uuid), 0) AS incentive_customer,
+        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id IS DISTINCT FROM ${orderId}::uuid AND l.source = 'PURCHASE'), 0) AS reward_period,
+        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id IS DISTINCT FROM ${orderId}::uuid AND l.source = 'PURCHASE' AND l."userId" = ${userId}::uuid), 0) AS reward_customer,
+        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id IS DISTINCT FROM ${orderId}::uuid), 0) AS incentive_period,
+        COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id IS DISTINCT FROM ${orderId}::uuid AND l."userId" = ${userId}::uuid), 0) AS incentive_customer,
         COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id = ${orderId}::uuid AND l.source = 'REFERRAL'), 0) AS current_incentive,
         COALESCE(SUM(l."grantedToman") FILTER (WHERE o.id = ${orderId}::uuid AND l.source = 'REFERRAL' AND l."userId" = ${userId}::uuid), 0) AS current_customer_incentive
       FROM paid_orders o JOIN "wallet_lots" l ON l."orderId" = o.id

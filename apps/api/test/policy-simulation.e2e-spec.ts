@@ -16,6 +16,7 @@ import type { RequestWithAuth } from '../src/modules/authorization/authorization
 import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
 import { PERMISSION_CODES } from '../src/modules/authorization/rbac.constants';
 import type { RewardPolicyDefinitionDto } from '../src/modules/reward-policies/dto/reward-policy.dto';
+import { WalletCheckoutService } from '../src/modules/wallet/wallet-checkout.service';
 import { WalletModule } from '../src/modules/wallet/wallet.module';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
@@ -65,7 +66,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
         ConfigModule.forRoot({
           isGlobal: true,
           ignoreEnvFile: true,
-          load: [() => ({ MEDIA_STORAGE_ROOT: mediaRoot })],
+          load: [() => ({ MEDIA_STORAGE_ROOT: mediaRoot, WALLET_CHECKOUT_ENABLED: true })],
         }),
         WalletModule,
       ],
@@ -121,6 +122,27 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     expect(customers.body).toEqual([
       { id: actor.id, firstName: 'عضو', lastName: 'نمونه', phone: actor.phone },
     ]);
+    const customerContextPath = '/api/v1/wallet/admin/customers/simulation-context';
+    await api.post(customerContextPath).send({ userId: actor.id }).expect(401);
+    await api
+      .post(customerContextPath)
+      .set('x-test-role', 'reader')
+      .send({ userId: randomUUID() })
+      .expect(404);
+    const emptyCustomer = await api
+      .post(customerContextPath)
+      .set('x-test-role', 'reader')
+      .send({ userId: actor.id })
+      .expect(200);
+    expect(emptyCustomer.body).toMatchObject({
+      availableCreditToman: 0,
+      previousCompletedPurchases: 0,
+      hadPriorPaidOrder: false,
+      referralStatus: 'NONE',
+      usage,
+    });
+    expect(JSON.stringify(emptyCustomer.body)).not.toContain(actor.id);
+    expect(JSON.stringify(emptyCustomer.body)).not.toContain(actor.phone);
     const transition = { mode: 'SHADOW', expectedVersion: 1 };
     await api.patch(issuancePath).set('x-test-role', 'reader').send(transition).expect(403);
     const shadow = await api
@@ -220,6 +242,33 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       walletToman: 9_600,
       payableToman: 86_400,
       reward: { purchaseRank: 'FIRST', estimatedRewardToman: 8_640 },
+      reviewId: null,
+    });
+    const draft = await db.rewardPolicyVersion.create({
+      data: {
+        requestId: randomUUID(),
+        createdById: actor.id,
+        definition: { ...definition, grantRules: [{ ...definition.grantRules[0], value: 2000 }] },
+      },
+    });
+    await api
+      .post(root + '/basket')
+      .set('x-test-role', 'reader')
+      .send({ ...basket, comparisonVersion: policy.version })
+      .expect(400);
+    const compared = await api
+      .post(root + '/basket')
+      .set('x-test-role', 'reader')
+      .send({ ...basket, comparisonVersion: draft.version })
+      .expect(200);
+    expect(compared.body).toMatchObject({
+      payableToman: 86_400,
+      reward: { version: policy.version, estimatedRewardToman: 8_640 },
+      comparison: {
+        payableToman: 86_400,
+        reward: { version: draft.version, estimatedRewardToman: 17_280 },
+        reviewId: null,
+      },
       reviewId: null,
     });
     expect(await db.policySimulationReview.count()).toBe(0);
@@ -525,6 +574,72 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       policyVersion: null,
     });
     await expect(db.walletLot.count()).resolves.toBe(0);
+    const now = new Date();
+    const effectiveAt = new Date(Math.min(+at, +now) - 60_000);
+    const checkoutPolicy = await db.rewardPolicyVersion.create({
+      data: {
+        requestId: randomUUID(),
+        createdById: actor.id,
+        createdAt: effectiveAt,
+        publishedById: actor.id,
+        publishedAt: effectiveAt,
+        effectiveAt,
+        definition,
+      },
+    });
+    await db.walletLot.create({
+      data: {
+        userId: actor.id,
+        orderId: order.id,
+        policyVersion: checkoutPolicy.version,
+        source: 'PURCHASE',
+        sourceKey: order.id,
+        grantedToman: 10_000,
+        pendingToman: 0,
+        availableToman: 10_000,
+        expiresAt: new Date(+now + 86_400_000),
+        createdAt: now,
+        activatedAt: now,
+      },
+    });
+    const customer = await api
+      .post(customerContextPath)
+      .set('x-test-role', 'reader')
+      .send({ userId: actor.id })
+      .expect(200);
+    expect(customer.body).toMatchObject({ availableCreditToman: 10_000 });
+    const checkoutQuote = await fixture.get(WalletCheckoutService).quote(
+      db,
+      actor.id,
+      [
+        {
+          productId: product.id,
+          variantId: variant.id,
+          categoryIds: [],
+          quantity: 1,
+          unitSalePriceToman: 120_000,
+        },
+      ],
+      96_000,
+      null,
+      [24_000],
+    );
+    expect(checkoutQuote.allocation?.amountToman).toBe(9_600);
+    const compatible = await api
+      .post(root + '/basket')
+      .set('x-test-role', 'reader')
+      .send({
+        ...basket,
+        version: checkoutPolicy.version,
+        availableCreditToman: customer.body.availableCreditToman,
+      })
+      .expect(200);
+    expect(compatible.body.walletToman).toBe(checkoutQuote.allocation?.amountToman);
+    expect(await db.walletLot.count()).toBe(1);
+    expect(await db.walletReservation.count()).toBe(0);
+    expect(await db.payment.count()).toBe(1);
+    expect(await db.order.count()).toBe(1);
+    expect(await db.campaignQuotaAllocation.count()).toBe(0);
   } finally {
     try {
       await app?.close();

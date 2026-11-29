@@ -70,7 +70,7 @@ function ProductOption({
 type Props = Readonly<{
   endpoint?: string;
   selected?: readonly string[];
-  onSelect?: (slug: string) => void;
+  onSelect?: (slug: string, product: CampaignProductOption) => void;
   onRemove?: (slug: string) => void;
   disabled?: boolean;
   max?: number;
@@ -80,6 +80,7 @@ type Props = Readonly<{
   fixedCategory?: string;
   fixedBrand?: string;
   categoryMode?: 'direct' | 'tree';
+  initiallyOpen?: boolean;
 }>;
 
 export function CampaignProductSearch({
@@ -95,11 +96,14 @@ export function CampaignProductSearch({
   fixedCategory,
   fixedBrand,
   categoryMode = 'tree',
+  initiallyOpen = false,
 }: Props) {
   const id = useId();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [searchOpen, setSearchOpen] = useState(Boolean(fixedCategory || fixedBrand));
+  const [searchOpen, setSearchOpen] = useState(
+    Boolean(initiallyOpen || fixedCategory || fixedBrand),
+  );
   const [category, setCategory] = useState('');
   const [brand, setBrand] = useState('');
   const [stock, setStock] = useState('');
@@ -299,7 +303,7 @@ export function CampaignProductSearch({
                           disabled={disabled || isPicked(product) || selected.length >= max}
                           onClick={() => {
                             setPickedIds((current) => ({ ...current, [product.slug]: product.id }));
-                            onSelect(product.slug);
+                            onSelect(product.slug, product);
                           }}
                         >
                           {isPicked(product) ? 'انتخاب‌شده' : 'انتخاب'}

@@ -44,11 +44,17 @@ export class PolicySimulationService {
   ) {}
 
   basket(input: PolicyBasketScenarioDto, actorUserId: string) {
-    return this.run<PolicyBasketResultDto>('BASKET', input, actorUserId, (tx) =>
-      this.policies
-        .read(input.version, tx)
-        .then((policy) => evaluatePolicyBasket(tx, policy, input)),
-    );
+    const { comparisonVersion } = input;
+    if (comparisonVersion === input.version) {
+      throw new BadRequestException('برای مقایسه دو نسخهٔ متفاوت از سیاست پاداش انتخاب کنید.');
+    }
+    return this.run<PolicyBasketResultDto>('BASKET', input, actorUserId, async (tx) => {
+      const policy = await this.policies.read(input.version, tx);
+      const quote = await evaluatePolicyBasket(tx, policy, input);
+      if (comparisonVersion === undefined) return quote;
+      const comparison = await this.policies.read(comparisonVersion, tx);
+      return { ...quote, comparison: await evaluatePolicyBasket(tx, comparison, input) };
+    });
   }
 
   history(input: PolicyHistoryScenarioDto, actorUserId: string) {
@@ -107,10 +113,16 @@ export class PolicySimulationService {
     }
     let result: T;
     try {
-      result = await this.db.$transaction(evaluate, {
-        isolationLevel: 'RepeatableRead',
-        timeout: 10_000,
-      });
+      result = await this.db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+          return evaluate(tx);
+        },
+        {
+          isolationLevel: 'RepeatableRead',
+          timeout: 10_000,
+        },
+      );
     } catch (error) {
       if (
         error instanceof RewardPolicyValidationError ||

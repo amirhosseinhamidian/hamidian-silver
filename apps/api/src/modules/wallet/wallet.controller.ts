@@ -26,6 +26,8 @@ import {
   WalletLedgerPageDto,
   WalletLedgerQueryDto,
   WalletOperationDto,
+  WalletSimulationCustomerDto,
+  WalletSimulationCustomerQueryDto,
 } from './dto/wallet.dto';
 import { WalletLedgerService } from './wallet-ledger.service';
 import { CustomerWalletLedgerDto } from './dto/customer-wallet.dto';
@@ -96,6 +98,15 @@ export class WalletController {
   @ApiOkResponse({ type: WalletDirectoryPageDto })
   directory(@Body() query: WalletDirectoryQueryDto) {
     return this.wallet.directory(query);
+  }
+
+  @Post('admin/customers/simulation-context')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
+  @ApiOkResponse({ type: WalletSimulationCustomerDto })
+  simulationCustomer(@Body() query: WalletSimulationCustomerQueryDto) {
+    return this.wallet.simulationCustomer(query.userId);
   }
 
   @Get('admin/:userId')
