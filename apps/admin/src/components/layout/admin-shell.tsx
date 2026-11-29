@@ -10,6 +10,7 @@ import { AdminSessionMonitor } from '@/components/auth/admin-session-monitor';
 import { AdminBrand } from '@/components/layout/admin-brand';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { AdminNavigationList } from '@/components/layout/admin-navigation-list';
+import { AdminSidebarBrand } from '@/components/layout/admin-sidebar-brand';
 import { Button, IconButton } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import {
@@ -155,8 +156,8 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
         data-testid="desktop-admin-sidebar"
         className="fixed inset-y-0 right-0 z-40 hidden w-72 flex-col border-l border-slate-800 bg-slate-950 text-white lg:flex"
       >
-        <div className="grid min-h-32 place-items-center border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] p-4">
-          <AdminBrand inverse stacked />
+        <div className="shrink-0 border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] px-4 py-4">
+          <AdminSidebarBrand />
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
@@ -341,7 +342,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
             aria-describedby="admin-mobile-navigation-description"
             className="admin-drawer-content fixed inset-y-0 right-0 z-[51] flex w-[min(88vw,22rem)] flex-col border-l border-slate-800 bg-slate-950 text-white shadow-[var(--admin-shadow-lg)] outline-none lg:hidden"
           >
-            <header className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-4">
+            <header className="relative shrink-0 border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] px-4 py-4">
               <DialogPrimitive.Title className="sr-only">منوی مدیریت</DialogPrimitive.Title>
               <DialogPrimitive.Description
                 id="admin-mobile-navigation-description"
@@ -349,12 +350,12 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
               >
                 دسترسی به بخش‌های مجاز پنل مدیریت
               </DialogPrimitive.Description>
-              <AdminBrand inverse />
+              <AdminSidebarBrand onNavigate={() => setMobileNavigationOpen(false)} />
               <DialogPrimitive.Close asChild>
                 <IconButton
                   label="بستن منوی مدیریت"
                   variant="ghost"
-                  className="text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="absolute start-2 top-2 text-slate-300 hover:bg-white/10 hover:text-white"
                 >
                   <AdminIcon name="close" />
                 </IconButton>
