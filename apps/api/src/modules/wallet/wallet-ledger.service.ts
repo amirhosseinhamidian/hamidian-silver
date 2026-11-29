@@ -18,7 +18,13 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { normalizeCatalogSearch } from '../catalog/catalog-search';
 import { enqueueWalletCreditActivation } from '../notifications/wallet-credit-notifications.service';
-import type { WalletBalanceDto, WalletLedgerPageDto, WalletOperationDto } from './dto/wallet.dto';
+import type {
+  WalletBalanceDto,
+  WalletDirectoryPageDto,
+  WalletDirectoryQueryDto,
+  WalletLedgerPageDto,
+  WalletOperationDto,
+} from './dto/wallet.dto';
 import {
   allocateWalletAmount,
   bucketField,
@@ -107,6 +113,19 @@ export function exactWalletToman(total: bigint) {
   return numeric;
 }
 
+const customerIdentity = { id: true, firstName: true, lastName: true, phone: true } as const;
+const customerIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+const escapeSearch = (term: string) => term.replace(/[\\%_]/g, '\\$&');
+
+function customerSearch(query: string) {
+  if (customerIdPattern.test(query)) return { id: query };
+  const normalized = normalizeCatalogSearch(query).replace(/[\s()+-]/g, '');
+  const localNumber = normalized.replace(/^(?:0098|98|0)(?=9)/, '');
+  if (/^\d{4,}$/.test(localNumber)) return { phone: localNumber };
+  if (/\p{L}/u.test(query)) return { terms: query.split(/\s+/).map(escapeSearch) };
+  return null;
+}
+
 @Injectable()
 export class WalletLedgerService {
   constructor(
@@ -119,29 +138,140 @@ export class WalletLedgerService {
   }
 
   findCustomers(query: string) {
-    const escape = (term: string) => term.replace(/[\\%_]/g, '\\$&');
-    const normalized = normalizeCatalogSearch(query).replace(/[\s()+-]/g, '');
-    const localNumber = normalized.replace(/^(?:0098|98|0)(?=9)/, '');
-    const phone = /^\d{4,}$/.test(localNumber) ? localNumber : null;
-    if (!phone && !/\p{L}/u.test(query)) return [];
+    const search = customerSearch(query);
+    if (!search) return [];
     return this.db.user.findMany({
       where: {
         deletedAt: null,
-        ...(phone
-          ? { phone: { contains: phone } }
-          : {
-              AND: query.split(/\s+/).map((term) => ({
-                OR: [
-                  { firstName: { contains: escape(term), mode: 'insensitive' as const } },
-                  { lastName: { contains: escape(term), mode: 'insensitive' as const } },
-                ],
-              })),
-            }),
+        ...(search.id
+          ? { id: search.id }
+          : search.phone
+            ? { phone: { contains: search.phone } }
+            : {
+                AND: search.terms?.map((term) => ({
+                  OR: [
+                    { firstName: { contains: term, mode: 'insensitive' as const } },
+                    { lastName: { contains: term, mode: 'insensitive' as const } },
+                  ],
+                })),
+              }),
       },
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
       take: 12,
-      select: { id: true, firstName: true, lastName: true, phone: true },
+      select: customerIdentity,
     });
+  }
+
+  async directory(query: WalletDirectoryQueryDto): Promise<WalletDirectoryPageDto> {
+    const { q, status, source, from, to, page = 1 } = query;
+    if (from && to && from > to)
+      throw new BadRequestException('Invalid wallet activity date range.');
+    const search = q ? customerSearch(q) : null;
+    if (q && !search) return { items: [], total: 0, page };
+    const criteria: Prisma.Sql[] = [Prisma.sql`customer."deletedAt" IS NULL`];
+    if (!q || source)
+      criteria.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM "wallet_lots" existing WHERE existing."userId" = customer.id
+      ${source ? Prisma.sql`AND existing.source = ${source}::"WalletSource"` : Prisma.empty}
+    )`);
+    if (search?.id) criteria.push(Prisma.sql`customer.id = ${search.id}::uuid`);
+    if (search?.phone) criteria.push(Prisma.sql`customer.phone LIKE ${'%' + search.phone + '%'}`);
+    for (const term of search?.terms ?? []) {
+      const pattern = '%' + term + '%';
+      criteria.push(
+        Prisma.sql`(customer."firstName" ILIKE ${pattern} OR customer."lastName" ILIKE ${pattern})`,
+      );
+    }
+    if (from || to)
+      criteria.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM "wallet_operations" operation WHERE operation."userId" = customer.id
+      ${from ? Prisma.sql`AND operation."recordedAt" >= (${from}::date::timestamp AT TIME ZONE 'Asia/Tehran')` : Prisma.empty}
+      ${to ? Prisma.sql`AND operation."recordedAt" < ((${to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran')` : Prisma.empty}
+    )`);
+    const scoped = status
+      ? {
+          available: Prisma.sql`available > 0`,
+          pending: Prisma.sql`pending > 0`,
+          reserved: Prisma.sql`reserved > 0`,
+          expiring: Prisma.sql`expiring > 0`,
+          review: Prisma.sql`"needsReview"`,
+        }[status]
+      : Prisma.sql`TRUE`;
+    const rows = await this.db.$queryRaw<
+      Array<{
+        id: string | null;
+        firstName: string | null;
+        lastName: string | null;
+        phone: string;
+        available: bigint;
+        pending: bigint;
+        reserved: bigint;
+        expiring: bigint;
+        needsReview: boolean;
+        total: bigint;
+      }>
+    >`
+      WITH candidates AS (
+        SELECT customer.id, customer."firstName", customer."lastName", customer.phone
+        FROM "users" customer WHERE ${Prisma.join(criteria, ' AND ')}
+      ), balances AS (
+        SELECT customer.id, customer."firstName", customer."lastName", customer.phone,
+          COALESCE(SUM(lot."availableToman") FILTER (WHERE lot."expiresAt" > CURRENT_TIMESTAMP
+            AND COALESCE(job."recoveryDueToman", 0) = 0 AND job."nextAttemptAt" IS NULL), 0) AS available,
+          COALESCE(SUM(lot."pendingToman") FILTER (WHERE lot."expiresAt" IS NULL OR lot."expiresAt" > CURRENT_TIMESTAMP), 0) AS pending,
+          COALESCE(SUM(lot."reservedToman"), 0) AS reserved,
+          COALESCE(SUM(lot."availableToman") FILTER (WHERE lot."expiresAt" > CURRENT_TIMESTAMP
+            AND lot."expiresAt" <= CURRENT_TIMESTAMP + INTERVAL '168 hours'
+            AND COALESCE(job."recoveryDueToman", 0) = 0 AND job."nextAttemptAt" IS NULL), 0) AS expiring,
+          EXISTS (SELECT 1 FROM "wallet_reconciliation_issues" issue
+            WHERE issue."userId" = customer.id AND issue."resolvedAt" IS NULL) AS "needsReview"
+        FROM candidates customer
+        LEFT JOIN "wallet_lots" lot ON lot."userId" = customer.id
+          ${source ? Prisma.sql`AND lot.source = ${source}::"WalletSource"` : Prisma.empty}
+        LEFT JOIN "referral_grant_jobs" job ON job."lotId" = lot.id
+        GROUP BY customer.id, customer."firstName", customer."lastName", customer.phone
+      ), filtered AS (
+        SELECT * FROM balances WHERE ${scoped}
+      )
+      SELECT selected.*, totals.total FROM (SELECT COUNT(*) AS total FROM filtered) totals
+      LEFT JOIN LATERAL (
+        SELECT * FROM filtered ORDER BY "firstName" NULLS LAST, "lastName" NULLS LAST, id
+        LIMIT 20 OFFSET ${(page - 1) * 20}
+      ) selected ON TRUE
+      ORDER BY selected."firstName" NULLS LAST, selected."lastName" NULLS LAST, selected.id
+    `;
+    return {
+      items: rows.flatMap(
+        ({
+          id,
+          firstName,
+          lastName,
+          phone,
+          available,
+          pending,
+          reserved,
+          expiring,
+          needsReview,
+        }) =>
+          id
+            ? [
+                {
+                  id,
+                  firstName,
+                  lastName,
+                  phone,
+                  availableToman: exactWalletToman(available),
+                  pendingToman: exactWalletToman(pending),
+                  reservedToman: exactWalletToman(reserved),
+                  expiringToman: exactWalletToman(expiring),
+                  needsReview,
+                },
+              ]
+            : [],
+      ),
+      total: exactWalletToman(rows[0].total),
+      page,
+    };
   }
 
   async balance(userId: string): Promise<WalletBalanceDto> {
@@ -188,9 +318,13 @@ export class WalletLedgerService {
     };
   }
 
-  async history(userId: string, page: number): Promise<WalletLedgerPageDto> {
+  async history(
+    userId: string,
+    page: number,
+    kind?: WalletOperationKind,
+  ): Promise<WalletLedgerPageDto> {
     const rows = await this.db.walletOperation.findMany({
-      where: { userId },
+      where: { userId, ...(kind ? { kind } : {}) },
       orderBy: { sequence: 'desc' },
       skip: (page - 1) * pageSize,
       take: pageSize + 1,

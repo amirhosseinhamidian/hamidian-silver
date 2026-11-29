@@ -5396,6 +5396,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wallet/admin/customers/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_directory_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7262,6 +7278,10 @@ export interface components {
             totals: components["schemas"]["WalletCommitmentTotalsDto"];
             issues: components["schemas"]["WalletReconciliationIssueDto"][];
             enabled: boolean;
+            walletCustomers: number;
+            spendableToman: number;
+            expiringCustomers: number;
+            expiringToman: number;
             page: number;
             hasMore: boolean;
         };
@@ -10409,6 +10429,35 @@ export interface components {
             amountToman: number;
             recordedByAdmin: boolean;
         };
+        WalletDirectoryQueryDto: {
+            page?: number;
+            q?: string;
+            /** @enum {string} */
+            status?: "available" | "pending" | "reserved" | "expiring" | "review";
+            /** @enum {string} */
+            source?: "PURCHASE" | "REFERRAL";
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+        };
+        WalletDirectoryCustomerDto: {
+            /** Format: uuid */
+            id: string;
+            firstName: string | null;
+            lastName: string | null;
+            phone: string;
+            availableToman: number;
+            pendingToman: number;
+            reservedToman: number;
+            expiringToman: number;
+            needsReview: boolean;
+        };
+        WalletDirectoryPageDto: {
+            items: components["schemas"]["WalletDirectoryCustomerDto"][];
+            total: number;
+            page: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -13542,6 +13591,7 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                kind?: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
             };
             header?: never;
             path: {
@@ -19447,6 +19497,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WalletOperationsReportDto"];
+                };
+            };
+        };
+    };
+    WalletController_directory_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletDirectoryQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletDirectoryPageDto"];
                 };
             };
         };

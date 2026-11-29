@@ -5260,6 +5260,24 @@
               "maximum": 10000,
               "type": "number"
             }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GRANT",
+                "ACTIVATE",
+                "RESERVE",
+                "RELEASE",
+                "CAPTURE",
+                "EXPIRE",
+                "REVOKE_GRANT",
+                "REVERSE_CAPTURE"
+              ]
+            }
           }
         ],
         "responses": {
@@ -14660,6 +14678,37 @@
           "WalletMaintenance"
         ]
       }
+    },
+    "/api/v1/wallet/admin/customers/directory": {
+      "post": {
+        "operationId": "WalletController_directory_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletDirectoryQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletDirectoryPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
     }
   },
   "info": {
@@ -22786,6 +22835,18 @@
           "enabled": {
             "type": "boolean"
           },
+          "walletCustomers": {
+            "type": "number"
+          },
+          "spendableToman": {
+            "type": "number"
+          },
+          "expiringCustomers": {
+            "type": "number"
+          },
+          "expiringToman": {
+            "type": "number"
+          },
           "page": {
             "type": "number"
           },
@@ -22798,6 +22859,10 @@
           "totals",
           "issues",
           "enabled",
+          "walletCustomers",
+          "spendableToman",
+          "expiringCustomers",
+          "expiringToman",
           "page",
           "hasMore"
         ]
@@ -36126,6 +36191,116 @@
           "recordedAt",
           "amountToman",
           "recordedByAdmin"
+        ]
+      },
+      "WalletDirectoryQueryDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "q": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "status": {
+            "enum": [
+              "available",
+              "pending",
+              "reserved",
+              "expiring",
+              "review"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+            "format": "date"
+          }
+        }
+      },
+      "WalletDirectoryCustomerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string"
+          },
+          "availableToman": {
+            "type": "number"
+          },
+          "pendingToman": {
+            "type": "number"
+          },
+          "reservedToman": {
+            "type": "number"
+          },
+          "expiringToman": {
+            "type": "number"
+          },
+          "needsReview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "phone",
+          "availableToman",
+          "pendingToman",
+          "reservedToman",
+          "expiringToman",
+          "needsReview"
+        ]
+      },
+      "WalletDirectoryPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletDirectoryCustomerDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page"
         ]
       }
     }

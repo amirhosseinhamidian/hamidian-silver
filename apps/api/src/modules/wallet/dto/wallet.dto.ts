@@ -1,6 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 import { TOMAN_INT_MAX } from '../../../common/toman';
 import { WalletBucket, WalletOperationKind, WalletSource } from '../../../generated/prisma/enums';
 
@@ -51,6 +63,68 @@ export class WalletLedgerQueryDto {
   @Min(1)
   @Max(10_000)
   page?: number;
+}
+
+export const walletDirectoryStatuses = [
+  'available',
+  'pending',
+  'reserved',
+  'expiring',
+  'review',
+] as const;
+
+export class WalletDirectoryQueryDto extends WalletLedgerQueryDto {
+  @ApiPropertyOptional({ minLength: 2, maxLength: 80 })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @Length(2, 80)
+  q?: string;
+
+  @ApiPropertyOptional({ enum: [...walletDirectoryStatuses] })
+  @IsOptional()
+  @IsIn(walletDirectoryStatuses)
+  status?: (typeof walletDirectoryStatuses)[number];
+
+  @ApiPropertyOptional({ enum: WalletSource })
+  @IsOptional()
+  @IsEnum(WalletSource)
+  source?: WalletSource;
+
+  @ApiPropertyOptional({ format: 'date' })
+  @IsOptional()
+  @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ format: 'date' })
+  @IsOptional()
+  @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  to?: string;
+}
+
+export class WalletAdminLedgerQueryDto extends WalletLedgerQueryDto {
+  @ApiPropertyOptional({ enum: WalletOperationKind })
+  @IsOptional()
+  @IsEnum(WalletOperationKind)
+  kind?: WalletOperationKind;
+}
+
+class WalletDirectoryCustomerDto extends WalletCustomerOptionDto {
+  availableToman!: number;
+  pendingToman!: number;
+  reservedToman!: number;
+  expiringToman!: number;
+  needsReview!: boolean;
+}
+
+export class WalletDirectoryPageDto {
+  @ApiProperty({ type: () => [WalletDirectoryCustomerDto] })
+  items!: WalletDirectoryCustomerDto[];
+
+  total!: number;
+  page!: number;
 }
 
 export class WalletMovementDto {

@@ -40,6 +40,10 @@ function monthKey(year: number, month: number) {
 }
 type TotalsRow = {
   asOf: Date;
+  walletCustomers: bigint;
+  spendableToman: bigint;
+  expiringCustomers: bigint;
+  expiringToman: bigint;
   available: bigint;
   pending: bigint;
   reserved: bigint;
@@ -224,9 +228,29 @@ export class WalletMaintenanceReportService {
   }
 
   async report(page: number, status: 'open' | 'resolved'): Promise<WalletMaintenanceReportDto> {
-    const [{ asOf, available, pending, reserved, expired, captured, revoked, awaitingExpiry }] =
-      await this.db.$queryRaw<TotalsRow[]>`
+    const [
+      {
+        asOf,
+        walletCustomers,
+        spendableToman,
+        expiringCustomers,
+        expiringToman,
+        available,
+        pending,
+        reserved,
+        expired,
+        captured,
+        revoked,
+        awaitingExpiry,
+      },
+    ] = await this.db.$queryRaw<TotalsRow[]>`
         SELECT CURRENT_TIMESTAMP AS "asOf",
+          COUNT(DISTINCT "userId") AS "walletCustomers",
+          COALESCE(SUM("spendableToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0) AS "spendableToman",
+          COUNT(DISTINCT "userId") FILTER (WHERE "spendableToman" > 0 AND "expiresAt" > CURRENT_TIMESTAMP
+            AND "expiresAt" <= CURRENT_TIMESTAMP + INTERVAL '168 hours') AS "expiringCustomers",
+          COALESCE(SUM("spendableToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP
+            AND "expiresAt" <= CURRENT_TIMESTAMP + INTERVAL '168 hours'), 0) AS "expiringToman",
           COALESCE(SUM("availableToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0) AS available,
           COALESCE(SUM("pendingToman") FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" > CURRENT_TIMESTAMP), 0) AS pending,
           COALESCE(SUM("reservedToman"), 0) AS reserved,
@@ -236,7 +260,11 @@ export class WalletMaintenanceReportService {
           COALESCE(SUM("pendingToman"::bigint + "availableToman") FILTER (
             WHERE "expiresAt" <= CURRENT_TIMESTAMP
           ), 0)::bigint AS "awaitingExpiry"
-        FROM "wallet_lots"
+        FROM (
+          SELECT lot.*, CASE WHEN COALESCE(job."recoveryDueToman", 0) = 0 AND job."nextAttemptAt" IS NULL
+            THEN lot."availableToman" ELSE 0 END AS "spendableToman"
+          FROM "wallet_lots" lot LEFT JOIN "referral_grant_jobs" job ON job."lotId" = lot.id
+        ) balances
       `;
     const issues = await this.db.walletReconciliationIssue.findMany({
       where: { resolvedAt: status === 'open' ? null : { not: null } },
@@ -253,6 +281,10 @@ export class WalletMaintenanceReportService {
     return {
       asOf: asOf.toISOString(),
       enabled: this.config.get<boolean>('WALLET_MAINTENANCE_ENABLED', false) === true,
+      walletCustomers: exactWalletToman(walletCustomers),
+      spendableToman: exactWalletToman(spendableToman),
+      expiringCustomers: exactWalletToman(expiringCustomers),
+      expiringToman: exactWalletToman(expiringToman),
       totals: {
         availableToman: exactWalletToman(available),
         pendingToman: exactWalletToman(pending),

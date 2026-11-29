@@ -289,11 +289,47 @@ it('serializes concurrent spend, preserves append-only movements and reconciles 
     expect(ownLedger.text).not.toContain('sourceKey');
     expect(ownLedger.text).not.toContain('actorUserId');
     await api.get(`${admin}/ledger`).set('x-test-role', 'customer').expect(403);
+    const directory = '/api/v1/wallet/admin/customers/directory';
+    await api.post(directory).set('x-test-role', 'customer').send({}).expect(403);
+    const balance = await wallet.balance(buyer.id);
+    const directoryResult = await api
+      .post(directory)
+      .set('x-test-role', 'reader')
+      .send({ q: buyer.id, status: 'available' })
+      .expect(200);
+    expect(directoryResult.body).toMatchObject({
+      page: 1,
+      total: 1,
+      items: [
+        {
+          id: buyer.id,
+          availableToman: balance.availableToman,
+          expiringToman: balance.availableToman,
+          needsReview: false,
+        },
+      ],
+    });
+    await api
+      .post(directory)
+      .set('x-test-role', 'reader')
+      .send({ q: buyer.id, from: '2026-05-02', to: '2026-05-01' })
+      .expect(400);
+    const filteredHistory = await api
+      .get(`${admin}/ledger?kind=REVERSE_CAPTURE`)
+      .set('x-test-role', 'reader')
+      .expect(200);
+    expect(filteredHistory.body.items).toMatchObject([{ kind: 'REVERSE_CAPTURE' }]);
     const maintenance = '/api/v1/wallet/admin/maintenance/report';
     await api.get(maintenance).set('x-test-role', 'customer').expect(403);
     await api.get(`${maintenance}?status=invalid`).set('x-test-role', 'reader').expect(400);
     const report = await api.get(maintenance).set('x-test-role', 'reader').expect(200);
-    expect(report.body).toMatchObject({ page: 1, totals: { reservedToman: expect.any(Number) } });
+    expect(report.body).toMatchObject({
+      page: 1,
+      walletCustomers: expect.any(Number),
+      spendableToman: expect.any(Number),
+      expiringToman: expect.any(Number),
+      totals: { reservedToman: expect.any(Number) },
+    });
     await api
       .post(`${admin}/corrections`)
       .set('x-test-role', 'reader')

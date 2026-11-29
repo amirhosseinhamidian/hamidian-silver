@@ -56,6 +56,10 @@ export class WalletMaintenanceReportDto {
   asOf!: string;
 
   enabled!: boolean;
+  walletCustomers!: number;
+  spendableToman!: number;
+  expiringCustomers!: number;
+  expiringToman!: number;
 
   @ApiProperty({ type: () => WalletCommitmentTotalsDto })
   totals!: WalletCommitmentTotalsDto;

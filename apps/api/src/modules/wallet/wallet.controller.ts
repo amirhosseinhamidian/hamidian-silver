@@ -20,6 +20,9 @@ import {
   WalletCorrectionDto,
   WalletCustomerOptionDto,
   WalletCustomerSearchQueryDto,
+  WalletAdminLedgerQueryDto,
+  WalletDirectoryPageDto,
+  WalletDirectoryQueryDto,
   WalletLedgerPageDto,
   WalletLedgerQueryDto,
   WalletOperationDto,
@@ -86,6 +89,15 @@ export class WalletController {
     return this.wallet.findCustomers(query.q);
   }
 
+  @Post('admin/customers/directory')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
+  @ApiOkResponse({ type: WalletDirectoryPageDto })
+  directory(@Body() query: WalletDirectoryQueryDto) {
+    return this.wallet.directory(query);
+  }
+
   @Get('admin/:userId')
   @Header('Cache-Control', 'private, no-store')
   @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
@@ -98,8 +110,11 @@ export class WalletController {
   @Header('Cache-Control', 'private, no-store')
   @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
   @ApiOkResponse({ type: WalletLedgerPageDto })
-  history(@Param('userId', ParseUUIDPipe) userId: string, @Query() query: WalletLedgerQueryDto) {
-    return this.wallet.history(userId, query.page ?? 1);
+  history(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Query() query: WalletAdminLedgerQueryDto,
+  ) {
+    return this.wallet.history(userId, query.page ?? 1, query.kind);
   }
 
   @Post('admin/:userId/corrections')
