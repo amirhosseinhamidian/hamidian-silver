@@ -44,12 +44,17 @@ it('stores one attribution before first payment, confirms it once and never gran
     }
     await expect(referrals.overview(first.id, 1)).resolves.toMatchObject({
       referrerEligible: false,
+      hasPriorPurchase: false,
       code: null,
     });
     await expect(referrals.issueCode(first.id)).rejects.toMatchObject({
       code: 'REFERRAL_REFERRER_PURCHASE_REQUIRED',
     });
     await confirm((await order(first.id)).id);
+    await expect(referrals.overview(first.id, 1)).resolves.toMatchObject({
+      referrerEligible: false,
+      hasPriorPurchase: true,
+    });
     await expect(referrals.issueCode(first.id)).rejects.toMatchObject({
       code: 'REFERRAL_REFERRER_PURCHASE_REQUIRED',
     });
@@ -66,6 +71,7 @@ it('stores one attribution before first payment, confirms it once and never gran
     const secondPurchase = await seedReferralPurchase(db, second.id);
     await expect(referrals.overview(first.id, 1)).resolves.toMatchObject({
       referrerEligible: true,
+      hasPriorPurchase: true,
       code: null,
     });
     const [firstCode, parallelCode] = await Promise.all([

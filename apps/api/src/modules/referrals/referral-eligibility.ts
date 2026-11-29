@@ -1,5 +1,16 @@
 import type { Prisma } from '../../generated/prisma/client';
 
+export function findPriorReferralPurchase(db: Prisma.TransactionClient, userId: string) {
+  return db.order.findFirst({
+    where: {
+      userId,
+      paidAt: { not: null },
+      payment: { status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
+    },
+    select: { id: true },
+  });
+}
+
 export async function findQualifyingReferralPurchase(
   db: Prisma.TransactionClient,
   userId: string,

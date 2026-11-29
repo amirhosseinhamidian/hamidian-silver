@@ -73,6 +73,7 @@ test('shows distinct credit sources and referral review to the signed-in custome
       json: {
         enabled: referralEnabled,
         referrerEligible: true,
+        hasPriorPurchase: true,
         code: 'abcdefghijklmnopqrstuvwx',
         incoming: null,
         outgoing: {

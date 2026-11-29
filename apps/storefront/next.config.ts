@@ -65,6 +65,12 @@ const nextConfig: NextConfig = {
         headers: [...SECURITY_HEADERS],
       },
       {
+        source: '/account/referrals',
+        headers: [
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+        ],
+      },
+      {
         source: '/campaign-preview',
         headers: [
           { key: 'Cache-Control', value: 'private, no-store' },

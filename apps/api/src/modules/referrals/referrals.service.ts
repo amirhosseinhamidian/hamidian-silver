@@ -12,7 +12,11 @@ import {
   type ReferralOverviewDto,
 } from './dto/referral.dto';
 import { effectiveReferralRewardPolicy } from './referral-reward-policies.service';
-import { findQualifyingReferralPurchase, lockReferralBuyer } from './referral-eligibility';
+import {
+  findPriorReferralPurchase,
+  findQualifyingReferralPurchase,
+  lockReferralBuyer,
+} from './referral-eligibility';
 import { referralCheckoutAvailable } from './referral-checkout';
 
 const dayMs = 86_400_000;
@@ -103,7 +107,7 @@ export class ReferralsService {
 
   async overview(userId: string, page: number): Promise<ReferralOverviewDto> {
     const now = new Date();
-    const [code, incoming, outgoing, purchase] = await Promise.all([
+    const [code, incoming, outgoing, purchase, priorPurchase] = await Promise.all([
       this.db.referralCode.findUnique({ where: { userId }, select: { code: true } }),
       this.db.referralAttribution.findUnique({
         where: { referredUserId: userId },
@@ -123,11 +127,13 @@ export class ReferralsService {
         },
       }),
       findQualifyingReferralPurchase(this.db, userId, now),
+      findPriorReferralPurchase(this.db, userId),
     ]);
     return {
       enabled: this.enabled(),
       attributionDays: this.policy().attributionDays,
       referrerEligible: Boolean(purchase),
+      hasPriorPurchase: Boolean(priorPurchase),
       code: purchase && code && shortReferralCodePattern.test(code.code) ? code.code : null,
       incoming: incoming ? received(incoming, now) : null,
       outgoing: {
@@ -229,15 +235,9 @@ export class ReferralsService {
         throw new DomainException(ErrorCode.REFERRAL_ACCOUNT_INELIGIBLE);
       }
 
-      const purchased = await tx.order.findFirst({
-        where: {
-          userId,
-          paidAt: { not: null },
-          payment: { status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
-        },
-        select: { id: true },
-      });
-      if (purchased) throw new DomainException(ErrorCode.REFERRAL_FIRST_PURCHASE_EXISTS);
+      if (await findPriorReferralPurchase(tx, userId)) {
+        throw new DomainException(ErrorCode.REFERRAL_FIRST_PURCHASE_EXISTS);
+      }
 
       const rewardPolicy = await tx.referralRewardPolicyVersion.findFirst({
         ...effectiveReferralRewardPolicy(now),

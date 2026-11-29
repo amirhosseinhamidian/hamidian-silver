@@ -81,6 +81,7 @@ class OutgoingReferralPageDto {
 export class ReferralOverviewDto {
   enabled!: boolean;
   referrerEligible!: boolean;
+  hasPriorPurchase!: boolean;
   attributionDays!: number;
 
   @ApiProperty({ type: String, nullable: true, pattern: shortReferralCodePattern.source })

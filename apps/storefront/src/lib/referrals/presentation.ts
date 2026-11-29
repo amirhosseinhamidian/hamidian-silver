@@ -29,6 +29,7 @@ export type ReceivedReferral = ReferralHistoryItem & { firstOrderId: string | nu
 export type ReferralOverview = {
   enabled: boolean;
   referrerEligible: boolean;
+  hasPriorPurchase: boolean;
   attributionDays: number;
   code: string | null;
   incoming: ReceivedReferral | null;

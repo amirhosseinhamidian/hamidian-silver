@@ -6,6 +6,7 @@ const ownCode = 'R4KP6X3T';
 const overview = {
   enabled: true,
   referrerEligible: false,
+  hasPriorPurchase: false,
   code: null,
   attributionDays: 30,
   incoming: null,
@@ -78,4 +79,118 @@ test('retains a pending link without displaying a competing manual field', async
   await page.goto(`/account/referrals#code=${invite}`);
   await expect(page.getByRole('button', { name: 'تلاش دوباره برای ثبت لینک' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'کد دوست' })).toHaveCount(0);
+});
+
+test('keeps the invitation actions and hides manual entry after the first payment', async ({
+  page,
+}) => {
+  await page.route('**/api/referrals?page=*', (route) =>
+    route.fulfill({
+      json: { ...overview, code: ownCode, referrerEligible: true, hasPriorPurchase: true },
+    }),
+  );
+  await page.route('**/api/referrals/link', (route) => route.fulfill({ json: { status: 'none' } }));
+
+  await page.goto('/account/referrals');
+  await expect(page.getByRole('textbox', { name: 'کد اختصاصی' })).toHaveValue(ownCode);
+  await expect(page.getByText(/مهلت ثبت کد با تأیید اولین پرداخت/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'کد دوست' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'اسکن QR دعوت' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'کپی کد معرفی' })).toBeVisible();
+});
+
+test('shows a failed manual claim in red and removes the form if payment was confirmed meanwhile', async ({
+  page,
+}) => {
+  await page.route('**/api/referrals?page=*', (route) => route.fulfill({ json: overview }));
+  await page.route('**/api/referrals/link', (route) => route.fulfill({ json: { status: 'none' } }));
+  await page.route('**/api/referrals/claim', (route) =>
+    route.fulfill({ status: 409, json: { error: { code: 'REFERRAL_FIRST_PURCHASE_EXISTS' } } }),
+  );
+
+  await page.goto('/account/referrals');
+  await page.getByRole('textbox', { name: 'کد دوست' }).fill(invite);
+  await page.getByRole('button', { name: 'ثبت کد معرفی', exact: true }).click();
+  const alert = page.getByRole('alert').filter({ hasText: /مهلت ثبت کد/ });
+  await expect(alert).toBeVisible();
+  await expect(alert).toHaveClass(/text-red-800/);
+  await expect(page.getByRole('textbox', { name: 'کد دوست' })).toHaveCount(0);
+});
+
+test('prepares the complete invitation for sharing and manual copy', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error('clipboard unavailable')) },
+    });
+  });
+  await page.route('**/api/referrals?page=*', (route) =>
+    route.fulfill({ json: { ...overview, code: ownCode, referrerEligible: true } }),
+  );
+  await page.route('**/api/referrals/link', (route) => route.fulfill({ json: { status: 'none' } }));
+
+  await page.goto('/account/referrals');
+  await page.getByRole('button', { name: 'اشتراک‌گذاری دعوت' }).click();
+  const dialog = page.getByRole('dialog', { name: 'متن دعوت و QR' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('alert').filter({ hasText: 'کپی خودکار انجام نشد' })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'متن آمادهٔ دعوت' })).toHaveValue(
+    new RegExp(`/account/referrals#code=${ownCode}`),
+  );
+  await expect(dialog.getByRole('link', { name: 'پیامک' })).toHaveAttribute('href', /^sms:/);
+  await expect(dialog.getByRole('link', { name: 'واتس‌اپ' })).toHaveAttribute(
+    'href',
+    /^https:\/\/wa\.me\//,
+  );
+  await dialog.getByRole('button', { name: 'بستن' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
+test('asks for the camera only on click and stops a stream that arrives after closing', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () =>
+          new Promise((resolve) => {
+            document.documentElement.dataset.cameraRequested = 'true';
+            window.addEventListener(
+              'test-camera-ready',
+              () =>
+                resolve({
+                  getTracks: () => [
+                    {
+                      stop: () => {
+                        document.documentElement.dataset.cameraReleased = 'true';
+                      },
+                    },
+                  ],
+                }),
+              { once: true },
+            );
+          }),
+      },
+    });
+  });
+  await page.route('**/api/referrals?page=*', (route) => route.fulfill({ json: overview }));
+  await page.route('**/api/referrals/link', (route) => route.fulfill({ json: { status: 'none' } }));
+
+  const documentResponse = await page.goto('/account/referrals');
+  expect(documentResponse?.headers()['permissions-policy']).toContain('camera=(self)');
+  const unrelated = await page.request.get('/account');
+  expect(unrelated.headers()['permissions-policy']).toContain('camera=()');
+  const root = page.locator('html');
+  const scan = page.getByRole('button', { name: 'اسکن QR دعوت' });
+  await expect(scan).toBeVisible();
+  await expect(root).not.toHaveAttribute('data-camera-requested');
+  await scan.click();
+  await expect(root).toHaveAttribute('data-camera-requested', 'true');
+  await page.getByRole('button', { name: 'بستن دوربین' }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event('test-camera-ready')));
+  await expect(root).toHaveAttribute('data-camera-released', 'true');
+  await expect(page.getByRole('textbox', { name: 'کد دوست' })).toBeVisible();
 });

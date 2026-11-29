@@ -9044,6 +9044,7 @@ export interface components {
             outgoing: components["schemas"]["OutgoingReferralPageDto"];
             enabled: boolean;
             referrerEligible: boolean;
+            hasPriorPurchase: boolean;
             attributionDays: number;
         };
         ReferralCheckoutAvailabilityDto: {

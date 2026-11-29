@@ -14,7 +14,7 @@ import {
 import type { CustomerOrderList } from '@/components/account/account-types';
 import { toPersianDigits } from '@/components/account/account-types';
 import { useClubResource } from '@/components/account/use-club-resource';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button, ButtonLink, buttonClassName } from '@/components/ui/button';
 import {
   isWalletHistory,
   WalletActivity,
@@ -194,13 +194,16 @@ function ReferralCard({ data, children }: { data?: ReferralOverview; children?: 
           )}
         </>
       )}
-      <ButtonLink
+      {/* Camera permissions are set when the browser loads the referral document. */}
+      <a
         href={referralPath}
-        variant={data?.enabled && data.referrerEligible ? 'solid' : 'outline'}
-        className="mt-1 w-full sm:w-auto"
+        className={buttonClassName({
+          variant: data?.enabled && data.referrerEligible ? 'solid' : 'outline',
+          className: 'mt-1 w-full sm:w-auto',
+        })}
       >
         {inviteLabel}
-      </ButtonLink>
+      </a>
     </section>
   );
 }

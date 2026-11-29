@@ -30087,6 +30087,9 @@
           "referrerEligible": {
             "type": "boolean"
           },
+          "hasPriorPurchase": {
+            "type": "boolean"
+          },
           "attributionDays": {
             "type": "number"
           }
@@ -30097,6 +30100,7 @@
           "outgoing",
           "enabled",
           "referrerEligible",
+          "hasPriorPurchase",
           "attributionDays"
         ]
       },
