@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { expectNoHorizontalOverflow, waitForClientHydration } from './support/accessibility';
 
-const invite = 'ABCDEFGHIJKLMNOPQRSTUVWX';
-const ownCode = 'abcdefghijklmnopqrstuvwx';
+const invite = 'AB7X9K2M';
+const ownCode = 'R4KP6X3T';
 const overview = {
   enabled: true,
   referrerEligible: false,

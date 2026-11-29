@@ -3,6 +3,9 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
 
 const statuses = ['PENDING', 'FIRST_PURCHASE_CONFIRMED', 'EXPIRED'] as const;
+const acceptedCodePattern = /^([A-Z0-9]{8}|[A-Za-z0-9_-]{24})$/;
+export const shortReferralCodePattern = /^[A-Z0-9]{8}$/;
+
 const rewardStatuses = [
   'AWAITING_PURCHASE',
   'PENDING',
@@ -13,10 +16,10 @@ const rewardStatuses = [
 ] as const;
 
 export class ReferralClaimDto {
-  @ApiProperty({ minLength: 24, maxLength: 24, pattern: '^[A-Za-z0-9_-]{24}$' })
+  @ApiProperty({ minLength: 8, maxLength: 24, pattern: acceptedCodePattern.source })
   @IsString()
   @Type(() => Object)
-  @Matches(/^[A-Za-z0-9_-]{24}$/)
+  @Matches(acceptedCodePattern)
   code!: string;
 }
 
@@ -31,7 +34,7 @@ export class ReferralPageQueryDto {
 }
 
 export class IssuedReferralCodeDto {
-  @ApiProperty({ minLength: 24, maxLength: 24 })
+  @ApiProperty({ minLength: 8, maxLength: 8, pattern: shortReferralCodePattern.source })
   code!: string;
 }
 
@@ -80,7 +83,7 @@ export class ReferralOverviewDto {
   referrerEligible!: boolean;
   attributionDays!: number;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({ type: String, nullable: true, pattern: shortReferralCodePattern.source })
   code!: string | null;
 
   @ApiProperty({ type: () => ReceivedReferralDto, nullable: true })

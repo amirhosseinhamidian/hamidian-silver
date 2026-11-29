@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountDashboard } from '@/components/account/account-dashboard';
@@ -67,6 +67,10 @@ describe('AccountDashboard', () => {
       },
       '/api/cart/recovery': { current: null, itemCount: 0, expiresAt: null, showReminder: false },
       '/api/wallet': { availableToman: 0, pendingToman: 0, reservedToman: 0, nextExpiryAt: null },
+      '/api/wallet/ledger?page=1': { items: [], page: 1, hasMore: false },
+      '/api/wallet/club-terms': { purchaseRewardEnabled: false, walletCheckoutEnabled: false },
+      '/api/wallet/notifications': { expiryReminder: null },
+      '/api/referrals?page=1': { enabled: false, outgoing: { items: [] } },
     };
     const fetchMock = vi.fn(async (path: string) =>
       Object.hasOwn(responses, path) ? jsonResponse(responses[path]) : jsonResponse(null, 404),
@@ -75,13 +79,16 @@ describe('AccountDashboard', () => {
 
     render(<AccountDashboard />);
 
-    const tabs = await screen.findAllByRole('tab');
-    expect(tabs).toHaveLength(5);
-    expect(tabs[0]).toHaveAccessibleName('سفارش‌ها ۱');
+    await screen.findByRole('tab', { name: 'سفارش‌ها ۱' });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(4);
+    expect(tabs[1]).toHaveAccessibleName('باشگاه مشتریان');
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(tabs[0]).toHaveAttribute('tabindex', '0');
-    expect(screen.getByRole('tab', { name: 'کیف پول' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'باشگاه مشتریان' })).toBeInTheDocument();
+    expect(tabs[1]).not.toHaveClass('bg-[var(--sf-color-surface)]');
+    expect(tabs[1].querySelector('svg')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'کیف پول' })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/wallet', expect.anything());
     for (const tab of tabs) {
       expect(tab).toHaveClass('text-base', 'font-bold', 'sm:text-lg');
     }
@@ -104,6 +111,9 @@ describe('AccountDashboard', () => {
     fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
     expect(tabs[1]).toHaveFocus();
     expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    const club = screen.getByRole('tabpanel', { name: 'باشگاه مشتریان' });
+    expect(within(club).getByRole('heading', { name: 'باشگاه مشتریان' })).toBeInTheDocument();
+    expect(await within(club).findByText('فعلاً اعتبار قابل مصرف ندارید.')).toBeInTheDocument();
 
     fireEvent.keyDown(tabs[1], { key: 'End' });
     const profileTab = screen.getByRole('tab', { name: 'اطلاعات حساب' });
@@ -137,11 +147,5 @@ describe('AccountDashboard', () => {
     expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/logout', expect.anything());
     fireEvent.click(within(logoutDialog).getByRole('button', { name: 'انصراف' }));
     expect(screen.getByLabelText(/^نام\s*\*?$/)).toHaveAttribute('placeholder', 'مثلاً امیرحسین');
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/wallet',
-        expect.objectContaining({ cache: 'no-store' }),
-      ),
-    );
   });
 });

@@ -1,14 +1,15 @@
 import { HttpException, HttpStatus, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
-import type { Prisma, ReferralGrantJob } from '../../generated/prisma/client';
+import { Prisma, type ReferralGrantJob } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import type {
-  ReceivedReferralDto,
-  ReferralHistoryItemDto,
-  ReferralOverviewDto,
+import {
+  shortReferralCodePattern,
+  type ReceivedReferralDto,
+  type ReferralHistoryItemDto,
+  type ReferralOverviewDto,
 } from './dto/referral.dto';
 import { effectiveReferralRewardPolicy } from './referral-reward-policies.service';
 import { findQualifyingReferralPurchase, lockReferralBuyer } from './referral-eligibility';
@@ -16,6 +17,7 @@ import { referralCheckoutAvailable } from './referral-checkout';
 
 const dayMs = 86_400_000;
 const pageSize = 20;
+const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const historySelect = {
   id: true,
   claimedAt: true,
@@ -126,7 +128,7 @@ export class ReferralsService {
       enabled: this.enabled(),
       attributionDays: this.policy().attributionDays,
       referrerEligible: Boolean(purchase),
-      code: purchase ? (code?.code ?? null) : null,
+      code: purchase && code && shortReferralCodePattern.test(code.code) ? code.code : null,
       incoming: incoming ? received(incoming, now) : null,
       outgoing: {
         items: outgoing.slice(0, pageSize).map((claim) => {
@@ -153,22 +155,39 @@ export class ReferralsService {
       throw new DomainException(ErrorCode.REFERRAL_REFERRER_PURCHASE_REQUIRED);
     }
 
-    const existing = await this.db.referralCode.findUnique({
-      where: { userId },
-      select: { code: true },
-    });
-    if (existing) return existing;
-    await this.db.referralCode.createMany({
-      data: { userId, code: randomBytes(18).toString('base64url') },
-      skipDuplicates: true,
-    });
-    const issued = await this.db.referralCode.findUnique({
-      where: { userId },
-      select: { code: true },
-    });
-    if (!issued)
-      throw new ServiceUnavailableException('Could not issue a referral code. Retry the request.');
-    return issued;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const existing = await this.db.referralCode.findUnique({
+        where: { userId },
+        select: { code: true },
+      });
+      if (existing && shortReferralCodePattern.test(existing.code)) return existing;
+
+      const code = Array.from(
+        { length: 8 },
+        () => codeAlphabet[randomInt(codeAlphabet.length)],
+      ).join('');
+      if (!existing) {
+        const { count } = await this.db.referralCode.createMany({
+          data: { userId, code },
+          skipDuplicates: true,
+        });
+        if (count) return { code };
+        continue;
+      }
+
+      try {
+        const { count } = await this.db.referralCode.updateMany({
+          where: { userId, code: existing.code },
+          data: { code, legacyCode: existing.code },
+        });
+        if (count) return { code };
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+          throw error;
+        }
+      }
+    }
+    throw new ServiceUnavailableException('Could not issue a referral code. Retry the request.');
   }
 
   async claim(userId: string, code: string): Promise<ReceivedReferralDto> {
@@ -245,8 +264,8 @@ export class ReferralsService {
     code: string,
     requireVerifiedPhone: boolean,
   ) {
-    const inviter = await db.referralCode.findUnique({
-      where: { code },
+    const inviter = await db.referralCode.findFirst({
+      where: { OR: [{ code }, { legacyCode: code }] },
       select: {
         userId: true,
         user: { select: { isActive: true, deletedAt: true, phoneVerifiedAt: true } },

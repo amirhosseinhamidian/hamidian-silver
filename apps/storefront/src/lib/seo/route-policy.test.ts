@@ -139,16 +139,23 @@ describe('resolveStorefrontSeoRoutePolicy', () => {
     });
   });
 
-  it.each(['/account', '/account/orders/order-1', '/cart', '/checkout', '/payment/result'])(
-    'blocks indexing and following for private route %s',
-    (pathname) => {
-      expect(resolveStorefrontSeoRoutePolicy(pathname)).toMatchObject({
-        index: false,
-        follow: false,
-        reason: 'private-page',
-      });
-    },
-  );
+  it.each([
+    '/account',
+    '/account/club',
+    '/account/club/history',
+    '/account/referrals',
+    '/account/orders/order-1',
+    '/cart',
+    '/checkout',
+    '/payment/result',
+  ])('blocks indexing and following for private route %s', (pathname) => {
+    expect(resolveStorefrontSeoRoutePolicy(pathname)).toMatchObject({
+      canonicalPath: pathname,
+      index: false,
+      follow: false,
+      reason: 'private-page',
+    });
+  });
 
   it('fails closed for a route that has not been added to the policy', () => {
     expect(resolveStorefrontSeoRoutePolicy('/future-page')).toEqual({

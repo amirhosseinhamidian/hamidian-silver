@@ -15,6 +15,8 @@ import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
+import { DEFAULT_REWARD_ACTIVATION_DELAY_DAYS } from '../reward-policies/dto/reward-policy.dto';
+import { RewardPoliciesService } from '../reward-policies/reward-policies.service';
 import {
   WalletBalanceDto,
   WalletCorrectionDto,
@@ -30,17 +32,43 @@ import {
   WalletSimulationCustomerQueryDto,
 } from './dto/wallet.dto';
 import { WalletLedgerService } from './wallet-ledger.service';
-import { CustomerWalletLedgerDto } from './dto/customer-wallet.dto';
+import { CustomerClubTermsDto, CustomerWalletLedgerDto } from './dto/customer-wallet.dto';
+import { GrowthCreditIssuanceService } from './growth-credit-issuance.service';
 
 @Controller({ path: 'wallet', version: '1' })
 export class WalletController {
-  constructor(private readonly wallet: WalletLedgerService) {}
+  constructor(
+    private readonly wallet: WalletLedgerService,
+    private readonly policies: RewardPoliciesService,
+    private readonly issuance: GrowthCreditIssuanceService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
   @ApiOkResponse({ type: WalletBalanceDto })
   balance(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
     return this.wallet.balance(principal.userId);
+  }
+
+  @Get('club-terms')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: CustomerClubTermsDto })
+  async clubTerms(): Promise<CustomerClubTermsDto> {
+    const [{ policy }, issuance] = await Promise.all([
+      this.policies.active(),
+      this.issuance.status(),
+    ]);
+    const enabled = policy?.enabled === true;
+    const purchaseRewardEnabled =
+      enabled && issuance.mode === 'LIVE' && issuance.purchaseRewardWorkerEnabled;
+    return {
+      purchaseRewardEnabled,
+      walletCheckoutEnabled: enabled && issuance.walletCheckoutEnabled,
+      activationDelayDays: purchaseRewardEnabled
+        ? (policy.definition.activationDelayDays ?? DEFAULT_REWARD_ACTIVATION_DELAY_DAYS)
+        : null,
+      expiryDays: purchaseRewardEnabled ? policy.definition.expiryDays : null,
+    };
   }
 
   @Get('ledger')

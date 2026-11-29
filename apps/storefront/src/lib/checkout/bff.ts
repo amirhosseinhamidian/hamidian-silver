@@ -139,7 +139,7 @@ async function forwardAuthenticatedResponse(
 
 export async function forwardWalletRequest(
   request: Request,
-  resource: 'balance' | 'ledger' | 'estimate' | 'notifications',
+  resource: 'balance' | 'ledger' | 'estimate' | 'notifications' | 'club-terms',
 ) {
   const accessToken = await getSessionToken();
   if (!accessToken) {
@@ -153,7 +153,9 @@ export async function forwardWalletRequest(
         ? `/api/v1/wallet/ledger?page=${encodeURIComponent(page)}`
         : resource === 'notifications'
           ? '/api/v1/notifications/wallet'
-          : '/api/v1/wallet';
+          : resource === 'club-terms'
+            ? '/api/v1/wallet/club-terms'
+            : '/api/v1/wallet';
   try {
     const method =
       resource === 'estimate'

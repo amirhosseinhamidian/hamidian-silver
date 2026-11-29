@@ -2201,10 +2201,11 @@ model PurchaseRewardJob {
 }
 
 model ReferralCode {
-  userId    String   @id @db.Uuid
-  code      String   @unique @db.VarChar(24)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId     String   @id @db.Uuid
+  code       String   @unique @db.VarChar(24)
+  legacyCode String?  @unique @db.VarChar(24)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("referral_codes")
 }

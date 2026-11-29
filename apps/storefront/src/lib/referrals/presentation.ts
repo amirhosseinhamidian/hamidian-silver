@@ -1,7 +1,7 @@
 import type { components } from '@hamidian/contracts';
 
 export const referralPath = '/account/referrals';
-export const referralCodePattern = /^[A-Za-z0-9_-]{24}$/;
+export const referralCodePattern = /^([A-Z0-9]{8}|[A-Za-z0-9_-]{24})$/;
 
 export type ReferralHistoryItem = {
   id: string;

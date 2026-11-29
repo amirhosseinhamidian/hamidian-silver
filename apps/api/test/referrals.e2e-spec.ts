@@ -74,8 +74,24 @@ it('stores one attribution before first payment, confirms it once and never gran
     ]);
     expect(parallelCode).toEqual(firstCode);
     await expect(db.referralCode.count({ where: { userId: first.id } })).resolves.toBe(1);
-    const secondCode = await referrals.issueCode(second.id);
-    expect(firstCode.code).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    const legacyCode = 'aBcDEFGHIjKLMNOPQR-STU_X';
+    await db.referralCode.create({ data: { userId: second.id, code: legacyCode } });
+    await expect(referrals.validateLink(legacyCode)).resolves.toEqual({ valid: true });
+    await expect(referrals.overview(second.id, 1)).resolves.toMatchObject({ code: null });
+    const [secondCode, parallelUpgrade] = await Promise.all([
+      referrals.issueCode(second.id),
+      referrals.issueCode(second.id),
+    ]);
+    expect(parallelUpgrade).toEqual(secondCode);
+    expect(secondCode.code).toMatch(/^[A-Z0-9]{8}$/);
+    expect(secondCode.code).not.toBe(firstCode.code);
+    await expect(referrals.overview(second.id, 1)).resolves.toMatchObject(secondCode);
+    await expect(referrals.validateLink(secondCode.code)).resolves.toEqual({ valid: true });
+    await expect(referrals.validateLink(legacyCode)).resolves.toEqual({ valid: true });
+    await expect(referrals.claim(second.id, legacyCode)).rejects.toMatchObject({
+      code: 'REFERRAL_SELF',
+    });
+    expect(firstCode.code).toMatch(/^[A-Z0-9]{8}$/);
     await expect(referrals.validateLink(firstCode.code)).resolves.toEqual({ valid: true });
     await expect(referrals.validateLink('xxxxxxxxxxxxxxxxxxxxxxxx')).resolves.toEqual({
       valid: false,
@@ -93,7 +109,7 @@ it('stores one attribution before first payment, confirms it once and never gran
     });
     const result = await Promise.allSettled([
       referrals.claim(buyer.id, firstCode.code),
-      referrals.claim(buyer.id, secondCode.code),
+      referrals.claim(buyer.id, legacyCode),
     ]);
     expect(result.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     const [accepted] = result.flatMap((entry, index) =>

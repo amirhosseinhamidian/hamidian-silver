@@ -5235,6 +5235,27 @@
         ]
       }
     },
+    "/api/v1/wallet/club-terms": {
+      "get": {
+        "operationId": "WalletController_clubTerms_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerClubTermsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
     "/api/v1/wallet/ledger": {
       "get": {
         "operationId": "WalletController_customerHistory_v1",
@@ -22661,6 +22682,31 @@
           "reservedToman"
         ]
       },
+      "CustomerClubTermsDto": {
+        "type": "object",
+        "properties": {
+          "activationDelayDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "expiryDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "purchaseRewardEnabled": {
+            "type": "boolean"
+          },
+          "walletCheckoutEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "activationDelayDays",
+          "expiryDays",
+          "purchaseRewardEnabled",
+          "walletCheckoutEnabled"
+        ]
+      },
       "CustomerWalletMovementDto": {
         "type": "object",
         "properties": {
@@ -30020,7 +30066,8 @@
         "properties": {
           "code": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "pattern": "^[A-Z0-9]{8}$"
           },
           "incoming": {
             "nullable": true,
@@ -30080,8 +30127,9 @@
         "properties": {
           "code": {
             "type": "string",
-            "minLength": 24,
-            "maxLength": 24
+            "minLength": 8,
+            "maxLength": 8,
+            "pattern": "^[A-Z0-9]{8}$"
           }
         },
         "required": [
@@ -30093,9 +30141,9 @@
         "properties": {
           "code": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{24}$",
-            "minLength": 24,
-            "maxLength": 24
+            "minLength": 8,
+            "maxLength": 24,
+            "pattern": "^([A-Z0-9]{8}|[A-Za-z0-9_-]{24})$"
           }
         },
         "required": [

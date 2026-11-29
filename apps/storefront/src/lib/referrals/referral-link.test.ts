@@ -40,37 +40,41 @@ function linkRequest(body: { code?: string } = {}) {
   });
 }
 
-it('validates an anonymous link, keeps it in a session cookie, and claims it with the new login', async () => {
-  upstream.mockResolvedValueOnce(Response.json({ valid: true }));
-  const captured = await handleReferralLink(linkRequest({ code: invite }));
-  await expect(captured.json()).resolves.toEqual({ status: 'pending' });
-  expect(setCookie).toHaveBeenCalledWith(linkCookie, invite, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    path: '/',
-  });
-  expect(upstream).toHaveBeenCalledTimes(1);
-  expect(upstream).toHaveBeenCalledWith(
-    'https://api.example.test/api/v1/referrals/link/validate',
-    expect.objectContaining({ body: JSON.stringify({ code: invite }) }),
-  );
+it.each([invite, 'AB7X9K2M'])(
+  'keeps invite %s in the session until login confirms it',
+  async (code) => {
+    upstream.mockResolvedValueOnce(Response.json({ valid: true }));
+    const captured = await handleReferralLink(linkRequest({ code }));
+    await expect(captured.json()).resolves.toEqual({ status: 'pending' });
+    expect(setCookie).toHaveBeenCalledWith(linkCookie, code, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+    });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstream).toHaveBeenCalledWith(
+      'https://api.example.test/api/v1/referrals/link/validate',
+      expect.objectContaining({ body: JSON.stringify({ code }) }),
+    );
 
-  upstream.mockResolvedValueOnce(Response.json({ id: 'existing-or-new' }));
-  await claimReferralLinkAfterLogin(linkRequest(), 'fresh-token');
-  expect(upstream).toHaveBeenLastCalledWith(
-    'https://api.example.test/api/v1/referrals/claim',
-    expect.objectContaining({
-      headers: expect.objectContaining({ Authorization: 'Bearer fresh-token' }),
-    }),
-  );
-  expect(setCookie).toHaveBeenLastCalledWith(
-    linkCookie,
-    '',
-    expect.objectContaining({ maxAge: 0 }),
-  );
-  expect(values.has(linkCookie)).toBe(false);
-});
+    upstream.mockResolvedValueOnce(Response.json({ id: 'existing-or-new' }));
+    await claimReferralLinkAfterLogin(linkRequest(), 'fresh-token');
+    expect(upstream).toHaveBeenLastCalledWith(
+      'https://api.example.test/api/v1/referrals/claim',
+      expect.objectContaining({
+        body: JSON.stringify({ code }),
+        headers: expect.objectContaining({ Authorization: 'Bearer fresh-token' }),
+      }),
+    );
+    expect(setCookie).toHaveBeenLastCalledWith(
+      linkCookie,
+      '',
+      expect.objectContaining({ maxAge: 0 }),
+    );
+    expect(values.has(linkCookie)).toBe(false);
+  },
+);
 
 it('does not store an unknown or malformed invite', async () => {
   upstream.mockResolvedValueOnce(Response.json({ valid: false }));

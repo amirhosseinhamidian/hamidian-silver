@@ -1,8 +1,6 @@
-import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { UnauthorizedException, ValidationPipe, type INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +10,9 @@ import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
 import { Prisma } from '../src/generated/prisma/client';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
-import type { RequestWithAuth } from '../src/modules/authorization/authorization.types';
+import { AuthService } from '../src/modules/auth/auth.service';
+import { AuthenticationGuard } from '../src/modules/auth/authentication.guard';
+import type { AuthenticatedPrincipal } from '../src/modules/authorization/authorization.types';
 import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
 import { PERMISSION_CODES } from '../src/modules/authorization/rbac.constants';
 import type { RewardPolicyDefinitionDto } from '../src/modules/reward-policies/dto/reward-policy.dto';
@@ -66,9 +66,41 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
         ConfigModule.forRoot({
           isGlobal: true,
           ignoreEnvFile: true,
-          load: [() => ({ MEDIA_STORAGE_ROOT: mediaRoot, WALLET_CHECKOUT_ENABLED: true })],
+          load: [
+            () => ({
+              MEDIA_STORAGE_ROOT: mediaRoot,
+              WALLET_CHECKOUT_ENABLED: true,
+              PURCHASE_REWARD_WORKER_ENABLED: true,
+            }),
+          ],
         }),
         WalletModule,
+      ],
+      providers: [
+        AuthenticationGuard,
+        PermissionsGuard,
+        {
+          provide: AuthService,
+          useValue: {
+            authenticateAccessToken(token: string): Promise<AuthenticatedPrincipal> {
+              if (token !== 'reader' && token !== 'writer' && token !== 'customer') {
+                return Promise.reject(new UnauthorizedException('Invalid test access token.'));
+              }
+              return Promise.resolve({
+                userId: actor.id,
+                phone: actor.phone,
+                sessionId: actor.id,
+                roleCodes: [],
+                permissionCodes:
+                  token === 'writer'
+                    ? [PERMISSION_CODES.FINANCE_READ, PERMISSION_CODES.FINANCE_WRITE]
+                    : token === 'reader'
+                      ? [PERMISSION_CODES.FINANCE_READ]
+                      : [],
+              });
+            },
+          },
+        },
       ],
     })
       .overrideProvider(PrismaService)
@@ -76,23 +108,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       .compile();
     app = fixture.createNestApplication<INestApplication<App>>();
     configureApiRouting(app);
-    app.use((req: Request & RequestWithAuth, _res: Response, next: NextFunction) => {
-      const role = req.header('x-test-role');
-      if (role === 'reader' || role === 'writer') {
-        req.auth = {
-          userId: actor.id,
-          phone: actor.phone,
-          sessionId: actor.id,
-          roleCodes: [],
-          permissionCodes:
-            role === 'writer'
-              ? [PERMISSION_CODES.FINANCE_READ, PERMISSION_CODES.FINANCE_WRITE]
-              : [PERMISSION_CODES.FINANCE_READ],
-        };
-      }
-      next();
-    });
-    app.useGlobalGuards(new PermissionsGuard(new Reflector()));
+    app.useGlobalGuards(fixture.get(AuthenticationGuard), fixture.get(PermissionsGuard));
     app.useGlobalPipes(
       new ValidationPipe({
         transform: true,
@@ -105,18 +121,24 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     const api = request(app.getHttpServer());
     const root = '/api/v1/reward-policies/policy-simulator';
     const issuancePath = '/api/v1/wallet/admin/credit-issuance';
+    const termsPath = '/api/v1/wallet/club-terms';
+    await api.get(termsPath).expect(401);
+    await api.get(termsPath).set('Authorization', 'Bearer invalid').expect(401);
     await api.get(issuancePath).expect(401);
-    const control = await api.get(issuancePath).set('x-test-role', 'reader').expect(200);
+    const control = await api.get(issuancePath).set('Authorization', 'Bearer reader').expect(200);
     expect(control.body).toMatchObject({ mode: 'LIVE', version: 1 });
     const jobsPath = '/api/v1/wallet/admin/purchase-reward-jobs';
     await api.get(jobsPath).expect(401);
-    await api.get(jobsPath).set('x-test-role', 'reader').expect(200);
-    await api.get(`/api/v1/wallet/admin/${actor.id}`).set('x-test-role', 'reader').expect(200);
+    await api.get(jobsPath).set('Authorization', 'Bearer reader').expect(200);
+    await api
+      .get(`/api/v1/wallet/admin/${actor.id}`)
+      .set('Authorization', 'Bearer reader')
+      .expect(200);
     const customersPath = '/api/v1/wallet/admin/customers/search';
     await api.post(customersPath).send({ q: 'عضو نمونه' }).expect(401);
     const customers = await api
       .post(customersPath)
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ q: 'عضو نمونه' })
       .expect(200);
     expect(customers.body).toEqual([
@@ -126,12 +148,12 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     await api.post(customerContextPath).send({ userId: actor.id }).expect(401);
     await api
       .post(customerContextPath)
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ userId: randomUUID() })
       .expect(404);
     const emptyCustomer = await api
       .post(customerContextPath)
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ userId: actor.id })
       .expect(200);
     expect(emptyCustomer.body).toMatchObject({
@@ -144,14 +166,22 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     expect(JSON.stringify(emptyCustomer.body)).not.toContain(actor.id);
     expect(JSON.stringify(emptyCustomer.body)).not.toContain(actor.phone);
     const transition = { mode: 'SHADOW', expectedVersion: 1 };
-    await api.patch(issuancePath).set('x-test-role', 'reader').send(transition).expect(403);
+    await api
+      .patch(issuancePath)
+      .set('Authorization', 'Bearer reader')
+      .send(transition)
+      .expect(403);
     const shadow = await api
       .patch(issuancePath)
-      .set('x-test-role', 'writer')
+      .set('Authorization', 'Bearer writer')
       .send(transition)
       .expect(200);
     expect(shadow.body).toMatchObject({ mode: 'SHADOW', version: 2 });
-    await api.patch(issuancePath).set('x-test-role', 'writer').send(transition).expect(409);
+    await api
+      .patch(issuancePath)
+      .set('Authorization', 'Bearer writer')
+      .send(transition)
+      .expect(409);
 
     const policy = await db.rewardPolicyVersion.create({
       data: { requestId: randomUUID(), createdById: actor.id, definition },
@@ -170,14 +200,14 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     await api.get(`${root}/product-options`).expect(401);
     const options = await api
       .get(`${root}/product-options?q=Ring`)
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .expect(200);
     expect(options.body.items).toEqual([
       expect.objectContaining({ slug: product.slug, defaultPriceToman: 100_000 }),
     ]);
     const variants = await api
       .get(`${root}/product-options/${product.slug}/variants`)
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .expect(200);
     expect(variants.body).toEqual([{ sku: variant.sku, name: null, salePriceToman: 120_000 }]);
     const at = new Date('2026-11-27T13:00:00Z');
@@ -232,7 +262,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       .expect(401);
     const preview = await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send(basket)
       .expect(200);
     expect(preview.body).toMatchObject({
@@ -253,12 +283,12 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     });
     await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ ...basket, comparisonVersion: policy.version })
       .expect(400);
     const compared = await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ ...basket, comparisonVersion: draft.version })
       .expect(200);
     expect(compared.body).toMatchObject({
@@ -274,7 +304,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     expect(await db.policySimulationReview.count()).toBe(0);
     const exhausted = await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({
         ...basket,
         previousCompletedPurchases: 2,
@@ -333,7 +363,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     };
     const combined = await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ ...basket, referral })
       .expect(200);
     expect(combined.body).toMatchObject({
@@ -361,7 +391,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     const futureRequest = { ...basket, referral: { ...referral, version: futurePolicy.version } };
     await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send(futureRequest)
       .expect(200)
       .expect(({ body }) =>
@@ -378,7 +408,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       );
     await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({
         ...futureRequest,
         referral: { ...futureRequest.referral, delivered: false },
@@ -392,7 +422,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       );
     const ineligible = await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({
         ...basket,
         referral: { ...referral, referrerHasPurchased: false },
@@ -405,7 +435,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     });
     const risky = await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({
         ...basket,
         referral: {
@@ -429,13 +459,13 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     const review = { requestId: randomUUID(), decision: 'HOLD' };
     await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ ...basket, review })
       .expect(403);
     const save = () =>
       api
         .post(root + '/basket')
-        .set('x-test-role', 'writer')
+        .set('Authorization', 'Bearer writer')
         .send({ ...basket, review })
         .expect(200);
     const [first, retry] = await Promise.all([save(), save()]);
@@ -443,7 +473,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     expect(first.body.reviewId).toBe(review.requestId);
     await api
       .post(root + '/basket')
-      .set('x-test-role', 'writer')
+      .set('Authorization', 'Bearer writer')
       .send({
         ...basket,
         review: { ...review, decision: 'REJECT' },
@@ -451,7 +481,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       .expect(409);
     const reviews = await api
       .get(root + '/reviews')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .expect(200);
     expect(reviews.body.items).toEqual([
       expect.objectContaining({
@@ -533,7 +563,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     const history = () =>
       api
         .post(root + '/history')
-        .set('x-test-role', 'reader')
+        .set('Authorization', 'Bearer reader')
         .send(input)
         .expect(200);
     const historic = await history();
@@ -555,7 +585,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     });
     const queued = await api
       .post(root + '/history')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ ...input, pendingOnly: true })
       .expect(200);
     expect(queued.body).toMatchObject({
@@ -604,7 +634,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     });
     const customer = await api
       .post(customerContextPath)
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({ userId: actor.id })
       .expect(200);
     expect(customer.body).toMatchObject({ availableCreditToman: 10_000 });
@@ -627,7 +657,7 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
     expect(checkoutQuote.allocation?.amountToman).toBe(9_600);
     const compatible = await api
       .post(root + '/basket')
-      .set('x-test-role', 'reader')
+      .set('Authorization', 'Bearer reader')
       .send({
         ...basket,
         version: checkoutPolicy.version,
@@ -635,6 +665,26 @@ it('quotes current prices, checks quota and caps, saves only an authorized decis
       })
       .expect(200);
     expect(compatible.body.walletToman).toBe(checkoutQuote.allocation?.amountToman);
+    const pausedTerms = await api.get(termsPath).set('Authorization', 'Bearer reader').expect(200);
+    expect(pausedTerms.body).toEqual({
+      purchaseRewardEnabled: false,
+      walletCheckoutEnabled: true,
+      activationDelayDays: null,
+      expiryDays: null,
+    });
+    await api
+      .patch(issuancePath)
+      .set('Authorization', 'Bearer writer')
+      .send({ mode: 'LIVE', expectedVersion: 2 })
+      .expect(200);
+    const liveTerms = await api.get(termsPath).set('Authorization', 'Bearer customer').expect(200);
+    expect(liveTerms.headers['cache-control']).toBe('private, no-store');
+    expect(liveTerms.body).toEqual({
+      purchaseRewardEnabled: true,
+      walletCheckoutEnabled: true,
+      activationDelayDays: 0,
+      expiryDays: 30,
+    });
     expect(await db.walletLot.count()).toBe(1);
     expect(await db.walletReservation.count()).toBe(0);
     expect(await db.payment.count()).toBe(1);

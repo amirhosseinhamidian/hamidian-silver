@@ -87,10 +87,9 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
       },
     });
   });
-  await page.goto('/account');
+  await page.goto('/account/club/history');
   await waitForClientHydration(page);
-  await page.getByRole('tab', { name: 'کیف پول' }).click();
-  const panel = page.getByRole('tabpanel', { name: 'کیف پول' });
+  const panel = page.getByRole('region', { name: 'کیف پول', exact: true });
   await expect(panel.getByText('رزرو برای پرداخت')).toBeVisible();
   await expect(panel.getByText('مهلت مصرف از فعال‌سازی شروع می‌شود')).toBeVisible();
   await expect(panel.getByText(/از اعتبار شما تا/)).toContainText(/۱۰.۰۰۰ تومان/);
@@ -186,10 +185,9 @@ test('shows released wallet credit and keeps a late confirmation in review', asy
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
 
     async function walletAvailable(amount: number) {
-      await page.goto('/account');
+      await page.goto('/account/club/history');
       await waitForClientHydration(page);
-      await page.getByRole('tab', { name: 'کیف پول' }).click();
-      const wallet = page.getByRole('tabpanel', { name: 'کیف پول' });
+      const wallet = page.getByRole('region', { name: 'کیف پول', exact: true });
       await expect(wallet.getByText(formatTomanPrice(amount), { exact: true })).toBeVisible();
     }
     await walletAvailable(40_000);
