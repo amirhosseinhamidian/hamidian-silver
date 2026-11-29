@@ -187,7 +187,7 @@ export class WalletCreditNotificationsService {
         orderBy: { expiresAt: 'asc' },
         select: { expiresAt: true },
       });
-      if (!first) return { ...notice, expiryReminder: null };
+      if (!first?.expiresAt) return { ...notice, expiryReminder: null };
       const { _sum } = await tx.walletLot.aggregate({
         where: { ...where, expiresAt: first.expiresAt },
         _sum: { availableToman: true },
@@ -266,7 +266,7 @@ export class WalletCreditNotificationsService {
           referralGrantJob: { select: { nextAttemptAt: true, recoveryDueToman: true } },
         },
       });
-      if (!lot.activatedAt || lot.expiresAt <= now) {
+      if (!lot.activatedAt || !lot.expiresAt || lot.expiresAt <= now) {
         return skip('WALLET_SMS_CREDIT_UNAVAILABLE');
       }
       if (lot.referralGrantJob?.nextAttemptAt || lot.referralGrantJob?.recoveryDueToman) {

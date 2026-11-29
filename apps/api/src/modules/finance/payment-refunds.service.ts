@@ -361,6 +361,7 @@ export class PaymentRefundsService {
             order,
             order.walletAppliedToman,
             `checkout:full-refund:${refund.id}`,
+            { actorUserId, reason: 'بازگشت اعتبار پس از تأیید استرداد کامل پرداخت' },
           );
         }
         await this.walletCheckout.adjustPurchaseReward(
@@ -368,6 +369,7 @@ export class PaymentRefundsService {
           order,
           `checkout:reward-refund:${refund.id}`,
           nextPaymentStatus === PaymentStatus.REFUNDED,
+          { actorUserId, reason: 'بازمحاسبهٔ پاداش خرید پس از تأیید استرداد پرداخت' },
         );
       }
 

@@ -21,6 +21,7 @@ export type RecordedPurchaseReward = {
   baseToman: number;
   grantedToman: number;
   activationDelayDays: number;
+  expiryDays?: number;
 };
 
 export function evaluatePurchaseReward(

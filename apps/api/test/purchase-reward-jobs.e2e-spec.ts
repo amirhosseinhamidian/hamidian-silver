@@ -12,6 +12,7 @@ import { GrowthCreditIssuanceService } from '../src/modules/wallet/growth-credit
 import { PurchaseRewardWorker } from '../src/modules/wallet/purchase-reward.worker';
 import { WalletCheckoutService } from '../src/modules/wallet/wallet-checkout.service';
 import { WalletLedgerService } from '../src/modules/wallet/wallet-ledger.service';
+import { WalletMaintenanceService } from '../src/modules/wallet/wallet-maintenance.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 const minute = 60_000;
@@ -85,7 +86,7 @@ it('keeps payments committed across worker failure and issues and activates each
         publishedById: buyer.id,
         definition: {
           enabled: true,
-          expiryDays: 30,
+          expiryDays: 1,
           redemptionBands: [],
           grantEligibility: eligibility,
           redemptionEligibility: eligibility,
@@ -200,7 +201,12 @@ it('keeps payments committed across worker failure and issues and activates each
       {
         status: 'WAITING',
         policyVersion: policy.version,
-        calculation: { ruleCode: 'first', grantedToman: 3_000, activationDelayDays: 7 },
+        calculation: {
+          ruleCode: 'first',
+          grantedToman: 3_000,
+          activationDelayDays: 7,
+          expiryDays: 1,
+        },
       },
       {
         status: 'WAITING',
@@ -212,6 +218,13 @@ it('keeps payments committed across worker failure and issues and activates each
       availableToman: 0,
       pendingToman: 7_000,
     });
+    const pending = await db.walletLot.findFirstOrThrow({
+      where: { orderId: jobs[0].orderId, source: 'PURCHASE' },
+    });
+    expect(pending.expiresAt).toBeNull();
+    await expect(
+      new WalletMaintenanceService(db, ledger, checkout).expireBatch(),
+    ).resolves.toMatchObject({ expired: 0 });
 
     const deliveredAt = new Date(+restartedAt + minute);
     const first = await db.order.update({
@@ -245,6 +258,9 @@ it('keeps payments committed across worker failure and issues and activates each
       availableToman: 1_500,
       pendingToman: 0,
     });
+    const activated = await db.walletLot.findUniqueOrThrow({ where: { id: pending.id } });
+    expect(activated.activatedAt).not.toBeNull();
+    expect(activated.expiresAt?.getTime()).toBe(activated.activatedAt!.getTime() + day);
     await expect(
       db.walletOperation.count({ where: { userId: buyer.id, kind: 'ACTIVATE' } }),
     ).resolves.toBe(1);

@@ -184,8 +184,8 @@ it.each([false, true])(
         availableToman: 2_000,
         pendingToman: 0,
       });
-      expect(+lot.expiresAt - +lot.createdAt).toBeGreaterThan(12 * 86_400_000 - 5000);
-      expect(+lot.expiresAt - +lot.createdAt).toBeLessThanOrEqual(12 * 86_400_000);
+      expect(lot.activatedAt).not.toBeNull();
+      expect(lot.expiresAt?.getTime()).toBe(lot.activatedAt!.getTime() + 12 * 86_400_000);
       await expect(db.walletLot.count({ where: expected })).resolves.toBe(1);
       await expect(db.walletOperation.count({ where: { userId: referrer.id } })).resolves.toBe(2);
       const buyerLotScope = {
@@ -202,7 +202,9 @@ it.each([false, true])(
           availableToman: 1_000,
           activatedAt: expect.any(Date),
         });
-        expect(+buyerCredit.expiresAt - +buyerCredit.activatedAt!).toBe(12 * 86_400_000);
+        expect(buyerCredit.expiresAt?.getTime()).toBe(
+          buyerCredit.activatedAt!.getTime() + 12 * 86_400_000,
+        );
       }
       await expect(db.walletLot.count({ where: buyerLotScope })).resolves.toBe(
         futureBuyerCredit ? 1 : 0,

@@ -121,6 +121,16 @@ export function AccountWalletPanel({
                           <strong>{formatTomanPrice(entry.amountToman)}</strong>
                           <span>{bucketLabels[entry.toBucket]}</span>
                           <span>{entry.source === 'PURCHASE' ? 'پاداش خرید' : 'پاداش معرفی'}</span>
+                          {entry.expiresAt ? (
+                            <span className="text-xs">
+                              سررسید{' '}
+                              <time dateTime={entry.expiresAt}>
+                                {formatWalletDate(entry.expiresAt)}
+                              </time>
+                            </span>
+                          ) : entry.toBucket === 'PENDING' ? (
+                            <span className="text-xs">مهلت مصرف از فعال‌سازی شروع می‌شود</span>
+                          ) : null}
                           {(entry.reservationOrderId || entry.originOrderId) && (
                             <ButtonLink
                               variant="text"

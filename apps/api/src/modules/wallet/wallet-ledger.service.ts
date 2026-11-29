@@ -85,7 +85,7 @@ function operationDto(operation: Operation): WalletOperationDto {
       source: entry.lot.source,
       sourceKey: entry.lot.sourceKey,
       policyVersion: (entry.lot.referralPolicyVersion ?? entry.lot.policyVersion)!,
-      expiresAt: entry.lot.expiresAt.toISOString(),
+      expiresAt: entry.lot.expiresAt?.toISOString() ?? null,
       reservationId: entry.reservationId,
       reservationOrderId: entry.reservation?.orderId ?? null,
       amountToman: entry.amountToman,
@@ -159,7 +159,7 @@ export class WalletLedgerService {
       )
       SELECT
         source,
-        COALESCE(SUM("pendingToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0) AS pending,
+        COALESCE(SUM("pendingToman") FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" > CURRENT_TIMESTAMP), 0) AS pending,
         COALESCE(SUM("availableToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0) AS available,
         COALESCE(SUM("reservedToman"), 0) AS reserved,
         COALESCE(SUM(expired), 0) AS expired,
@@ -205,7 +205,7 @@ export class WalletLedgerService {
 
   grant(input: WalletGrant, tx?: Prisma.TransactionClient) {
     assertAmount(input.amountToman);
-    if (!Number.isFinite(input.expiresAt.valueOf()))
+    if (input.expiresAt !== null && !Number.isFinite(input.expiresAt.valueOf()))
       throw new BadRequestException('Enter a valid wallet expiry.');
     this.assertKey(input.sourceKey);
     const version = input.referralPolicyVersion ?? input.policyVersion;
@@ -222,7 +222,7 @@ export class WalletLedgerService {
       input.source,
       input.sourceKey,
       input.amountToman,
-      input.expiresAt.toISOString(),
+      input.expiresAt?.toISOString() ?? 'expiry-on-activation',
     ];
     return this.operate(
       'GRANT',
@@ -230,7 +230,7 @@ export class WalletLedgerService {
       details,
       async (context) => {
         const { db, now, userId } = context;
-        if (input.expiresAt <= now)
+        if (input.expiresAt !== null && input.expiresAt <= now)
           throw new BadRequestException('A wallet lot must expire in the future.');
         const [order, policy] = await Promise.all([
           db.order.findFirst({
@@ -302,6 +302,12 @@ export class WalletLedgerService {
     tx?: Prisma.TransactionClient,
     validityFromActivationDays?: number,
   ) {
+    if (
+      validityFromActivationDays !== undefined &&
+      (!Number.isSafeInteger(validityFromActivationDays) || validityFromActivationDays < 1)
+    ) {
+      throw new BadRequestException('Enter a positive number of days for wallet expiry.');
+    }
     return this.operate(
       'ACTIVATE',
       input,
@@ -312,22 +318,29 @@ export class WalletLedgerService {
       async (context) => {
         const lot = await this.getLot(context, input.lotId);
         if (lot.activatedAt) return;
-        if (lot.expiresAt <= context.now || lot.pendingToman === 0)
+        if ((lot.expiresAt !== null && lot.expiresAt <= context.now) || lot.pendingToman === 0)
           throw new ConflictException('This lot has no pending credit to activate.');
-        await this.move(context, lot.id, lot.pendingToman, 'PENDING', 'AVAILABLE');
         const expiresAt =
           validityFromActivationDays === undefined
             ? lot.expiresAt
             : new Date(+context.now + validityFromActivationDays * 86_400_000);
-        const activated = await context.db.walletLot.update({
+        if (!expiresAt || !Number.isFinite(expiresAt.valueOf()))
+          throw new ConflictException('This lot needs a valid expiry before activation.');
+        await context.db.walletLot.update({
           where: { id: lot.id },
           data: {
             activatedAt: context.now,
-            ...(validityFromActivationDays === undefined ? {} : { expiresAt }),
+            expiresAt,
           },
         });
+        await this.move(context, lot.id, lot.pendingToman, 'PENDING', 'AVAILABLE');
         if (this.config?.get<boolean>('WALLET_ACTIVATION_SMS_ENABLED') !== false)
-          await enqueueWalletCreditActivation(context.db, context.userId, activated, context.now);
+          await enqueueWalletCreditActivation(
+            context.db,
+            context.userId,
+            { ...lot, expiresAt },
+            context.now,
+          );
       },
       tx,
     );
@@ -389,7 +402,7 @@ export class WalletLedgerService {
       [input.lotId.toLowerCase()],
       async (context) => {
         const lot = await this.getLot(context, input.lotId);
-        if (lot.expiresAt > context.now)
+        if (lot.expiresAt === null || lot.expiresAt > context.now)
           throw new ConflictException('This wallet lot has not expired.');
         for (const bucket of ['PENDING', 'AVAILABLE'] as const) {
           const amount = lot[bucketField[bucket]];
@@ -408,7 +421,7 @@ export class WalletLedgerService {
       [input.lotId.toLowerCase(), input.amountToman],
       async (context) => {
         const lot = await this.getLot(context, input.lotId);
-        if (lot.expiresAt <= context.now)
+        if (lot.expiresAt !== null && lot.expiresAt <= context.now)
           throw new ConflictException('Expired credit cannot be revoked. Record expiry instead.');
         const allocations = allocateWalletAmount(
           (['PENDING', 'AVAILABLE'] as const).map((bucket) => ({

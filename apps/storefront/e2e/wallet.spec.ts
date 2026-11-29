@@ -33,6 +33,20 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
         hasMore: false,
         items: [
           {
+            id: 'pending-grant',
+            kind: 'GRANT',
+            recordedAt,
+            movements: [
+              {
+                lotId: 'pending-lot',
+                source: 'PURCHASE',
+                amountToman: 5_000,
+                expiresAt: null,
+                toBucket: 'PENDING',
+              },
+            ],
+          },
+          {
             id: 'entry',
             kind: released ? 'RELEASE' : 'RESERVE',
             recordedAt,
@@ -78,6 +92,7 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
   await page.getByRole('tab', { name: 'کیف پول' }).click();
   const panel = page.getByRole('tabpanel', { name: 'کیف پول' });
   await expect(panel.getByText('رزرو برای پرداخت')).toBeVisible();
+  await expect(panel.getByText('مهلت مصرف از فعال‌سازی شروع می‌شود')).toBeVisible();
   await expect(panel.getByText(/از اعتبار شما تا/)).toContainText(/۱۰.۰۰۰ تومان/);
   await expect(
     panel.getByText(/از اعتبار شما تا/).locator(`time[datetime="${expiresAt}"]`),

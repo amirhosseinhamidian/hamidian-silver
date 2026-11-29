@@ -67,8 +67,8 @@ export class WalletMovementDto {
 
   policyVersion!: number;
 
-  @ApiProperty({ format: 'date-time' })
-  expiresAt!: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  expiresAt!: string | null;
 
   @ApiProperty({ type: String, nullable: true, format: 'uuid' })
   reservationId!: string | null;

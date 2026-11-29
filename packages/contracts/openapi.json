@@ -22221,6 +22221,7 @@
           },
           "expiresAt": {
             "type": "string",
+            "nullable": true,
             "format": "date-time"
           },
           "reservationOrderId": {
@@ -22351,6 +22352,7 @@
           },
           "expiresAt": {
             "type": "string",
+            "nullable": true,
             "format": "date-time"
           },
           "reservationId": {

@@ -333,7 +333,7 @@ export class ReferralGrantWorker {
         idempotencyKey: `referral:activate:${sourceKey}`,
       },
       tx,
-      isBuyer ? rule.expiryDays : undefined,
+      rule.expiryDays,
     );
     if (campaignId) {
       await tx.orderPriceQuote.update({
@@ -408,6 +408,7 @@ export class ReferralGrantWorker {
     const revocationToman = Math.max(job.revocationToman, previousLot.grantedToman - remaining);
     await this.ledger.lockAccount(tx, previousLot.userId);
     const lot = await tx.walletLot.findUniqueOrThrow({ where: { id: previousLot.id } });
+    if (!lot.expiresAt) throw new Error('Referral reward lot must have an expiry.');
     const revoke =
       lot.expiresAt > new Date()
         ? Math.max(

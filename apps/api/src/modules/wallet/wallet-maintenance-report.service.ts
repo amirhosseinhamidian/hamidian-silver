@@ -228,7 +228,7 @@ export class WalletMaintenanceReportService {
       await this.db.$queryRaw<TotalsRow[]>`
         SELECT CURRENT_TIMESTAMP AS "asOf",
           COALESCE(SUM("availableToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0) AS available,
-          COALESCE(SUM("pendingToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0) AS pending,
+          COALESCE(SUM("pendingToman") FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" > CURRENT_TIMESTAMP), 0) AS pending,
           COALESCE(SUM("reservedToman"), 0) AS reserved,
           COALESCE(SUM("expiredToman"), 0) AS expired,
           COALESCE(SUM("capturedToman"), 0) AS captured,

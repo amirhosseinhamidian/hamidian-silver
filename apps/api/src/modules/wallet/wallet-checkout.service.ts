@@ -13,7 +13,7 @@ import {
   allocateCheckoutToman,
   type CheckoutPromotion,
 } from './wallet-checkout';
-import { spendableWalletLots } from './wallet-ledger';
+import { spendableWalletLots, type WalletCorrection } from './wallet-ledger';
 import { WalletLedgerService } from './wallet-ledger.service';
 import { purchaseRewardOrderSelect, resolvePurchaseRewardBasis } from './purchase-reward-basis';
 import { evaluatePurchaseReward, type RecordedPurchaseReward } from './purchase-reward-calculation';
@@ -185,6 +185,7 @@ export class WalletCheckoutService {
     order: WalletOrder,
     requestedToman: number,
     key: string,
+    correction?: WalletCorrection,
   ) {
     if (!order.walletAppliedToman || !requestedToman) return;
     const capture = await this.reservation(tx, order, 'CAPTURED');
@@ -211,6 +212,7 @@ export class WalletCheckoutService {
         reservationId: capture.id,
         amountToman,
         idempotencyKey: key,
+        ...correction,
       },
       tx,
     );
@@ -221,12 +223,18 @@ export class WalletCheckoutService {
     order: Pick<WalletOrder, 'id' | 'userId'>,
     key: string,
     fullyRefunded: boolean,
+    correction?: WalletCorrection,
   ) {
     const where = { orderId: order.id, userId: order.userId, source: 'PURCHASE' as const };
     if (!(await tx.walletLot.findFirst({ where, select: { id: true } }))) return;
     await this.ledger.lockAccount(tx, order.userId);
     const lot = await tx.walletLot.findFirst({ where });
-    if (!lot || lot.policyVersion === null || lot.expiresAt <= new Date()) return;
+    if (
+      !lot ||
+      lot.policyVersion === null ||
+      (lot.expiresAt !== null && lot.expiresAt <= new Date())
+    )
+      return;
     const remaining = fullyRefunded
       ? 0
       : await this.remainingPurchaseReward(tx, order, lot.policyVersion);
@@ -236,7 +244,7 @@ export class WalletCheckoutService {
     );
     if (amountToman <= 0) return;
     await this.ledger.revokeGrant(
-      { userId: order.userId, lotId: lot.id, amountToman, idempotencyKey: key },
+      { userId: order.userId, lotId: lot.id, amountToman, idempotencyKey: key, ...correction },
       tx,
     );
   }

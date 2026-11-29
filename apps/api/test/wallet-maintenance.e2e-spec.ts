@@ -138,7 +138,6 @@ it('expires only uncommitted credit, recovers failed reservations, and reports b
     await recordAttempt(failedOrder, 'FAILED', 'PENDING', 'test');
     const capturedOrder = await createOrder('wl05-captured', 500);
     const captured = await reserve(capturedOrder);
-    await ledger.capture({ userId: user.id, reservationId: captured, idempotencyKey: 'capture' });
 
     // Advance the lot's test timeline without changing amount or payment evidence.
     const expiresAt = new Date(+now - 1);
@@ -147,7 +146,12 @@ it('expires only uncommitted credit, recovers failed reservations, and reports b
       data: { createdAt: yesterday, activatedAt: yesterday, expiresAt },
     });
     const newOrder = await createOrder('wl05-new', 1_000, false);
-    await Promise.all([maintenance.expireBatch(), maintenance.expireBatch(), reserve(newOrder)]);
+    await Promise.all([
+      maintenance.expireBatch(),
+      maintenance.expireBatch(),
+      reserve(newOrder),
+      ledger.capture({ userId: user.id, reservationId: captured, idempotencyKey: 'capture' }),
+    ]);
     await expect(db.walletLot.findUnique({ where: { id: expiringLot } })).resolves.toMatchObject({
       expiredToman: 2_000,
       availableToman: 0,
@@ -254,6 +258,23 @@ it('expires only uncommitted credit, recovers failed reservations, and reports b
     await expect(db.walletLot.findUnique({ where: { id: futureLot } })).resolves.toMatchObject({
       pendingToman: 100,
       availableToman: 900,
+    });
+    await expect(
+      ledger.reverseCapture({
+        userId: user.id,
+        reservationId: captured,
+        amountToman: 500,
+        idempotencyKey: 'expired-return',
+      }),
+    ).resolves.toMatchObject({
+      movements: [
+        {
+          lotId: expiringLot,
+          fromBucket: 'CAPTURED',
+          toBucket: 'EXPIRED',
+          expiresAt: expiresAt.toISOString(),
+        },
+      ],
     });
   } finally {
     await close();

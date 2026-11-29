@@ -29,7 +29,7 @@ describe('RewardActivationTimingForm', () => {
     } else {
       fireEvent.change(daysField, { target: { value: entry } });
     }
-    fireEvent.change(screen.getByRole('textbox', { name: /مهلت مصرف از صدور اعتبار/ }), {
+    fireEvent.change(screen.getByRole('textbox', { name: /مهلت مصرف از فعال‌سازی/ }), {
       target: { value: '۱۸۰' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره و انتشار' }));

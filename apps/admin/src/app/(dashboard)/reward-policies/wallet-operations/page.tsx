@@ -266,8 +266,10 @@ export default async function WalletOperationsPage({
                             {movement.fromBucket && ` از ${bucketLabels[movement.fromBucket]}`}
                           </p>
                           <p className="text-xs">
-                            سررسید {formatAdminDateTime(movement.expiresAt)} · نسخه{' '}
-                            {formatAdminInteger(movement.policyVersion)}
+                            {movement.expiresAt
+                              ? `سررسید ${formatAdminDateTime(movement.expiresAt)}`
+                              : 'سررسید پس از فعال‌سازی تعیین می‌شود'}{' '}
+                            · نسخه {formatAdminInteger(movement.policyVersion)}
                           </p>
                           <p className="break-all text-xs">
                             شناسهٔ بسته <bdi>{movement.lotId}</bdi>

@@ -7115,7 +7115,7 @@ export interface components {
             /** @enum {string} */
             source: "PURCHASE" | "REFERRAL";
             /** Format: date-time */
-            expiresAt: string;
+            expiresAt: string | null;
             /** Format: uuid */
             reservationOrderId: string | null;
             /** @enum {string|null} */
@@ -7148,7 +7148,7 @@ export interface components {
             /** @enum {string} */
             source: "PURCHASE" | "REFERRAL";
             /** Format: date-time */
-            expiresAt: string;
+            expiresAt: string | null;
             /** Format: uuid */
             reservationId: string | null;
             /** Format: uuid */

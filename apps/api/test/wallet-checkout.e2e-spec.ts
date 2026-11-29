@@ -346,6 +346,10 @@ it('reserves once, restores credit on returns and reconciles a late payment with
       reservedToman: 0,
     });
     const approved = await uploadReceipt();
+    await expect(expiration.expireOrder(order.id, new Date(+now + 60 * 60 * 1000))).resolves.toBe(
+      false,
+    );
+    await expect(ledger.balance(user.id)).resolves.toMatchObject({ reservedToman: 28_000 });
     await payments.confirmCardToCardReceipt(approved.attemptId, user.id);
     await expect(
       payments.confirmCardToCardReceipt(approved.attemptId, user.id),
@@ -383,6 +387,22 @@ it('reserves once, restores credit on returns and reconciles a late payment with
       };
       await returns.receive(returned.id, user.id, received);
       await returns.receive(returned.id, user.id, received);
+      const operations = await db.walletOperation.findMany({
+        where: { userId: user.id, idempotencyKey: `checkout:return:${returned.id}` },
+        include: { entries: { include: { lot: true } } },
+      });
+      expect(operations).toHaveLength(1);
+      expect(operations[0]).toMatchObject({
+        kind: 'REVERSE_CAPTURE',
+        actorUserId: user.id,
+        reason: 'بازگشت سهم اعتبار پس از دریافت مرجوعی',
+        entries: [
+          expect.objectContaining({
+            amountToman: 14_000,
+            lot: expect.objectContaining({ expiresAt: expiry }),
+          }),
+        ],
+      });
       await expect(ledger.balance(user.id)).resolves.toMatchObject({
         availableToman: balance,
         reservedToman: 0,
