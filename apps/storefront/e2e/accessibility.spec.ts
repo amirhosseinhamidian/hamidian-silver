@@ -67,4 +67,32 @@ test.describe('storefront responsive accessibility', () => {
     await expect(menuDialog).toBeHidden();
     await expect(menuTrigger).toBeFocused();
   });
+
+  test('positions the count badges above and to the right of both mobile header icons', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'Mobile Chrome', 'Checks the mobile header layout.');
+
+    await page.goto('/products/silver-ring');
+    await waitForClientHydration(page);
+    await page.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها' }).first().click();
+    await page.getByRole('button', { name: 'افزودن به سبد خرید' }).click();
+
+    const wishlist = page.getByRole('link', { name: 'علاقه‌مندی‌ها', exact: true });
+    const cart = page.getByRole('link', { name: /سبد خرید، ۱ کالا/ });
+    const [wishlistCount, cartCount] = await Promise.all(
+      [wishlist, cart].map(async (control) => {
+        const count = control.getByText('۱', { exact: true });
+        await expect(count).toBeVisible();
+        const badge = await count.boundingBox();
+        const icon = await control.locator('svg').boundingBox();
+        if (!badge || !icon) throw new Error('Missing header icon or count badge');
+        expect(badge.x + badge.width / 2).toBeGreaterThan(icon.x + icon.width / 2);
+        expect(badge.y).toBeLessThan(icon.y);
+        return badge;
+      }),
+    );
+    expect(wishlistCount.x + wishlistCount.width).toBeLessThan(cartCount.x);
+    await expectNoHorizontalOverflow(page);
+  });
 });

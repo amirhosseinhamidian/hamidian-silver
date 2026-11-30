@@ -10,6 +10,10 @@ test('shows distinct credit sources and referral review to the signed-in custome
 }, testInfo) => {
   const nextExpiry = '2027-03-01T10:30:00.000Z';
   let availableToman = 800;
+  let pendingToman = 5_000;
+  let reservedToman = 2_000;
+  let expiredToman = 8_000;
+  let hasHistory = true;
   let referralEnabled = true;
   let termsAvailable = true;
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { phone: '09123456789' } }));
@@ -37,22 +41,22 @@ test('shows distinct credit sources and referral review to the signed-in custome
     route.fulfill({
       json: {
         availableToman,
-        pendingToman: 5_000,
-        reservedToman: 2_000,
+        pendingToman,
+        reservedToman,
         nextExpiryAt: availableToman ? nextExpiry : null,
         sourceBalances: [
           {
             source: 'PURCHASE',
             availableToman,
-            pendingToman: 5_000,
+            pendingToman,
             reservedToman: 0,
-            expiredToman: 8_000,
+            expiredToman,
           },
           {
             source: 'REFERRAL',
             availableToman: 0,
             pendingToman: 0,
-            reservedToman: 2_000,
+            reservedToman,
             expiredToman: 0,
           },
         ],
@@ -110,22 +114,24 @@ test('shows distinct credit sources and referral review to the signed-in custome
       json: {
         page: 1,
         hasMore: false,
-        items: ['GRANT', 'CAPTURE', 'ACTIVATE', 'EXPIRE'].map((kind, index) => ({
-          id: String(index),
-          kind,
-          recordedAt: '2026-11-24T10:30:00.000Z',
-          movements: [
-            {
-              lotId: 'credit-' + index,
-              source: 'PURCHASE',
-              amountToman: 5_000,
-              toBucket: ['PENDING', 'CAPTURED', 'AVAILABLE', 'EXPIRED'][index],
-              expiresAt: null,
-              originOrderId: 'unpaid-order',
-              reservationOrderId: null,
-            },
-          ],
-        })),
+        items: (hasHistory ? ['GRANT', 'CAPTURE', 'ACTIVATE', 'EXPIRE'] : []).map(
+          (kind, index) => ({
+            id: String(index),
+            kind,
+            recordedAt: '2026-11-24T10:30:00.000Z',
+            movements: [
+              {
+                lotId: 'credit-' + index,
+                source: 'PURCHASE',
+                amountToman: 5_000,
+                toBucket: ['PENDING', 'CAPTURED', 'AVAILABLE', 'EXPIRED'][index],
+                expiresAt: null,
+                originOrderId: 'unpaid-order',
+                reservationOrderId: null,
+              },
+            ],
+          }),
+        ),
       },
     }),
   );
@@ -149,6 +155,10 @@ test('shows distinct credit sources and referral review to the signed-in custome
     expect(panelBounds.y).toBeGreaterThanOrEqual(tabBounds.y + tabBounds.height);
   }
   const club = clubPanel.getByRole('region', { name: 'خلاصهٔ باشگاه مشتریان' });
+  const balance = club.getByRole('region', { name: 'ماندهٔ اعتبار' });
+  const history = club.getByRole('region', { name: 'تاریخچهٔ اعتبار', exact: true });
+  await expect(balance.getByRole('heading', { name: 'در انتظار فعال‌سازی' })).toBeVisible();
+  await expect(history).toBeVisible();
   const purchase = club.getByRole('region', { name: 'پاداش خرید', exact: true });
   await expect(purchase.getByText(/۵.۰۰۰ تومان/)).toBeVisible();
   await purchase.getByText('شرایط پاداش').click();
@@ -171,14 +181,40 @@ test('shows distinct credit sources and referral review to the signed-in custome
   await expectNoWcagViolations(page, testInfo);
 
   availableToman = 0;
+  pendingToman = 0;
+  reservedToman = 0;
+  expiredToman = 0;
+  hasHistory = false;
   referralEnabled = false;
   termsAvailable = false;
   await club.getByRole('button', { name: 'به‌روزرسانی باشگاه' }).click();
   await expect(club.getByText('فعلاً اعتبار قابل مصرف ندارید.')).toBeVisible();
+  await expect(balance.getByRole('heading', { name: 'در انتظار فعال‌سازی' })).toHaveCount(0);
+  await expect(club.getByText('جزئیات مانده به تفکیک منبع')).toHaveCount(0);
+  const settings = club.getByRole('link', { name: 'تنظیمات اعلان کیف پول' });
+  await expect(settings).toHaveAttribute(
+    'href',
+    '/account/club/history#wallet-notifications-heading',
+  );
+  await expect(history).toHaveCount(0);
   await expect(club.locator(`time[datetime="${nextExpiry}"]`)).toHaveCount(0);
   await expect(club.getByText('ثبت معرفی جدید در حال حاضر غیرفعال است.')).toBeVisible();
   await expect(purchase.getByText('دریافت شرایط فعلی پاداش انجام نشد.')).toBeVisible();
-  await club.getByRole('link', { name: 'مشاهدهٔ همهٔ گردش‌ها' }).click();
+
+  await settings.click();
+  await expect(page).toHaveURL(/\/account\/club\/history#wallet-notifications-heading$/);
+  await expect(page.getByRole('region', { name: 'اعلان‌های کیف پول' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'تاریخچهٔ اعتبار', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'بازگشت به باشگاه مشتریان' }).click();
+  await expect(club).toBeVisible();
+
+  expiredToman = 8_000;
+  hasHistory = true;
+  await club.getByRole('button', { name: 'به‌روزرسانی باشگاه' }).click();
+  await expect(club.getByText('جزئیات مانده به تفکیک منبع')).toBeVisible();
+  await expect(history).toBeVisible();
+  await expect(balance.getByRole('heading', { name: 'در انتظار فعال‌سازی' })).toHaveCount(0);
+  await history.getByRole('link', { name: 'مشاهدهٔ تاریخچهٔ کامل اعتبار' }).click();
   await expect(page).toHaveURL(/\/account\/club\/history$/);
   await expect(page.getByRole('tab', { name: 'باشگاه مشتریان' })).toHaveAttribute(
     'aria-selected',
@@ -200,7 +236,7 @@ test('keeps loyalty balances and referral details out of a signed-out account', 
     const response = await page.goto(path);
     expect(await response?.text()).toMatch(/content="noindex/);
     await expect(page.getByText('برای مشاهدهٔ باشگاه وارد شوید')).toBeVisible();
-    await expect(page.getByRole('table', { name: 'گردش و وضعیت اعتبار' })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'تاریخچهٔ اعتبار' })).toHaveCount(0);
     expect(privateRequests).toBe(0);
   }
 });

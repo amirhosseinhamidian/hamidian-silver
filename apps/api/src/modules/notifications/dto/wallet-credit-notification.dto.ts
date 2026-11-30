@@ -57,6 +57,7 @@ class WalletExpiryReminderDto {
 export class WalletCustomerNotificationsDto extends WalletNotificationPreferencesDto {
   smsAvailable!: boolean;
   expiryReminderAvailable!: boolean;
+  expiryNoticeDays!: number;
 
   @ApiProperty({ type: WalletExpiryReminderDto, nullable: true })
   expiryReminder!: WalletExpiryReminderDto | null;

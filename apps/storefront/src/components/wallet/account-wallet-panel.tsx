@@ -20,9 +20,10 @@ export function AccountWalletPanel({
     isWalletHistory,
   );
   const { state, refresh } = wallet;
+  const historyData = history.status === 'ready' ? history.data : undefined;
 
   if (state.status === 'anonymous' || history.status === 'anonymous') {
-    return <Button onClick={openAuthModal}>برای مشاهدهٔ گردش اعتبار دوباره وارد شوید</Button>;
+    return <Button onClick={openAuthModal}>برای مشاهدهٔ تاریخچهٔ اعتبار دوباره وارد شوید</Button>;
   }
 
   return (
@@ -45,37 +46,35 @@ export function AccountWalletPanel({
         {state.status === 'loading' && <p role="status">در حال دریافت ماندهٔ کیف پول…</p>}
         {state.status === 'error' && <p role="alert">دریافت مانده انجام نشد. دوباره تلاش کنید.</p>}
       </div>
-      <section
-        aria-labelledby="wallet-history-heading"
-        className="rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] p-4 sm:p-5"
-      >
-        <h2 id="wallet-history-heading" className="mb-4 text-lg font-bold">
-          تاریخچهٔ اعتبار
-        </h2>
-        {history.status === 'loading' && <p role="status">در حال دریافت تاریخچه…</p>}
-        {history.status === 'error' && (
-          <p role="alert">دریافت تاریخچه انجام نشد. دوباره تلاش کنید.</p>
-        )}
-        {history.status === 'ready' && (
-          <>
-            <WalletActivity items={history.data.items} showDetails />
-            {(page > 1 || history.data.hasMore) && (
-              <nav aria-label="صفحه‌بندی تاریخچهٔ کیف پول" className="mt-4 flex flex-wrap gap-3">
-                {page > 1 && (
-                  <Button size="sm" variant="outline" onClick={() => setPage(page - 1)}>
-                    صفحهٔ قبل
-                  </Button>
-                )}
-                {history.data.hasMore && page < 10_000 && (
-                  <Button size="sm" variant="outline" onClick={() => setPage(page + 1)}>
-                    صفحهٔ بعد
-                  </Button>
-                )}
-              </nav>
-            )}
-          </>
-        )}
-      </section>
+      {historyData && (historyData.items.length > 0 || page > 1 || historyData.hasMore) && (
+        <section
+          aria-labelledby="wallet-history-heading"
+          className="rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] p-4 sm:p-5"
+        >
+          <h2 id="wallet-history-heading" className="mb-4 text-lg font-bold">
+            تاریخچهٔ اعتبار
+          </h2>
+          <WalletActivity items={historyData.items} showDetails />
+          {(page > 1 || historyData.hasMore) && (
+            <nav aria-label="صفحه‌بندی تاریخچهٔ کیف پول" className="mt-4 flex flex-wrap gap-3">
+              {page > 1 && (
+                <Button size="sm" variant="outline" onClick={() => setPage(page - 1)}>
+                  صفحهٔ قبل
+                </Button>
+              )}
+              {historyData.hasMore && page < 10_000 && (
+                <Button size="sm" variant="outline" onClick={() => setPage(page + 1)}>
+                  صفحهٔ بعد
+                </Button>
+              )}
+            </nav>
+          )}
+        </section>
+      )}
+      {history.status === 'loading' && <p role="status">در حال دریافت تاریخچه…</p>}
+      {history.status === 'error' && (
+        <p role="alert">دریافت تاریخچه انجام نشد. دوباره تلاش کنید.</p>
+      )}
       <WalletNotifications refreshKey={revision} />
     </section>
   );

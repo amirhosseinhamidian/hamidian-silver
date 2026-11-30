@@ -29,7 +29,7 @@ export function AccountClub({ view }: { view: 'overview' | 'history' }) {
           </ButtonLink>
         )}
         <h2 className="text-2xl font-medium">
-          {view === 'history' ? 'گردش اعتبار و تنظیمات کیف پول' : 'باشگاه مشتریان'}
+          {view === 'history' ? 'تاریخچهٔ اعتبار و تنظیمات کیف پول' : 'باشگاه مشتریان'}
         </h2>
         {view === 'overview' && (
           <p className="mt-2 text-sm leading-7 text-[var(--sf-color-muted)]">

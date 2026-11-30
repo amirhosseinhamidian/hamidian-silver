@@ -26,7 +26,7 @@ export function CartHeaderLink() {
         <span
           aria-hidden="true"
           className="
-            absolute -start-1 -top-1 inline-flex min-h-4 min-w-4 items-center
+            absolute -right-1 -top-1 inline-flex min-h-4 min-w-4 items-center
             justify-center rounded-full bg-[var(--sf-color-ink)] px-1 text-[0.6rem]
             leading-none text-[var(--sf-color-inverse)]
           "

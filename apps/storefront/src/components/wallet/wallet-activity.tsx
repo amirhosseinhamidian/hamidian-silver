@@ -105,13 +105,13 @@ export function WalletActivity({
   if (items.length === 0)
     return (
       <p className="py-3 text-sm text-[var(--sf-color-muted)]">
-        هنوز گردشی برای نمایش ثبت نشده است.
+        هنوز فعالیتی در تاریخچهٔ اعتبار ثبت نشده است.
       </p>
     );
   return (
     <table
       role="table"
-      aria-label="گردش و وضعیت اعتبار"
+      aria-label="تاریخچهٔ اعتبار"
       className="block w-full text-sm md:table md:table-fixed"
     >
       <thead role="rowgroup" className="hidden bg-[var(--sf-color-surface)] md:table-header-group">

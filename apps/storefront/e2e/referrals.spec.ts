@@ -21,6 +21,31 @@ const recordedReferral = {
   firstOrderId: null,
 };
 
+test('captures the referral on the storefront home page and keeps the clean canonical', async ({
+  page,
+}) => {
+  const referral = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === '/api/referrals/link' && request.method() === 'POST',
+  );
+  await page.route('**/api/referrals/link', (route) =>
+    route.fulfill({ json: { status: 'pending' } }),
+  );
+
+  const response = await page.goto(`/?ref=${invite}&utm_source=invite#home`);
+  expect(response?.status()).toBe(200);
+  expect((await referral).postDataJSON()).toEqual({ code: invite });
+  await expect(page).toHaveURL(/\/\?utm_source=invite#home$/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    new URL('/', page.url()).href,
+  );
+  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
+    'content',
+    /noindex,\s*follow/,
+  );
+});
+
 test('automatically registers an eligible link and hides the manual field', async ({ page }) => {
   let registered = false;
   await page.route('**/api/referrals?page=*', (route) =>
@@ -136,16 +161,36 @@ test('prepares the complete invitation for sharing and manual copy', async ({ pa
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('alert').filter({ hasText: 'کپی خودکار انجام نشد' })).toBeVisible();
   await expect(dialog.getByRole('textbox', { name: 'متن آمادهٔ دعوت' })).toHaveValue(
-    new RegExp(`/account/referrals#code=${ownCode}`),
+    new RegExp(`/\\?ref=${ownCode}$`),
   );
-  await expect(dialog.getByRole('link', { name: 'پیامک' })).toHaveAttribute('href', /^sms:/);
-  await expect(dialog.getByRole('link', { name: 'واتس‌اپ' })).toHaveAttribute(
-    'href',
-    /^https:\/\/wa\.me\//,
-  );
+  await expect(dialog.getByRole('button', { name: 'اشتراک‌گذاری دعوت' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'کپی متن کامل' })).toBeVisible();
   await dialog.getByRole('button', { name: 'بستن' }).click();
   await expect(dialog).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+});
+
+test('shares the full invitation through the device menu from the QR dialog', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async ({ text }: ShareData) => {
+        document.documentElement.dataset.sharedInvite = text;
+      },
+    });
+  });
+  await page.route('**/api/referrals?page=*', (route) =>
+    route.fulfill({ json: { ...overview, code: ownCode, referrerEligible: true } }),
+  );
+  await page.route('**/api/referrals/link', (route) => route.fulfill({ json: { status: 'none' } }));
+
+  await page.goto('/account/referrals');
+  await page.getByRole('button', { name: 'متن دعوت و QR' }).click();
+  const dialog = page.getByRole('dialog', { name: 'متن دعوت و QR' });
+  const inviteText = await dialog.getByRole('textbox', { name: 'متن آمادهٔ دعوت' }).inputValue();
+  await dialog.getByRole('button', { name: 'اشتراک‌گذاری دعوت' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-shared-invite', inviteText);
 });
 
 test('asks for the camera only on click and stops a stream that arrives after closing', async ({

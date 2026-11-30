@@ -8399,6 +8399,7 @@ export interface components {
             expiryReminder: components["schemas"]["WalletExpiryReminderDto"] | null;
             smsAvailable: boolean;
             expiryReminderAvailable: boolean;
+            expiryNoticeDays: number;
             activationSmsEnabled: boolean;
             expiryInAppEnabled: boolean;
         };

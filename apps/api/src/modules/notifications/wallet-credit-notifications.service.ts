@@ -171,6 +171,7 @@ export class WalletCreditNotificationsService {
           settings.activationSmsEnabled &&
           settings.activationTemplateVersion === activationTemplateVersion,
         expiryReminderAvailable: settings.expiryInAppEnabled,
+        expiryNoticeDays: settings.expiryNoticeDays,
       };
       if (!settings.expiryInAppEnabled || !expiryEnabled)
         return { ...notice, expiryReminder: null };

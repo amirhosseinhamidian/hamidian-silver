@@ -4,7 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import Image from 'next/image';
 import encodeQR from 'qr';
 import { useState } from 'react';
-import { Button, buttonClassName } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form-control';
 import { referralInviteText, referralInviteUrl } from '@/lib/referrals/share';
 
@@ -29,8 +29,6 @@ export function ReferralInviteActions({ code, origin }: { code: string; origin: 
   const link = referralInviteUrl(code, origin);
   const message = referralInviteText(code, link);
   const secureLink = link.startsWith('https://');
-  const smsSeparator =
-    typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent) ? '&' : '?';
 
   async function copy(value: string, confirmation: string) {
     setFeedback(null);
@@ -90,7 +88,7 @@ export function ReferralInviteActions({ code, origin }: { code: string; origin: 
           >
             <Dialog.Title className="text-xl font-bold">متن دعوت و QR</Dialog.Title>
             <Dialog.Description className="text-sm leading-6 text-[var(--sf-color-muted)]">
-              متن را برای دوستتان بفرستید یا از او بخواهید QR را با دوربین گوشی باز کند.
+              پیام‌رسان را از منوی اشتراک دستگاه انتخاب کنید یا متن دعوت را کپی کنید.
             </Dialog.Description>
             {secureLink ? (
               <Image
@@ -115,21 +113,10 @@ export function ReferralInviteActions({ code, origin }: { code: string; origin: 
             </div>
             <InviteFeedback feedback={feedback} />
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => void copy(message, 'متن دعوت کپی شد.')}>کپی متن کامل</Button>
-              <a
-                className={buttonClassName({ variant: 'outline' })}
-                href={`sms:${smsSeparator}body=${encodeURIComponent(message)}`}
-              >
-                پیامک
-              </a>
-              <a
-                className={buttonClassName({ variant: 'outline' })}
-                href={`https://wa.me/?text=${encodeURIComponent(message)}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                واتس‌اپ
-              </a>
+              <Button onClick={() => void share()}>اشتراک‌گذاری دعوت</Button>
+              <Button variant="outline" onClick={() => void copy(message, 'متن دعوت کپی شد.')}>
+                کپی متن کامل
+              </Button>
               <Dialog.Close asChild>
                 <Button variant="ghost">بستن</Button>
               </Dialog.Close>

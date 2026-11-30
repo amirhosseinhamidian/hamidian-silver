@@ -11,6 +11,7 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
   let released = false;
   let smsEnabled = false;
   let expiryInAppEnabled = true;
+  let expiryNoticeDays = 7;
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { phone: '09123456789' } }));
   await page.route('**/api/profile', (route) => route.fulfill({ json: { phone: '09123456789' } }));
   await page.route('**/api/profile/addresses', (route) => route.fulfill({ json: [] }));
@@ -81,6 +82,7 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
         expiryInAppEnabled,
         smsAvailable: true,
         expiryReminderAvailable: true,
+        expiryNoticeDays,
         expiryReminder: expiryInAppEnabled
           ? { urgent: true, amountToman: 10_000, expiresAt }
           : null,
@@ -97,8 +99,16 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
     panel.getByText(/از اعتبار شما تا/).locator(`time[datetime="${expiresAt}"]`),
   ).toBeVisible();
   await expect(panel.getByText('انقضای اعتبار نزدیک است')).toBeVisible();
-  await panel.getByRole('checkbox', { name: 'پیامک فعال‌شدن اعتبار' }).check();
-  await panel.getByRole('checkbox', { name: 'یادآوری انقضا در کیف پول' }).uncheck();
+  const sms = panel.getByRole('checkbox', { name: 'پیامک فعال‌شدن اعتبار' });
+  const expiry = panel.getByRole('checkbox', {
+    name: 'یادآوری انقضای اعتبار یک هفته مانده به پایان آن',
+  });
+  await sms.check();
+  await expect(sms).toHaveCSS('background-color', 'rgb(17, 17, 17)');
+  await expect(expiry).toBeChecked();
+  await expiry.focus();
+  await page.keyboard.press('Space');
+  await expect(expiry).not.toBeChecked();
   await panel.getByRole('button', { name: 'ذخیرهٔ تنظیمات اعلان' }).click();
   await expect(panel.getByText('تنظیمات اعلان ذخیره شد.')).toBeVisible();
   await expect(panel.getByText('انقضای اعتبار نزدیک است')).toHaveCount(0);
@@ -106,9 +116,15 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
   await expectNoHorizontalOverflow(page);
 
   released = true;
+  expiryNoticeDays = 14;
   await panel.getByRole('button', { name: 'به‌روزرسانی کیف پول' }).click();
   await expect(panel.getByText('آزادسازی رزرو')).toBeVisible();
   await expect(panel.getByText(/۶۰.۰۰۰ تومان/)).toBeVisible();
+  await expect(
+    panel.getByRole('checkbox', {
+      name: 'یادآوری انقضای اعتبار ۱۴ روز مانده به پایان آن',
+    }),
+  ).not.toBeChecked();
 });
 
 test('shows released wallet credit and keeps a late confirmation in review', async ({

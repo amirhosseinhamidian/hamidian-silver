@@ -27539,6 +27539,9 @@
           "expiryReminderAvailable": {
             "type": "boolean"
           },
+          "expiryNoticeDays": {
+            "type": "number"
+          },
           "activationSmsEnabled": {
             "type": "boolean"
           },
@@ -27550,6 +27553,7 @@
           "expiryReminder",
           "smsAvailable",
           "expiryReminderAvailable",
+          "expiryNoticeDays",
           "activationSmsEnabled",
           "expiryInAppEnabled"
         ]

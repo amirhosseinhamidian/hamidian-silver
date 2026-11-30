@@ -74,7 +74,3 @@ export function referralCodeFromHash(hash: string) {
   const code = new URLSearchParams(hash.slice(1)).get('code');
   return code === null || referralCodePattern.test(code) ? code : '';
 }
-
-export function referralLink(code: string) {
-  return `${referralPath}#code=${encodeURIComponent(code)}`;
-}

@@ -1,19 +1,54 @@
 'use client';
 
+import type { components } from '@hamidian/contracts';
 import { useEffect, useState, type FormEvent } from 'react';
+import { FiCheck } from 'react-icons/fi';
 import { Button } from '@/components/ui/button';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import { formatWalletDate } from '@/lib/wallet/wallet-presentation';
 
 const path = '/api/wallet/notifications';
+const persianNumber = new Intl.NumberFormat('fa-IR');
 
-type Notifications = {
-  activationSmsEnabled: boolean;
-  expiryInAppEnabled: boolean;
-  smsAvailable: boolean;
-  expiryReminderAvailable: boolean;
-  expiryReminder: { urgent: boolean; amountToman: number; expiresAt: string } | null;
-};
+type Notifications = components['schemas']['WalletCustomerNotificationsDto'];
+
+function PreferenceCheckbox({
+  name,
+  label,
+  defaultChecked,
+  disabled,
+}: {
+  name: string;
+  label: string;
+  defaultChecked: boolean;
+  disabled: boolean;
+}) {
+  return (
+    <label className="flex items-start gap-2">
+      <span className="relative mt-0.5 inline-flex size-[18px] shrink-0">
+        <input
+          type="checkbox"
+          name={name}
+          defaultChecked={defaultChecked}
+          disabled={disabled}
+          className="
+            peer size-full cursor-pointer appearance-none rounded-[3px] border
+            border-[var(--sf-color-muted)] bg-[var(--sf-color-canvas)]
+            checked:border-[var(--sf-color-ink)] checked:bg-[var(--sf-color-ink)]
+            focus-visible:outline-2 focus-visible:outline-offset-2
+            focus-visible:outline-[var(--sf-color-ink)]
+            disabled:cursor-not-allowed disabled:opacity-50 forced-colors:appearance-auto
+          "
+        />
+        <FiCheck
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 hidden size-full p-0.5 text-[var(--sf-color-inverse)] peer-checked:block forced-colors:invisible"
+        />
+      </span>
+      <span>{label}</span>
+    </label>
+  );
+}
 
 export function WalletNotifications({
   refreshKey,
@@ -64,6 +99,13 @@ export function WalletNotifications({
   }
 
   const data = loaded?.key === refreshKey ? loaded.data : undefined;
+  const noticeDays = data?.expiryNoticeDays;
+  const expiryLabel =
+    noticeDays === 7
+      ? 'یادآوری انقضای اعتبار یک هفته مانده به پایان آن'
+      : typeof noticeDays === 'number'
+        ? `یادآوری انقضای اعتبار ${persianNumber.format(noticeDays)} روز مانده به پایان آن`
+        : 'یادآوری انقضای اعتبار';
   const reminder = data?.expiryReminder;
   const expiryNotice = reminder ? (
     <div role="status" className="space-y-1 text-sm">
@@ -101,25 +143,19 @@ export function WalletNotifications({
         <>
           {expiryNotice}
           <form key={refreshKey} onSubmit={save} className="space-y-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="activationSmsEnabled"
-                defaultChecked={data.activationSmsEnabled}
-                disabled={saving}
-              />
-              پیامک فعال‌شدن اعتبار
-            </label>
+            <PreferenceCheckbox
+              name="activationSmsEnabled"
+              label="پیامک فعال‌شدن اعتبار"
+              defaultChecked={data.activationSmsEnabled}
+              disabled={saving}
+            />
             {!data.smsAvailable && <p>ارسال پیامک فعال‌سازی در حال حاضر غیرفعال است.</p>}
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="expiryInAppEnabled"
-                defaultChecked={data.expiryInAppEnabled}
-                disabled={saving}
-              />
-              یادآوری انقضا در کیف پول
-            </label>
+            <PreferenceCheckbox
+              name="expiryInAppEnabled"
+              label={expiryLabel}
+              defaultChecked={data.expiryInAppEnabled}
+              disabled={saving}
+            />
             {!data.expiryReminderAvailable && <p>یادآوری انقضا در حال حاضر غیرفعال است.</p>}
             <Button type="submit" variant="outline" loading={saving} disabled={saving}>
               ذخیرهٔ تنظیمات اعلان

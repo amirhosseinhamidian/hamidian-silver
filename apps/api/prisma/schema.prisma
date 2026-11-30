@@ -3133,7 +3133,7 @@ model WalletNotificationSettings {
   activationTemplateVersion String?   @db.VarChar(32)
   activationIntervalMinutes Int       @default(15)
   expiryInAppEnabled         Boolean   @default(true)
-  expiryNoticeDays           Int       @default(30)
+  expiryNoticeDays           Int       @default(7)
   expiryUrgentDays           Int       @default(7)
 
   @@map("wallet_notification_settings")

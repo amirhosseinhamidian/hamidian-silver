@@ -55,9 +55,17 @@ function isOrderList(value: CustomerOrderList) {
 }
 
 function CreditBalanceCards({ balance }: { balance: WalletBalance }) {
+  const hasPendingBalance = balance.pendingToman > 0;
+
   return (
     <section aria-label="ماندهٔ اعتبار" className="space-y-3">
-      <div className="grid overflow-hidden divide-y divide-[var(--sf-color-border)] rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] md:grid-cols-2 md:gap-4 md:overflow-visible md:divide-y-0 md:border-0">
+      <div
+        className={`grid overflow-hidden rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] md:overflow-visible md:border-0 ${
+          hasPendingBalance
+            ? 'divide-y divide-[var(--sf-color-border)] md:grid-cols-2 md:gap-4 md:divide-y-0'
+            : ''
+        }`}
+      >
         <div className="min-w-0 rounded-[var(--sf-radius-md)] bg-emerald-50/50 p-4 sm:p-5 md:border md:border-emerald-200">
           <h2 className="flex items-center gap-3 text-sm font-bold sm:text-base">
             <FiCreditCard aria-hidden="true" className="size-5 shrink-0 text-emerald-900" />
@@ -70,18 +78,20 @@ function CreditBalanceCards({ balance }: { balance: WalletBalance }) {
             <p className={`mt-2 ${secondaryText}`}>فعلاً اعتبار قابل مصرف ندارید.</p>
           )}
         </div>
-        <div className="min-w-0 rounded-[var(--sf-radius-md)] bg-amber-50/40 p-4 sm:p-5 md:border md:border-amber-200">
-          <h2 className="flex items-center gap-3 text-sm font-bold sm:text-base">
-            <FiClock aria-hidden="true" className="size-5 shrink-0 text-amber-900" />
-            در انتظار فعال‌سازی
-          </h2>
-          <p className="mt-3 text-2xl font-bold text-amber-950 [overflow-wrap:anywhere] sm:text-3xl">
-            <bdi>{formatTomanPrice(balance.pendingToman)}</bdi>
-          </p>
-          <p className={`mt-2 ${secondaryText}`}>
-            پس از احراز شرایط، به اعتبار قابل استفاده اضافه می‌شود.
-          </p>
-        </div>
+        {hasPendingBalance && (
+          <div className="min-w-0 rounded-[var(--sf-radius-md)] bg-amber-50/40 p-4 sm:p-5 md:border md:border-amber-200">
+            <h2 className="flex items-center gap-3 text-sm font-bold sm:text-base">
+              <FiClock aria-hidden="true" className="size-5 shrink-0 text-amber-900" />
+              در انتظار فعال‌سازی
+            </h2>
+            <p className="mt-3 text-2xl font-bold text-amber-950 [overflow-wrap:anywhere] sm:text-3xl">
+              <bdi>{formatTomanPrice(balance.pendingToman)}</bdi>
+            </p>
+            <p className={`mt-2 ${secondaryText}`}>
+              پس از احراز شرایط، به اعتبار قابل استفاده اضافه می‌شود.
+            </p>
+          </div>
+        )}
       </div>
       {balance.reservedToman > 0 && (
         <p className={secondaryText}>
@@ -94,7 +104,11 @@ function CreditBalanceCards({ balance }: { balance: WalletBalance }) {
 }
 
 function SourceBalances({ sources }: { sources: readonly Source[] }) {
-  if (!sources.length) return null;
+  const hasBalance = sources.some(
+    ({ availableToman, pendingToman, reservedToman, expiredToman }) =>
+      availableToman !== 0 || pendingToman !== 0 || reservedToman !== 0 || expiredToman !== 0,
+  );
+  if (!hasBalance) return null;
   return (
     <details className={card}>
       <summary className="cursor-pointer font-semibold">جزئیات مانده به تفکیک منبع</summary>
@@ -295,6 +309,9 @@ export function LoyaltyPanel({ wallet }: { wallet: ReturnType<typeof useWalletBa
   const terms = useClubResource<ClubTerms>('/api/wallet/club-terms', revision, isClubTerms);
   const orders = useClubResource<CustomerOrderList>('/api/orders', revision, isOrderList);
   const balance = wallet.state.status === 'ready' ? wallet.state.balance : undefined;
+  const recentHistory = history.status === 'ready' ? history.data.items.slice(0, 3) : [];
+  const showSettingsLink =
+    history.status === 'error' || (history.status === 'ready' && !recentHistory.length);
   const failedPayment =
     orders.status === 'ready'
       ? orders.data.items.find(
@@ -312,7 +329,16 @@ export function LoyaltyPanel({ wallet }: { wallet: ReturnType<typeof useWalletBa
 
   return (
     <section aria-label="خلاصهٔ باشگاه مشتریان" className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {showSettingsLink && (
+          <ButtonLink
+            href={`${clubHistoryPath}#wallet-notifications-heading`}
+            size="sm"
+            variant="text"
+          >
+            تنظیمات اعلان کیف پول
+          </ButtonLink>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -356,29 +382,31 @@ export function LoyaltyPanel({ wallet }: { wallet: ReturnType<typeof useWalletBa
           unavailable={terms.status === 'error'}
         />
       </div>
-      <section aria-labelledby="club-history" className={card}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="club-history" className="flex items-center gap-3 text-lg font-bold">
-            <FiLayers aria-hidden="true" className="size-5 shrink-0" />
-            گردش اعتبار
-          </h2>
-          <ButtonLink href={clubHistoryPath} size="sm" variant="text">
-            مشاهدهٔ همهٔ گردش‌ها
-            <FiChevronLeft aria-hidden="true" className="size-4" />
-          </ButtonLink>
-        </div>
-        {history.status === 'loading' && (
-          <p role="status" className={secondaryText}>
-            در حال دریافت گردش اعتبار…
-          </p>
-        )}
-        {history.status === 'error' && (
-          <p role="alert" className={secondaryText}>
-            دریافت گردش اعتبار انجام نشد.
-          </p>
-        )}
-        {history.status === 'ready' && <WalletActivity items={history.data.items.slice(0, 3)} />}
-      </section>
+      {recentHistory.length > 0 && (
+        <section aria-labelledby="club-history" className={card}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="club-history" className="flex items-center gap-3 text-lg font-bold">
+              <FiLayers aria-hidden="true" className="size-5 shrink-0" />
+              تاریخچهٔ اعتبار
+            </h2>
+            <ButtonLink href={clubHistoryPath} size="sm" variant="text">
+              مشاهدهٔ تاریخچهٔ کامل اعتبار
+              <FiChevronLeft aria-hidden="true" className="size-4" />
+            </ButtonLink>
+          </div>
+          <WalletActivity items={recentHistory} />
+        </section>
+      )}
+      {history.status === 'loading' && (
+        <p role="status" className={secondaryText}>
+          در حال دریافت تاریخچهٔ اعتبار…
+        </p>
+      )}
+      {history.status === 'error' && (
+        <p role="alert" className={secondaryText}>
+          دریافت تاریخچهٔ اعتبار انجام نشد.
+        </p>
+      )}
       {balance?.sourceBalances && <SourceBalances sources={balance.sourceBalances} />}
       {failedPayment && (
         <aside aria-labelledby="loyalty-payment" className={card}>

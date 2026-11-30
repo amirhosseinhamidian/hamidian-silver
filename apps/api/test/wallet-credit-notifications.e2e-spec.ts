@@ -38,18 +38,23 @@ it('queues one transactional SMS on activation and retries without altering the 
         definition: { enabled: true },
       },
     });
+    const initialSettings = await notifications.settings();
+    expect(initialSettings).toMatchObject({ expiryNoticeDays: 7, expiryUrgentDays: 7 });
+    await expect(notifications.customer(user.id)).resolves.toMatchObject({ expiryNoticeDays: 7 });
     await notifications.updateSettings({
-      expectedVersion: 1,
+      expectedVersion: initialSettings.version,
       activationSmsEnabled: true,
       activationIntervalMinutes: 15,
       expiryInAppEnabled: true,
       expiryNoticeDays: 30,
       expiryUrgentDays: 7,
     });
-    await notifications.updatePreferences(user.id, {
-      activationSmsEnabled: true,
-      expiryInAppEnabled: true,
-    });
+    await expect(
+      notifications.updatePreferences(user.id, {
+        activationSmsEnabled: true,
+        expiryInAppEnabled: true,
+      }),
+    ).resolves.toMatchObject({ expiryNoticeDays: 30 });
     const expiresAt = new Date(Date.now() + 2 * 86_400_000);
     const grant = await wallet.grant({
       userId: user.id,
