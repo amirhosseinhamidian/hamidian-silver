@@ -245,6 +245,12 @@ export class CheckoutPriceQuoteDto extends PromotionEstimateDto {
   @ApiPropertyOptional({ enum: [...walletQuoteReasons], nullable: true })
   walletUnavailableReason?: WalletPreviewDto['walletUnavailableReason'];
 
+  @ApiPropertyOptional()
+  walletMaximumToman?: number;
+
+  @ApiPropertyOptional()
+  walletRedemptionBaseToman?: number;
+
   @ApiProperty({ format: 'date-time' })
   expiresAt!: string;
 }

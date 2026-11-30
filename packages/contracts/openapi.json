@@ -8852,6 +8852,68 @@
         ]
       }
     },
+    "/api/v1/orders/purchase-reward-estimate": {
+      "post": {
+        "operationId": "OrdersController_estimatePurchaseReward_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRewardEstimateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/api/v1/orders/purchase-reward-estimate/public": {
+      "post": {
+        "operationId": "OrdersController_estimatePublicPurchaseReward_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRewardEstimateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/me": {
       "get": {
         "operationId": "OrdersController_listMyOrders_v1",
@@ -28074,7 +28136,7 @@
         "properties": {
           "useWalletCredit": {
             "type": "boolean",
-            "description": "Apply the maximum eligible wallet credit."
+            "description": "Apply eligible wallet credit."
           },
           "useReferralCredit": {
             "type": "boolean",
@@ -28094,6 +28156,11 @@
           "savedCartId": {
             "type": "string",
             "format": "uuid"
+          },
+          "walletRequestedToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
           },
           "couponCode": {
             "type": "string",
@@ -28498,6 +28565,9 @@
               "$ref": "#/components/schemas/CustomerOrderItemDto"
             }
           },
+          "purchaseReward": {
+            "$ref": "#/components/schemas/CustomerPurchaseRewardDto"
+          },
           "customerNote": {
             "type": "string",
             "nullable": true
@@ -28595,6 +28665,33 @@
           "updatedAt"
         ]
       },
+      "CustomerPurchaseRewardDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "PROCESSING",
+              "PENDING",
+              "ISSUED",
+              "REVOKED"
+            ],
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "activationDelayDays": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "amountToman",
+          "activationDelayDays"
+        ]
+      },
       "PromotionEstimateRequestDto": {
         "type": "object",
         "properties": {
@@ -28676,6 +28773,17 @@
           "walletAppliedToman"
         ]
       },
+      "PurchaseRewardEstimateDto": {
+        "type": "object",
+        "properties": {
+          "estimatedRewardToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "estimatedRewardToman"
+        ]
+      },
       "CheckoutPriceQuoteDto": {
         "type": "object",
         "properties": {
@@ -28698,6 +28806,12 @@
               "POLICY_LIMIT"
             ],
             "type": "string"
+          },
+          "walletMaximumToman": {
+            "type": "number"
+          },
+          "walletRedemptionBaseToman": {
+            "type": "number"
           },
           "expiresAt": {
             "type": "string",

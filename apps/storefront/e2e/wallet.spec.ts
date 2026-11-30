@@ -1,7 +1,68 @@
 import { expect, test } from '@playwright/test';
 import { SESSION_COOKIE_NAME } from '../src/lib/auth/session-cookie';
+import { serializeCart, type CartItem } from '../src/lib/cart/cart-state';
 import { formatTomanPrice } from '../src/lib/catalog/presentation';
 import { expectNoHorizontalOverflow, waitForClientHydration } from './support/accessibility';
+
+test('keeps the cart checkout action in view without covering wallet credit', async ({ page }) => {
+  const desktop = (page.viewportSize()?.width ?? 0) >= 1024;
+  if (desktop) await page.setViewportSize({ width: 1440, height: 480 });
+
+  const items: CartItem[] = Array.from({ length: desktop ? 2 : 8 }, (_, index) => ({
+    key: `cart-${index}`,
+    variantId: `cart-${index}`,
+    productSlug: 'silver-ring',
+    productName: `انگشتر نقره ${index + 1}`,
+    variantLabel: 'سایز ۵۴',
+    media: null,
+    unitSalePriceToman: 800_000,
+    unitCompareAtPriceToman: null,
+    platingType: null,
+    unitPlatingPriceToman: 0,
+    platingLeadTimeDays: 0,
+    quantity: 1,
+    maxQuantity: 3,
+  }));
+  await page.addInitScript((cart) => {
+    localStorage.setItem('hamidian-storefront-cart-v1', cart);
+  }, serializeCart(items));
+  await page.route('**/api/wallet', (route) =>
+    route.fulfill({
+      json: { availableToman: 500_000, pendingToman: 0, reservedToman: 0 },
+    }),
+  );
+  await page.route('**/api/cart/wallet-estimate', (route) =>
+    route.fulfill({ json: { walletAppliedToman: 150_000 } }),
+  );
+
+  await page.goto('/cart');
+  const wallet = page.getByRole('region', { name: 'کیف پول سبد خرید' });
+  const checkout = page.getByRole('link', { name: 'ثبت سفارش', exact: true });
+  await expect(wallet.getByText(/اعتبار قابل استفاده در این سبد تا/)).toBeVisible();
+  if (desktop) {
+    const summary = page.getByRole('complementary').filter({ has: checkout });
+    await summary.evaluate((element) =>
+      window.scrollBy(0, element.getBoundingClientRect().top - 60),
+    );
+    await expect(checkout).toBeInViewport();
+    await expect(wallet).toBeInViewport({ ratio: 1 });
+    const [summaryBox, walletBox] = await Promise.all([
+      summary.boundingBox(),
+      wallet.boundingBox(),
+    ]);
+    expect(summaryBox).not.toBeNull();
+    expect(walletBox).not.toBeNull();
+    expect(summaryBox!.y + summaryBox!.height).toBeLessThan(walletBox!.y);
+    await page.evaluate(() => window.scrollBy(0, 24));
+    expect((await summary.boundingBox())?.y).toBeCloseTo(summaryBox!.y, 0);
+    expect((await wallet.boundingBox())?.y).toBeCloseTo(walletBox!.y, 0);
+  } else {
+    await wallet.evaluate((element) =>
+      window.scrollBy(0, element.getBoundingClientRect().top - 110),
+    );
+    await expect(checkout).toBeInViewport();
+  }
+});
 
 test('shows the amount due to expire and reloads the wallet after a reservation is released', async ({
   page,

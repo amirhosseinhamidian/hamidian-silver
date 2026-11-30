@@ -6,9 +6,16 @@ export function verifiedPaymentStatus(
   paymentStatus?: string,
   receiptSubmitted = false,
 ): PaymentResultStatus {
-  if (['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(orderStatus ?? '')) return 'success';
   if (paymentStatus === 'RECONCILIATION_REQUIRED') return 'pending';
   if (orderStatus === 'CANCELLED' || orderStatus === 'EXPIRED') return 'failed';
   if (receiptSubmitted && paymentStatus === 'AWAITING_REVIEW') return 'receipt-pending';
+  if (
+    ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(orderStatus ?? '') &&
+    (paymentStatus === undefined ||
+      paymentStatus === 'PAID' ||
+      paymentStatus === 'PARTIALLY_REFUNDED')
+  ) {
+    return 'success';
+  }
   return 'pending';
 }

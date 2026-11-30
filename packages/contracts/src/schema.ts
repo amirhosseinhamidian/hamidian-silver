@@ -3044,6 +3044,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/purchase-reward-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_estimatePurchaseReward_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/purchase-reward-estimate/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_estimatePublicPurchaseReward_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/me": {
         parameters: {
             query?: never;
@@ -8524,7 +8556,7 @@ export interface components {
             platingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM";
         };
         CreateOrderDto: {
-            /** @description Apply the maximum eligible wallet credit. */
+            /** @description Apply eligible wallet credit. */
             useWalletCredit?: boolean;
             /** @description Apply the eligible introductory referral credit. */
             useReferralCredit?: boolean;
@@ -8533,6 +8565,7 @@ export interface components {
             growthDevice?: "desktop" | "mobile" | "tablet";
             /** Format: uuid */
             savedCartId?: string;
+            walletRequestedToman?: number;
             couponCode?: string;
             quoteToken?: string;
             customerNote?: string;
@@ -8635,6 +8668,7 @@ export interface components {
             /** Format: date-time */
             deliveredAt: string | null;
             items: components["schemas"]["CustomerOrderItemDto"][];
+            purchaseReward?: components["schemas"]["CustomerPurchaseRewardDto"];
             customerNote: string | null;
             shippingAddress: components["schemas"]["CustomerOrderShippingAddressDto"];
             statusHistory: components["schemas"]["CustomerOrderStatusHistoryDto"][];
@@ -8657,6 +8691,12 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        CustomerPurchaseRewardDto: {
+            /** @enum {string} */
+            status: "PROCESSING" | "PENDING" | "ISSUED" | "REVOKED";
+            amountToman: number | null;
+            activationDelayDays: number | null;
+        };
         PromotionEstimateRequestDto: {
             items: components["schemas"]["CreateOrderItemDto"][];
         };
@@ -8675,12 +8715,17 @@ export interface components {
             walletUnavailableReason: "MINIMUM_CASH" | "POLICY_DISABLED" | "NO_AVAILABLE_CREDIT" | "COUPON_EXCLUDED" | "NO_ELIGIBLE_ITEMS" | "POLICY_LIMIT" | null;
             walletAppliedToman: number;
         };
+        PurchaseRewardEstimateDto: {
+            estimatedRewardToman: number;
+        };
         CheckoutPriceQuoteDto: {
             campaignName: string | null;
             /** @description Introductory referral credit included in discountTotalToman. */
             referralDiscountToman?: number;
             /** @enum {string|null} */
             walletUnavailableReason?: "MINIMUM_CASH" | "POLICY_DISABLED" | "NO_AVAILABLE_CREDIT" | "COUPON_EXCLUDED" | "NO_ELIGIBLE_ITEMS" | "POLICY_LIMIT" | null;
+            walletMaximumToman?: number;
+            walletRedemptionBaseToman?: number;
             /** Format: date-time */
             expiresAt: string;
             quoteToken: string;
@@ -16058,6 +16103,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckoutPriceQuoteDto"];
+                };
+            };
+        };
+    };
+    OrdersController_estimatePurchaseReward_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrderItemDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRewardEstimateDto"];
+                };
+            };
+        };
+    };
+    OrdersController_estimatePublicPurchaseReward_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrderItemDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRewardEstimateDto"];
                 };
             };
         };

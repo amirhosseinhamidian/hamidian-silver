@@ -150,6 +150,9 @@ it('keeps payments committed across worker failure and issues and activates each
     const shadow = await issuance.setMode('SHADOW', original.version);
     await expect(issuance.setMode('LIVE', original.version)).rejects.toMatchObject({ status: 409 });
     const initial = [await register(), await register(product.variants[1].id)];
+    await expect(orders.getMyOrder(buyer.id, initial[0].id)).resolves.not.toHaveProperty(
+      'purchaseReward',
+    );
     await Promise.all(initial.map(({ id }) => pay(id)));
     await worker.tick();
     const jobs = await db.purchaseRewardJob.findMany({
@@ -157,6 +160,9 @@ it('keeps payments committed across worker failure and issues and activates each
       orderBy: { sequence: 'asc' },
     });
     expect(jobs.map(({ status }) => status)).toEqual(['PENDING', 'PENDING']);
+    await expect(orders.getMyOrder(buyer.id, initial[0].id)).resolves.toMatchObject({
+      purchaseReward: { status: 'PROCESSING', amountToman: null },
+    });
     await expect(
       db.payment.count({ where: { orderId: { in: initial.map(({ id }) => id) }, status: 'PAID' } }),
     ).resolves.toBe(2);
@@ -222,6 +228,9 @@ it('keeps payments committed across worker failure and issues and activates each
       where: { orderId: jobs[0].orderId, source: 'PURCHASE' },
     });
     expect(pending.expiresAt).toBeNull();
+    await expect(orders.getMyOrder(buyer.id, jobs[0].orderId)).resolves.toMatchObject({
+      purchaseReward: { status: 'PENDING', amountToman: 3_000, activationDelayDays: 7 },
+    });
     await expect(
       new WalletMaintenanceService(db, ledger, checkout).expireBatch(),
     ).resolves.toMatchObject({ expired: 0 });
@@ -261,6 +270,9 @@ it('keeps payments committed across worker failure and issues and activates each
     const activated = await db.walletLot.findUniqueOrThrow({ where: { id: pending.id } });
     expect(activated.activatedAt).not.toBeNull();
     expect(activated.expiresAt?.getTime()).toBe(activated.activatedAt!.getTime() + day);
+    await expect(orders.getMyOrder(buyer.id, jobs[0].orderId)).resolves.toMatchObject({
+      purchaseReward: { status: 'ISSUED', amountToman: 1_500, activationDelayDays: 7 },
+    });
     await expect(
       db.walletOperation.count({ where: { userId: buyer.id, kind: 'ACTIVATE' } }),
     ).resolves.toBe(1);

@@ -49,3 +49,7 @@ export class WalletPreviewDto {
   @ApiProperty({ enum: [...walletQuoteReasons], nullable: true })
   walletUnavailableReason!: (typeof walletQuoteReasons)[number] | null;
 }
+
+export class PurchaseRewardEstimateDto {
+  estimatedRewardToman!: number;
+}

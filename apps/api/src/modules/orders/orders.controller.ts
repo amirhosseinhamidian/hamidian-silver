@@ -17,9 +17,13 @@ import type { AuthenticatedPrincipal } from '../authorization/authorization.type
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CancelOrderDto } from './dto/cancel-order.dto';
-import { CreateOrderDto, PromotionEstimateRequestDto } from './dto/create-order.dto';
+import {
+  CreateOrderDto,
+  CreateOrderItemDto,
+  PromotionEstimateRequestDto,
+} from './dto/create-order.dto';
 import { CheckoutPriceQuoteDto, PromotionEstimateDto } from '../promotions/dto/promotion.dto';
-import { WalletPreviewDto } from '../wallet/dto/customer-wallet.dto';
+import { PurchaseRewardEstimateDto, WalletPreviewDto } from '../wallet/dto/customer-wallet.dto';
 import {
   CustomerOrderCountDto,
   CustomerOrderDetailDto,
@@ -68,6 +72,26 @@ export class OrdersController {
     @Body() dto: CreateOrderDto,
   ): Promise<CheckoutPriceQuoteDto> {
     return this.ordersService.quotePrice(principal.userId, dto);
+  }
+
+  @Post('purchase-reward-estimate')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: PurchaseRewardEstimateDto })
+  estimatePurchaseReward(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() item: CreateOrderItemDto,
+  ) {
+    return this.ordersService.estimatePurchaseReward(principal.userId, item);
+  }
+
+  @Post('purchase-reward-estimate/public')
+  @Public()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: PurchaseRewardEstimateDto })
+  estimatePublicPurchaseReward(@Body() item: CreateOrderItemDto) {
+    return this.ordersService.estimatePurchaseReward(null, item);
   }
 
   @Get('me')

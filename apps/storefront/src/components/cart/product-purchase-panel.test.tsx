@@ -434,6 +434,36 @@ describe('ProductPurchasePanel', () => {
     expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
   });
 
+  it('updates the estimated reward for the selected product variant', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const { variantId } = JSON.parse(String(init?.body)) as { variantId: string };
+        return Response.json({
+          estimatedRewardToman: variantId === product.variants[0].id ? 20_000 : 30_000,
+        });
+      }),
+    );
+    render(
+      <ProductPurchasePanel
+        product={{
+          ...product,
+          variants: product.variants.map((variant) => ({
+            ...variant,
+            isAvailable: true,
+            availableQuantity: 3,
+          })),
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('radio', { name: '52' }));
+    expect(await screen.findAllByText(formatTomanPrice(20_000))).toHaveLength(2);
+    fireEvent.click(screen.getByRole('radio', { name: '54' }));
+    expect(screen.queryByText(formatTomanPrice(20_000))).not.toBeInTheDocument();
+    expect(await screen.findAllByText(formatTomanPrice(30_000))).toHaveLength(2);
+  });
+
   it('allows selecting an unavailable size and registering a stock notification', async () => {
     render(<ProductPurchasePanel product={product} stockNotificationsEnabled />);
 

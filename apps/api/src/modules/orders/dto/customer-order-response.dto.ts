@@ -181,7 +181,20 @@ export class CustomerOrderConfirmedRefundDto {
   confirmedAt!: Date;
 }
 
+export class CustomerPurchaseRewardDto {
+  @ApiProperty({ enum: ['PROCESSING', 'PENDING', 'ISSUED', 'REVOKED'] })
+  status!: 'PROCESSING' | 'PENDING' | 'ISSUED' | 'REVOKED';
+
+  @ApiProperty({ type: Number, nullable: true })
+  amountToman!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  activationDelayDays!: number | null;
+}
+
 export class CustomerOrderDetailDto extends CustomerOrderSummaryDto {
+  @ApiPropertyOptional({ type: () => CustomerPurchaseRewardDto })
+  purchaseReward?: CustomerPurchaseRewardDto;
   @ApiProperty({ type: String, nullable: true })
   customerNote!: string | null;
 

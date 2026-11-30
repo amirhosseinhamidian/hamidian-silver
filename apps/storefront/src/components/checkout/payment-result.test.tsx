@@ -84,7 +84,15 @@ describe('PaymentResult', () => {
   });
 
   it('renders a complete verified purchase summary', () => {
-    render(<PaymentResult status="success" order={order} />);
+    render(
+      <PaymentResult
+        status="success"
+        order={{
+          ...order,
+          purchaseReward: { status: 'PENDING', amountToman: 40_000, activationDelayDays: 7 },
+        }}
+      />,
+    );
 
     expect(
       screen.getByRole('heading', { name: 'خرید شما با موفقیت تکمیل شد' }),
@@ -98,6 +106,10 @@ describe('PaymentResult', () => {
     expect(screen.getByRole('heading', { name: 'نشانی تحویل' })).toBeInTheDocument();
     expect(screen.getByText('خیابان نمونه، پلاک ۱۲', { exact: false })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'از اینجا به بعد' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'پاداش خرید این سفارش' })).toBeInTheDocument();
+    expect(screen.getByText('در انتظار فعال‌سازی')).toBeInTheDocument();
+    expect(screen.getByText(formatTomanPrice(40_000))).toBeInTheDocument();
+    expect(screen.getByText(/۷ روز از تحویل/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'مشاهده جزئیات سفارش' })).toHaveAttribute(
       'href',
       '/account/orders/order-1',
@@ -105,13 +117,23 @@ describe('PaymentResult', () => {
   });
 
   it('warns against retrying an uncertain payment and links to verification', () => {
-    render(<PaymentResult status="pending" order={{ ...order, status: 'PENDING_PAYMENT' }} />);
+    render(
+      <PaymentResult
+        status="pending"
+        order={{
+          ...order,
+          status: 'PENDING_PAYMENT',
+          purchaseReward: { status: 'PENDING', amountToman: 40_000, activationDelayDays: 7 },
+        }}
+      />,
+    );
 
     expect(
       screen.getByRole('heading', { name: 'نتیجه پرداخت در حال بررسی است' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/پرداخت را تکرار نکنید/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'از اینجا به بعد' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'پاداش خرید این سفارش' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'بررسی وضعیت سفارش' })).toHaveAttribute(
       'href',
       '/account/orders/order-1',

@@ -230,7 +230,18 @@ it('reserves once, restores credit on returns and reconciles a late payment with
       payableToman: 10_000,
       discountTotalToman: 2_000,
       walletAppliedToman: 28_000,
+      walletMaximumToman: 28_000,
+      walletRedemptionBaseToman: 38_000,
       walletUnavailableReason: null,
+    });
+    const partial = await orders.quotePrice(user.id, { ...body, walletRequestedToman: 9_000 });
+    expect(partial).toMatchObject({
+      walletAppliedToman: 9_000,
+      walletMaximumToman: 28_000,
+      payableToman: 29_000,
+    });
+    await expect(create(partial.quoteToken)).rejects.toMatchObject({
+      code: 'ORDER_PRICE_QUOTE_CHANGED',
     });
     await expect(orders.estimateWallet(user.id, body.items)).resolves.toMatchObject({
       walletAppliedToman: expect.any(Number),

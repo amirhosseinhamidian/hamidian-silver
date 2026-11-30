@@ -21,6 +21,7 @@ import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { OrderPurchaseReward } from '@/components/wallet/order-purchase-reward';
 import { verifiedOrderFunnel } from '@/lib/analytics/order-funnel';
 import { AUTHENTICATION_SUCCEEDED_EVENT, openAuthModal } from '@/lib/auth/events';
 import { formatShippingToman, formatTomanPrice } from '@/lib/catalog/presentation';
@@ -331,6 +332,7 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
           </section>
 
           <OrderTimeline order={order} />
+          <OrderPurchaseReward reward={order.purchaseReward} />
 
           {order.customerNote ? (
             <section

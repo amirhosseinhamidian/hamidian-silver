@@ -113,6 +113,7 @@ export type CustomerOrderDetail = CustomerOrder &
     shippingAddress: CustomerOrderShippingAddress;
     statusHistory: CustomerOrderStatusHistory[];
     cancellationReason: string | null;
+    purchaseReward?: components['schemas']['CustomerPurchaseRewardDto'];
     confirmedRefunds?: readonly components['schemas']['CustomerOrderConfirmedRefundDto'][];
   }>;
 

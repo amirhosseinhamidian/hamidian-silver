@@ -211,11 +211,41 @@ describe('CheckoutFlow price integrity', () => {
     expect(clearCart).not.toHaveBeenCalled();
   });
 
-  it.each(['coupon', 'wallet'] as const)(
+  it('shows a cart credit estimate before the customer completes a new address', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      switch (String(input)) {
+        case '/api/auth/me':
+          return jsonResponse({ phone: '09120000000' });
+        case '/api/profile/addresses':
+        case '/api/checkout/payment-gateways':
+          return jsonResponse([]);
+        case '/api/checkout/card-to-card':
+          return jsonResponse({ enabled: false });
+        case '/api/wallet':
+          return jsonResponse({ availableToman: 500_000, pendingToman: 0, reservedToman: 0 });
+        case '/api/cart/wallet-estimate':
+          return jsonResponse({ walletAppliedToman: 150_000 });
+        default:
+          throw new Error('Unexpected request.');
+      }
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CheckoutFlow shippingOptions={shippingOptions} />);
+
+    expect(await screen.findByText(formatTomanPrice(150_000))).toBeInTheDocument();
+    expect(screen.getByText('برآورد حداکثر اعتبار این سفارش')).toBeInTheDocument();
+    expect(screen.queryByText('اعتبار مصرف‌شده از کیف پول')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([input]) => input === '/api/checkout/price-quote')).toBe(
+      false,
+    );
+  });
+
+  it.each(['coupon', 'wallet-maximum', 'wallet-custom'] as const)(
     'shows the quoted %s total before creating an order and asks for a fresh quote on conflict',
     async (pricing) => {
-      const useWallet = pricing === 'wallet';
-      const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const useWallet = pricing !== 'coupon';
+      const custom = pricing === 'wallet-custom';
+      const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
         const url = String(input);
         if (url === '/api/auth/me') return jsonResponse({ phone: '09120000000' });
         if (url === '/api/profile/addresses') {
@@ -239,7 +269,15 @@ describe('CheckoutFlow price integrity', () => {
           ]);
         }
         if (url === '/api/checkout/card-to-card') return jsonResponse({ enabled: false });
+        if (url === '/api/wallet')
+          return jsonResponse({
+            availableToman: useWallet ? 150_000 : 0,
+            pendingToman: 0,
+            reservedToman: 0,
+          });
         if (url === '/api/checkout/price-quote') {
+          const body = JSON.parse(String(init?.body)) as { walletRequestedToman?: number };
+          const applied = useWallet ? (body.walletRequestedToman ?? 125_000) : 0;
           return jsonResponse({
             quoteToken: 'signed-quote',
             expiresAt: new Date(Date.now() + 60_000).toISOString(),
@@ -248,8 +286,11 @@ describe('CheckoutFlow price integrity', () => {
             discountTotalToman: useWallet ? 0 : 100_000,
             shippingTotalToman: 0,
             shippingDiscountToman: 0,
-            walletAppliedToman: useWallet ? 100_000 : 0,
-            payableToman: 700_000,
+            walletAppliedToman: applied,
+            ...(useWallet
+              ? { walletMaximumToman: 125_000, walletRedemptionBaseToman: 800_000 }
+              : {}),
+            payableToman: useWallet ? 800_000 - applied : 700_000,
             campaignName: useWallet ? null : 'خرید زمستان',
           });
         }
@@ -266,14 +307,31 @@ describe('CheckoutFlow price integrity', () => {
       await screen.findByText('آدرس پیش‌فرض');
       await screen.findByText('پرداخت امن و آنلاین از طریق ایران‌درگاه');
       if (useWallet) {
-        fireEvent.click(screen.getByRole('checkbox', { name: 'استفاده از اعتبار کیف پول' }));
+        await screen.findByText(formatTomanPrice(125_000));
+        expect(screen.queryByText('اعتبار مصرف‌شده از کیف پول')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('switch', { name: 'استفاده از حداکثر اعتبار کیف پول' }));
+        expect(screen.getByText('اعتبار مصرف‌شده از کیف پول')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'بررسی مبلغ نهایی' })).not.toBeInTheDocument();
+        if (custom) {
+          fireEvent.click(screen.getByRole('checkbox', { name: 'می‌خواهم مبلغ کمتری مصرف کنم' }));
+          const amount = screen.getByRole('textbox', { name: 'مبلغ دلخواه مصرف اعتبار (تومان)' });
+          fireEvent.change(amount, { target: { value: '۱۳۰۰۰۰' } });
+          expect(amount).toHaveAttribute('aria-invalid', 'true');
+          fireEvent.change(amount, { target: { value: '۱۰۰۰۰۰' } });
+          expect(amount).toHaveValue('۱۰۰٬۰۰۰');
+          expect(screen.getByText('صد هزار تومان')).toBeInTheDocument();
+          expect(screen.queryByText('اعتبار مصرف‌شده از کیف پول')).not.toBeInTheDocument();
+        }
       } else {
         fireEvent.change(screen.getByRole('textbox', { name: 'کد تخفیف' }), {
           target: { value: 'WINTER' },
         });
       }
-      fireEvent.click(screen.getByRole('button', { name: 'بررسی مبلغ نهایی' }));
-      expect(await screen.findByText(formatTomanPrice(700_000))).toBeInTheDocument();
+      if (!useWallet || custom)
+        fireEvent.click(screen.getByRole('button', { name: 'بررسی مبلغ نهایی' }));
+      expect(
+        await screen.findByText(formatTomanPrice(pricing === 'wallet-maximum' ? 675_000 : 700_000)),
+      ).toBeInTheDocument();
       expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/checkout/order')).toBe(
         false,
       );
@@ -284,8 +342,13 @@ describe('CheckoutFlow price integrity', () => {
       const call = fetchMock.mock.calls.find(([input]) => String(input) === '/api/checkout/order');
       expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
         quoteToken: 'signed-quote',
-        ...(useWallet ? { useWalletCredit: true } : { couponCode: 'WINTER' }),
+        ...(useWallet
+          ? { useWalletCredit: true, ...(custom ? { walletRequestedToman: 100_000 } : {}) }
+          : { couponCode: 'WINTER' }),
       });
+      if (pricing === 'wallet-maximum') {
+        expect(JSON.parse(String(call?.[1]?.body))).not.toHaveProperty('walletRequestedToman');
+      }
       expect(
         fetchMock.mock.calls.some(([input]) => String(input) === '/api/checkout/payment'),
       ).toBe(false);

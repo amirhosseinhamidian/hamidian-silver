@@ -103,7 +103,7 @@ export async function purchaseRewardBudget(
 
 export async function readPurchaseRewardBudget(
   db: Prisma.TransactionClient,
-  userId: string,
+  userId: string | null,
   orderId: string | null,
   paidAt: Date,
 ) {
