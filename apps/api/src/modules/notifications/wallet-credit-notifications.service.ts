@@ -6,6 +6,10 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { normalizeIranianMobile } from '../auth/phone-normalizer';
 import type { SendSmsMessage } from '../auth/sms-sender.port';
 import { spendableWalletLots } from '../wallet/wallet-ledger';
+import {
+  walletNoticeKinds,
+  type WalletActivityNoticeDto,
+} from './dto/wallet-credit-notification.dto';
 import type {
   UpdateWalletNotificationSettingsDto,
   WalletCustomerNotificationsDto,
@@ -16,6 +20,7 @@ import type {
 const dayMs = 86_400_000;
 const minuteMs = 60_000;
 const activationTemplateVersion = 'wallet-activation-v1';
+const activityLimit = 8;
 const number = new Intl.NumberFormat('fa-IR');
 const date = new Intl.DateTimeFormat('fa-IR', {
   timeZone: 'Asia/Tehran',
@@ -160,8 +165,33 @@ export class WalletCreditNotificationsService {
 
   async customer(userId: string): Promise<WalletCustomerNotificationsDto> {
     return this.db.$transaction(async (tx) => {
-      const settings = await tx.walletNotificationSettings.findUniqueOrThrow({ where: { id: 1 } });
-      const preference = await tx.walletNotificationPreference.findUnique({ where: { userId } });
+      const [settings, preference, operations] = await Promise.all([
+        tx.walletNotificationSettings.findUniqueOrThrow({ where: { id: 1 } }),
+        tx.walletNotificationPreference.findUnique({ where: { userId } }),
+        tx.walletOperation.findMany({
+          where: { userId, kind: { in: [...walletNoticeKinds] }, entries: { some: {} } },
+          orderBy: { sequence: 'desc' },
+          take: activityLimit,
+          select: {
+            id: true,
+            kind: true,
+            recordedAt: true,
+            entries: { select: { amountToman: true, toBucket: true } },
+          },
+        }),
+      ]);
+      const activity = operations.map(
+        ({ id, kind, recordedAt, entries }): WalletActivityNoticeDto => ({
+          id,
+          kind: kind as WalletActivityNoticeDto['kind'],
+          recordedAt: recordedAt.toISOString(),
+          amountToman: entries.reduce((total, entry) => total + entry.amountToman, 0),
+          expiredToman: entries.reduce(
+            (total, entry) => total + (entry.toBucket === 'EXPIRED' ? entry.amountToman : 0),
+            0,
+          ),
+        }),
+      );
       const expiryEnabled = preference?.expiryInAppEnabled ?? true;
       const notice = {
         activationSmsEnabled: preference?.activationSmsEnabled ?? false,
@@ -172,6 +202,7 @@ export class WalletCreditNotificationsService {
           settings.activationTemplateVersion === activationTemplateVersion,
         expiryReminderAvailable: settings.expiryInAppEnabled,
         expiryNoticeDays: settings.expiryNoticeDays,
+        activity,
       };
       if (!settings.expiryInAppEnabled || !expiryEnabled)
         return { ...notice, expiryReminder: null };
@@ -200,6 +231,7 @@ export class WalletCreditNotificationsService {
               urgent: +first.expiresAt <= +now + settings.expiryUrgentDays * dayMs,
               amountToman: _sum.availableToman,
               expiresAt: first.expiresAt.toISOString(),
+              remainingMilliseconds: +first.expiresAt - +now,
             }
           : null,
       };

@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import { Prisma } from '../../generated/prisma/client';
+import type { WalletExpiryExtension } from '../../generated/prisma/client';
 import {
   WalletSource,
   type WalletBucket,
@@ -26,6 +27,12 @@ import type {
   WalletOperationDto,
   WalletSimulationCustomerDto,
 } from './dto/wallet.dto';
+import type {
+  ExtendWalletExpiryDto,
+  WalletExpiryExtensionDto,
+  WalletExpiryManagementDto,
+  WalletExpiryQueryDto,
+} from './dto/wallet-expiry.dto';
 import { readPurchaseRewardBudget, rewardablePurchasesAt } from './purchase-reward-calculation';
 import {
   allocateWalletAmount,
@@ -43,6 +50,30 @@ import {
 } from './wallet-ledger';
 
 const pageSize = 25;
+const expiryPageSize = 10;
+
+function extendableLots(userId: string, now: Date): Prisma.WalletLotWhereInput {
+  return {
+    ...spendableWalletLots(userId, now),
+    activatedAt: { not: null },
+    pendingToman: 0,
+    availableToman: { gt: 0 },
+    reservedToman: 0,
+    capturedToman: 0,
+  };
+}
+
+function expiryExtensionDto(entry: WalletExpiryExtension): WalletExpiryExtensionDto {
+  return {
+    id: entry.id,
+    lotId: entry.lotId,
+    actorUserId: entry.actorUserId,
+    previousExpiresAt: entry.previousExpiresAt.toISOString(),
+    expiresAt: entry.expiresAt.toISOString(),
+    recordedAt: entry.recordedAt.toISOString(),
+    reason: entry.reason,
+  };
+}
 const includeMovements = {
   entries: {
     orderBy: [{ lot: { expiresAt: 'asc' } }, { lotId: 'asc' }, { id: 'asc' }],
@@ -396,6 +427,99 @@ export class WalletLedgerService {
       page,
       hasMore: rows.length > pageSize,
     };
+  }
+
+  async expiryManagement(
+    userId: string,
+    { lotPage = 1, historyPage = 1 }: WalletExpiryQueryDto,
+  ): Promise<WalletExpiryManagementDto> {
+    const [lots, history] = await Promise.all([
+      this.db.walletLot.findMany({
+        where: extendableLots(userId, new Date()),
+        orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
+        skip: (lotPage - 1) * expiryPageSize,
+        take: expiryPageSize + 1,
+        select: { id: true, source: true, availableToman: true, expiresAt: true },
+      }),
+      this.db.walletExpiryExtension.findMany({
+        where: { lot: { userId } },
+        orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+        skip: (historyPage - 1) * expiryPageSize,
+        take: expiryPageSize + 1,
+      }),
+    ]);
+    return {
+      lots: lots.slice(0, expiryPageSize).map(({ expiresAt, ...lot }) => ({
+        ...lot,
+        expiresAt: expiresAt!.toISOString(),
+      })),
+      history: history.slice(0, expiryPageSize).map(expiryExtensionDto),
+      hasMoreLots: lots.length > expiryPageSize,
+      hasMoreHistory: history.length > expiryPageSize,
+    };
+  }
+
+  async extendExpiry(userId: string, actorUserId: string, input: ExtendWalletExpiryDto) {
+    const expected = Date.parse(input.expectedExpiresAt);
+    const expiry = Date.parse(input.expiresAt);
+    const reason = input.reason.trim();
+    if (
+      !Number.isFinite(expected) ||
+      !Number.isFinite(expiry) ||
+      expiry <= expected ||
+      reason.length < 3 ||
+      reason.length > 250
+    ) {
+      throw new BadRequestException('سررسید جدید باید بعد از سررسید فعلی باشد و دلیل ثبت شود.');
+    }
+    return this.db.$transaction(async (tx) => {
+      await this.lockAccount(tx, userId);
+      const existing = await tx.walletExpiryExtension.findFirst({
+        where: { lotId: input.lotId, requestId: input.requestId, lot: { userId } },
+      });
+      if (existing) {
+        if (
+          +existing.previousExpiresAt !== expected ||
+          +existing.expiresAt !== expiry ||
+          existing.actorUserId !== actorUserId ||
+          existing.reason !== reason
+        ) {
+          throw new ConflictException('این شناسهٔ درخواست با اطلاعات دیگری ثبت شده است.');
+        }
+        return expiryExtensionDto(existing);
+      }
+
+      const [{ now }] = await tx.$queryRaw<{ now: Date }[]>`
+        SELECT clock_timestamp()::timestamptz(3) AS now
+      `;
+      const previousExpiresAt = new Date(expected);
+      const expiresAt = new Date(expiry);
+      const updated = await tx.walletLot.updateMany({
+        where: {
+          ...extendableLots(userId, now),
+          id: input.lotId,
+          expiresAt: { equals: previousExpiresAt, gt: now },
+        },
+        data: { expiresAt },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException('بسته یا سررسید تغییر کرده یا اعتبار دیگر قابل تمدید نیست.');
+      }
+
+      return expiryExtensionDto(
+        await tx.walletExpiryExtension.create({
+          data: {
+            lotId: input.lotId,
+            requestId: input.requestId,
+            actorUserId,
+            previousExpiresAt,
+            expiresAt,
+            reason,
+            recordedAt: now,
+          },
+        }),
+      );
+    });
   }
 
   grant(input: WalletGrant, tx?: Prisma.TransactionClient) {

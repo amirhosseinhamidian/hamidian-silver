@@ -112,9 +112,19 @@ it('queues one transactional SMS on activation and retries without altering the 
       status: 'FAILED',
       attempts: 2,
     });
-    await expect(notifications.customer(user.id)).resolves.toMatchObject({
-      expiryReminder: { urgent: true, amountToman: 25_000 },
+    const customer = await notifications.customer(user.id);
+    expect(customer.expiryReminder).toMatchObject({
+      urgent: true,
+      amountToman: 25_000,
+      expiresAt: expiresAt.toISOString(),
+      remainingMilliseconds: expect.any(Number),
     });
+    expect(customer.activity.map(({ kind, amountToman }) => ({ kind, amountToman }))).toEqual([
+      { kind: 'ACTIVATE', amountToman: 25_000 },
+      { kind: 'REVOKE_GRANT', amountToman: 5_000 },
+      { kind: 'GRANT', amountToman: 30_000 },
+    ]);
+    expect((await notifications.customer(user.id)).activity).toEqual(customer.activity);
     await db.notificationOutboxEvent.update({
       where: { id: event.id },
       data: { nextAttemptAt: effectiveAt },
@@ -227,6 +237,120 @@ it('queues one transactional SMS on activation and retries without altering the 
     await expect(wallet.balance(user.id)).resolves.toMatchObject({ availableToman: 42_000 });
     await expect(notifications.customer(user.id)).resolves.toMatchObject({ smsAvailable: false });
     expect(sendMessage).toHaveBeenCalledTimes(2);
+  } finally {
+    await close();
+  }
+}, 120_000);
+
+it('extends active credit once and never reminds the customer of spendability after expiry', async () => {
+  const { db, close } = await createIsolatedTestDatabase();
+  const config = new ConfigService({ WALLET_ACTIVATION_SMS_ENABLED: false });
+  const wallet = new WalletLedgerService(db, config);
+  const notifications = new WalletCreditNotificationsService(db, config);
+  try {
+    const customer = await db.user.create({ data: { phone: '+989120115011' } });
+    const actor = await db.user.create({ data: { phone: '+989120115012' } });
+    const order = await seedReferralPurchase(db, customer.id);
+    const day = 86_400_000;
+    const now = Date.now();
+    const policy = await db.rewardPolicyVersion.create({
+      data: {
+        requestId: randomUUID(),
+        createdById: actor.id,
+        publishedById: actor.id,
+        publishedAt: new Date(now - day),
+        effectiveAt: new Date(now - day),
+        definition: { enabled: true },
+      },
+    });
+    const originalExpiry = new Date(now + day);
+    const {
+      movements: [{ lotId }],
+    } = await wallet.grant({
+      userId: customer.id,
+      orderId: order.id,
+      source: 'PURCHASE',
+      sourceKey: order.id,
+      amountToman: 30_000,
+      policyVersion: policy.version,
+      expiresAt: originalExpiry,
+      idempotencyKey: 'expiry-test-grant',
+    });
+    await wallet.activate({ userId: customer.id, lotId, idempotencyKey: 'expiry-test-activate' });
+    await expect(notifications.customer(customer.id)).resolves.toMatchObject({
+      expiryReminder: { amountToman: 30_000, expiresAt: originalExpiry.toISOString() },
+    });
+    const request = {
+      lotId,
+      requestId: randomUUID(),
+      reason: 'تمدید آزمایشی بستهٔ مشتری',
+      expectedExpiresAt: originalExpiry.toISOString(),
+      expiresAt: new Date(now + 10 * day).toISOString(),
+    };
+    const [extension, replay] = await Promise.all([
+      wallet.extendExpiry(customer.id, actor.id, request),
+      wallet.extendExpiry(customer.id, actor.id, request),
+    ]);
+    expect(replay).toEqual(extension);
+    await expect(
+      wallet.extendExpiry(customer.id, actor.id, { ...request, requestId: randomUUID() }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(wallet.extendExpiry(actor.id, actor.id, request)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(wallet.expiryManagement(customer.id, {})).resolves.toMatchObject({
+      lots: [{ id: lotId, availableToman: 30_000, expiresAt: request.expiresAt }],
+      history: [
+        {
+          lotId,
+          actorUserId: actor.id,
+          previousExpiresAt: request.expectedExpiresAt,
+          expiresAt: request.expiresAt,
+          reason: request.reason,
+        },
+      ],
+    });
+    await expect(notifications.customer(customer.id)).resolves.toMatchObject({
+      expiryReminder: null,
+    });
+    await expect(db.notificationOutboxEvent.count()).resolves.toBe(0);
+
+    // Use a separate historical lot to model an expiry that the worker has yet to record.
+    const oldCredit = await wallet.grant({
+      userId: customer.id,
+      orderId: order.id,
+      source: 'REFERRAL',
+      sourceKey: randomUUID(),
+      policyVersion: policy.version,
+      amountToman: 10_000,
+      expiresAt: originalExpiry,
+      idempotencyKey: 'historical-grant',
+    });
+    const oldId = oldCredit.movements[0].lotId;
+    await wallet.activate({
+      userId: customer.id,
+      lotId: oldId,
+      idempotencyKey: 'historical-activation',
+    });
+    await db.walletLot.update({
+      where: { id: oldId },
+      data: {
+        createdAt: new Date(now - day),
+        activatedAt: new Date(now - day / 2),
+        expiresAt: new Date(now - 60_000),
+      },
+    });
+    await expect(notifications.customer(customer.id)).resolves.toMatchObject({
+      expiryReminder: null,
+    });
+    await expect(wallet.balance(customer.id)).resolves.toMatchObject({ availableToman: 30_000 });
+    await wallet.expire({ userId: customer.id, lotId: oldId, idempotencyKey: 'historical-expiry' });
+    await expect(notifications.customer(customer.id)).resolves.toMatchObject({
+      expiryReminder: null,
+      activity: expect.arrayContaining([
+        expect.objectContaining({ kind: 'EXPIRE', amountToman: 10_000 }),
+      ]),
+    });
   } finally {
     await close();
   }

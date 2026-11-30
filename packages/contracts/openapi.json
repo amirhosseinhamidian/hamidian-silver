@@ -14984,6 +14984,96 @@
           "Wallet"
         ]
       }
+    },
+    "/api/v1/wallet/admin/{userId}/expiry-management": {
+      "get": {
+        "operationId": "WalletController_expiryManagement_v1",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotPage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "historyPage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletExpiryManagementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/{userId}/expiry-extensions": {
+      "post": {
+        "operationId": "WalletController_extendExpiry_v1",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendWalletExpiryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletExpiryExtensionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
     }
   },
   "info": {
@@ -27575,17 +27665,27 @@
           },
           "amountToman": {
             "type": "number"
+          },
+          "remainingMilliseconds": {
+            "type": "number"
           }
         },
         "required": [
           "expiresAt",
           "urgent",
-          "amountToman"
+          "amountToman",
+          "remainingMilliseconds"
         ]
       },
       "WalletCustomerNotificationsDto": {
         "type": "object",
         "properties": {
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletActivityNoticeDto"
+            }
+          },
           "expiryReminder": {
             "nullable": true,
             "type": "object",
@@ -27612,6 +27712,7 @@
           }
         },
         "required": [
+          "activity",
           "expiryReminder",
           "smsAvailable",
           "expiryReminderAvailable",
@@ -37290,6 +37391,175 @@
         },
         "required": [
           "userId"
+        ]
+      },
+      "ExtendableWalletLotDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "expiresAt",
+          "availableToman"
+        ]
+      },
+      "WalletExpiryExtensionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previousExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lotId",
+          "actorUserId",
+          "previousExpiresAt",
+          "expiresAt",
+          "recordedAt",
+          "reason"
+        ]
+      },
+      "WalletExpiryManagementDto": {
+        "type": "object",
+        "properties": {
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtendableWalletLotDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletExpiryExtensionDto"
+            }
+          },
+          "hasMoreLots": {
+            "type": "boolean"
+          },
+          "hasMoreHistory": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lots",
+          "history",
+          "hasMoreLots",
+          "hasMoreHistory"
+        ]
+      },
+      "ExtendWalletExpiryDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 250
+          }
+        },
+        "required": [
+          "requestId",
+          "lotId",
+          "expectedExpiresAt",
+          "expiresAt",
+          "reason"
+        ]
+      },
+      "WalletActivityNoticeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "GRANT",
+              "ACTIVATE",
+              "CAPTURE",
+              "EXPIRE",
+              "REVOKE_GRANT",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amountToman": {
+            "type": "number"
+          },
+          "expiredToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "recordedAt",
+          "amountToman",
+          "expiredToman"
         ]
       }
     }

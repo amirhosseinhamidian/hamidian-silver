@@ -46,9 +46,27 @@ export class WalletNotificationSettingsDto extends WalletNotificationPreferences
   activationSmsPreview!: string;
 }
 
+export const walletNoticeKinds = [
+  'GRANT',
+  'ACTIVATE',
+  'CAPTURE',
+  'EXPIRE',
+  'REVOKE_GRANT',
+  'REVERSE_CAPTURE',
+] as const;
+
+export class WalletActivityNoticeDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ enum: [...walletNoticeKinds] }) kind!: (typeof walletNoticeKinds)[number];
+  @ApiProperty({ format: 'date-time' }) recordedAt!: string;
+  amountToman!: number;
+  expiredToman!: number;
+}
+
 class WalletExpiryReminderDto {
   urgent!: boolean;
   amountToman!: number;
+  remainingMilliseconds!: number;
 
   @ApiProperty({ format: 'date-time' })
   expiresAt!: string;
@@ -58,6 +76,9 @@ export class WalletCustomerNotificationsDto extends WalletNotificationPreference
   smsAvailable!: boolean;
   expiryReminderAvailable!: boolean;
   expiryNoticeDays!: number;
+
+  @ApiProperty({ type: () => WalletActivityNoticeDto, isArray: true })
+  activity!: WalletActivityNoticeDto[];
 
   @ApiProperty({ type: WalletExpiryReminderDto, nullable: true })
   expiryReminder!: WalletExpiryReminderDto | null;

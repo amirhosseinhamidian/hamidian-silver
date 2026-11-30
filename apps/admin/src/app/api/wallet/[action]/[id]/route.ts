@@ -17,6 +17,9 @@ async function forward(request: Request, context: Context) {
   if (action === 'corrections' && request.method === 'POST') {
     return forwardCatalogMutation(request, `/api/v1/wallet/admin/${id}/corrections`, 'POST');
   }
+  if (action === 'expiry-extensions' && request.method === 'POST') {
+    return forwardCatalogMutation(request, `/api/v1/wallet/admin/${id}/expiry-extensions`, 'POST');
+  }
   if (action === 'review-hold' && request.method === 'PATCH') {
     return forwardCatalogMutation(request, `${jobs}/${id}/review-hold`, 'PATCH');
   }

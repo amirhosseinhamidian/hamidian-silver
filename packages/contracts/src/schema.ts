@@ -5524,6 +5524,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wallet/admin/{userId}/expiry-management": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletController_expiryManagement_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/{userId}/expiry-extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_extendExpiry_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8426,8 +8458,10 @@ export interface components {
             expiresAt: string;
             urgent: boolean;
             amountToman: number;
+            remainingMilliseconds: number;
         };
         WalletCustomerNotificationsDto: {
+            activity: components["schemas"]["WalletActivityNoticeDto"][];
             expiryReminder: components["schemas"]["WalletExpiryReminderDto"] | null;
             smsAvailable: boolean;
             expiryReminderAvailable: boolean;
@@ -10737,6 +10771,57 @@ export interface components {
         WalletSimulationCustomerQueryDto: {
             /** Format: uuid */
             userId: string;
+        };
+        ExtendableWalletLotDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            /** Format: date-time */
+            expiresAt: string;
+            availableToman: number;
+        };
+        WalletExpiryExtensionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            lotId: string;
+            /** Format: uuid */
+            actorUserId: string;
+            /** Format: date-time */
+            previousExpiresAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reason: string;
+        };
+        WalletExpiryManagementDto: {
+            lots: components["schemas"]["ExtendableWalletLotDto"][];
+            history: components["schemas"]["WalletExpiryExtensionDto"][];
+            hasMoreLots: boolean;
+            hasMoreHistory: boolean;
+        };
+        ExtendWalletExpiryDto: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            lotId: string;
+            /** Format: date-time */
+            expectedExpiresAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            reason: string;
+        };
+        WalletActivityNoticeDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /** Format: date-time */
+            recordedAt: string;
+            amountToman: number;
+            expiredToman: number;
         };
     };
     responses: never;
@@ -19960,6 +20045,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WalletSimulationCustomerDto"];
+                };
+            };
+        };
+    };
+    WalletController_expiryManagement_v1: {
+        parameters: {
+            query?: {
+                lotPage?: number;
+                historyPage?: number;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletExpiryManagementDto"];
+                };
+            };
+        };
+    };
+    WalletController_extendExpiry_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendWalletExpiryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletExpiryExtensionDto"];
                 };
             };
         };

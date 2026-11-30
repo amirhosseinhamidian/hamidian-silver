@@ -18,6 +18,12 @@ import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { DEFAULT_REWARD_ACTIVATION_DELAY_DAYS } from '../reward-policies/dto/reward-policy.dto';
 import { RewardPoliciesService } from '../reward-policies/reward-policies.service';
 import {
+  ExtendWalletExpiryDto,
+  WalletExpiryExtensionDto,
+  WalletExpiryManagementDto,
+  WalletExpiryQueryDto,
+} from './dto/wallet-expiry.dto';
+import {
   WalletBalanceDto,
   WalletCorrectionDto,
   WalletCustomerOptionDto,
@@ -154,6 +160,42 @@ export class WalletController {
     @Query() query: WalletAdminLedgerQueryDto,
   ) {
     return this.wallet.history(userId, query.page ?? 1, query.kind);
+  }
+
+  @Get('admin/:userId/expiry-management')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
+  @ApiOkResponse({ type: WalletExpiryManagementDto })
+  expiryManagement(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Query() query: WalletExpiryQueryDto,
+  ) {
+    return this.wallet.expiryManagement(userId, query);
+  }
+
+  @Post('admin/:userId/expiry-extensions')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ, PERMISSION_CODES.FINANCE_WRITE)
+  @ApiCreatedResponse({ type: WalletExpiryExtensionDto })
+  async extendExpiry(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() input: ExtendWalletExpiryDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ) {
+    const result = await this.wallet.extendExpiry(userId, actor.userId, input);
+    return attachHumanAuditEvent(result, {
+      title: 'سررسید بستهٔ اعتبار تمدید شد.',
+      operationType: 'UPDATE',
+      entityName: result.lotId,
+      changes: [
+        {
+          field: 'expiresAt',
+          label: 'سررسید اعتبار',
+          before: result.previousExpiresAt,
+          after: result.expiresAt,
+        },
+        { field: 'reason', label: 'دلیل تمدید', before: null, after: result.reason },
+      ],
+    });
   }
 
   @Post('admin/:userId/corrections')

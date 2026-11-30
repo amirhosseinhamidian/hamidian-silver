@@ -11,6 +11,8 @@ import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import type { RequestWithAuth } from '../src/modules/authorization/authorization.types';
 import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
 import { PERMISSION_CODES } from '../src/modules/authorization/rbac.constants';
+import { RewardPoliciesService } from '../src/modules/reward-policies/reward-policies.service';
+import { GrowthCreditIssuanceService } from '../src/modules/wallet/growth-credit-issuance.service';
 import { bucketField } from '../src/modules/wallet/wallet-ledger';
 import { WalletLedgerService } from '../src/modules/wallet/wallet-ledger.service';
 import { WalletMaintenanceReportService } from '../src/modules/wallet/wallet-maintenance-report.service';
@@ -210,6 +212,11 @@ it('serializes concurrent spend, preserves append-only movements and reconciles 
       controllers: [WalletController, WalletMaintenanceController],
       providers: [
         { provide: WalletLedgerService, useValue: wallet },
+        { provide: RewardPoliciesService, useValue: new RewardPoliciesService(db) },
+        {
+          provide: GrowthCreditIssuanceService,
+          useValue: new GrowthCreditIssuanceService(db, new ConfigService()),
+        },
         {
           provide: WalletMaintenanceReportService,
           useValue: new WalletMaintenanceReportService(db, new ConfigService()),
@@ -289,6 +296,9 @@ it('serializes concurrent spend, preserves append-only movements and reconciles 
     expect(ownLedger.text).not.toContain('sourceKey');
     expect(ownLedger.text).not.toContain('actorUserId');
     await api.get(`${admin}/ledger`).set('x-test-role', 'customer').expect(403);
+    await api.get(`${admin}/expiry-management`).set('x-test-role', 'customer').expect(403);
+    await api.get(`${admin}/expiry-management`).set('x-test-role', 'reader').expect(200);
+    await api.post(`${admin}/expiry-extensions`).set('x-test-role', 'reader').send({}).expect(403);
     const directory = '/api/v1/wallet/admin/customers/directory';
     await api.post(directory).set('x-test-role', 'customer').send({}).expect(403);
     const balance = await wallet.balance(buyer.id);

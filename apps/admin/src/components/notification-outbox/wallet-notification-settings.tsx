@@ -107,6 +107,10 @@ export function WalletNotificationSettingsForm({
         </Card>
         <Card title="یادآوری انقضا در کیف پول">
           <div className="space-y-3 text-sm">
+            <p className="text-[var(--admin-color-muted)]">
+              یادآوری انقضا داخل فروشگاه نمایش داده می‌شود. تنظیم ارسال تراکنشی بالا برای فعال‌شدن
+              اعتبار است.
+            </p>
             <label className="flex items-center gap-2">
               <input
                 name="expiryInAppEnabled"

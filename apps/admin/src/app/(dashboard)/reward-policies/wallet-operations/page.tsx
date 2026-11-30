@@ -6,6 +6,10 @@ import {
   WalletCustomerLedger,
 } from '@/components/reward-policies/wallet-customer-ledger';
 import { WalletCustomerSearch } from '@/components/reward-policies/wallet-customer-search';
+import {
+  WalletExpiryManagement,
+  type WalletExpiryData,
+} from '@/components/reward-policies/wallet-expiry-management';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
@@ -32,7 +36,14 @@ import {
 } from '@/lib/reward-policies/wallet-operations';
 
 export const dynamic = 'force-dynamic';
-type Filters = { userId?: string; ledgerPage?: string; jobPage?: string; kind?: string };
+type Filters = {
+  userId?: string;
+  ledgerPage?: string;
+  jobPage?: string;
+  kind?: string;
+  lotPage?: string;
+  expiryPage?: string;
+};
 const root = '/api/v1/wallet/admin';
 const reconciliationPath = '/reward-policies/maintenance';
 const unavailable = 'در دسترس نیست';
@@ -98,6 +109,8 @@ export default async function WalletOperationsPage({
       : undefined;
   const ledgerPage = pageNumber(filters.ledgerPage);
   const jobPage = pageNumber(filters.jobPage);
+  const lotPage = pageNumber(filters.lotPage);
+  const expiryPage = pageNumber(filters.expiryPage);
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const get = <T,>(path: string, body?: unknown) => readAdmin<T>(token, root + path, body);
   const [directory, report, requested] = await Promise.all([
@@ -113,22 +126,32 @@ export default async function WalletOperationsPage({
       page: String(page),
       ...(operationKind ? { kind: operationKind } : {}),
     }).toString();
-  const [balance, ledger, jobs, latestLedger] = userId
+  const [balance, ledger, jobs, latestLedger, expiryData] = userId
     ? await Promise.all([
         get<AdminWalletBalance>('/' + userId),
         get<AdminWalletLedger>('/' + userId + '/ledger?' + ledgerQuery(ledgerPage)),
         get<RewardJobPage>('/purchase-reward-jobs/customers/' + userId + '?page=' + jobPage),
         ledgerPage !== 1 || kind ? get<AdminWalletLedger>('/' + userId + '/ledger?page=1') : null,
+        get<WalletExpiryData>(
+          `/${userId}/expiry-management?lotPage=${lotPage}&historyPage=${expiryPage}`,
+        ),
       ])
-    : [null, null, null, null];
+    : [null, null, null, null, null];
   const latest = (ledgerPage === 1 && !kind ? ledger : latestLedger)?.items[0];
   const customerHref = walletOperationsPath + '?userId=' + (userId ?? '');
-  const href = (nextLedgerPage: number, nextJobPage: number) =>
+  const href = (
+    nextLedgerPage: number,
+    nextJobPage: number,
+    nextLotPage = lotPage,
+    nextExpiryPage = expiryPage,
+  ) =>
     customerHref +
     '&' +
     new URLSearchParams({
       ledgerPage: String(nextLedgerPage),
       jobPage: String(nextJobPage),
+      ...(nextLotPage > 1 ? { lotPage: String(nextLotPage) } : {}),
+      ...(nextExpiryPage > 1 ? { expiryPage: String(nextExpiryPage) } : {}),
       ...(kind ? { kind } : {}),
     });
   const metrics: {
@@ -292,6 +315,9 @@ export default async function WalletOperationsPage({
                   <ButtonLink href="#wallet-jobs" variant="outline" size="sm">
                     پردازش پاداش
                   </ButtonLink>
+                  <ButtonLink href="#wallet-expiry" variant="outline" size="sm">
+                    سررسید و تمدید
+                  </ButtonLink>
                 </div>
               </div>
             )}
@@ -322,6 +348,16 @@ export default async function WalletOperationsPage({
 
         {userId && (
           <div className="grid min-w-0 gap-4 xl:col-start-1">
+            <WalletExpiryManagement
+              data={expiryData}
+              userId={userId}
+              canWrite={canWrite}
+              lotPage={lotPage}
+              historyPage={expiryPage}
+              href={(nextLotPage, nextExpiryPage) =>
+                href(ledgerPage, jobPage, nextLotPage, nextExpiryPage) + '#wallet-expiry'
+              }
+            />
             <WalletCustomerLedger
               ledger={ledger}
               userId={userId}

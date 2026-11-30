@@ -96,6 +96,7 @@ model User {
   walletReservations                  WalletReservation[]
   walletOperations                    WalletOperation[]            @relation("WalletOwner")
   walletCorrections                   WalletOperation[]            @relation("WalletActor")
+  walletExpiryExtensions              WalletExpiryExtension[]
   editedPromotions                    CampaignPromotion[]
   policySimulationReviews             PolicySimulationReview[]
   campaignQuotaChanges CampaignQuotaChange[]
@@ -2432,12 +2433,30 @@ model WalletLot {
   referralPolicy ReferralRewardPolicyVersion? @relation(fields: [referralPolicyVersion], references: [version], onDelete: Restrict)
   referralGrantJob ReferralGrantJob?
   entries        WalletLedgerEntry[]
+  expiryExtensions WalletExpiryExtension[]
 
   @@unique([source, sourceKey])
   @@index([userId, expiresAt, id])
   @@index([orderId])
   @@index([referralPolicyVersion])
   @@map("wallet_lots")
+}
+
+model WalletExpiryExtension {
+  id                String    @id @default(uuid()) @db.Uuid
+  lotId             String    @db.Uuid
+  requestId         String    @db.Uuid
+  actorUserId       String    @db.Uuid
+  previousExpiresAt DateTime  @db.Timestamptz(3)
+  expiresAt         DateTime  @db.Timestamptz(3)
+  reason            String    @db.VarChar(250)
+  recordedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  lot               WalletLot @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  actor             User      @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([lotId, requestId])
+  @@index([lotId, recordedAt, id])
+  @@map("wallet_expiry_extensions")
 }
 
 model WalletReservation {

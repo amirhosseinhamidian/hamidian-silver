@@ -67,7 +67,7 @@ test('keeps the cart checkout action in view without covering wallet credit', as
 test('shows the amount due to expire and reloads the wallet after a reservation is released', async ({
   page,
 }) => {
-  const expiresAt = '2027-03-01T10:30:00.000Z';
+  const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
   const recordedAt = '2026-11-24T10:30:00.000Z';
   let released = false;
   let smsEnabled = false;
@@ -144,8 +144,18 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
         smsAvailable: true,
         expiryReminderAvailable: true,
         expiryNoticeDays,
+        activity: [
+          { id: 'notice-one', kind: 'ACTIVATE', recordedAt, amountToman: 10_000, expiredToman: 0 },
+          {
+            id: 'notice-two',
+            kind: 'REVERSE_CAPTURE',
+            recordedAt,
+            amountToman: 5_000,
+            expiredToman: 5_000,
+          },
+        ],
         expiryReminder: expiryInAppEnabled
-          ? { urgent: true, amountToman: 10_000, expiresAt }
+          ? { urgent: true, amountToman: 10_000, expiresAt, remainingMilliseconds: 86_400_000 }
           : null,
       },
     });
@@ -160,6 +170,10 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
     panel.getByText(/از اعتبار شما تا/).locator(`time[datetime="${expiresAt}"]`),
   ).toBeVisible();
   await expect(panel.getByText('انقضای اعتبار نزدیک است')).toBeVisible();
+  await expect(panel.getByText(/زمان باقی‌مانده/)).toBeVisible();
+  const notices = panel.getByRole('list', { name: 'آخرین اعلان‌های کیف پول' });
+  await expect(notices.getByText('اعتبار فعال شد')).toHaveCount(1);
+  await expect(notices.getByText(/از مبلغ برگشتی منقضی شده است/)).toBeVisible();
   const sms = panel.getByRole('checkbox', { name: 'پیامک فعال‌شدن اعتبار' });
   const expiry = panel.getByRole('checkbox', {
     name: 'یادآوری انقضای اعتبار یک هفته مانده به پایان آن',
@@ -173,6 +187,7 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
   await panel.getByRole('button', { name: 'ذخیرهٔ تنظیمات اعلان' }).click();
   await expect(panel.getByText('تنظیمات اعلان ذخیره شد.')).toBeVisible();
   await expect(panel.getByText('انقضای اعتبار نزدیک است')).toHaveCount(0);
+  await expect(notices.getByText('اعتبار فعال شد')).toHaveCount(1);
   expect(smsEnabled).toBe(true);
   await expectNoHorizontalOverflow(page);
 
