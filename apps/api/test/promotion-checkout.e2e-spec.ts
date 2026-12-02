@@ -1,12 +1,12 @@
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 
-import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { OrdersService } from '../src/modules/orders/orders.service';
 import { PromotionsService } from '../src/modules/promotions/promotions.service';
 import type { CreateOrderDto } from '../src/modules/orders/dto/create-order.dto';
+import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 it('serializes a limited promotion and reconciles current campaign prices with Checkout snapshots', async () => {
   const config = new ConfigService({
@@ -14,7 +14,7 @@ it('serializes a limited promotion and reconciles current campaign prices with C
     MANUAL_SHIPPING_COST_TOMAN: 700,
     SHIPPING_PROVIDER: 'disabled',
   });
-  const db = new PrismaService(config);
+  const { db, close } = await createIsolatedTestDatabase();
   const promotions = new PromotionsService(db);
   const orders = new OrdersService(
     db,
@@ -29,23 +29,16 @@ it('serializes a limited promotion and reconciles current campaign prices with C
   const trackingId = `offer-${suffix}`;
   const companionSlug = `${trackingId}-companion`;
   const bundleSlug = `${trackingId}-bundle`;
-  const fixtures = { slug: { in: [trackingId, companionSlug, bundleSlug] } };
   const phones = ['1', '2'].map(
     (tail) => `+0${BigInt(`0x${suffix.replaceAll('-', '').slice(0, 12)}`)}${tail}`,
   );
   const buyers = { phone: { in: phones } };
-  const warehouseCode = trackingId;
   try {
     const users = await Promise.all(phones.map((phone) => db.user.create({ data: { phone } })));
     const [buyer, other] = users;
-    const warehouse =
-      (await db.warehouse.findFirst({
-        where: { isDefault: true, isActive: true, deletedAt: null },
-        select: { id: true },
-      })) ??
-      (await db.warehouse.create({
-        data: { code: warehouseCode, name: 'Promotion test', isDefault: true },
-      }));
+    const warehouse = await db.warehouse.create({
+      data: { code: trackingId, name: 'Promotion test', isDefault: true },
+    });
     const product = await db.product.create({
       data: {
         slug: trackingId,
@@ -402,29 +395,6 @@ it('serializes a limited promotion and reconciles current campaign prices with C
       ),
     );
   } finally {
-    try {
-      await db.$transaction([
-        db.orderPriceQuote.deleteMany({ where: { order: { user: buyers } } }),
-        db.orderStatusHistory.deleteMany({ where: { order: { user: buyers } } }),
-        db.orderAddress.deleteMany({ where: { order: { user: buyers } } }),
-        db.orderItem.deleteMany({ where: { order: { user: buyers } } }),
-        db.order.deleteMany({ where: { user: buyers } }),
-        db.inventoryMovement.deleteMany({
-          where: { inventory: { variant: { product: fixtures } } },
-        }),
-        db.inventory.deleteMany({ where: { variant: { product: fixtures } } }),
-        db.productVariantComponent.deleteMany({ where: { bundleVariant: { product: fixtures } } }),
-        db.productVariant.deleteMany({ where: { product: fixtures } }),
-        db.product.deleteMany({ where: fixtures }),
-        db.warehouse.deleteMany({ where: { code: warehouseCode } }),
-        db.campaignPromotion.deleteMany({ where: { campaign: { trackingId } } }),
-        db.campaignRevision.deleteMany({ where: { campaign: { trackingId } } }),
-        db.campaign.deleteMany({ where: { trackingId } }),
-        db.campaignLinkIdentity.deleteMany({ where: { id: trackingId } }),
-        db.user.deleteMany({ where: buyers }),
-      ]);
-    } finally {
-      await db.$disconnect();
-    }
+    await close();
   }
-}, 30_000);
+}, 120_000);

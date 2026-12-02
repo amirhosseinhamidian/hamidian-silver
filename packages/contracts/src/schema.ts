@@ -1652,102 +1652,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/wallet": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletController_balance_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/club-terms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletController_clubTerms_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/ledger": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletController_customerHistory_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletController_adminBalance_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/{userId}/ledger": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletController_history_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/{userId}/corrections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WalletController_correct_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/wallet/admin/purchase-reward-jobs": {
         parameters: {
             query?: never;
@@ -1828,6 +1732,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wallet/admin/maintenance/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletMaintenanceController_dashboard_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/maintenance/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletMaintenanceController_operations_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/maintenance/loyalty-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletMaintenanceController_loyaltyReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/credit-issuance": {
         parameters: {
             query?: never;
@@ -1842,6 +1794,182 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["GrowthCreditIssuanceController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletController_balance_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/club-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletController_clubTerms_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletController_customerHistory_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/customers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_customers_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/customers/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_directory_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/customers/simulation-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_simulationCustomer_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletController_adminBalance_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/{userId}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/{userId}/expiry-management": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WalletController_expiryManagement_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/{userId}/expiry-extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_extendExpiry_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wallet/admin/{userId}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WalletController_correct_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/reward-policies": {
@@ -1980,6 +2108,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["PolicySimulationController_reviews_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reward-policies/policy-simulator/product-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PolicyProductOptionsController_search_v1"];
+        put?: never;
+        post: operations["PolicyProductOptionsController_hydrate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reward-policies/policy-simulator/product-options/{slug}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PolicyProductOptionsController_variants_v1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5396,166 +5556,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/wallet/admin/customers/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WalletController_customers_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reward-policies/policy-simulator/product-options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["PolicyProductOptionsController_search_v1"];
-        put?: never;
-        post: operations["PolicyProductOptionsController_hydrate_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reward-policies/policy-simulator/product-options/{slug}/variants": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["PolicyProductOptionsController_variants_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/maintenance/dashboard": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletMaintenanceController_dashboard_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/maintenance/operations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletMaintenanceController_operations_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/maintenance/loyalty-report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletMaintenanceController_loyaltyReport_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/customers/directory": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WalletController_directory_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/customers/simulation-context": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WalletController_simulationCustomer_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/{userId}/expiry-management": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["WalletController_expiryManagement_v1"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wallet/admin/{userId}/expiry-extensions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["WalletController_extendExpiry_v1"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7298,111 +7298,6 @@ export interface components {
             pageSize: number;
             total: number;
         };
-        WalletSourceBalanceDto: {
-            /** @enum {string} */
-            source: "PURCHASE" | "REFERRAL";
-            availableToman: number;
-            pendingToman: number;
-            reservedToman: number;
-            expiredToman: number;
-        };
-        WalletBalanceDto: {
-            /** Format: date-time */
-            nextExpiryAt: string | null;
-            nextExpiryToman?: number;
-            sourceBalances?: components["schemas"]["WalletSourceBalanceDto"][];
-            pendingToman: number;
-            availableToman: number;
-            reservedToman: number;
-        };
-        CustomerClubTermsDto: {
-            activationDelayDays: number | null;
-            expiryDays: number | null;
-            purchaseRewardEnabled: boolean;
-            walletCheckoutEnabled: boolean;
-        };
-        CustomerWalletMovementDto: {
-            /** Format: uuid */
-            lotId: string;
-            /** @enum {string} */
-            source: "PURCHASE" | "REFERRAL";
-            /** Format: date-time */
-            expiresAt: string | null;
-            /** Format: uuid */
-            reservationOrderId: string | null;
-            /** @enum {string|null} */
-            fromBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED" | null;
-            /** @enum {string} */
-            toBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED";
-            amountToman: number;
-            /** Format: uuid */
-            originOrderId: string | null;
-        };
-        CustomerWalletOperationDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            /** Format: date-time */
-            recordedAt: string;
-            movements: components["schemas"]["CustomerWalletMovementDto"][];
-        };
-        CustomerWalletLedgerDto: {
-            items: components["schemas"]["CustomerWalletOperationDto"][];
-            page: number;
-            hasMore: boolean;
-        };
-        WalletMovementDto: {
-            /** Format: uuid */
-            lotId: string;
-            /** Format: uuid */
-            originOrderId: string;
-            /** @enum {string} */
-            source: "PURCHASE" | "REFERRAL";
-            /** Format: date-time */
-            expiresAt: string | null;
-            /** Format: uuid */
-            reservationId: string | null;
-            /** Format: uuid */
-            reservationOrderId: string | null;
-            /** @enum {string|null} */
-            fromBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED" | null;
-            /** @enum {string} */
-            toBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED";
-            sourceKey: string;
-            policyVersion: number;
-            amountToman: number;
-        };
-        WalletOperationDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            /** Format: date-time */
-            recordedAt: string;
-            /** Format: uuid */
-            actorUserId: string | null;
-            reason: string | null;
-            movements: components["schemas"]["WalletMovementDto"][];
-        };
-        WalletLedgerPageDto: {
-            items: components["schemas"]["WalletOperationDto"][];
-            page: number;
-            hasMore: boolean;
-        };
-        WalletCorrectionDto: {
-            /** Format: uuid */
-            requestId: string;
-            /** @enum {string} */
-            kind: "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            /**
-             * Format: uuid
-             * @description Lot ID for REVOKE_GRANT or reservation ID for REVERSE_CAPTURE.
-             */
-            targetId: string;
-            amountToman: number;
-            reason: string;
-        };
         PurchaseRewardJobCountDto: {
             /** @enum {string} */
             status: "PENDING" | "PROCESSING" | "WAITING" | "COMPLETED" | "SKIPPED" | "DEAD_LETTER";
@@ -7481,6 +7376,120 @@ export interface components {
             page: number;
             hasMore: boolean;
         };
+        WalletDashboardMonthDto: {
+            /**
+             * @description Persian calendar month in Tehran
+             * @example 1405-09
+             */
+            month: string;
+            issuedToman: number;
+            capturedToman: number;
+        };
+        WalletDashboardActivityDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /** Format: date-time */
+            recordedAt: string;
+            amountToman: number;
+        };
+        WalletDashboardDto: {
+            /** Format: date-time */
+            asOf: string;
+            months: components["schemas"]["WalletDashboardMonthDto"][];
+            activity: components["schemas"]["WalletDashboardActivityDto"][];
+            activeCustomers: number;
+            expiringInSevenDaysToman: number;
+            purchaseIssuedToman: number;
+            referralIssuedToman: number;
+        };
+        WalletOperationTotalDto: {
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            count: number;
+            amountToman: number;
+        };
+        WalletOperationsDayDto: {
+            /** Format: date */
+            day: string;
+            issued: number;
+            activated: number;
+            returned: number;
+        };
+        WalletOperationHistoryItemDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /** Format: date-time */
+            recordedAt: string;
+            amountToman: number;
+            recordedByAdmin: boolean;
+        };
+        WalletOperationsReportDto: {
+            /** Format: date-time */
+            asOf: string;
+            totals: components["schemas"]["WalletOperationTotalDto"][];
+            daily: components["schemas"]["WalletOperationsDayDto"][];
+            items: components["schemas"]["WalletOperationHistoryItemDto"][];
+            expiringCustomers: number;
+            expiringToman: number;
+            page: number;
+            hasMore: boolean;
+        };
+        WalletLoyaltyTotalsDto: {
+            issuedToman: number;
+            consumedToman: number;
+            expiredToman: number;
+            returnedToman: number;
+        };
+        WalletLoyaltyDayDto: {
+            /** Format: date */
+            day: string;
+            issuedToman: number;
+            consumedToman: number;
+        };
+        WalletLoyaltySourceDto: {
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            issuedToman: number;
+            consumedToman: number;
+            expiredToman: number;
+            returnedToman: number;
+        };
+        WalletLoyaltyOrderDto: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        WalletLoyaltyTransactionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            recordedAt: string;
+            /** @enum {string} */
+            kind: "GRANT" | "CAPTURE" | "EXPIRE" | "REVERSE_CAPTURE";
+            sources: ("PURCHASE" | "REFERRAL")[];
+            reason: string | null;
+            orders: components["schemas"]["WalletLoyaltyOrderDto"][];
+            amountToman: number;
+            movementCount: number;
+        };
+        WalletLoyaltyReportDto: {
+            /** Format: date-time */
+            asOf: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            totals: components["schemas"]["WalletLoyaltyTotalsDto"];
+            daily: components["schemas"]["WalletLoyaltyDayDto"][];
+            sources: components["schemas"]["WalletLoyaltySourceDto"][];
+            items: components["schemas"]["WalletLoyaltyTransactionDto"][];
+            page: number;
+            hasMore: boolean;
+        };
         GrowthCreditRolloutStatusDto: {
             /** @enum {string} */
             mode: "LIVE" | "SHADOW" | "PAUSED";
@@ -7497,6 +7506,214 @@ export interface components {
             mode: "LIVE" | "SHADOW" | "PAUSED";
             /** Format: date-time */
             changedAt: string;
+        };
+        WalletSourceBalanceDto: {
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            availableToman: number;
+            pendingToman: number;
+            reservedToman: number;
+            expiredToman: number;
+        };
+        WalletBalanceDto: {
+            /** Format: date-time */
+            nextExpiryAt: string | null;
+            nextExpiryToman?: number;
+            sourceBalances?: components["schemas"]["WalletSourceBalanceDto"][];
+            pendingToman: number;
+            availableToman: number;
+            reservedToman: number;
+        };
+        CustomerClubTermsDto: {
+            activationDelayDays: number | null;
+            expiryDays: number | null;
+            purchaseRewardEnabled: boolean;
+            walletCheckoutEnabled: boolean;
+        };
+        CustomerWalletMovementDto: {
+            /** Format: uuid */
+            lotId: string;
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: uuid */
+            reservationOrderId: string | null;
+            /** @enum {string|null} */
+            fromBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED" | null;
+            /** @enum {string} */
+            toBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED";
+            amountToman: number;
+            /** Format: uuid */
+            originOrderId: string | null;
+        };
+        CustomerWalletOperationDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /** Format: date-time */
+            recordedAt: string;
+            movements: components["schemas"]["CustomerWalletMovementDto"][];
+        };
+        CustomerWalletLedgerDto: {
+            items: components["schemas"]["CustomerWalletOperationDto"][];
+            page: number;
+            hasMore: boolean;
+        };
+        WalletCustomerSearchQueryDto: {
+            q: string;
+        };
+        WalletCustomerOptionDto: {
+            /** Format: uuid */
+            id: string;
+            firstName: string | null;
+            lastName: string | null;
+            phone: string;
+        };
+        WalletDirectoryQueryDto: {
+            page?: number;
+            q?: string;
+            /** @enum {string} */
+            status?: "available" | "pending" | "reserved" | "expiring" | "review";
+            /** @enum {string} */
+            source?: "PURCHASE" | "REFERRAL";
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+        };
+        WalletDirectoryCustomerDto: {
+            /** Format: uuid */
+            id: string;
+            firstName: string | null;
+            lastName: string | null;
+            phone: string;
+            availableToman: number;
+            pendingToman: number;
+            reservedToman: number;
+            expiringToman: number;
+            needsReview: boolean;
+        };
+        WalletDirectoryPageDto: {
+            items: components["schemas"]["WalletDirectoryCustomerDto"][];
+            total: number;
+            page: number;
+        };
+        WalletSimulationCustomerQueryDto: {
+            /** Format: uuid */
+            userId: string;
+        };
+        RewardPeriodUsageDto: {
+            customerRewardsToman: number;
+            periodRewardsToman: number;
+            customerIncentivesToman: number;
+            periodIncentivesToman: number;
+        };
+        WalletSimulationCustomerDto: {
+            /** Format: date-time */
+            asOf: string;
+            usage: components["schemas"]["RewardPeriodUsageDto"];
+            /** @enum {string} */
+            referralStatus: "NONE" | "REGISTERED" | "PAID" | "EXPIRED";
+            referralVersion: number | null;
+            availableCreditToman: number;
+            previousCompletedPurchases: number;
+            hadPriorPaidOrder: boolean;
+            referralAgeDays: number;
+            referrerHasPurchased: boolean;
+        };
+        WalletMovementDto: {
+            /** Format: uuid */
+            lotId: string;
+            /** Format: uuid */
+            originOrderId: string;
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            /** Format: date-time */
+            expiresAt: string | null;
+            /** Format: uuid */
+            reservationId: string | null;
+            /** Format: uuid */
+            reservationOrderId: string | null;
+            /** @enum {string|null} */
+            fromBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED" | null;
+            /** @enum {string} */
+            toBucket: "PENDING" | "AVAILABLE" | "RESERVED" | "CAPTURED" | "EXPIRED" | "REVOKED";
+            sourceKey: string;
+            policyVersion: number;
+            amountToman: number;
+        };
+        WalletOperationDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            actorUserId: string | null;
+            reason: string | null;
+            movements: components["schemas"]["WalletMovementDto"][];
+        };
+        WalletLedgerPageDto: {
+            items: components["schemas"]["WalletOperationDto"][];
+            page: number;
+            hasMore: boolean;
+        };
+        ExtendableWalletLotDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "PURCHASE" | "REFERRAL";
+            /** Format: date-time */
+            expiresAt: string;
+            availableToman: number;
+        };
+        WalletExpiryExtensionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            lotId: string;
+            /** Format: uuid */
+            actorUserId: string;
+            /** Format: date-time */
+            previousExpiresAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reason: string;
+        };
+        WalletExpiryManagementDto: {
+            lots: components["schemas"]["ExtendableWalletLotDto"][];
+            history: components["schemas"]["WalletExpiryExtensionDto"][];
+            hasMoreLots: boolean;
+            hasMoreHistory: boolean;
+        };
+        ExtendWalletExpiryDto: {
+            /** Format: uuid */
+            requestId: string;
+            /** Format: uuid */
+            lotId: string;
+            /** Format: date-time */
+            expectedExpiresAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            reason: string;
+        };
+        WalletCorrectionDto: {
+            /** Format: uuid */
+            requestId: string;
+            /** @enum {string} */
+            kind: "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /**
+             * Format: uuid
+             * @description Lot ID for REVOKE_GRANT or reservation ID for REVERSE_CAPTURE.
+             */
+            targetId: string;
+            amountToman: number;
+            reason: string;
         };
         RewardPolicyVersionDto: {
             /** Format: date-time */
@@ -7614,12 +7831,6 @@ export interface components {
             directDiscountToman: number;
             settledCreditToman: number;
             refundedCashToman: number;
-        };
-        RewardPeriodUsageDto: {
-            customerRewardsToman: number;
-            periodRewardsToman: number;
-            customerIncentivesToman: number;
-            periodIncentivesToman: number;
         };
         RewardPolicySimulationRequestDto: {
             lines: components["schemas"]["RewardSampleLineDto"][];
@@ -7744,6 +7955,28 @@ export interface components {
             evidence: components["schemas"]["ReferralRiskEvidenceDto"][];
             score: number;
         };
+        PolicyBasketQuoteDto: {
+            items: components["schemas"]["PolicyBasketResultLineDto"][];
+            campaignRevision: number | null;
+            promotionVersion: number | null;
+            remainingCampaignBudgetToman: number | null;
+            remainingReferralBudgetToman?: number | null;
+            reward: components["schemas"]["RewardSimulationDto"];
+            referral: components["schemas"]["ReferralRewardPreviewDto"] | null;
+            risk: components["schemas"]["ReferralRiskPreviewDto"] | null;
+            resolvedRiskVersion: number | null;
+            warnings: string[];
+            /** Format: uuid */
+            reviewId: string | null;
+            merchandiseToman: number;
+            merchandiseDiscountToman: number;
+            shippingToman: number;
+            shippingDiscountToman: number;
+            referralDiscountToman: number;
+            walletToman: number;
+            payableToman: number;
+            activationDelayDays: number;
+        };
         PolicyBasketResultDto: {
             items: components["schemas"]["PolicyBasketResultLineDto"][];
             campaignRevision: number | null;
@@ -7812,6 +8045,14 @@ export interface components {
             items: components["schemas"]["PolicyReviewDto"][];
             page: number;
             hasMore: boolean;
+        };
+        PolicySelectedProductsDto: {
+            selected?: string[];
+        };
+        PolicyVariantOptionDto: {
+            sku: string;
+            name: string | null;
+            salePriceToman: number | null;
         };
         GuideMediaDto: {
             id: string;
@@ -8453,6 +8694,16 @@ export interface components {
             target: "PRODUCT" | "VARIANT";
             subscribed: boolean;
         };
+        WalletActivityNoticeDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "GRANT" | "ACTIVATE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            /** Format: date-time */
+            recordedAt: string;
+            amountToman: number;
+            expiredToman: number;
+        };
         WalletExpiryReminderDto: {
             /** Format: date-time */
             expiresAt: string;
@@ -8668,6 +8919,12 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        CustomerPurchaseRewardDto: {
+            /** @enum {string} */
+            status: "PROCESSING" | "PENDING" | "ISSUED" | "REVOKED";
+            amountToman: number | null;
+            activationDelayDays: number | null;
+        };
         CustomerOrderShippingAddressDto: {
             recipientName: string;
             phone: string;
@@ -8736,12 +8993,6 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        CustomerPurchaseRewardDto: {
-            /** @enum {string} */
-            status: "PROCESSING" | "PENDING" | "ISSUED" | "REVOKED";
-            amountToman: number | null;
-            activationDelayDays: number | null;
-        };
         PromotionEstimateRequestDto: {
             items: components["schemas"]["CreateOrderItemDto"][];
         };
@@ -8759,9 +9010,6 @@ export interface components {
             /** @enum {string|null} */
             walletUnavailableReason: "MINIMUM_CASH" | "POLICY_DISABLED" | "NO_AVAILABLE_CREDIT" | "COUPON_EXCLUDED" | "NO_ELIGIBLE_ITEMS" | "POLICY_LIMIT" | null;
             walletAppliedToman: number;
-        };
-        PurchaseRewardEstimateDto: {
-            estimatedRewardToman: number;
         };
         CheckoutPriceQuoteDto: {
             campaignName: string | null;
@@ -8781,6 +9029,9 @@ export interface components {
             shippingDiscountToman: number;
             walletAppliedToman: number;
             payableToman: number;
+        };
+        PurchaseRewardEstimateDto: {
+            estimatedRewardToman: number;
         };
         CustomerOrderSummaryDto: {
             /** @enum {string} */
@@ -9141,13 +9392,13 @@ export interface components {
         ReferralCheckoutAvailabilityDto: {
             available: boolean;
         };
+        ReferralClaimDto: {
+            code: string;
+        };
         ReferralLinkValidityDto: {
             valid: boolean;
         };
         IssuedReferralCodeDto: {
-            code: string;
-        };
-        ReferralClaimDto: {
             code: string;
         };
         ReferralPolicyVersionDto: {
@@ -10582,257 +10833,6 @@ export interface components {
         };
         UpdateAdminRolePermissionsDto: {
             permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
-        };
-        WalletCustomerSearchQueryDto: {
-            q: string;
-        };
-        WalletCustomerOptionDto: {
-            /** Format: uuid */
-            id: string;
-            firstName: string | null;
-            lastName: string | null;
-            phone: string;
-        };
-        PolicyVariantOptionDto: {
-            sku: string;
-            name: string | null;
-            salePriceToman: number | null;
-        };
-        PolicySelectedProductsDto: {
-            selected?: string[];
-        };
-        WalletDashboardDto: {
-            /** Format: date-time */
-            asOf: string;
-            months: components["schemas"]["WalletDashboardMonthDto"][];
-            activity: components["schemas"]["WalletDashboardActivityDto"][];
-            activeCustomers: number;
-            expiringInSevenDaysToman: number;
-            purchaseIssuedToman: number;
-            referralIssuedToman: number;
-        };
-        WalletDashboardMonthDto: {
-            /**
-             * @description Persian calendar month in Tehran
-             * @example 1405-09
-             */
-            month: string;
-            issuedToman: number;
-            capturedToman: number;
-        };
-        WalletDashboardActivityDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            /** Format: date-time */
-            recordedAt: string;
-            amountToman: number;
-        };
-        WalletOperationsReportDto: {
-            /** Format: date-time */
-            asOf: string;
-            totals: components["schemas"]["WalletOperationTotalDto"][];
-            daily: components["schemas"]["WalletOperationsDayDto"][];
-            items: components["schemas"]["WalletOperationHistoryItemDto"][];
-            expiringCustomers: number;
-            expiringToman: number;
-            page: number;
-            hasMore: boolean;
-        };
-        WalletLoyaltyTotalsDto: {
-            issuedToman: number;
-            consumedToman: number;
-            expiredToman: number;
-            returnedToman: number;
-        };
-        WalletLoyaltyDayDto: {
-            /** Format: date */
-            day: string;
-            issuedToman: number;
-            consumedToman: number;
-        };
-        WalletLoyaltySourceDto: {
-            /** @enum {string} */
-            source: "PURCHASE" | "REFERRAL";
-            issuedToman: number;
-            consumedToman: number;
-            expiredToman: number;
-            returnedToman: number;
-        };
-        WalletLoyaltyOrderDto: {
-            /** Format: uuid */
-            id: string;
-            number: string;
-        };
-        WalletLoyaltyTransactionDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date-time */
-            recordedAt: string;
-            /** @enum {string} */
-            kind: "GRANT" | "CAPTURE" | "EXPIRE" | "REVERSE_CAPTURE";
-            sources: ("PURCHASE" | "REFERRAL")[];
-            reason: string | null;
-            orders: components["schemas"]["WalletLoyaltyOrderDto"][];
-            amountToman: number;
-            movementCount: number;
-        };
-        WalletLoyaltyReportDto: {
-            /** Format: date-time */
-            asOf: string;
-            /** Format: date */
-            from: string;
-            /** Format: date */
-            to: string;
-            totals: components["schemas"]["WalletLoyaltyTotalsDto"];
-            daily: components["schemas"]["WalletLoyaltyDayDto"][];
-            sources: components["schemas"]["WalletLoyaltySourceDto"][];
-            items: components["schemas"]["WalletLoyaltyTransactionDto"][];
-            page: number;
-            hasMore: boolean;
-        };
-        WalletOperationTotalDto: {
-            /** @enum {string} */
-            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            count: number;
-            amountToman: number;
-        };
-        WalletOperationsDayDto: {
-            /** Format: date */
-            day: string;
-            issued: number;
-            activated: number;
-            returned: number;
-        };
-        WalletOperationHistoryItemDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            /** Format: date-time */
-            recordedAt: string;
-            amountToman: number;
-            recordedByAdmin: boolean;
-        };
-        WalletDirectoryQueryDto: {
-            page?: number;
-            q?: string;
-            /** @enum {string} */
-            status?: "available" | "pending" | "reserved" | "expiring" | "review";
-            /** @enum {string} */
-            source?: "PURCHASE" | "REFERRAL";
-            /** Format: date */
-            from?: string;
-            /** Format: date */
-            to?: string;
-        };
-        WalletDirectoryCustomerDto: {
-            /** Format: uuid */
-            id: string;
-            firstName: string | null;
-            lastName: string | null;
-            phone: string;
-            availableToman: number;
-            pendingToman: number;
-            reservedToman: number;
-            expiringToman: number;
-            needsReview: boolean;
-        };
-        WalletDirectoryPageDto: {
-            items: components["schemas"]["WalletDirectoryCustomerDto"][];
-            total: number;
-            page: number;
-        };
-        PolicyBasketQuoteDto: {
-            items: components["schemas"]["PolicyBasketResultLineDto"][];
-            campaignRevision: number | null;
-            promotionVersion: number | null;
-            remainingCampaignBudgetToman: number | null;
-            remainingReferralBudgetToman?: number | null;
-            reward: components["schemas"]["RewardSimulationDto"];
-            referral: components["schemas"]["ReferralRewardPreviewDto"] | null;
-            risk: components["schemas"]["ReferralRiskPreviewDto"] | null;
-            resolvedRiskVersion: number | null;
-            warnings: string[];
-            /** Format: uuid */
-            reviewId: string | null;
-            merchandiseToman: number;
-            merchandiseDiscountToman: number;
-            shippingToman: number;
-            shippingDiscountToman: number;
-            referralDiscountToman: number;
-            walletToman: number;
-            payableToman: number;
-            activationDelayDays: number;
-        };
-        WalletSimulationCustomerDto: {
-            /** Format: date-time */
-            asOf: string;
-            usage: components["schemas"]["RewardPeriodUsageDto"];
-            /** @enum {string} */
-            referralStatus: "NONE" | "REGISTERED" | "PAID" | "EXPIRED";
-            referralVersion: number | null;
-            availableCreditToman: number;
-            previousCompletedPurchases: number;
-            hadPriorPaidOrder: boolean;
-            referralAgeDays: number;
-            referrerHasPurchased: boolean;
-        };
-        WalletSimulationCustomerQueryDto: {
-            /** Format: uuid */
-            userId: string;
-        };
-        ExtendableWalletLotDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            source: "PURCHASE" | "REFERRAL";
-            /** Format: date-time */
-            expiresAt: string;
-            availableToman: number;
-        };
-        WalletExpiryExtensionDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            lotId: string;
-            /** Format: uuid */
-            actorUserId: string;
-            /** Format: date-time */
-            previousExpiresAt: string;
-            /** Format: date-time */
-            expiresAt: string;
-            /** Format: date-time */
-            recordedAt: string;
-            reason: string;
-        };
-        WalletExpiryManagementDto: {
-            lots: components["schemas"]["ExtendableWalletLotDto"][];
-            history: components["schemas"]["WalletExpiryExtensionDto"][];
-            hasMoreLots: boolean;
-            hasMoreHistory: boolean;
-        };
-        ExtendWalletExpiryDto: {
-            /** Format: uuid */
-            requestId: string;
-            /** Format: uuid */
-            lotId: string;
-            /** Format: date-time */
-            expectedExpiresAt: string;
-            /** Format: date-time */
-            expiresAt: string;
-            reason: string;
-        };
-        WalletActivityNoticeDto: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "GRANT" | "ACTIVATE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            /** Format: date-time */
-            recordedAt: string;
-            amountToman: number;
-            expiredToman: number;
         };
     };
     responses: never;
@@ -13926,135 +13926,6 @@ export interface operations {
             };
         };
     };
-    WalletController_balance_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletBalanceDto"];
-                };
-            };
-        };
-    };
-    WalletController_clubTerms_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CustomerClubTermsDto"];
-                };
-            };
-        };
-    };
-    WalletController_customerHistory_v1: {
-        parameters: {
-            query?: {
-                page?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CustomerWalletLedgerDto"];
-                };
-            };
-        };
-    };
-    WalletController_adminBalance_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletBalanceDto"];
-                };
-            };
-        };
-    };
-    WalletController_history_v1: {
-        parameters: {
-            query?: {
-                page?: number;
-                kind?: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
-            };
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletLedgerPageDto"];
-                };
-            };
-        };
-    };
-    WalletController_correct_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WalletCorrectionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletOperationDto"];
-                };
-            };
-        };
-    };
     PurchaseRewardJobsController_metrics_v1: {
         parameters: {
             query?: never;
@@ -14165,6 +14036,76 @@ export interface operations {
             };
         };
     };
+    WalletMaintenanceController_dashboard_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletDashboardDto"];
+                };
+            };
+        };
+    };
+    WalletMaintenanceController_operations_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                days?: 7 | 30;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletOperationsReportDto"];
+                };
+            };
+        };
+    };
+    WalletMaintenanceController_loyaltyReport_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description First civil day in Tehran (inclusive). */
+                from?: string;
+                /** @description Last civil day in Tehran (inclusive). */
+                to?: string;
+                /** @description Filters ledger movements in the report. */
+                source?: "PURCHASE" | "REFERRAL";
+                /** @description Filters transaction rows only. */
+                kind?: "GRANT" | "CAPTURE" | "EXPIRE" | "REVERSE_CAPTURE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletLoyaltyReportDto"];
+                };
+            };
+        };
+    };
     GrowthCreditIssuanceController_status_v1: {
         parameters: {
             query?: never;
@@ -14203,6 +14144,253 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GrowthCreditModeDto"];
+                };
+            };
+        };
+    };
+    WalletController_balance_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletBalanceDto"];
+                };
+            };
+        };
+    };
+    WalletController_clubTerms_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerClubTermsDto"];
+                };
+            };
+        };
+    };
+    WalletController_customerHistory_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerWalletLedgerDto"];
+                };
+            };
+        };
+    };
+    WalletController_customers_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletCustomerSearchQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletCustomerOptionDto"][];
+                };
+            };
+        };
+    };
+    WalletController_directory_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletDirectoryQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletDirectoryPageDto"];
+                };
+            };
+        };
+    };
+    WalletController_simulationCustomer_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletSimulationCustomerQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletSimulationCustomerDto"];
+                };
+            };
+        };
+    };
+    WalletController_adminBalance_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletBalanceDto"];
+                };
+            };
+        };
+    };
+    WalletController_history_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                kind?: "GRANT" | "ACTIVATE" | "RESERVE" | "RELEASE" | "CAPTURE" | "EXPIRE" | "REVOKE_GRANT" | "REVERSE_CAPTURE";
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletLedgerPageDto"];
+                };
+            };
+        };
+    };
+    WalletController_expiryManagement_v1: {
+        parameters: {
+            query?: {
+                lotPage?: number;
+                historyPage?: number;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletExpiryManagementDto"];
+                };
+            };
+        };
+    };
+    WalletController_extendExpiry_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendWalletExpiryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletExpiryExtensionDto"];
+                };
+            };
+        };
+    };
+    WalletController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletCorrectionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletOperationDto"];
                 };
             };
         };
@@ -14440,6 +14628,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PolicyReviewListDto"];
+                };
+            };
+        };
+    };
+    PolicyProductOptionsController_search_v1: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+                category?: string;
+                brand?: string;
+                stock?: "in-stock" | "out-of-stock";
+                categoryMode?: "direct" | "tree";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignProductOptionsDto"];
+                };
+            };
+        };
+    };
+    PolicyProductOptionsController_hydrate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicySelectedProductsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignProductOptionsDto"];
+                };
+            };
+        };
+    };
+    PolicyProductOptionsController_variants_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyVariantOptionDto"][];
                 };
             };
         };
@@ -19847,264 +20105,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRoleManagementSnapshotDto"];
-                };
-            };
-        };
-    };
-    WalletController_customers_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WalletCustomerSearchQueryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletCustomerOptionDto"][];
-                };
-            };
-        };
-    };
-    PolicyProductOptionsController_search_v1: {
-        parameters: {
-            query?: {
-                q?: string;
-                page?: number;
-                category?: string;
-                brand?: string;
-                stock?: "in-stock" | "out-of-stock";
-                categoryMode?: "direct" | "tree";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CampaignProductOptionsDto"];
-                };
-            };
-        };
-    };
-    PolicyProductOptionsController_hydrate_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PolicySelectedProductsDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CampaignProductOptionsDto"];
-                };
-            };
-        };
-    };
-    PolicyProductOptionsController_variants_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PolicyVariantOptionDto"][];
-                };
-            };
-        };
-    };
-    WalletMaintenanceController_dashboard_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletDashboardDto"];
-                };
-            };
-        };
-    };
-    WalletMaintenanceController_operations_v1: {
-        parameters: {
-            query?: {
-                page?: number;
-                days?: 7 | 30;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletOperationsReportDto"];
-                };
-            };
-        };
-    };
-    WalletMaintenanceController_loyaltyReport_v1: {
-        parameters: {
-            query?: {
-                page?: number;
-                /** @description First civil day in Tehran (inclusive). */
-                from?: string;
-                /** @description Last civil day in Tehran (inclusive). */
-                to?: string;
-                /** @description Filters ledger movements in the report. */
-                source?: "PURCHASE" | "REFERRAL";
-                /** @description Filters transaction rows only. */
-                kind?: "GRANT" | "CAPTURE" | "EXPIRE" | "REVERSE_CAPTURE";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletLoyaltyReportDto"];
-                };
-            };
-        };
-    };
-    WalletController_directory_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WalletDirectoryQueryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletDirectoryPageDto"];
-                };
-            };
-        };
-    };
-    WalletController_simulationCustomer_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WalletSimulationCustomerQueryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletSimulationCustomerDto"];
-                };
-            };
-        };
-    };
-    WalletController_expiryManagement_v1: {
-        parameters: {
-            query?: {
-                lotPage?: number;
-                historyPage?: number;
-            };
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletExpiryManagementDto"];
-                };
-            };
-        };
-    };
-    WalletController_extendExpiry_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExtendWalletExpiryDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WalletExpiryExtensionDto"];
                 };
             };
         };

@@ -50,7 +50,12 @@ jobs:
       - name: Generate API contracts and reject committed drift
         run: |
           pnpm contracts:generate
-          git diff --exit-code -- packages/contracts/openapi.json packages/contracts/src/schema.ts
+          contracts=(packages/contracts/openapi.json packages/contracts/src/schema.ts)
+          if ! git diff --quiet -- "${contracts[@]}"; then
+            echo "::error title=Generated API contracts differ::Run pnpm contracts:generate and commit both generated contract files."
+            git diff --stat -- "${contracts[@]}"
+            exit 1
+          fi
       - name: Apply all migrations to an isolated disposable PostgreSQL
         run: |
           pnpm exec prisma validate

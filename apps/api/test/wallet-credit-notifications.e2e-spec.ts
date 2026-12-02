@@ -1,5 +1,4 @@
 import { ConfigService } from '@nestjs/config';
-import { jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 import { NotificationOutboxWorker } from '../src/modules/notifications/notification-outbox.worker';
 import { WalletCreditNotificationsService } from '../src/modules/notifications/wallet-credit-notifications.service';
@@ -10,6 +9,7 @@ import { seedReferralPurchase } from './support/referral-purchase';
 it('queues one transactional SMS on activation and retries without altering the activated credit', async () => {
   const { db, close } = await createIsolatedTestDatabase();
   const config = new ConfigService({
+    SMS_PROVIDER: 'console',
     WALLET_ACTIVATION_SMS_ENABLED: true,
     WALLET_EXPIRY_SMS_ENABLED: false,
     KAVENEGAR_WALLET_ACTIVATION_TEMPLATE: 'hamidianwalletactivated',
@@ -17,7 +17,7 @@ it('queues one transactional SMS on activation and retries without altering the 
   const wallet = new WalletLedgerService(db, config);
   const notifications = new WalletCreditNotificationsService(db, config);
   const sendTemplate = jest
-    .fn<() => Promise<void>>()
+    .fn<Promise<void>, []>()
     .mockRejectedValueOnce(new Error('Provider unavailable'))
     .mockResolvedValue(undefined);
   const worker = new NotificationOutboxWorker(
@@ -58,7 +58,7 @@ it('queues one transactional SMS on activation and retries without altering the 
         activationSmsEnabled: true,
         expiryInAppEnabled: true,
       }),
-    ).resolves.toMatchObject({ expiryNoticeDays: 30 });
+    ).resolves.toMatchObject({ expiryNoticeDays: 30, smsAvailable: true });
     const expiresAt = new Date(Date.now() + 2 * 86_400_000);
     const grant = await wallet.grant({
       userId: user.id,
@@ -245,13 +245,14 @@ it('queues one transactional SMS on activation and retries without altering the 
 it('queues expiry SMS once per credit deadline and sends only current spendable credit with consent', async () => {
   const { db, close } = await createIsolatedTestDatabase();
   const config = new ConfigService({
+    SMS_PROVIDER: 'console',
     WALLET_ACTIVATION_SMS_ENABLED: false,
     WALLET_EXPIRY_SMS_ENABLED: true,
     KAVENEGAR_WALLET_EXPIRY_TEMPLATE: 'hamidianwalletexpiry',
   });
   const wallet = new WalletLedgerService(db, config);
   const notifications = new WalletCreditNotificationsService(db, config);
-  const sendTemplate = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+  const sendTemplate = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
   const worker = new NotificationOutboxWorker(
     db,
     { sendOtp: async () => undefined, sendTemplate },
