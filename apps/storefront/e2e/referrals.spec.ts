@@ -36,10 +36,13 @@ test('captures the referral on the storefront home page and keeps the clean cano
   expect(response?.status()).toBe(200);
   expect((await referral).postDataJSON()).toEqual({ code: invite });
   await expect(page).toHaveURL(/\/\?utm_source=invite#home$/);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    'href',
-    new URL('/', page.url()).href,
-  );
+  const canonical = page.locator('link[rel="canonical"]');
+  await expect
+    .poll(async () => {
+      const href = await canonical.getAttribute('href');
+      return href ? new URL(href).href : null;
+    })
+    .toBe(new URL('/', page.url()).href);
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
     'content',
     /noindex,\s*follow/,
