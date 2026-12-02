@@ -157,6 +157,7 @@ export function WalletNotifications({
         body: JSON.stringify({
           activationSmsEnabled: form.has('activationSmsEnabled'),
           expiryInAppEnabled: form.has('expiryInAppEnabled'),
+          expirySmsEnabled: form.has('expirySmsEnabled'),
         }),
       });
       if (!response.ok) throw new Error('Wallet preferences unavailable');
@@ -180,6 +181,11 @@ export function WalletNotifications({
       : typeof noticeDays === 'number'
         ? `یادآوری انقضای اعتبار ${persianNumber.format(noticeDays)} روز مانده به پایان آن`
         : 'یادآوری انقضای اعتبار';
+  const smsNoticeDays = data?.expirySmsNoticeDays ?? 7;
+  const smsExpiryLabel =
+    smsNoticeDays === 7
+      ? 'پیامک یادآوری انقضا یک هفته مانده به پایان اعتبار'
+      : `پیامک یادآوری انقضا ${persianNumber.format(smsNoticeDays)} روز مانده به پایان اعتبار`;
   const reminder = data?.expiryReminder;
   const expiryNotice = reminder ? (
     <WalletExpiryNotice
@@ -252,6 +258,13 @@ export function WalletNotifications({
               disabled={saving}
             />
             {!data.expiryReminderAvailable && <p>یادآوری انقضا در حال حاضر غیرفعال است.</p>}
+            <PreferenceCheckbox
+              name="expirySmsEnabled"
+              label={smsExpiryLabel}
+              defaultChecked={data.expirySmsEnabled ?? false}
+              disabled={saving}
+            />
+            {!data.expirySmsAvailable && <p>ارسال پیامک انقضا در حال حاضر غیرفعال است.</p>}
             <Button type="submit" variant="outline" loading={saving} disabled={saving}>
               ذخیرهٔ تنظیمات اعلان
             </Button>

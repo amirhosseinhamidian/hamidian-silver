@@ -27695,6 +27695,9 @@
               }
             ]
           },
+          "expirySmsEnabled": {
+            "type": "boolean"
+          },
           "smsAvailable": {
             "type": "boolean"
           },
@@ -27702,6 +27705,12 @@
             "type": "boolean"
           },
           "expiryNoticeDays": {
+            "type": "number"
+          },
+          "expirySmsAvailable": {
+            "type": "boolean"
+          },
+          "expirySmsNoticeDays": {
             "type": "number"
           },
           "activationSmsEnabled": {
@@ -27714,9 +27723,12 @@
         "required": [
           "activity",
           "expiryReminder",
+          "expirySmsEnabled",
           "smsAvailable",
           "expiryReminderAvailable",
           "expiryNoticeDays",
+          "expirySmsAvailable",
+          "expirySmsNoticeDays",
           "activationSmsEnabled",
           "expiryInAppEnabled"
         ]
@@ -27724,6 +27736,9 @@
       "WalletNotificationPreferencesDto": {
         "type": "object",
         "properties": {
+          "expirySmsEnabled": {
+            "type": "boolean"
+          },
           "activationSmsEnabled": {
             "type": "boolean"
           },
@@ -27739,10 +27754,7 @@
       "WalletNotificationSettingsDto": {
         "type": "object",
         "properties": {
-          "activationSmsEnabled": {
-            "type": "boolean"
-          },
-          "expiryInAppEnabled": {
+          "expirySmsEnabled": {
             "type": "boolean"
           },
           "version": {
@@ -27759,26 +27771,51 @@
           },
           "activationSmsPreview": {
             "type": "string"
-          }
-        },
-        "required": [
-          "activationSmsEnabled",
-          "expiryInAppEnabled",
-          "version",
-          "activationIntervalMinutes",
-          "expiryNoticeDays",
-          "expiryUrgentDays",
-          "activationSmsPreview"
-        ]
-      },
-      "UpdateWalletNotificationSettingsDto": {
-        "type": "object",
-        "properties": {
+          },
+          "activationTemplateAvailable": {
+            "type": "boolean"
+          },
+          "expiryTemplateAvailable": {
+            "type": "boolean"
+          },
+          "expirySmsNoticeDays": {
+            "type": "number"
+          },
+          "expirySmsPreview": {
+            "type": "string"
+          },
           "activationSmsEnabled": {
             "type": "boolean"
           },
           "expiryInAppEnabled": {
             "type": "boolean"
+          }
+        },
+        "required": [
+          "expirySmsEnabled",
+          "version",
+          "activationIntervalMinutes",
+          "expiryNoticeDays",
+          "expiryUrgentDays",
+          "activationSmsPreview",
+          "activationTemplateAvailable",
+          "expiryTemplateAvailable",
+          "expirySmsNoticeDays",
+          "expirySmsPreview",
+          "activationSmsEnabled",
+          "expiryInAppEnabled"
+        ]
+      },
+      "UpdateWalletNotificationSettingsDto": {
+        "type": "object",
+        "properties": {
+          "expirySmsEnabled": {
+            "type": "boolean"
+          },
+          "expirySmsNoticeDays": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 90
           },
           "expectedVersion": {
             "type": "number",
@@ -27799,15 +27836,21 @@
             "type": "number",
             "minimum": 1,
             "maximum": 90
+          },
+          "activationSmsEnabled": {
+            "type": "boolean"
+          },
+          "expiryInAppEnabled": {
+            "type": "boolean"
           }
         },
         "required": [
-          "activationSmsEnabled",
-          "expiryInAppEnabled",
           "expectedVersion",
           "activationIntervalMinutes",
           "expiryNoticeDays",
-          "expiryUrgentDays"
+          "expiryUrgentDays",
+          "activationSmsEnabled",
+          "expiryInAppEnabled"
         ]
       },
       "CreateSupplierDto": {

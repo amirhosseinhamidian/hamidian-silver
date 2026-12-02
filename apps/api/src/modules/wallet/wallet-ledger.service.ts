@@ -653,12 +653,16 @@ export class WalletLedgerService {
           },
         });
         await this.move(context, lot.id, lot.pendingToman, 'PENDING', 'AVAILABLE');
-        if (this.config?.get<boolean>('WALLET_ACTIVATION_SMS_ENABLED') !== false)
+        if (
+          this.config?.get<boolean>('WALLET_ACTIVATION_SMS_ENABLED') !== false &&
+          this.config?.get<string>('SMS_PROVIDER') !== 'disabled'
+        )
           await enqueueWalletCreditActivation(
             context.db,
             context.userId,
             { ...lot, expiresAt },
             context.now,
+            this.config?.get<string>('KAVENEGAR_WALLET_ACTIVATION_TEMPLATE'),
           );
       },
       tx,

@@ -8463,32 +8463,43 @@ export interface components {
         WalletCustomerNotificationsDto: {
             activity: components["schemas"]["WalletActivityNoticeDto"][];
             expiryReminder: components["schemas"]["WalletExpiryReminderDto"] | null;
+            expirySmsEnabled: boolean;
             smsAvailable: boolean;
             expiryReminderAvailable: boolean;
             expiryNoticeDays: number;
+            expirySmsAvailable: boolean;
+            expirySmsNoticeDays: number;
             activationSmsEnabled: boolean;
             expiryInAppEnabled: boolean;
         };
         WalletNotificationPreferencesDto: {
+            expirySmsEnabled?: boolean;
             activationSmsEnabled: boolean;
             expiryInAppEnabled: boolean;
         };
         WalletNotificationSettingsDto: {
-            activationSmsEnabled: boolean;
-            expiryInAppEnabled: boolean;
+            expirySmsEnabled: boolean;
             version: number;
             activationIntervalMinutes: number;
             expiryNoticeDays: number;
             expiryUrgentDays: number;
             activationSmsPreview: string;
-        };
-        UpdateWalletNotificationSettingsDto: {
+            activationTemplateAvailable: boolean;
+            expiryTemplateAvailable: boolean;
+            expirySmsNoticeDays: number;
+            expirySmsPreview: string;
             activationSmsEnabled: boolean;
             expiryInAppEnabled: boolean;
+        };
+        UpdateWalletNotificationSettingsDto: {
+            expirySmsEnabled?: boolean;
+            expirySmsNoticeDays?: number;
             expectedVersion: number;
             activationIntervalMinutes: number;
             expiryNoticeDays: number;
             expiryUrgentDays: number;
+            activationSmsEnabled: boolean;
+            expiryInAppEnabled: boolean;
         };
         CreateSupplierDto: {
             code: string;

@@ -31,6 +31,7 @@ export const envValidationSchema = Joi.object({
   CAMPAIGN_PROMOTIONS_ENABLED: Joi.boolean().default(true),
   WALLET_CHECKOUT_ENABLED: Joi.boolean().default(true),
   WALLET_ACTIVATION_SMS_ENABLED: Joi.boolean().default(true),
+  WALLET_EXPIRY_SMS_ENABLED: Joi.boolean().default(false),
   WALLET_MAINTENANCE_ENABLED: Joi.boolean().default(false),
   REFERRALS_ENABLED: Joi.boolean().default(false),
   REFERRAL_RISK_WORKER_ENABLED: Joi.boolean().default(false),
@@ -95,6 +96,8 @@ export const envValidationSchema = Joi.object({
   KAVENEGAR_ORDER_SHIPPED_TEMPLATE: kavenegarTemplate,
   KAVENEGAR_ORDER_DELIVERED_TEMPLATE: kavenegarTemplate,
   KAVENEGAR_ORDER_CANCELLED_TEMPLATE: kavenegarTemplate,
+  KAVENEGAR_WALLET_ACTIVATION_TEMPLATE: optionalKavenegarTemplate,
+  KAVENEGAR_WALLET_EXPIRY_TEMPLATE: optionalKavenegarTemplate,
   STOCK_NOTIFICATIONS_ENABLED: Joi.when('SMS_PROVIDER', {
     is: 'kavenegar',
     // oxlint-disable-next-line unicorn/no-thenable -- `then` is Joi conditional syntax.

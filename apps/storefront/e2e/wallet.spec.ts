@@ -72,6 +72,7 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
   let released = false;
   let smsEnabled = false;
   let expiryInAppEnabled = true;
+  let expirySmsEnabled = false;
   let expiryNoticeDays = 7;
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { phone: '09123456789' } }));
   await page.route('**/api/profile', (route) => route.fulfill({ json: { phone: '09123456789' } }));
@@ -133,14 +134,19 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
       const preferences = route.request().postDataJSON() as {
         activationSmsEnabled: boolean;
         expiryInAppEnabled: boolean;
+        expirySmsEnabled: boolean;
       };
       smsEnabled = preferences.activationSmsEnabled;
       expiryInAppEnabled = preferences.expiryInAppEnabled;
+      expirySmsEnabled = preferences.expirySmsEnabled;
     }
     return route.fulfill({
       json: {
         activationSmsEnabled: smsEnabled,
         expiryInAppEnabled,
+        expirySmsEnabled,
+        expirySmsAvailable: true,
+        expirySmsNoticeDays: 7,
         smsAvailable: true,
         expiryReminderAvailable: true,
         expiryNoticeDays,
@@ -178,6 +184,11 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
   const expiry = panel.getByRole('checkbox', {
     name: 'یادآوری انقضای اعتبار یک هفته مانده به پایان آن',
   });
+  const expirySms = panel.getByRole('checkbox', {
+    name: 'پیامک یادآوری انقضا یک هفته مانده به پایان اعتبار',
+  });
+  await expect(expirySms).not.toBeChecked();
+  await expirySms.check();
   await sms.check();
   await expect(sms).toHaveCSS('background-color', 'rgb(17, 17, 17)');
   await expect(expiry).toBeChecked();
@@ -189,6 +200,7 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
   await expect(panel.getByText('انقضای اعتبار نزدیک است')).toHaveCount(0);
   await expect(notices.getByText('اعتبار فعال شد')).toHaveCount(1);
   expect(smsEnabled).toBe(true);
+  expect(expirySmsEnabled).toBe(true);
   await expectNoHorizontalOverflow(page);
 
   released = true;

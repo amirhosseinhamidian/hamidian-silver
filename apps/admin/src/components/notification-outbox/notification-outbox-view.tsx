@@ -62,6 +62,7 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
   PAYMENT_RECONCILIATION_REQUIRED: 'نیازمند مغایرت‌گیری پرداخت',
   STOCK_AVAILABLE: 'موجودشدن کالا',
   WALLET_CREDIT_ACTIVATED: 'فعال‌سازی اعتبار کیف پول',
+  WALLET_CREDIT_EXPIRING: 'یادآوری انقضای اعتبار کیف پول',
 };
 
 const WALLET_SMS_ERRORS: Readonly<Record<string, string>> = {
@@ -70,7 +71,7 @@ const WALLET_SMS_ERRORS: Readonly<Record<string, string>> = {
   WALLET_SMS_ACCOUNT_UNAVAILABLE: 'حساب گیرنده فعال نیست.',
   WALLET_SMS_DISABLED: 'ارسال برای این رویداد در تنظیمات مجاز نیست.',
   WALLET_SMS_CREDIT_UNAVAILABLE: 'اعتبار مربوط به این اعلان دیگر واجد شرایط نیست.',
-  WALLET_SMS_INVALID_EVENT: 'اطلاعات رویداد فعال‌سازی معتبر نیست.',
+  WALLET_SMS_INVALID_EVENT: 'اطلاعات رویداد کیف پول معتبر نیست.',
 };
 
 function eventError(item: NotificationOutboxItem) {

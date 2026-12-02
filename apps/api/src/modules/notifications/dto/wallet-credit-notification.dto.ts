@@ -1,8 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, Max, Min } from 'class-validator';
+import { IsBoolean, IsInt, Max, Min, ValidateIf } from 'class-validator';
 
-export class WalletNotificationPreferencesDto {
+class WalletNotificationPreferences {
   @Type(() => Object)
   @IsBoolean()
   activationSmsEnabled!: boolean;
@@ -10,6 +10,14 @@ export class WalletNotificationPreferencesDto {
   @Type(() => Object)
   @IsBoolean()
   expiryInAppEnabled!: boolean;
+}
+
+export class WalletNotificationPreferencesDto extends WalletNotificationPreferences {
+  @ApiPropertyOptional({ type: Boolean })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  expirySmsEnabled?: boolean;
 }
 
 export class UpdateWalletNotificationSettingsDto extends WalletNotificationPreferencesDto {
@@ -36,14 +44,27 @@ export class UpdateWalletNotificationSettingsDto extends WalletNotificationPrefe
   @Min(1)
   @Max(90)
   expiryUrgentDays!: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 90 })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  expirySmsNoticeDays?: number;
 }
 
-export class WalletNotificationSettingsDto extends WalletNotificationPreferencesDto {
+export class WalletNotificationSettingsDto extends WalletNotificationPreferences {
+  expirySmsEnabled!: boolean;
   version!: number;
   activationIntervalMinutes!: number;
   expiryNoticeDays!: number;
   expiryUrgentDays!: number;
   activationSmsPreview!: string;
+  activationTemplateAvailable!: boolean;
+  expiryTemplateAvailable!: boolean;
+  expirySmsNoticeDays!: number;
+  expirySmsPreview!: string;
 }
 
 export const walletNoticeKinds = [
@@ -72,10 +93,13 @@ class WalletExpiryReminderDto {
   expiresAt!: string;
 }
 
-export class WalletCustomerNotificationsDto extends WalletNotificationPreferencesDto {
+export class WalletCustomerNotificationsDto extends WalletNotificationPreferences {
+  expirySmsEnabled!: boolean;
   smsAvailable!: boolean;
   expiryReminderAvailable!: boolean;
   expiryNoticeDays!: number;
+  expirySmsAvailable!: boolean;
+  expirySmsNoticeDays!: number;
 
   @ApiProperty({ type: () => WalletActivityNoticeDto, isArray: true })
   activity!: WalletActivityNoticeDto[];

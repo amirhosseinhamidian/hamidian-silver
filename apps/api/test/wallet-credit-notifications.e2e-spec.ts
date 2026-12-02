@@ -9,16 +9,20 @@ import { seedReferralPurchase } from './support/referral-purchase';
 
 it('queues one transactional SMS on activation and retries without altering the activated credit', async () => {
   const { db, close } = await createIsolatedTestDatabase();
-  const config = new ConfigService();
+  const config = new ConfigService({
+    WALLET_ACTIVATION_SMS_ENABLED: true,
+    WALLET_EXPIRY_SMS_ENABLED: false,
+    KAVENEGAR_WALLET_ACTIVATION_TEMPLATE: 'hamidianwalletactivated',
+  });
   const wallet = new WalletLedgerService(db, config);
   const notifications = new WalletCreditNotificationsService(db, config);
-  const sendMessage = jest
+  const sendTemplate = jest
     .fn<() => Promise<void>>()
     .mockRejectedValueOnce(new Error('Provider unavailable'))
     .mockResolvedValue(undefined);
   const worker = new NotificationOutboxWorker(
     db,
-    { sendOtp: async () => undefined, sendMessage },
+    { sendOtp: async () => undefined, sendTemplate },
     config,
     notifications,
   );
@@ -99,7 +103,7 @@ it('queues one transactional SMS on activation and retries without altering the 
       attempts: 1,
       lastError: 'WALLET_SMS_PHONE_UNAVAILABLE',
     });
-    expect(sendMessage).not.toHaveBeenCalled();
+    expect(sendTemplate).not.toHaveBeenCalled();
     await db.user.update({ where: { id: user.id }, data: { phoneVerifiedAt: new Date() } });
     await db.notificationOutboxEvent.update({
       where: { id: event.id },
@@ -142,16 +146,12 @@ it('queues one transactional SMS on activation and retries without altering the 
       status: 'SENT',
       attempts: 3,
     });
-    expect(sendMessage).toHaveBeenCalledTimes(2);
-    const expiryDate = expiresAt.toLocaleDateString('fa-IR', {
-      timeZone: 'Asia/Tehran',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    expect(sendMessage).toHaveBeenLastCalledWith({
+    expect(sendTemplate).toHaveBeenCalledTimes(2);
+    expect(sendTemplate).toHaveBeenLastCalledWith({
       phone: user.phone,
-      text: `گالری حمیدیان\nاعتبار ۲۵٬۰۰۰ تومان فعال شد.\nتاریخ انقضا ${expiryDate}.`,
+      template: 'hamidianwalletactivated',
+      token: '25000',
+      token10: expect.stringMatching(/^[۰-۹]+ [^ ]+ [۰-۹]+ ساعت [۰-۹]{2}:[۰-۹]{2}$/u),
     });
     const referralCredit = await wallet.grant({
       userId: user.id,
@@ -200,7 +200,7 @@ it('queues one transactional SMS on activation and retries without altering the 
       lastError: 'WALLET_SMS_DISABLED',
     });
     await expect(notifications.customer(user.id)).resolves.toMatchObject({ expiryReminder: null });
-    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendTemplate).toHaveBeenCalledTimes(2);
 
     async function activateExtraCredit() {
       const credit = await wallet.grant({
@@ -236,7 +236,157 @@ it('queues one transactional SMS on activation and retries without altering the 
     ).resolves.toBeNull();
     await expect(wallet.balance(user.id)).resolves.toMatchObject({ availableToman: 42_000 });
     await expect(notifications.customer(user.id)).resolves.toMatchObject({ smsAvailable: false });
-    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendTemplate).toHaveBeenCalledTimes(2);
+  } finally {
+    await close();
+  }
+}, 120_000);
+
+it('queues expiry SMS once per credit deadline and sends only current spendable credit with consent', async () => {
+  const { db, close } = await createIsolatedTestDatabase();
+  const config = new ConfigService({
+    WALLET_ACTIVATION_SMS_ENABLED: false,
+    WALLET_EXPIRY_SMS_ENABLED: true,
+    KAVENEGAR_WALLET_EXPIRY_TEMPLATE: 'hamidianwalletexpiry',
+  });
+  const wallet = new WalletLedgerService(db, config);
+  const notifications = new WalletCreditNotificationsService(db, config);
+  const sendTemplate = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+  const worker = new NotificationOutboxWorker(
+    db,
+    { sendOtp: async () => undefined, sendTemplate },
+    config,
+    notifications,
+  );
+  try {
+    const user = await db.user.create({
+      data: { phone: '+989120115002', phoneVerifiedAt: new Date() },
+    });
+    const days = 86_400_000;
+    const effectiveAt = new Date(Date.now() - days);
+    const policy = await db.rewardPolicyVersion.create({
+      data: {
+        requestId: randomUUID(),
+        createdById: user.id,
+        publishedById: user.id,
+        publishedAt: effectiveAt,
+        effectiveAt,
+        definition: { enabled: true },
+      },
+    });
+    const settings = await notifications.settings();
+    const preferences = { activationSmsEnabled: false, expiryInAppEnabled: false };
+    const events = () =>
+      db.notificationOutboxEvent.findMany({ where: { type: 'WALLET_CREDIT_EXPIRING' } });
+
+    async function activateCredit(afterDays: number) {
+      const order = await seedReferralPurchase(db, user.id);
+      const grant = await wallet.grant({
+        userId: user.id,
+        orderId: order.id,
+        source: 'PURCHASE',
+        sourceKey: randomUUID(),
+        policyVersion: policy.version,
+        amountToman: 30_000,
+        expiresAt: new Date(Date.now() + afterDays * days),
+        idempotencyKey: randomUUID(),
+      });
+      const { lotId } = grant.movements[0];
+      await wallet.activate({ userId: user.id, lotId, idempotencyKey: randomUUID() });
+      return lotId;
+    }
+
+    const due = await activateCredit(2);
+    await activateCredit(9);
+    await notifications.updatePreferences(user.id, { ...preferences, expirySmsEnabled: true });
+    await worker.dispatchPending();
+    expect(await events()).toHaveLength(0);
+    await notifications.updateSettings({
+      expectedVersion: settings.version,
+      activationSmsEnabled: false,
+      activationIntervalMinutes: 0,
+      expiryInAppEnabled: true,
+      expiryNoticeDays: 7,
+      expiryUrgentDays: 1,
+      expirySmsEnabled: true,
+      expirySmsNoticeDays: 7,
+    });
+    await notifications.updatePreferences(user.id, { ...preferences, expirySmsEnabled: false });
+    await worker.dispatchPending();
+    expect(await events()).toHaveLength(0);
+    await expect(
+      notifications.updatePreferences(user.id, { ...preferences, expirySmsEnabled: true }),
+    ).resolves.toMatchObject({
+      expirySmsAvailable: true,
+      expirySmsNoticeDays: 7,
+      expiryReminder: null,
+    });
+
+    await Promise.all([
+      notifications.enqueueExpiryReminders(50),
+      notifications.enqueueExpiryReminders(50),
+    ]);
+    expect(await events()).toEqual([
+      expect.objectContaining({ aggregateId: due, status: 'PENDING' }),
+    ]);
+    await wallet.revokeGrant({
+      userId: user.id,
+      lotId: due,
+      amountToman: 5_000,
+      idempotencyKey: randomUUID(),
+    });
+    await worker.dispatchPending();
+    await worker.dispatchPending();
+    expect(await events()).toEqual([expect.objectContaining({ aggregateId: due, status: 'SENT' })]);
+    expect(sendTemplate).toHaveBeenCalledTimes(1);
+    expect(sendTemplate).toHaveBeenLastCalledWith({
+      phone: user.phone,
+      template: 'hamidianwalletexpiry',
+      token: '25000',
+      token10: expect.stringMatching(/^[۰-۹]+ [^ ]+ [۰-۹]+ ساعت [۰-۹]{2}:[۰-۹]{2}$/u),
+    });
+
+    const optedOut = await activateCredit(3);
+    await notifications.enqueueExpiryReminders(50);
+    await notifications.updatePreferences(user.id, { ...preferences, expirySmsEnabled: false });
+    await worker.dispatchPending();
+    expect(await events()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          aggregateId: optedOut,
+          status: 'SKIPPED',
+          lastError: 'WALLET_SMS_DISABLED',
+        }),
+      ]),
+    );
+    expect(sendTemplate).toHaveBeenCalledTimes(1);
+
+    await notifications.updatePreferences(user.id, { ...preferences, expirySmsEnabled: true });
+    const extended = await activateCredit(3);
+    await notifications.enqueueExpiryReminders(50);
+    const { expiresAt: originalExpiry } = await db.walletLot.findUniqueOrThrow({
+      where: { id: extended },
+      select: { expiresAt: true },
+    });
+    const actor = await db.user.create({ data: { phone: '+989120115003' } });
+    await wallet.extendExpiry(user.id, actor.id, {
+      lotId: extended,
+      requestId: randomUUID(),
+      reason: 'تمدید آزمایشی اعتبار',
+      expectedExpiresAt: originalExpiry!.toISOString(),
+      expiresAt: new Date(Date.now() + 10 * days).toISOString(),
+    });
+    await worker.dispatchPending();
+    expect(await events()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          aggregateId: extended,
+          status: 'SKIPPED',
+          lastError: 'WALLET_SMS_CREDIT_UNAVAILABLE',
+        }),
+      ]),
+    );
+    expect(sendTemplate).toHaveBeenCalledTimes(1);
   } finally {
     await close();
   }

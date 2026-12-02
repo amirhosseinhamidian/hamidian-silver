@@ -90,6 +90,12 @@ export class NotificationOutboxWorker {
     this.running = true;
 
     try {
+      try {
+        await this.walletNotifications?.enqueueExpiryReminders(this.batchSize);
+      } catch {
+        this.logger.error('Wallet expiry reminder scheduling failed.');
+      }
+
       const now = new Date();
       const staleBefore = new Date(now.getTime() - this.staleMs);
       const events = await this.prisma.notificationOutboxEvent.findMany({
@@ -203,11 +209,13 @@ export class NotificationOutboxWorker {
           continue;
         }
 
-        const isWalletCredit = event.type === NotificationOutboxEventType.WALLET_CREDIT_ACTIVATED;
+        const isWalletCredit =
+          event.type === NotificationOutboxEventType.WALLET_CREDIT_ACTIVATED ||
+          event.type === NotificationOutboxEventType.WALLET_CREDIT_EXPIRING;
         let message: SendSmsMessage | SendSmsTemplateMessage | null;
         try {
           if (isWalletCredit) {
-            if (!this.walletNotifications || !this.smsSender.sendMessage) {
+            if (!this.walletNotifications || !this.smsSender.sendTemplate) {
               throw new Error('WALLET_SMS_PROVIDER_UNAVAILABLE');
             }
             message = await this.walletNotifications.prepareDispatch(event, claimedAt);
@@ -575,6 +583,7 @@ export class NotificationOutboxWorker {
       case NotificationOutboxEventType.STOCK_AVAILABLE:
         throw new Error('Stock notification event has an invalid aggregate type.');
       case NotificationOutboxEventType.WALLET_CREDIT_ACTIVATED:
+      case NotificationOutboxEventType.WALLET_CREDIT_EXPIRING:
         throw new Error('Wallet notification requires the wallet dispatch path.');
     }
   }

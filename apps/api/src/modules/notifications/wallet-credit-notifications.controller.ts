@@ -51,6 +51,8 @@ export class WalletCreditNotificationsController {
     const fields = {
       activationSmsEnabled: 'پیامک فعال‌سازی',
       activationIntervalMinutes: 'فاصلهٔ ارسال',
+      expirySmsEnabled: 'پیامک یادآوری انقضا',
+      expirySmsNoticeDays: 'بازهٔ پیامک یادآوری انقضا',
       expiryInAppEnabled: 'یادآوری انقضا در کیف پول',
       expiryNoticeDays: 'بازهٔ یادآوری انقضا',
       expiryUrgentDays: 'بازهٔ هشدار فوری',

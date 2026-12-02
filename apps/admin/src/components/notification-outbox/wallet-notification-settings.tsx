@@ -14,6 +14,11 @@ export type WalletNotificationSettings = {
   expiryNoticeDays: number;
   expiryUrgentDays: number;
   activationSmsPreview: string;
+  activationTemplateAvailable: boolean;
+  expiryTemplateAvailable: boolean;
+  expirySmsEnabled: boolean;
+  expirySmsNoticeDays: number;
+  expirySmsPreview: string;
 };
 
 export function WalletNotificationSettingsForm({
@@ -46,6 +51,8 @@ export function WalletNotificationSettingsForm({
           expectedVersion: settings.version,
           activationSmsEnabled: form.has('activationSmsEnabled'),
           activationIntervalMinutes: Number(form.get('activationIntervalMinutes')),
+          expirySmsEnabled: form.has('expirySmsEnabled'),
+          expirySmsNoticeDays: Number(form.get('expirySmsNoticeDays')),
           expiryInAppEnabled: form.has('expiryInAppEnabled'),
           expiryNoticeDays,
           expiryUrgentDays,
@@ -72,7 +79,7 @@ export function WalletNotificationSettingsForm({
   };
   return (
     <form onSubmit={save} className="space-y-4">
-      <fieldset disabled={!canWrite || saving} className="space-y-4">
+      <fieldset key={settings.version} disabled={!canWrite || saving} className="space-y-4">
         <Card title="پیامک فعال‌سازی اعتبار">
           <div className="space-y-3 text-sm">
             <blockquote className="whitespace-pre-line rounded border border-[var(--admin-color-border)] p-3">
@@ -83,12 +90,16 @@ export function WalletNotificationSettingsForm({
                 name="activationSmsEnabled"
                 type="checkbox"
                 defaultChecked={settings.activationSmsEnabled}
+                disabled={!settings.activationTemplateAvailable}
               />
               تأیید متن و فعال‌کردن ارسال برای مشتریان داوطلب
             </label>
+            {!settings.activationTemplateAvailable && (
+              <p>شناسهٔ الگوی فعال‌سازی هنوز در تنظیمات سرویس ثبت نشده است.</p>
+            )}
             <FormField
               id="activationIntervalMinutes"
-              label="حداقل فاصلهٔ ارسال برای هر مشتری (دقیقه)"
+              label="حداقل فاصله بین پیامک‌های کیف پول برای هر مشتری (دقیقه)"
               required
             >
               {(props) => (
@@ -105,12 +116,40 @@ export function WalletNotificationSettingsForm({
             </FormField>
           </div>
         </Card>
+        <Card title="پیامک یادآوری انقضا">
+          <div className="space-y-3 text-sm">
+            <blockquote className="whitespace-pre-line rounded border border-[var(--admin-color-border)] p-3">
+              {settings.expirySmsPreview}
+            </blockquote>
+            <label className="flex items-center gap-2">
+              <input
+                name="expirySmsEnabled"
+                type="checkbox"
+                defaultChecked={settings.expirySmsEnabled}
+                disabled={!settings.expiryTemplateAvailable}
+              />
+              تأیید متن و فعال‌کردن پیامک انقضا برای مشتریان داوطلب
+            </label>
+            {!settings.expiryTemplateAvailable && (
+              <p>شناسهٔ الگوی انقضا هنوز در تنظیمات سرویس ثبت نشده است.</p>
+            )}
+            <FormField id="expirySmsNoticeDays" label="شروع ارسال پیامک (روز مانده)" required>
+              {(props) => (
+                <Input
+                  {...props}
+                  name="expirySmsNoticeDays"
+                  type="number"
+                  min={1}
+                  max={90}
+                  defaultValue={settings.expirySmsNoticeDays}
+                  required
+                />
+              )}
+            </FormField>
+          </div>
+        </Card>
         <Card title="یادآوری انقضا در کیف پول">
           <div className="space-y-3 text-sm">
-            <p className="text-[var(--admin-color-muted)]">
-              یادآوری انقضا داخل فروشگاه نمایش داده می‌شود. تنظیم ارسال تراکنشی بالا برای فعال‌شدن
-              اعتبار است.
-            </p>
             <label className="flex items-center gap-2">
               <input
                 name="expiryInAppEnabled"
