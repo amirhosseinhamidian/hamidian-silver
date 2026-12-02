@@ -12,6 +12,7 @@ import { GrowthCreditIssuanceService } from '../src/modules/wallet/growth-credit
 import { PurchaseRewardWorker } from '../src/modules/wallet/purchase-reward.worker';
 import { WalletCheckoutService } from '../src/modules/wallet/wallet-checkout.service';
 import { WalletLedgerService } from '../src/modules/wallet/wallet-ledger.service';
+import { WalletMaintenanceService } from '../src/modules/wallet/wallet-maintenance.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 const minute = 60_000;
@@ -85,7 +86,7 @@ it('keeps payments committed across worker failure and issues and activates each
         publishedById: buyer.id,
         definition: {
           enabled: true,
-          expiryDays: 30,
+          expiryDays: 1,
           redemptionBands: [],
           grantEligibility: eligibility,
           redemptionEligibility: eligibility,
@@ -149,6 +150,9 @@ it('keeps payments committed across worker failure and issues and activates each
     const shadow = await issuance.setMode('SHADOW', original.version);
     await expect(issuance.setMode('LIVE', original.version)).rejects.toMatchObject({ status: 409 });
     const initial = [await register(), await register(product.variants[1].id)];
+    await expect(orders.getMyOrder(buyer.id, initial[0].id)).resolves.not.toHaveProperty(
+      'purchaseReward',
+    );
     await Promise.all(initial.map(({ id }) => pay(id)));
     await worker.tick();
     const jobs = await db.purchaseRewardJob.findMany({
@@ -156,6 +160,9 @@ it('keeps payments committed across worker failure and issues and activates each
       orderBy: { sequence: 'asc' },
     });
     expect(jobs.map(({ status }) => status)).toEqual(['PENDING', 'PENDING']);
+    await expect(orders.getMyOrder(buyer.id, initial[0].id)).resolves.toMatchObject({
+      purchaseReward: { status: 'PROCESSING', amountToman: null },
+    });
     await expect(
       db.payment.count({ where: { orderId: { in: initial.map(({ id }) => id) }, status: 'PAID' } }),
     ).resolves.toBe(2);
@@ -200,7 +207,12 @@ it('keeps payments committed across worker failure and issues and activates each
       {
         status: 'WAITING',
         policyVersion: policy.version,
-        calculation: { ruleCode: 'first', grantedToman: 3_000, activationDelayDays: 7 },
+        calculation: {
+          ruleCode: 'first',
+          grantedToman: 3_000,
+          activationDelayDays: 7,
+          expiryDays: 1,
+        },
       },
       {
         status: 'WAITING',
@@ -212,6 +224,16 @@ it('keeps payments committed across worker failure and issues and activates each
       availableToman: 0,
       pendingToman: 7_000,
     });
+    const pending = await db.walletLot.findFirstOrThrow({
+      where: { orderId: jobs[0].orderId, source: 'PURCHASE' },
+    });
+    expect(pending.expiresAt).toBeNull();
+    await expect(orders.getMyOrder(buyer.id, jobs[0].orderId)).resolves.toMatchObject({
+      purchaseReward: { status: 'PENDING', amountToman: 3_000, activationDelayDays: 7 },
+    });
+    await expect(
+      new WalletMaintenanceService(db, ledger, checkout).expireBatch(),
+    ).resolves.toMatchObject({ expired: 0 });
 
     const deliveredAt = new Date(+restartedAt + minute);
     const first = await db.order.update({
@@ -244,6 +266,12 @@ it('keeps payments committed across worker failure and issues and activates each
     await expect(ledger.balance(buyer.id)).resolves.toMatchObject({
       availableToman: 1_500,
       pendingToman: 0,
+    });
+    const activated = await db.walletLot.findUniqueOrThrow({ where: { id: pending.id } });
+    expect(activated.activatedAt).not.toBeNull();
+    expect(activated.expiresAt?.getTime()).toBe(activated.activatedAt!.getTime() + day);
+    await expect(orders.getMyOrder(buyer.id, jobs[0].orderId)).resolves.toMatchObject({
+      purchaseReward: { status: 'ISSUED', amountToman: 1_500, activationDelayDays: 7 },
     });
     await expect(
       db.walletOperation.count({ where: { userId: buyer.id, kind: 'ACTIVATE' } }),

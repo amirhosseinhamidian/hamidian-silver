@@ -115,7 +115,7 @@ function apiOrigin(): string {
 
 async function forwardAuthenticatedResponse(
   path: string,
-  accessToken: string,
+  accessToken: string | null,
   init: RequestInit = {},
 ): Promise<Response> {
   const response = await fetch(`${apiOrigin()}${path}`, {
@@ -123,7 +123,7 @@ async function forwardAuthenticatedResponse(
     cache: 'no-store',
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${accessToken}`,
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...init.headers,
     },
   });
@@ -137,9 +137,32 @@ async function forwardAuthenticatedResponse(
   });
 }
 
+export async function forwardPurchaseRewardEstimate(request: Request) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) {
+    return Response.json(null, { status: 415, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const token = await getSessionToken();
+  try {
+    const init = {
+      method: 'POST',
+      body: await request.text(),
+      headers: { 'Content-Type': 'application/json' },
+      signal: request.signal,
+    };
+    const path = '/api/v1/orders/purchase-reward-estimate';
+    if (token) {
+      const personalized = await forwardAuthenticatedResponse(path, token, init);
+      if (personalized.status !== 401) return personalized;
+    }
+    return await forwardAuthenticatedResponse(`${path}/public`, null, init);
+  } catch {
+    return Response.json(null, { status: 502, headers: { 'Cache-Control': 'no-store' } });
+  }
+}
+
 export async function forwardWalletRequest(
   request: Request,
-  resource: 'balance' | 'ledger' | 'estimate' | 'notifications',
+  resource: 'balance' | 'ledger' | 'estimate' | 'notifications' | 'club-terms',
 ) {
   const accessToken = await getSessionToken();
   if (!accessToken) {
@@ -153,7 +176,9 @@ export async function forwardWalletRequest(
         ? `/api/v1/wallet/ledger?page=${encodeURIComponent(page)}`
         : resource === 'notifications'
           ? '/api/v1/notifications/wallet'
-          : '/api/v1/wallet';
+          : resource === 'club-terms'
+            ? '/api/v1/wallet/club-terms'
+            : '/api/v1/wallet';
   try {
     const method =
       resource === 'estimate'

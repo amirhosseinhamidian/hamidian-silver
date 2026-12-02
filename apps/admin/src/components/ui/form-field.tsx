@@ -15,6 +15,7 @@ type FormFieldProps = Readonly<{
   error?: ReactNode;
   required?: boolean;
   className?: string;
+  labelClassName?: string;
   children: (controlProps: FormFieldControlProps) => ReactNode;
 }>;
 
@@ -25,6 +26,7 @@ export function FormField({
   error,
   required = false,
   className,
+  labelClassName,
   children,
 }: FormFieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
@@ -33,7 +35,10 @@ export function FormField({
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-xs font-semibold text-[var(--admin-color-muted)]">
+      <label
+        htmlFor={id}
+        className={cn('text-xs font-semibold text-[var(--admin-color-muted)]', labelClassName)}
+      >
         {label}
         {required ? (
           <span aria-hidden="true" className="text-[var(--admin-color-danger)]">

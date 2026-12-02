@@ -18,6 +18,8 @@ import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { PurchaseRewardWorker } from './purchase-reward.worker';
 import { WalletLedgerQueryDto } from './dto/wallet.dto';
+import { IssuanceQueuePageDto, IssuanceQueueQueryDto } from './dto/issuance-queue.dto';
+import { IssuanceQueueService } from './issuance-queue.service';
 
 class PurchaseRewardJobCountDto {
   @ApiProperty({ enum: PurchaseRewardJobStatus })
@@ -84,7 +86,18 @@ class RewardReviewHoldDto {
 
 @Controller({ path: 'wallet/admin/purchase-reward-jobs', version: '1' })
 export class PurchaseRewardJobsController {
-  constructor(private readonly worker: PurchaseRewardWorker) {}
+  constructor(
+    private readonly worker: PurchaseRewardWorker,
+    private readonly issuance: IssuanceQueueService,
+  ) {}
+
+  @Get('issuance-queue')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
+  @ApiOkResponse({ type: IssuanceQueuePageDto })
+  issuanceQueue(@Query() query: IssuanceQueueQueryDto) {
+    return this.issuance.report(query);
+  }
 
   @Get()
   @Header('Cache-Control', 'private, no-store')

@@ -1,19 +1,30 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
 import { Input } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Select } from '@/components/ui/select';
+import { useCampaignSelection } from '@/lib/campaigns/campaign-selection';
 import { formatCalendarDay, readCalendarValue } from '@/lib/presentation/dual-calendar';
 import {
+  formatAdminDateTime,
   formatAdminInteger,
   parseAdminWholeToman,
   toAsciiDigits,
 } from '@/lib/presentation/formatters';
 import { readReferralText, referralInstant } from '@/lib/reward-policies/referral-reward-policy';
+import { ReferralScopeField } from '@/components/referral-policies/referral-scope-field';
+import { SimulationBasketItems } from './policy-simulation-items';
+import {
+  SimulationCustomerPicker,
+  type SimulationCustomer,
+  type SimulationCustomerContext,
+} from './policy-simulation-customer';
 
 const usages = {
   customerRewardsToman: 'پاداش قبلی مشتری در دوره',
@@ -41,7 +52,8 @@ export function ScenarioInput({
   defaultValue,
   optional = false,
   maximum,
-  list,
+  value,
+  onValueChange,
 }: {
   name: string;
   label: string;
@@ -49,7 +61,8 @@ export function ScenarioInput({
   defaultValue?: string | number;
   optional?: boolean;
   maximum?: number;
-  list?: string;
+  value?: string;
+  onValueChange?: (value: string) => void;
 }) {
   return (
     <FormField id={name} label={label} required={!optional}>
@@ -70,7 +83,10 @@ export function ScenarioInput({
             defaultValue={defaultValue}
             required={!optional}
             maxLength={maximum}
-            list={list}
+            value={value}
+            onChange={
+              onValueChange ? (event) => onValueChange(event.currentTarget.value) : undefined
+            }
           />
         )
       }
@@ -100,22 +116,31 @@ function readCount(data: FormData, name: string, label: string, cap?: number) {
 }
 
 export function readBasketScenario(data: FormData) {
+  if (data.has('customerContextUnavailable'))
+    throw new Error('ابتدا دریافت داده‌های مشتری را کامل کنید یا مشتری فرضی را انتخاب کنید.');
   const date = readCalendarValue(readReferralText(data, 'occurredAt'), 'date-time');
   if (!date) throw new Error('تاریخ و ساعت نمونه را وارد کنید.');
   const occurredAt = referralInstant(`${formatCalendarDay(date.day, 'gregory')}T${date.time}`);
   const rows = data.getAll('basketRow').map(String);
+  if (!rows.length) throw new Error('دست‌کم یک محصول به سبد اضافه کنید.');
+  const lines = new Set<string>();
   const campaignId = readReferralText(data, 'campaignId');
   const referralVersion = readReferralText(data, 'referralVersion');
   const riskVersion = readReferralText(data, 'riskVersion');
   return {
     occurredAt,
-    items: rows.map((row) => {
+    items: rows.map((row, index) => {
+      const productSlug = readReferralText(data, `product-${row}`);
+      if (!productSlug)
+        throw new Error(`کالای ردیف ${formatAdminInteger(index + 1)} را انتخاب کنید.`);
       const variantSku = readReferralText(data, `sku-${row}`);
-      return {
-        productSlug: readReferralText(data, `product-${row}`),
-        ...(variantSku ? { variantSku } : {}),
-        quantity: readCount(data, `quantity-${row}`, 'تعداد کالا', 100),
-      };
+      const lineKey = JSON.stringify([productSlug, variantSku]);
+      if (lines.has(lineKey))
+        throw new Error('ردیف‌های تکراری کالا و مدل را در یک ردیف ادغام کنید.');
+      lines.add(lineKey);
+      const quantity = readCount(data, `quantity-${row}`, 'تعداد کالا', 100);
+      if (!quantity) throw new Error('تعداد هر کالا باید حداقل یک باشد.');
+      return { productSlug, ...(variantSku ? { variantSku } : {}), quantity };
     }),
     outcome: readReferralText(data, 'outcome'),
     previousCompletedPurchases: readCount(data, 'previous', 'تعداد خریدهای قبلی', 9999),
@@ -177,177 +202,267 @@ export function readBasketScenario(data: FormData) {
   };
 }
 
-export function BasketScenarioFields() {
-  const [items, setItems] = useState([0]);
+const referralStatusLabels = {
+  NONE: 'بدون معرفی',
+  REGISTERED: 'ثبت‌شده',
+  PAID: 'پرداخت ثبت‌شده',
+  EXPIRED: 'منقضی‌شده',
+} satisfies Record<SimulationCustomerContext['referralStatus'], string>;
+
+const grid = 'grid gap-3 sm:grid-cols-2 2xl:grid-cols-3';
+
+export function BasketScenarioFields({
+  defaultOccurredAt,
+  versionFields,
+  referralVersions,
+  activeReferralVersion,
+}: {
+  defaultOccurredAt: string;
+  versionFields: ReactNode;
+  referralVersions: readonly { value: string; label: string }[];
+  activeReferralVersion?: number | null;
+}) {
+  const [customer, setCustomer] = useState<SimulationCustomer | null>(null);
   const [rules, setRules] = useState<number[]>([]);
-  const nextItem = useRef(1);
-  const nextRule = useRef(1);
-  const grid = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3';
+  const nextRule = useRef(0);
+  const customerContext = useCampaignSelection<SimulationCustomerContext>(
+    customer ? '/api/reward-policies/customers/simulation-context' : null,
+    0,
+    customer ? JSON.stringify({ userId: customer.id }) : undefined,
+  );
+  const snapshot = customerContext.data;
+  const snapshotKey = snapshot ? `${customer?.id}:${snapshot.asOf}` : 'sample';
+  const initialReferralVersion =
+    snapshot?.referralStatus === 'REGISTERED'
+      ? (snapshot.referralVersion ?? activeReferralVersion ?? '')
+      : '';
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <div className={grid}>
-        <DualCalendarPicker name="occurredAt" label="زمان نمونه به وقت تهران" required />
-        <FormField id="outcome" label="نتیجهٔ فرضی سفارش">
-          {(props) => (
-            <Select
-              {...props}
-              name="outcome"
-              defaultValue="PAID"
-              options={[
-                { value: 'PAID', label: 'پرداخت قطعی' },
-                { value: 'UNPAID', label: 'در انتظار پرداخت' },
-                { value: 'CANCELLED', label: 'لغوشده' },
-                { value: 'FULLY_RETURNED', label: 'مرجوعی کامل' },
-              ]}
-            />
-          )}
-        </FormField>
-        <ScenarioInput
-          name="previous"
-          label="تعداد خریدهای تکمیل‌شدهٔ قبلی"
-          defaultValue="۰"
-          maximum={4}
+        <SimulationCustomerPicker customer={customer} onChange={setCustomer} />
+        <DualCalendarPicker
+          name="occurredAt"
+          label="زمان سناریو (تهران)"
+          defaultValue={defaultOccurredAt}
+          required
         />
+        {versionFields}
       </div>
-      <fieldset className="space-y-3">
-        <legend className="mb-2 font-bold">اقلام سبد</legend>
-        <p className="text-sm text-[var(--admin-color-muted)]">
-          اسلاگ کالا را از انتهای نشانی آن بردارید. با خالی گذاشتن SKU، قیمت پیش‌فرض کالا محاسبه
-          می‌شود.
-        </p>
-        {items.map((row, index) => (
-          <div
-            key={row}
-            className="space-y-2 rounded-lg border border-[var(--admin-color-border)] p-3"
-          >
-            <input type="hidden" name="basketRow" value={row} />
-            <div className={grid}>
-              <ScenarioInput
-                name={`product-${row}`}
-                label={`اسلاگ کالای ${formatAdminInteger(index + 1)}`}
-                maximum={220}
-              />
-              <ScenarioInput name={`sku-${row}`} label="SKU واریانت" maximum={100} optional />
-              <ScenarioInput name={`quantity-${row}`} label="تعداد" defaultValue="۱" maximum={3} />
-            </div>
-            {items.length > 1 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setItems(items.filter((id) => id !== row))}
-              >
-                حذف کالای {formatAdminInteger(index + 1)}
+      <SimulationBasketItems />
+      {customer && (
+        <div className="text-xs leading-6 text-[var(--admin-color-muted)]">
+          {snapshot ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p>
+                ارقام از وضعیت جاری مشتری در {formatAdminDateTime(snapshot.asOf)} آمده‌اند. برای
+                تاریخ یا شرایط فرضی می‌توانید آن‌ها را ویرایش کنید.
+              </p>
+              <Button size="sm" variant="outline" onClick={customerContext.retry}>
+                به‌روزرسانی وضعیت مشتری
               </Button>
-            )}
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={items.length >= 20}
-          onClick={() => {
-            const id = nextItem.current++;
-            setItems([...items, id]);
-          }}
-        >
-          افزودن کالا
-        </Button>
-      </fieldset>
-      <div className={grid}>
-        <ScenarioInput name="shipping" label="هزینهٔ ارسال (تومان)" money defaultValue="۰" />
-        <ScenarioInput name="credit" label="ماندهٔ قابل مصرف (تومان)" money defaultValue="۰" />
-        <ScenarioInput name="campaignId" label="شناسهٔ کمپین" maximum={36} optional />
-        <label className="flex items-center gap-2 text-sm">
-          <input name="couponApplied" type="checkbox" /> سناریوی استفاده از کوپن کمپین
-        </label>
+            </div>
+          ) : (
+            <input type="hidden" name="customerContextUnavailable" value="1" />
+          )}
+          {customerContext.loading && <p role="status">در حال دریافت وضعیت مشتری…</p>}
+          {customerContext.failed && (
+            <Alert tone="danger">
+              دریافت وضعیت مشتری انجام نشد.{' '}
+              <Button size="sm" variant="outline" onClick={customerContext.retry}>
+                تلاش دوباره
+              </Button>
+            </Alert>
+          )}
+        </div>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" key={snapshotKey}>
+        <div className="min-w-0 rounded-lg bg-[var(--admin-color-surface-subtle)] p-3">
+          <ScenarioInput
+            name="credit"
+            label="ماندهٔ قابل مصرف (تومان)"
+            money
+            defaultValue={Math.min(snapshot?.availableCreditToman ?? 0, 2_147_483_647)}
+          />
+        </div>
+        <div className="min-w-0 rounded-lg bg-[var(--admin-color-surface-subtle)] p-3">
+          <ScenarioInput
+            name="previous"
+            label="خریدهای تکمیل‌شدهٔ قبلی"
+            defaultValue={Math.min(snapshot?.previousCompletedPurchases ?? 0, 9999)}
+            maximum={4}
+          />
+        </div>
+        <div className="min-w-0 space-y-2 rounded-lg bg-[var(--admin-color-surface-subtle)] p-3">
+          <p className="text-xs font-semibold text-[var(--admin-color-muted)]">وضعیت معرفی</p>
+          <Badge tone={snapshot?.referralStatus === 'REGISTERED' ? 'success' : 'neutral'}>
+            {customer
+              ? snapshot
+                ? referralStatusLabels[snapshot.referralStatus]
+                : 'در دسترس نیست'
+              : 'سناریوی فرضی'}
+          </Badge>
+        </div>
       </div>
-      <details className="space-y-3 rounded-lg border border-[var(--admin-color-border)] p-3">
-        <summary className="cursor-pointer font-semibold">مصرف قبلی سقف‌های مالی</summary>
-        <div className={grid}>
+      <details className="rounded-lg border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)]">
+        <summary className="cursor-pointer rounded-t-lg bg-[var(--admin-color-info-soft)] px-4 py-3 font-bold">
+          تنظیمات پیشرفته
+        </summary>
+        <div className="space-y-3 p-3 sm:p-4">
+          <div className={grid}>
+            <ScenarioInput name="shipping" label="هزینهٔ ارسال (تومان)" money defaultValue="۰" />
+            <ReferralScopeField name="campaignId" label="کمپین نمونه" kind="campaign" max={1} />
+            <FormField id="outcome" label="نتیجهٔ فرضی سفارش">
+              {(props) => (
+                <Select
+                  {...props}
+                  name="outcome"
+                  defaultValue="PAID"
+                  options={[
+                    { value: 'PAID', label: 'پرداخت قطعی' },
+                    { value: 'UNPAID', label: 'در انتظار پرداخت' },
+                    { value: 'CANCELLED', label: 'لغوشده' },
+                    { value: 'FULLY_RETURNED', label: 'مرجوعی کامل' },
+                  ]}
+                />
+              )}
+            </FormField>
+          </div>
           <label className="flex items-center gap-2 text-sm">
-            <input name="hadPriorPaidOrder" type="checkbox" /> سابقهٔ پرداخت دارد، حتی اگر خرید کامل
-            مرجوع شده است
+            <input name="couponApplied" type="checkbox" /> سناریوی استفاده از کوپن کمپین
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input name="promotionPreviouslyRedeemed" type="checkbox" /> خریدار قبلاً از این پیشنهاد
-            استفاده کرده است
-          </label>
-          {Object.entries(usages).map(([key, label]) => (
-            <ScenarioInput key={key} name={key} label={label + ' (تومان)'} money defaultValue="۰" />
-          ))}
-        </div>
-      </details>
-      <details className="space-y-3 rounded-lg border border-[var(--admin-color-border)] p-3">
-        <summary className="cursor-pointer font-semibold">معرفی و سیگنال‌های ریسک</summary>
-        <p className="text-sm text-[var(--admin-color-muted)]">
-          با وارد کردن نسخهٔ سیاست معرفی، اعتبار هر دو طرف محاسبه می‌شود. نسخهٔ خالی ریسک، آخرین
-          سیاست ریسک را به کار می‌گیرد.
-        </p>
-        <div className={grid}>
-          <ScenarioInput name="referralVersion" label="نسخهٔ سیاست معرفی" optional />
-          <ScenarioInput name="riskVersion" label="نسخهٔ سیاست ریسک" optional />
-          <ScenarioInput name="claimAge" label="روز گذشته از ثبت معرفی" defaultValue="۰" />
-          <ScenarioInput
-            name="referralCommitted"
-            label="تعهد قبلی برنامهٔ معرفی (تومان)"
-            money
-            defaultValue="۰"
-          />
-          <ScenarioInput
-            name="referrerIncentives"
-            label="مشوق‌های قبلی معرف در دوره (تومان)"
-            money
-            defaultValue="۰"
-          />
-          <label className="flex items-center gap-2 text-sm">
-            <input name="referrerPurchased" type="checkbox" /> معرف قبلاً خرید موفق داشته است
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input name="delivered" type="checkbox" /> سفارش به خریدار تحویل شده است
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input name="returnPending" type="checkbox" /> درخواست مرجوعی باز دارد
-          </label>
-        </div>
-        {rules.map((id) => (
-          <div key={id} className={grid}>
-            <input type="hidden" name="usageRow" value={id} />
-            <ScenarioInput name={`rule-${id}`} label="کد قانون معرفی" maximum={40} />
-            <ScenarioInput name={`uses-${id}`} label="دفعات قبلی" defaultValue="۰" />
-            <ScenarioInput
-              name={`committed-${id}`}
-              label="تعهد قبلی قانون (تومان)"
-              money
-              defaultValue="۰"
-            />
+          <details className="space-y-3 rounded-lg border border-[var(--admin-color-border)] p-3">
+            <summary className="cursor-pointer font-semibold">مصرف قبلی سقف‌های مالی</summary>
+            <div className={grid}>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  key={snapshotKey}
+                  name="hadPriorPaidOrder"
+                  type="checkbox"
+                  defaultChecked={snapshot?.hadPriorPaidOrder}
+                />{' '}
+                سابقهٔ پرداخت دارد، حتی اگر خرید کامل مرجوع شده است
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input name="promotionPreviouslyRedeemed" type="checkbox" /> خریدار قبلاً از این
+                پیشنهاد استفاده کرده است
+              </label>
+              {Object.entries(usages).map(([key, label]) => (
+                <ScenarioInput
+                  key={snapshotKey + key}
+                  name={key}
+                  label={label + ' (تومان)'}
+                  money
+                  defaultValue={snapshot?.usage?.[key as keyof typeof usages] ?? 0}
+                />
+              ))}
+            </div>
+          </details>
+          <details className="space-y-3 rounded-lg border border-[var(--admin-color-border)] p-3">
+            <summary className="cursor-pointer font-semibold">معرفی و سیگنال‌های ریسک</summary>
+            <p className="text-sm text-[var(--admin-color-muted)]">
+              با وارد کردن نسخهٔ سیاست معرفی، اعتبار هر دو طرف محاسبه می‌شود. نسخهٔ خالی ریسک، آخرین
+              سیاست ریسک را به کار می‌گیرد.
+            </p>
+            <div className={grid}>
+              <FormField id="referralVersion" label="نسخهٔ سیاست معرفی">
+                {(control) => (
+                  <Select
+                    key={snapshotKey}
+                    {...control}
+                    name="referralVersion"
+                    defaultValue={String(initialReferralVersion)}
+                    options={[
+                      { value: '', label: 'معرفی در سناریو لحاظ نشود' },
+                      ...referralVersions,
+                      ...(snapshot?.referralVersion &&
+                      !referralVersions.some(
+                        ({ value }) => value === String(snapshot.referralVersion),
+                      )
+                        ? [
+                            {
+                              value: String(snapshot.referralVersion),
+                              label: `نسخهٔ ثبت‌شده ${formatAdminInteger(snapshot.referralVersion)}`,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
+              </FormField>
+              <ScenarioInput name="riskVersion" label="نسخهٔ سیاست ریسک" optional />
+              <ScenarioInput
+                key={snapshotKey}
+                name="claimAge"
+                label="روز گذشته از ثبت معرفی"
+                defaultValue={Math.min(snapshot?.referralAgeDays ?? 0, 3650)}
+              />
+              <ScenarioInput
+                name="referralCommitted"
+                label="تعهد قبلی برنامهٔ معرفی (تومان)"
+                money
+                defaultValue="۰"
+              />
+              <ScenarioInput
+                name="referrerIncentives"
+                label="مشوق‌های قبلی معرف در دوره (تومان)"
+                money
+                defaultValue="۰"
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  key={snapshotKey}
+                  name="referrerPurchased"
+                  type="checkbox"
+                  defaultChecked={snapshot?.referrerHasPurchased}
+                />{' '}
+                معرف قبلاً خرید موفق داشته است
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input name="delivered" type="checkbox" /> سفارش به خریدار تحویل شده است
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input name="returnPending" type="checkbox" /> درخواست مرجوعی باز دارد
+              </label>
+            </div>
+            {rules.map((id) => (
+              <div key={id} className={grid}>
+                <input type="hidden" name="usageRow" value={id} />
+                <ScenarioInput name={`rule-${id}`} label="کد قانون معرفی" maximum={40} />
+                <ScenarioInput name={`uses-${id}`} label="دفعات قبلی" defaultValue="۰" />
+                <ScenarioInput
+                  name={`committed-${id}`}
+                  label="تعهد قبلی قانون (تومان)"
+                  money
+                  defaultValue="۰"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRules(rules.filter((rule) => rule !== id))}
+                >
+                  حذف قانون نمونه
+                </Button>
+              </div>
+            ))}
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setRules(rules.filter((rule) => rule !== id))}
+              disabled={rules.length >= 30}
+              onClick={() => {
+                const id = nextRule.current++;
+                setRules([...rules, id]);
+              }}
             >
-              حذف قانون نمونه
+              افزودن مصرف قبلی یک قانون
             </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={rules.length >= 30}
-          onClick={() => {
-            const id = nextRule.current++;
-            setRules([...rules, id]);
-          }}
-        >
-          افزودن مصرف قبلی یک قانون
-        </Button>
-        <div className={grid}>
-          {Object.entries(riskLabels).map(([code, label]) => (
-            <ScenarioInput key={code} name={`risk-${code}`} label={label} optional />
-          ))}
+            <div className={grid}>
+              {Object.entries(riskLabels).map(([code, label]) => (
+                <ScenarioInput key={code} name={`risk-${code}`} label={label} optional />
+              ))}
+            </div>
+          </details>
         </div>
       </details>
     </div>

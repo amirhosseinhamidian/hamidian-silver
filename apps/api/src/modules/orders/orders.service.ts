@@ -41,6 +41,7 @@ import { allocateCheckoutDiscount } from '../wallet/wallet-checkout';
 import { quoteReferralCheckout } from '../referrals/referral-checkout';
 import { lockReferralBuyer } from '../referrals/referral-eligibility';
 import type { PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
+import type { CustomerPurchaseRewardDto } from './dto/customer-order-response.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CreateOrderAddressDto, CreateOrderDto, CreateOrderItemDto } from './dto/create-order.dto';
 import { AdminListOrdersQueryDto, ListOrdersQueryDto } from './dto/list-orders-query.dto';
@@ -210,6 +211,12 @@ const CUSTOMER_ORDER_LIST_SELECT = {
 const CUSTOMER_ORDER_DETAIL_SELECT = {
   ...CUSTOMER_ORDER_LIST_SELECT,
   customerNote: true,
+  purchaseRewardJob: { select: { status: true, calculation: true } },
+  walletRewardLots: {
+    where: { source: 'PURCHASE' },
+    take: 1,
+    select: { grantedToman: true, revokedToman: true, activatedAt: true },
+  },
   payment: {
     select: {
       status: true,
@@ -696,6 +703,27 @@ export class OrdersService {
     });
   }
 
+  async estimatePurchaseReward(userId: string | null, item: CreateOrderItemDto) {
+    if (!this.config?.get<boolean>('PURCHASE_REWARD_WORKER_ENABLED', false)) {
+      return { estimatedRewardToman: 0 };
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const {
+        lines: [line],
+      } = await this.preparePricingItems(tx, [{ ...item, quantity: 1 }]);
+      const now = new Date();
+      const promotion = await this.promotions?.apply(tx, [line], 0, now, null, userId ?? undefined);
+      const amount = await this.walletCheckout?.estimatePurchaseReward(
+        tx,
+        userId,
+        line,
+        promotion,
+        now,
+      );
+      return { estimatedRewardToman: amount ?? 0 };
+    });
+  }
+
   async quotePrice(userId: string, dto: CreateOrderDto) {
     if (dto.items.length > 100)
       throw new BadRequestException('A quote can contain up to 100 lines.');
@@ -716,7 +744,13 @@ export class OrdersService {
       }
       return {
         ...priced.totals,
-        ...(dto.useWalletCredit ? { walletUnavailableReason: priced.walletUnavailableReason } : {}),
+        ...(dto.useWalletCredit
+          ? {
+              walletUnavailableReason: priced.walletUnavailableReason,
+              walletMaximumToman: priced.walletMaximumToman,
+              walletRedemptionBaseToman: priced.walletRedemptionBaseToman,
+            }
+          : {}),
         ...createQuoteToken(
           this.quoteSecret(),
           priced.promotion?.campaignId ?? null,
@@ -841,6 +875,9 @@ export class OrdersService {
     usePromotions: boolean,
     reserveReferral = false,
   ) {
+    if (dto.walletRequestedToman != null && !dto.useWalletCredit) {
+      throw new BadRequestException('فعال‌کردن مصرف اعتبار برای تعیین مبلغ الزامی است.');
+    }
     const { preparedItems, lines, merchandiseTotalToman, platingTotalToman } =
       await this.preparePricingItems(tx, dto.items);
     const shippingSelection = await this.resolveShippingSelection(
@@ -892,6 +929,7 @@ export class OrdersService {
           beforeWallet.payableToman,
           promotion,
           discounts,
+          dto.walletRequestedToman,
         )
       : null;
     const wallet = walletPreview?.allocation ?? null;
@@ -933,6 +971,8 @@ export class OrdersService {
       referral,
       discounts,
       walletUnavailableReason: walletPreview ? walletPreview.reason : ('POLICY_DISABLED' as const),
+      walletMaximumToman: walletPreview?.maximumToman ?? 0,
+      walletRedemptionBaseToman: walletPreview?.redemptionBaseToman ?? 0,
     };
   }
 
@@ -1061,8 +1101,15 @@ export class OrdersService {
       shippingPricingModeSnapshot,
       shippingDeliveryTypeSnapshot,
       shippingCarrierLogoSnapshot,
+      purchaseRewardJob,
+      walletRewardLots,
       ...summary
-    } = order;
+    } = order as CustomerOrderListRecord & Partial<CustomerOrderDetailRecord>;
+    const purchaseReward = this.customerPurchaseReward(
+      order,
+      purchaseRewardJob,
+      walletRewardLots?.[0],
+    );
     const items = Array.isArray(selectedItems) ? selectedItems : [];
     const latestAttempt = payment?.attempts[0];
     const confirmedRefunds =
@@ -1079,6 +1126,7 @@ export class OrdersService {
 
     return {
       ...summary,
+      ...(purchaseReward ? { purchaseReward } : {}),
       ...(referralDiscountToman ? { referralDiscountToman } : {}),
       returnAuthorized: returnAuthorizedAt !== null,
       trackingCode: shipment?.trackingCode ?? null,
@@ -1153,6 +1201,27 @@ export class OrdersService {
           }
         : {}),
     };
+  }
+
+  private customerPurchaseReward(
+    order: CustomerOrderListRecord,
+    job?: CustomerOrderDetailRecord['purchaseRewardJob'],
+    lot?: CustomerOrderDetailRecord['walletRewardLots'][number],
+  ): CustomerPurchaseRewardDto | undefined {
+    const calculation = job?.calculation as { activationDelayDays?: number } | null;
+    const activationDelayDays = calculation?.activationDelayDays ?? null;
+    const paid =
+      order.paidAt &&
+      ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status) &&
+      ['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment?.status ?? '');
+    if (lot) {
+      const amountToman = Math.max(0, lot.grantedToman - lot.revokedToman);
+      const status = !paid || !amountToman ? 'REVOKED' : lot.activatedAt ? 'ISSUED' : 'PENDING';
+      return { status, amountToman: status === 'REVOKED' ? 0 : amountToman, activationDelayDays };
+    }
+    if (paid && job && ['PENDING', 'PROCESSING', 'WAITING', 'DEAD_LETTER'].includes(job.status)) {
+      return { status: 'PROCESSING', amountToman: null, activationDelayDays };
+    }
   }
 
   async listOrders(query: AdminListOrdersQueryDto) {

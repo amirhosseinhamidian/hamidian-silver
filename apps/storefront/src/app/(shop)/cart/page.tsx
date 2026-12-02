@@ -91,122 +91,122 @@ export default function CartPage() {
 
       <CartRecoveryPanel items={items} />
       {items.length > 0 && (
-        <>
-          <div className="grid gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-14">
-            <ul className="divide-y divide-[var(--sf-color-border)] lg:row-span-2">
-              {items.map((item) => {
-                const lineTotal =
-                  (item.unitSalePriceToman + item.unitPlatingPriceToman) * item.quantity;
-                const discountPercent = getDiscountPercent(
-                  item.unitCompareAtPriceToman,
-                  item.unitSalePriceToman,
-                );
+        <div className="grid gap-10 py-8 lg:min-h-[calc(100dvh+6rem)] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-0">
+          <ul className="divide-y divide-[var(--sf-color-border)] lg:col-start-1 lg:row-start-1">
+            {items.map((item) => {
+              const lineTotal =
+                (item.unitSalePriceToman + item.unitPlatingPriceToman) * item.quantity;
+              const discountPercent = getDiscountPercent(
+                item.unitCompareAtPriceToman,
+                item.unitSalePriceToman,
+              );
 
-                return (
-                  <li
-                    key={item.key}
-                    className="
+              return (
+                <li
+                  key={item.key}
+                  className="
                 grid grid-cols-[4.5rem_minmax(0,1fr)]
                 gap-3
                 py-4
                 sm:grid-cols-[8rem_minmax(0,1fr)]
                 "
+                >
+                  <Link
+                    href={`/products/${item.productSlug}`}
+                    className="aspect-square overflow-hidden rounded-sm bg-(--sf-color-surface)"
+                    aria-label={`مشاهده ${item.productName}`}
                   >
-                    <Link
-                      href={`/products/${item.productSlug}`}
-                      className="aspect-square overflow-hidden rounded-sm bg-(--sf-color-surface)"
-                      aria-label={`مشاهده ${item.productName}`}
-                    >
-                      <CatalogMedia
-                        media={item.media}
-                        fallbackSrc={
-                          process.env.NODE_ENV === 'development'
-                            ? `/dev-catalog/products/${item.productSlug}.webp`
-                            : null
-                        }
-                        alt={item.productName}
-                        sizes="(min-width: 640px) 128px, 72px"
-                      />
-                    </Link>
+                    <CatalogMedia
+                      media={item.media}
+                      fallbackSrc={
+                        process.env.NODE_ENV === 'development'
+                          ? `/dev-catalog/products/${item.productSlug}.webp`
+                          : null
+                      }
+                      alt={item.productName}
+                      sizes="(min-width: 640px) 128px, 72px"
+                    />
+                  </Link>
 
-                    <div className="flex min-w-0 flex-col justify-between gap-3">
-                      <div>
-                        <Link
-                          href={`/products/${item.productSlug}`}
-                          className="text-base sn:text-lg"
-                        >
-                          {item.productName}
-                        </Link>
-                        {item.variantLabel ? (
-                          <p className="mt-2 text-sm text-(--sf-color-muted)">
-                            {item.variantLabel.includes(':')
-                              ? item.variantLabel
-                              : `گزینه: ${item.variantLabel}`}
-                          </p>
-                        ) : null}
-                        {item.platingType ? (
-                          <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-(--sf-color-muted)">
-                            <PlatingTypeIndicator type={item.platingType} />
-                            {item.platingLeadTimeDays > 0
-                              ? `· ${persianNumber.format(item.platingLeadTimeDays)} روز آماده‌سازی`
-                              : ''}
-                          </p>
-                        ) : null}
-                        {discountPercent !== null ? (
-                          <div className="mt-2 flex items-center gap-2 text-xs text-(--sf-color-muted)">
-                            <span className="line-through">
-                              {formatTomanPrice(item.unitCompareAtPriceToman)}
-                            </span>
-                            <DiscountBadge percent={discountPercent} />
-                          </div>
-                        ) : null}
-                        <p
-                          className={
-                            discountPercent !== null
-                              ? 'mt-1 text-sm font-medium'
-                              : 'mt-2 text-sm font-medium'
-                          }
-                        >
-                          {formatTomanPrice(item.unitSalePriceToman + item.unitPlatingPriceToman)}
+                  <div className="flex min-w-0 flex-col justify-between gap-3">
+                    <div>
+                      <Link href={`/products/${item.productSlug}`} className="text-base sn:text-lg">
+                        {item.productName}
+                      </Link>
+                      {item.variantLabel ? (
+                        <p className="mt-2 text-sm text-(--sf-color-muted)">
+                          {item.variantLabel.includes(':')
+                            ? item.variantLabel
+                            : `گزینه: ${item.variantLabel}`}
                         </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <QuantityControl
-                          value={item.quantity}
-                          max={item.maxQuantity}
-                          onChange={(quantity) => setQuantity(item.key, quantity)}
-                          onRemove={() => removeItem(item.key)}
-                          label={`تعداد ${item.productName}`}
-                        />
-
-                        <div>
-                          <p className="text-xs text-(--sf-color-muted)">جمع این مورد</p>
-                          <p className="mt-1 text-sm">{formatTomanPrice(lineTotal)}</p>
+                      ) : null}
+                      {item.platingType ? (
+                        <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-(--sf-color-muted)">
+                          <PlatingTypeIndicator type={item.platingType} />
+                          {item.platingLeadTimeDays > 0
+                            ? `· ${persianNumber.format(item.platingLeadTimeDays)} روز آماده‌سازی`
+                            : ''}
+                        </p>
+                      ) : null}
+                      {discountPercent !== null ? (
+                        <div className="mt-2 flex items-center gap-2 text-xs text-(--sf-color-muted)">
+                          <span className="line-through">
+                            {formatTomanPrice(item.unitCompareAtPriceToman)}
+                          </span>
+                          <DiscountBadge percent={discountPercent} />
                         </div>
+                      ) : null}
+                      <p
+                        className={
+                          discountPercent !== null
+                            ? 'mt-1 text-sm font-medium'
+                            : 'mt-2 text-sm font-medium'
+                        }
+                      >
+                        {formatTomanPrice(item.unitSalePriceToman + item.unitPlatingPriceToman)}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <QuantityControl
+                        value={item.quantity}
+                        max={item.maxQuantity}
+                        onChange={(quantity) => setQuantity(item.key, quantity)}
+                        onRemove={() => removeItem(item.key)}
+                        label={`تعداد ${item.productName}`}
+                      />
+
+                      <div>
+                        <p className="text-xs text-(--sf-color-muted)">جمع این مورد</p>
+                        <p className="mt-1 text-sm">{formatTomanPrice(lineTotal)}</p>
                       </div>
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
 
-            <aside className="hidden h-fit mt-8 border border-[var(--sf-color-border)] p-5 lg:sticky lg:top-20 lg:mt-14 lg:block">
-              <h2 className="text-lg font-medium">خلاصه سبد</h2>
-              <div className="mt-5 flex items-center justify-between gap-4 text-sm">
-                <span className="text-[var(--sf-color-muted)]">مجموع کالاها</span>
-                <span className="text-xl font-semibold">{formatTomanPrice(cartTotal)}</span>
-              </div>
-              {discount}
-              <div className="mt-6 grid gap-3">
-                <ButtonLink href="/checkout" variant="solid" className="w-full">
-                  ثبت سفارش
-                </ButtonLink>
-              </div>
-            </aside>
-            <CartWalletPreview request={cartRequest} />
-            <div
-              className="
+          <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:pt-14">
+            <div className="contents lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-6">
+              <aside className="hidden shrink-0 border border-[var(--sf-color-border)] p-5 lg:block">
+                <h2 className="text-lg font-medium">خلاصه سبد</h2>
+                <div className="mt-5 flex items-center justify-between gap-4 text-sm">
+                  <span className="text-[var(--sf-color-muted)]">مجموع کالاها</span>
+                  <span className="text-xl font-semibold">{formatTomanPrice(cartTotal)}</span>
+                </div>
+                {discount}
+                <div className="mt-6 grid gap-3">
+                  <ButtonLink href="/checkout" variant="solid" className="w-full">
+                    ثبت سفارش
+                  </ButtonLink>
+                </div>
+              </aside>
+              <CartWalletPreview request={cartRequest} />
+            </div>
+          </div>
+          <div
+            className="
             fixed inset-x-0 bottom-0 z-40
             border-t border-[var(--sf-color-border)]
             bg-white
@@ -214,26 +214,27 @@ export default function CartPage() {
             shadow-[0_-8px_24px_rgba(0,0,0,0.08)]
             lg:hidden
           "
-            >
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs text-[var(--sf-color-muted)]">مجموع</p>
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-xs text-[var(--sf-color-muted)]">مجموع</p>
 
-                  <p className="text-xl font-bold">{formatTomanPrice(cartTotal)}</p>
-                  {discount}
-                </div>
-
-                <ButtonLink href="/checkout" variant="solid" className="flex-1">
-                  ثبت سفارش
-                </ButtonLink>
+                <p className="text-xl font-bold">{formatTomanPrice(cartTotal)}</p>
+                {discount}
               </div>
+
+              <ButtonLink href="/checkout" variant="solid" className="flex-1">
+                ثبت سفارش
+              </ButtonLink>
             </div>
           </div>
-          <ProductRecommendations
-            list="cart_recommendations"
-            sources={items.map(({ productSlug }) => productSlug)}
-          />
-        </>
+          <div className="contents lg:col-start-1 lg:row-start-2 lg:block lg:min-w-0">
+            <ProductRecommendations
+              list="cart_recommendations"
+              sources={items.map(({ productSlug }) => productSlug)}
+            />
+          </div>
+        </div>
       )}
     </main>
   );

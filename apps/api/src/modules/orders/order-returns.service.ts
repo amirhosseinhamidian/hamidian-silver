@@ -445,12 +445,14 @@ export class OrderReturnsService {
           orderReturn.order,
           amountToman,
           `checkout:return:${orderReturn.id}`,
+          { actorUserId, reason: 'بازگشت سهم اعتبار پس از دریافت مرجوعی' },
         );
         await this.walletCheckout.adjustPurchaseReward(
           transaction,
           orderReturn.order,
           `checkout:reward-return:${orderReturn.id}`,
           false,
+          { actorUserId, reason: 'بازمحاسبهٔ پاداش خرید پس از دریافت مرجوعی' },
         );
       }
 

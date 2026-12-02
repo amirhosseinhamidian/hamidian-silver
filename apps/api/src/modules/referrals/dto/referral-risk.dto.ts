@@ -231,3 +231,11 @@ export class ReferralRiskQueueDto {
   page!: number;
   hasMore!: boolean;
 }
+
+export class ReferralRiskSummaryDto {
+  open!: number;
+  resolved!: number;
+  held!: number;
+  overdue!: number;
+  reviewedLastSevenDays!: number;
+}

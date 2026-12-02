@@ -104,6 +104,23 @@ class ProductionEnvValidationTests(unittest.TestCase):
         env["KAVENEGAR_STOCK_AVAILABLE_TEMPLATE"] = "approved-stock-template"
         self.assertEqual(checker.validate(env), [])
 
+    def test_requires_kavenegar_and_an_expiry_template_when_wallet_expiry_sms_is_enabled(self):
+        env = self.fixture()
+        env["WALLET_EXPIRY_SMS_ENABLED"] = "true"
+        errors = " ".join(checker.validate(env))
+        self.assertIn("WALLET_EXPIRY_SMS_ENABLED requires SMS_PROVIDER=kavenegar", errors)
+        self.assertIn("KAVENEGAR_WALLET_EXPIRY_TEMPLATE", errors)
+
+        env.update({
+            "SMS_PROVIDER": "kavenegar",
+            "KAVENEGAR_API_KEY": "kavenegar-test-api-key",
+            "KAVENEGAR_OTP_TEMPLATE": "hamidianotp",
+            "KAVENEGAR_WALLET_ACTIVATION_TEMPLATE": "hamidianwalletactivated",
+            "KAVENEGAR_WALLET_EXPIRY_TEMPLATE": "hamidianwalletexpiry",
+        })
+        env.update({key: "approved-template" for key in checker.KAVENEGAR_TRANSACTIONAL_TEMPLATE_KEYS})
+        self.assertEqual(checker.validate(env), [])
+
     def test_rejects_missing_or_malformed_transactional_template(self):
         env = self.fixture()
         env.update({

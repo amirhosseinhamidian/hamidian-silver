@@ -44,26 +44,64 @@ it('stores one attribution before first payment, confirms it once and never gran
     }
     await expect(referrals.overview(first.id, 1)).resolves.toMatchObject({
       referrerEligible: false,
+      hasPriorPurchase: false,
       code: null,
     });
     await expect(referrals.issueCode(first.id)).rejects.toMatchObject({
       code: 'REFERRAL_REFERRER_PURCHASE_REQUIRED',
     });
     await confirm((await order(first.id)).id);
+    await expect(referrals.overview(first.id, 1)).resolves.toMatchObject({
+      referrerEligible: false,
+      hasPriorPurchase: true,
+    });
     await expect(referrals.issueCode(first.id)).rejects.toMatchObject({
       code: 'REFERRAL_REFERRER_PURCHASE_REQUIRED',
     });
     const oldCode = await db.referralCode.create({
       data: { userId: expired.id, code: 'ABCDEFGHIJKLMNOPQRSTUVWX' },
     });
+    await expect(referrals.validateLink(oldCode.code)).resolves.toEqual({ valid: false });
     await expect(referrals.claim(buyer.id, oldCode.code)).rejects.toMatchObject({
       code: 'REFERRAL_REFERRER_PURCHASE_REQUIRED',
     });
-    const firstPurchase = await seedReferralPurchase(db, first.id);
+    const historicalDate = new Date(+before - 365 * day);
+    await db.user.update({ where: { id: first.id }, data: { createdAt: historicalDate } });
+    const firstPurchase = await seedReferralPurchase(db, first.id, historicalDate);
     const secondPurchase = await seedReferralPurchase(db, second.id);
-    const firstCode = await referrals.issueCode(first.id);
-    const secondCode = await referrals.issueCode(second.id);
-    expect(firstCode.code).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    await expect(referrals.overview(first.id, 1)).resolves.toMatchObject({
+      referrerEligible: true,
+      hasPriorPurchase: true,
+      code: null,
+    });
+    const [firstCode, parallelCode] = await Promise.all([
+      referrals.issueCode(first.id),
+      referrals.issueCode(first.id),
+    ]);
+    expect(parallelCode).toEqual(firstCode);
+    await expect(db.referralCode.count({ where: { userId: first.id } })).resolves.toBe(1);
+    const legacyCode = 'aBcDEFGHIjKLMNOPQR-STU_X';
+    await db.referralCode.create({ data: { userId: second.id, code: legacyCode } });
+    await expect(referrals.validateLink(legacyCode)).resolves.toEqual({ valid: true });
+    await expect(referrals.overview(second.id, 1)).resolves.toMatchObject({ code: null });
+    const [secondCode, parallelUpgrade] = await Promise.all([
+      referrals.issueCode(second.id),
+      referrals.issueCode(second.id),
+    ]);
+    expect(parallelUpgrade).toEqual(secondCode);
+    expect(secondCode.code).toMatch(/^[A-Z0-9]{8}$/);
+    expect(secondCode.code).not.toBe(firstCode.code);
+    await expect(referrals.overview(second.id, 1)).resolves.toMatchObject(secondCode);
+    await expect(referrals.validateLink(secondCode.code)).resolves.toEqual({ valid: true });
+    await expect(referrals.validateLink(legacyCode)).resolves.toEqual({ valid: true });
+    await expect(referrals.claim(second.id, legacyCode)).rejects.toMatchObject({
+      code: 'REFERRAL_SELF',
+    });
+    expect(firstCode.code).toMatch(/^[A-Z0-9]{8}$/);
+    await expect(referrals.validateLink(firstCode.code)).resolves.toEqual({ valid: true });
+    await expect(referrals.validateLink('xxxxxxxxxxxxxxxxxxxxxxxx')).resolves.toEqual({
+      valid: false,
+    });
     await expect(referrals.issueCode(first.id)).resolves.toEqual(firstCode);
     await expect(referrals.claim(first.id, firstCode.code)).rejects.toMatchObject({
       code: 'REFERRAL_SELF',
@@ -77,7 +115,7 @@ it('stores one attribution before first payment, confirms it once and never gran
     });
     const result = await Promise.allSettled([
       referrals.claim(buyer.id, firstCode.code),
-      referrals.claim(buyer.id, secondCode.code),
+      referrals.claim(buyer.id, legacyCode),
     ]);
     expect(result.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     const [accepted] = result.flatMap((entry, index) =>

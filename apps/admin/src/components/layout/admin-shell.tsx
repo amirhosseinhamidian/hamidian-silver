@@ -10,6 +10,7 @@ import { AdminSessionMonitor } from '@/components/auth/admin-session-monitor';
 import { AdminBrand } from '@/components/layout/admin-brand';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { AdminNavigationList } from '@/components/layout/admin-navigation-list';
+import { AdminSidebarBrand } from '@/components/layout/admin-sidebar-brand';
 import { Button, IconButton } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import {
@@ -60,30 +61,27 @@ function getMobileQuickLinks(groups: readonly AdminNavigationGroup[]) {
 function AccountSummary({
   account,
   inverse = false,
-}: Readonly<{
-  account: AdminShellAccount;
-  inverse?: boolean;
-}>) {
+}: Readonly<{ account: AdminShellAccount; inverse?: boolean }>) {
   return (
     <div className="flex min-w-0 items-center gap-3">
       <span
         aria-hidden="true"
         className={cn(
           'grid size-9 shrink-0 place-items-center rounded-full text-xs font-black',
-          inverse ? 'bg-white/10 text-white' : 'bg-slate-100 text-slate-800',
+          inverse
+            ? 'bg-white/10 text-white'
+            : 'bg-[var(--admin-color-primary-soft)] text-[var(--admin-color-primary)]',
         )}
       >
         {account.initials}
       </span>
       <span className="min-w-0 text-start">
-        <span className={cn('block truncate text-sm font-bold', inverse && 'text-white')}>
-          {account.roleLabel}
-        </span>
+        <span className="block truncate text-sm font-bold">{account.roleLabel}</span>
         <span
           dir="ltr"
           className={cn(
             'mt-0.5 block truncate text-xs tabular-nums',
-            inverse ? 'text-slate-400' : 'text-[var(--admin-color-muted)]',
+            inverse ? 'text-slate-300' : 'text-[var(--admin-color-muted)]',
           )}
         >
           {toPersianDigits(account.phone)}
@@ -93,14 +91,11 @@ function AccountSummary({
   );
 }
 
-function OperationalStatus({ inverse = false }: Readonly<{ inverse?: boolean }>) {
+function OperationalStatus() {
   return (
     <div
       role="status"
-      className={cn(
-        'flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold',
-        inverse ? 'bg-white/[0.06] text-slate-300' : 'text-[var(--admin-color-muted)]',
-      )}
+      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--admin-color-muted)]"
     >
       <span className="relative flex size-2">
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:animate-none" />
@@ -119,6 +114,9 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const currentItem = findAdminNavigationItem(pathname, navigation);
+  const inClub = navigation
+    .find(({ id }) => id === 'customer-club')
+    ?.items.some(({ id }) => id === currentItem?.id && id !== 'customer-club');
   const mobileQuickLinks = getMobileQuickLinks(navigation);
 
   async function logout() {
@@ -158,16 +156,15 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
         data-testid="desktop-admin-sidebar"
         className="fixed inset-y-0 right-0 z-40 hidden w-72 flex-col border-l border-slate-800 bg-slate-950 text-white lg:flex"
       >
-        <div className="border-b border-white/10 px-5 py-5">
-          <AdminBrand inverse />
+        <div className="shrink-0 border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] px-4 py-4">
+          <AdminSidebarBrand />
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-5">
-          <AdminNavigationList groups={navigation} pathname={pathname} appearance="dark" />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+          <AdminNavigationList groups={navigation} pathname={pathname} />
         </div>
 
-        <div className="space-y-3 border-t border-white/10 p-4">
-          <OperationalStatus inverse />
+        <div className="border-t border-white/10 bg-white/5 px-4 py-3">
           <AccountSummary account={account} inverse />
         </div>
       </aside>
@@ -205,7 +202,21 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
                     پنل مدیریت
                   </Link>
                   <AdminIcon name="chevron-left" className="size-4 text-slate-400" />
-                  <span className="truncate text-sm font-bold text-[var(--admin-color-ink)]">
+                  {inClub && (
+                    <>
+                      <Link
+                        href="/customer-club"
+                        className="shrink-0 text-sm text-[var(--admin-color-muted)] hover:underline"
+                      >
+                        باشگاه مشتریان
+                      </Link>
+                      <AdminIcon name="chevron-left" className="size-4 shrink-0 text-slate-400" />
+                    </>
+                  )}
+                  <span
+                    aria-current="page"
+                    className="truncate text-sm font-bold text-[var(--admin-color-ink)]"
+                  >
                     {currentItem?.label ?? 'بخش مدیریت'}
                   </span>
                 </>
@@ -263,6 +274,23 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           tabIndex={-1}
           className="min-w-0 flex-1 scroll-mt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))] outline-none lg:pb-0"
         >
+          {inClub && (
+            <nav
+              aria-label="مسیر صفحه"
+              className="admin-container flex items-center gap-2 pt-4 text-xs lg:hidden"
+            >
+              <Link
+                href="/customer-club"
+                className="text-[var(--admin-color-muted)] hover:underline"
+              >
+                باشگاه مشتریان
+              </Link>
+              <AdminIcon name="chevron-left" className="size-4 text-[var(--admin-color-muted)]" />
+              <span aria-current="page" className="font-semibold">
+                {currentItem?.label}
+              </span>
+            </nav>
+          )}
           {children}
         </div>
       </div>
@@ -314,7 +342,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
             aria-describedby="admin-mobile-navigation-description"
             className="admin-drawer-content fixed inset-y-0 right-0 z-[51] flex w-[min(88vw,22rem)] flex-col border-l border-slate-800 bg-slate-950 text-white shadow-[var(--admin-shadow-lg)] outline-none lg:hidden"
           >
-            <header className="flex items-center justify-between gap-4 border-b border-white/10 px-4 py-4">
+            <header className="relative shrink-0 border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] px-4 py-4">
               <DialogPrimitive.Title className="sr-only">منوی مدیریت</DialogPrimitive.Title>
               <DialogPrimitive.Description
                 id="admin-mobile-navigation-description"
@@ -322,12 +350,12 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
               >
                 دسترسی به بخش‌های مجاز پنل مدیریت
               </DialogPrimitive.Description>
-              <AdminBrand inverse />
+              <AdminSidebarBrand onNavigate={() => setMobileNavigationOpen(false)} />
               <DialogPrimitive.Close asChild>
                 <IconButton
                   label="بستن منوی مدیریت"
                   variant="ghost"
-                  className="text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="absolute start-2 top-2 text-slate-300 hover:bg-white/10 hover:text-white"
                 >
                   <AdminIcon name="close" />
                 </IconButton>
@@ -338,12 +366,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
               <AdminNavigationList
                 groups={navigation}
                 pathname={pathname}
-                appearance="dark"
                 onNavigate={() => setMobileNavigationOpen(false)}
               />
             </div>
 
-            <footer className="border-t border-white/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <footer className="border-t border-white/10 bg-white/5 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <AccountSummary account={account} inverse />
               {logoutError ? (
                 <p role="alert" className="mt-3 text-xs leading-5 text-red-300">

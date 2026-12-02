@@ -5156,6 +5156,64 @@
         ]
       }
     },
+    "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
+      "get": {
+        "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "purchase",
+                "referral",
+                "errors"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Exact order number, order UUID, or referral attribution UUID.",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuanceQueuePageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PurchaseRewardJobs"
+        ]
+      }
+    },
     "/api/v1/wallet": {
       "get": {
         "operationId": "WalletController_balance_v1",
@@ -5167,6 +5225,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WalletBalanceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/club-terms": {
+      "get": {
+        "operationId": "WalletController_clubTerms_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerClubTermsDto"
                 }
               }
             }
@@ -5259,6 +5338,24 @@
               "minimum": 1,
               "maximum": 10000,
               "type": "number"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GRANT",
+                "ACTIVATE",
+                "RESERVE",
+                "RELEASE",
+                "CAPTURE",
+                "EXPIRE",
+                "REVOKE_GRANT",
+                "REVERSE_CAPTURE"
+              ]
             }
           }
         ],
@@ -8755,6 +8852,68 @@
         ]
       }
     },
+    "/api/v1/orders/purchase-reward-estimate": {
+      "post": {
+        "operationId": "OrdersController_estimatePurchaseReward_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRewardEstimateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
+    "/api/v1/orders/purchase-reward-estimate/public": {
+      "post": {
+        "operationId": "OrdersController_estimatePublicPurchaseReward_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRewardEstimateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/me": {
       "get": {
         "operationId": "OrdersController_listMyOrders_v1",
@@ -10965,6 +11124,37 @@
         ]
       }
     },
+    "/api/v1/referrals/link/validate": {
+      "post": {
+        "operationId": "ReferralsController_validateLink_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralClaimDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralLinkValidityDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Referrals"
+        ]
+      }
+    },
     "/api/v1/referrals/code": {
       "post": {
         "operationId": "ReferralsController_issueCode_v1",
@@ -11090,17 +11280,29 @@
               "type": "string",
               "enum": [
                 "category",
-                "campaign"
+                "campaign",
+                "product"
               ]
             }
           },
           {
             "name": "q",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
               "minLength": 1,
               "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "ids",
+            "required": false,
+            "in": "query",
+            "description": "Comma-separated UUIDs for up to 50 categories or campaigns, or 100 products",
+            "schema": {
+              "maxLength": 3699,
+              "pattern": "^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}(?:,[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}){0,99}$",
               "type": "string"
             }
           }
@@ -11347,6 +11549,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReferralRiskQueueDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ReferralRisk"
+        ]
+      }
+    },
+    "/api/v1/referral-risk/cases/summary": {
+      "get": {
+        "operationId": "ReferralRiskController_summary_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralRiskSummaryDto"
                 }
               }
             }
@@ -14366,6 +14589,489 @@
         },
         "tags": [
           "AdminRoleManagement"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/customers/search": {
+      "post": {
+        "operationId": "WalletController_customers_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletCustomerSearchQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WalletCustomerOptionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/reward-policies/policy-simulator/product-options": {
+      "get": {
+        "operationId": "PolicyProductOptionsController_search_v1",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 2,
+              "maxLength": 96,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 180,
+              "type": "string"
+            }
+          },
+          {
+            "name": "brand",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 180,
+              "type": "string"
+            }
+          },
+          {
+            "name": "stock",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "in-stock",
+                "out-of-stock"
+              ]
+            }
+          },
+          {
+            "name": "categoryMode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "direct",
+                "tree"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignProductOptionsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PolicyProductOptions"
+        ]
+      },
+      "post": {
+        "operationId": "PolicyProductOptionsController_hydrate_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicySelectedProductsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignProductOptionsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PolicyProductOptions"
+        ]
+      }
+    },
+    "/api/v1/reward-policies/policy-simulator/product-options/{slug}/variants": {
+      "get": {
+        "operationId": "PolicyProductOptionsController_variants_v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 220,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolicyVariantOptionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PolicyProductOptions"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/maintenance/dashboard": {
+      "get": {
+        "operationId": "WalletMaintenanceController_dashboard_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletDashboardDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "WalletMaintenance"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/maintenance/operations": {
+      "get": {
+        "operationId": "WalletMaintenanceController_operations_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "enum": [
+                7,
+                30
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletOperationsReportDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "WalletMaintenance"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/maintenance/loyalty-report": {
+      "get": {
+        "operationId": "WalletMaintenanceController_loyaltyReport_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "First civil day in Tehran (inclusive).",
+            "schema": {
+              "format": "date",
+              "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Last civil day in Tehran (inclusive).",
+            "schema": {
+              "format": "date",
+              "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "description": "Filters ledger movements in the report.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PURCHASE",
+                "REFERRAL"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "Filters transaction rows only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GRANT",
+                "CAPTURE",
+                "EXPIRE",
+                "REVERSE_CAPTURE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletLoyaltyReportDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "WalletMaintenance"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/customers/directory": {
+      "post": {
+        "operationId": "WalletController_directory_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletDirectoryQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletDirectoryPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/customers/simulation-context": {
+      "post": {
+        "operationId": "WalletController_simulationCustomer_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletSimulationCustomerQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletSimulationCustomerDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/{userId}/expiry-management": {
+      "get": {
+        "operationId": "WalletController_expiryManagement_v1",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lotPage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "historyPage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletExpiryManagementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/admin/{userId}/expiry-extensions": {
+      "post": {
+        "operationId": "WalletController_extendExpiry_v1",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendWalletExpiryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletExpiryExtensionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Wallet"
         ]
       }
     }
@@ -21848,6 +22554,221 @@
           }
         }
       },
+      "IssuanceQueueEventDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "source",
+          "occurredAt"
+        ]
+      },
+      "IssuanceQueueSummaryDto": {
+        "type": "object",
+        "properties": {
+          "latestProcessingAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "latestIssue": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssuanceQueueEventDto"
+              }
+            ]
+          },
+          "pending": {
+            "type": "number"
+          },
+          "ready": {
+            "type": "number"
+          },
+          "attention": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "latestProcessingAt",
+          "latestIssue",
+          "pending",
+          "ready",
+          "attention"
+        ]
+      },
+      "IssuanceQueueItemDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "referenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "recipient": {
+            "nullable": true,
+            "enum": [
+              "REFERRER",
+              "REFERRED"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "WAITING",
+              "COMPLETED",
+              "SKIPPED",
+              "DEAD_LETTER",
+              "APPROVED",
+              "REJECTED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "WAITING",
+              "DUE",
+              "ATTENTION",
+              "IN_PROGRESS",
+              "FINISHED"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "enum": [
+              "REVIEW_HOLD",
+              "LEASE_EXPIRED",
+              "LEASE_EXHAUSTED",
+              "PROCESSING_FAILED",
+              "PROCESSING_ERROR",
+              "RISK_PENDING",
+              "RECOVERY_DUE",
+              "DELIVERY_PENDING",
+              "RETURN_PENDING",
+              "ORDER_INELIGIBLE",
+              "POLICY_DISABLED",
+              "POLICY_INELIGIBLE",
+              "WALLET_POLICY_INELIGIBLE",
+              "REFERRAL_COMBINATION_EXCLUDED",
+              "EXISTING_PURCHASE_CREDIT",
+              "NO_REWARD",
+              "NO_PENDING_CREDIT",
+              "CREDIT_EXPIRED",
+              "ATTRIBUTION_EXPIRED",
+              "BUYER_DISCOUNT_ALREADY_APPLIED",
+              "RISK_REJECTED",
+              "REFERRER_INELIGIBLE",
+              "PROGRAM_DISABLED",
+              "UNCONFIRMED",
+              "NO_MATCH",
+              "USE_LIMIT",
+              "BUDGET_LIMIT",
+              "VALUE_LIMIT",
+              "ACTIVATED",
+              "ISSUED",
+              "CORRECTED",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "canRetry": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "referenceId",
+          "orderId",
+          "orderNumber",
+          "recipient",
+          "status",
+          "stage",
+          "reason",
+          "lastAttemptAt",
+          "nextRetryAt",
+          "attempts",
+          "canRetry"
+        ]
+      },
+      "IssuanceQueuePageDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/IssuanceQueueSummaryDto"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssuanceQueueItemDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "summary",
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ]
+      },
       "WalletSourceBalanceDto": {
         "type": "object",
         "properties": {
@@ -21913,6 +22834,31 @@
           "reservedToman"
         ]
       },
+      "CustomerClubTermsDto": {
+        "type": "object",
+        "properties": {
+          "activationDelayDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "expiryDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "purchaseRewardEnabled": {
+            "type": "boolean"
+          },
+          "walletCheckoutEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "activationDelayDays",
+          "expiryDays",
+          "purchaseRewardEnabled",
+          "walletCheckoutEnabled"
+        ]
+      },
       "CustomerWalletMovementDto": {
         "type": "object",
         "properties": {
@@ -21929,6 +22875,7 @@
           },
           "expiresAt": {
             "type": "string",
+            "nullable": true,
             "format": "date-time"
           },
           "reservationOrderId": {
@@ -22059,6 +23006,7 @@
           },
           "expiresAt": {
             "type": "string",
+            "nullable": true,
             "format": "date-time"
           },
           "reservationId": {
@@ -22492,6 +23440,18 @@
           "enabled": {
             "type": "boolean"
           },
+          "walletCustomers": {
+            "type": "number"
+          },
+          "spendableToman": {
+            "type": "number"
+          },
+          "expiringCustomers": {
+            "type": "number"
+          },
+          "expiringToman": {
+            "type": "number"
+          },
           "page": {
             "type": "number"
           },
@@ -22504,6 +23464,10 @@
           "totals",
           "issues",
           "enabled",
+          "walletCustomers",
+          "spendableToman",
+          "expiringCustomers",
+          "expiringToman",
           "page",
           "hasMore"
         ]
@@ -22813,13 +23777,21 @@
           },
           "capToman": {
             "type": "number",
-            "minimum": 1,
+            "nullable": true,
+            "minimum": 0,
             "maximum": 2147483647
           },
           "rateBps": {
             "type": "number",
-            "minimum": 1,
+            "nullable": true,
+            "minimum": 0,
             "maximum": 10000
+          },
+          "minimumAvailableToman": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "default": 0
           }
         },
         "required": [
@@ -23415,6 +24387,11 @@
           "review": {
             "$ref": "#/components/schemas/PolicySimulationDecisionDto"
           },
+          "comparisonVersion": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
           "items": {
             "uniqueItems": true,
             "minItems": 1,
@@ -23585,6 +24562,13 @@
               "$ref": "#/components/schemas/ReferralRewardPreviewLineDto"
             }
           },
+          "referredBenefit": {
+            "enum": [
+              "FIRST_ORDER_DISCOUNT",
+              "FUTURE_CREDIT"
+            ],
+            "type": "string"
+          },
           "totalToman": {
             "type": "number"
           }
@@ -23682,6 +24666,10 @@
             "type": "number",
             "nullable": true
           },
+          "remainingReferralBudgetToman": {
+            "type": "number",
+            "nullable": true
+          },
           "reward": {
             "$ref": "#/components/schemas/RewardSimulationDto"
           },
@@ -23717,6 +24705,9 @@
             "type": "string",
             "nullable": true,
             "format": "uuid"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/PolicyBasketQuoteDto"
           },
           "merchandiseToman": {
             "type": "number"
@@ -26674,17 +27665,27 @@
           },
           "amountToman": {
             "type": "number"
+          },
+          "remainingMilliseconds": {
+            "type": "number"
           }
         },
         "required": [
           "expiresAt",
           "urgent",
-          "amountToman"
+          "amountToman",
+          "remainingMilliseconds"
         ]
       },
       "WalletCustomerNotificationsDto": {
         "type": "object",
         "properties": {
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletActivityNoticeDto"
+            }
+          },
           "expiryReminder": {
             "nullable": true,
             "type": "object",
@@ -26694,11 +27695,23 @@
               }
             ]
           },
+          "expirySmsEnabled": {
+            "type": "boolean"
+          },
           "smsAvailable": {
             "type": "boolean"
           },
           "expiryReminderAvailable": {
             "type": "boolean"
+          },
+          "expiryNoticeDays": {
+            "type": "number"
+          },
+          "expirySmsAvailable": {
+            "type": "boolean"
+          },
+          "expirySmsNoticeDays": {
+            "type": "number"
           },
           "activationSmsEnabled": {
             "type": "boolean"
@@ -26708,9 +27721,14 @@
           }
         },
         "required": [
+          "activity",
           "expiryReminder",
+          "expirySmsEnabled",
           "smsAvailable",
           "expiryReminderAvailable",
+          "expiryNoticeDays",
+          "expirySmsAvailable",
+          "expirySmsNoticeDays",
           "activationSmsEnabled",
           "expiryInAppEnabled"
         ]
@@ -26718,6 +27736,9 @@
       "WalletNotificationPreferencesDto": {
         "type": "object",
         "properties": {
+          "expirySmsEnabled": {
+            "type": "boolean"
+          },
           "activationSmsEnabled": {
             "type": "boolean"
           },
@@ -26733,10 +27754,7 @@
       "WalletNotificationSettingsDto": {
         "type": "object",
         "properties": {
-          "activationSmsEnabled": {
-            "type": "boolean"
-          },
-          "expiryInAppEnabled": {
+          "expirySmsEnabled": {
             "type": "boolean"
           },
           "version": {
@@ -26753,26 +27771,51 @@
           },
           "activationSmsPreview": {
             "type": "string"
-          }
-        },
-        "required": [
-          "activationSmsEnabled",
-          "expiryInAppEnabled",
-          "version",
-          "activationIntervalMinutes",
-          "expiryNoticeDays",
-          "expiryUrgentDays",
-          "activationSmsPreview"
-        ]
-      },
-      "UpdateWalletNotificationSettingsDto": {
-        "type": "object",
-        "properties": {
+          },
+          "activationTemplateAvailable": {
+            "type": "boolean"
+          },
+          "expiryTemplateAvailable": {
+            "type": "boolean"
+          },
+          "expirySmsNoticeDays": {
+            "type": "number"
+          },
+          "expirySmsPreview": {
+            "type": "string"
+          },
           "activationSmsEnabled": {
             "type": "boolean"
           },
           "expiryInAppEnabled": {
             "type": "boolean"
+          }
+        },
+        "required": [
+          "expirySmsEnabled",
+          "version",
+          "activationIntervalMinutes",
+          "expiryNoticeDays",
+          "expiryUrgentDays",
+          "activationSmsPreview",
+          "activationTemplateAvailable",
+          "expiryTemplateAvailable",
+          "expirySmsNoticeDays",
+          "expirySmsPreview",
+          "activationSmsEnabled",
+          "expiryInAppEnabled"
+        ]
+      },
+      "UpdateWalletNotificationSettingsDto": {
+        "type": "object",
+        "properties": {
+          "expirySmsEnabled": {
+            "type": "boolean"
+          },
+          "expirySmsNoticeDays": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 90
           },
           "expectedVersion": {
             "type": "number",
@@ -26793,15 +27836,21 @@
             "type": "number",
             "minimum": 1,
             "maximum": 90
+          },
+          "activationSmsEnabled": {
+            "type": "boolean"
+          },
+          "expiryInAppEnabled": {
+            "type": "boolean"
           }
         },
         "required": [
-          "activationSmsEnabled",
-          "expiryInAppEnabled",
           "expectedVersion",
           "activationIntervalMinutes",
           "expiryNoticeDays",
-          "expiryUrgentDays"
+          "expiryUrgentDays",
+          "activationSmsEnabled",
+          "expiryInAppEnabled"
         ]
       },
       "CreateSupplierDto": {
@@ -27231,7 +28280,7 @@
         "properties": {
           "useWalletCredit": {
             "type": "boolean",
-            "description": "Apply the maximum eligible wallet credit."
+            "description": "Apply eligible wallet credit."
           },
           "useReferralCredit": {
             "type": "boolean",
@@ -27251,6 +28300,11 @@
           "savedCartId": {
             "type": "string",
             "format": "uuid"
+          },
+          "walletRequestedToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
           },
           "couponCode": {
             "type": "string",
@@ -27655,6 +28709,9 @@
               "$ref": "#/components/schemas/CustomerOrderItemDto"
             }
           },
+          "purchaseReward": {
+            "$ref": "#/components/schemas/CustomerPurchaseRewardDto"
+          },
           "customerNote": {
             "type": "string",
             "nullable": true
@@ -27752,6 +28809,33 @@
           "updatedAt"
         ]
       },
+      "CustomerPurchaseRewardDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "PROCESSING",
+              "PENDING",
+              "ISSUED",
+              "REVOKED"
+            ],
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "activationDelayDays": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "amountToman",
+          "activationDelayDays"
+        ]
+      },
       "PromotionEstimateRequestDto": {
         "type": "object",
         "properties": {
@@ -27833,6 +28917,17 @@
           "walletAppliedToman"
         ]
       },
+      "PurchaseRewardEstimateDto": {
+        "type": "object",
+        "properties": {
+          "estimatedRewardToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "estimatedRewardToman"
+        ]
+      },
       "CheckoutPriceQuoteDto": {
         "type": "object",
         "properties": {
@@ -27855,6 +28950,12 @@
               "POLICY_LIMIT"
             ],
             "type": "string"
+          },
+          "walletMaximumToman": {
+            "type": "number"
+          },
+          "walletRedemptionBaseToman": {
+            "type": "number"
           },
           "expiresAt": {
             "type": "string",
@@ -29227,7 +30328,8 @@
         "properties": {
           "code": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "pattern": "^[A-Z0-9]{8}$"
           },
           "incoming": {
             "nullable": true,
@@ -29247,6 +30349,9 @@
           "referrerEligible": {
             "type": "boolean"
           },
+          "hasPriorPurchase": {
+            "type": "boolean"
+          },
           "attributionDays": {
             "type": "number"
           }
@@ -29257,6 +30362,7 @@
           "outgoing",
           "enabled",
           "referrerEligible",
+          "hasPriorPurchase",
           "attributionDays"
         ]
       },
@@ -29271,13 +30377,25 @@
           "available"
         ]
       },
+      "ReferralLinkValidityDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid"
+        ]
+      },
       "IssuedReferralCodeDto": {
         "type": "object",
         "properties": {
           "code": {
             "type": "string",
-            "minLength": 24,
-            "maxLength": 24
+            "minLength": 8,
+            "maxLength": 8,
+            "pattern": "^[A-Z0-9]{8}$"
           }
         },
         "required": [
@@ -29289,9 +30407,9 @@
         "properties": {
           "code": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{24}$",
-            "minLength": 24,
-            "maxLength": 24
+            "minLength": 8,
+            "maxLength": 24,
+            "pattern": "^([A-Z0-9]{8}|[A-Za-z0-9_-]{24})$"
           }
         },
         "required": [
@@ -29486,6 +30604,14 @@
             "type": "number",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "referredBenefit": {
+            "enum": [
+              "FIRST_ORDER_DISCOUNT",
+              "FUTURE_CREDIT"
+            ],
+            "type": "string",
+            "default": "FIRST_ORDER_DISCOUNT"
           },
           "rules": {
             "maxItems": 30,
@@ -30134,6 +31260,33 @@
           "items",
           "page",
           "hasMore"
+        ]
+      },
+      "ReferralRiskSummaryDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "number"
+          },
+          "resolved": {
+            "type": "number"
+          },
+          "held": {
+            "type": "number"
+          },
+          "overdue": {
+            "type": "number"
+          },
+          "reviewedLastSevenDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "open",
+          "resolved",
+          "held",
+          "overdue",
+          "reviewedLastSevenDays"
         ]
       },
       "ReviewReferralRiskDto": {
@@ -35485,6 +36638,971 @@
         },
         "required": [
           "permissionCodes"
+        ]
+      },
+      "WalletCustomerSearchQueryDto": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "q"
+        ]
+      },
+      "WalletCustomerOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "phone"
+        ]
+      },
+      "PolicyVariantOptionDto": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "salePriceToman": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "sku",
+          "name",
+          "salePriceToman"
+        ]
+      },
+      "PolicySelectedProductsDto": {
+        "type": "object",
+        "properties": {
+          "selected": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "WalletDashboardDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletDashboardMonthDto"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletDashboardActivityDto"
+            }
+          },
+          "activeCustomers": {
+            "type": "number"
+          },
+          "expiringInSevenDaysToman": {
+            "type": "number"
+          },
+          "purchaseIssuedToman": {
+            "type": "number"
+          },
+          "referralIssuedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "months",
+          "activity",
+          "activeCustomers",
+          "expiringInSevenDaysToman",
+          "purchaseIssuedToman",
+          "referralIssuedToman"
+        ]
+      },
+      "WalletDashboardMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "1405-09",
+            "description": "Persian calendar month in Tehran"
+          },
+          "issuedToman": {
+            "type": "number"
+          },
+          "capturedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "issuedToman",
+          "capturedToman"
+        ]
+      },
+      "WalletDashboardActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "GRANT",
+              "ACTIVATE",
+              "RESERVE",
+              "RELEASE",
+              "CAPTURE",
+              "EXPIRE",
+              "REVOKE_GRANT",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "recordedAt",
+          "amountToman"
+        ]
+      },
+      "WalletOperationsReportDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletOperationTotalDto"
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletOperationsDayDto"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletOperationHistoryItemDto"
+            }
+          },
+          "expiringCustomers": {
+            "type": "number"
+          },
+          "expiringToman": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asOf",
+          "totals",
+          "daily",
+          "items",
+          "expiringCustomers",
+          "expiringToman",
+          "page",
+          "hasMore"
+        ]
+      },
+      "WalletLoyaltyTotalsDto": {
+        "type": "object",
+        "properties": {
+          "issuedToman": {
+            "type": "number"
+          },
+          "consumedToman": {
+            "type": "number"
+          },
+          "expiredToman": {
+            "type": "number"
+          },
+          "returnedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "issuedToman",
+          "consumedToman",
+          "expiredToman",
+          "returnedToman"
+        ]
+      },
+      "WalletLoyaltyDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "issuedToman": {
+            "type": "number"
+          },
+          "consumedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "issuedToman",
+          "consumedToman"
+        ]
+      },
+      "WalletLoyaltySourceDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "issuedToman": {
+            "type": "number"
+          },
+          "consumedToman": {
+            "type": "number"
+          },
+          "expiredToman": {
+            "type": "number"
+          },
+          "returnedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "issuedToman",
+          "consumedToman",
+          "expiredToman",
+          "returnedToman"
+        ]
+      },
+      "WalletLoyaltyOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "WalletLoyaltyTransactionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "enum": [
+              "GRANT",
+              "CAPTURE",
+              "EXPIRE",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PURCHASE",
+                "REFERRAL"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltyOrderDto"
+            }
+          },
+          "amountToman": {
+            "type": "number"
+          },
+          "movementCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "recordedAt",
+          "kind",
+          "sources",
+          "reason",
+          "orders",
+          "amountToman",
+          "movementCount"
+        ]
+      },
+      "WalletLoyaltyReportDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/WalletLoyaltyTotalsDto"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltyDayDto"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltySourceDto"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletLoyaltyTransactionDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asOf",
+          "from",
+          "to",
+          "totals",
+          "daily",
+          "sources",
+          "items",
+          "page",
+          "hasMore"
+        ]
+      },
+      "WalletOperationTotalDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "GRANT",
+              "ACTIVATE",
+              "RESERVE",
+              "RELEASE",
+              "CAPTURE",
+              "EXPIRE",
+              "REVOKE_GRANT",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "amountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "count",
+          "amountToman"
+        ]
+      },
+      "WalletOperationsDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "issued": {
+            "type": "number"
+          },
+          "activated": {
+            "type": "number"
+          },
+          "returned": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "issued",
+          "activated",
+          "returned"
+        ]
+      },
+      "WalletOperationHistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "GRANT",
+              "ACTIVATE",
+              "RESERVE",
+              "RELEASE",
+              "CAPTURE",
+              "EXPIRE",
+              "REVOKE_GRANT",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amountToman": {
+            "type": "number"
+          },
+          "recordedByAdmin": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "recordedAt",
+          "amountToman",
+          "recordedByAdmin"
+        ]
+      },
+      "WalletDirectoryQueryDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "q": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "status": {
+            "enum": [
+              "available",
+              "pending",
+              "reserved",
+              "expiring",
+              "review"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{3}-\\d{2}-\\d{2}$",
+            "format": "date"
+          }
+        }
+      },
+      "WalletDirectoryCustomerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string"
+          },
+          "availableToman": {
+            "type": "number"
+          },
+          "pendingToman": {
+            "type": "number"
+          },
+          "reservedToman": {
+            "type": "number"
+          },
+          "expiringToman": {
+            "type": "number"
+          },
+          "needsReview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "phone",
+          "availableToman",
+          "pendingToman",
+          "reservedToman",
+          "expiringToman",
+          "needsReview"
+        ]
+      },
+      "WalletDirectoryPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletDirectoryCustomerDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page"
+        ]
+      },
+      "PolicyBasketQuoteDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyBasketResultLineDto"
+            }
+          },
+          "campaignRevision": {
+            "type": "number",
+            "nullable": true
+          },
+          "promotionVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "remainingCampaignBudgetToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "remainingReferralBudgetToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "reward": {
+            "$ref": "#/components/schemas/RewardSimulationDto"
+          },
+          "referral": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReferralRewardPreviewDto"
+              }
+            ]
+          },
+          "risk": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReferralRiskPreviewDto"
+              }
+            ]
+          },
+          "resolvedRiskVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reviewId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "merchandiseToman": {
+            "type": "number"
+          },
+          "merchandiseDiscountToman": {
+            "type": "number"
+          },
+          "shippingToman": {
+            "type": "number"
+          },
+          "shippingDiscountToman": {
+            "type": "number"
+          },
+          "referralDiscountToman": {
+            "type": "number"
+          },
+          "walletToman": {
+            "type": "number"
+          },
+          "payableToman": {
+            "type": "number"
+          },
+          "activationDelayDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "campaignRevision",
+          "promotionVersion",
+          "remainingCampaignBudgetToman",
+          "reward",
+          "referral",
+          "risk",
+          "resolvedRiskVersion",
+          "warnings",
+          "reviewId",
+          "merchandiseToman",
+          "merchandiseDiscountToman",
+          "shippingToman",
+          "shippingDiscountToman",
+          "referralDiscountToman",
+          "walletToman",
+          "payableToman",
+          "activationDelayDays"
+        ]
+      },
+      "WalletSimulationCustomerDto": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/RewardPeriodUsageDto"
+          },
+          "referralStatus": {
+            "enum": [
+              "NONE",
+              "REGISTERED",
+              "PAID",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "referralVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "availableCreditToman": {
+            "type": "number"
+          },
+          "previousCompletedPurchases": {
+            "type": "number"
+          },
+          "hadPriorPaidOrder": {
+            "type": "boolean"
+          },
+          "referralAgeDays": {
+            "type": "number"
+          },
+          "referrerHasPurchased": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asOf",
+          "usage",
+          "referralStatus",
+          "referralVersion",
+          "availableCreditToman",
+          "previousCompletedPurchases",
+          "hadPriorPaidOrder",
+          "referralAgeDays",
+          "referrerHasPurchased"
+        ]
+      },
+      "WalletSimulationCustomerQueryDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "ExtendableWalletLotDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "enum": [
+              "PURCHASE",
+              "REFERRAL"
+            ],
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "expiresAt",
+          "availableToman"
+        ]
+      },
+      "WalletExpiryExtensionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previousExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lotId",
+          "actorUserId",
+          "previousExpiresAt",
+          "expiresAt",
+          "recordedAt",
+          "reason"
+        ]
+      },
+      "WalletExpiryManagementDto": {
+        "type": "object",
+        "properties": {
+          "lots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtendableWalletLotDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletExpiryExtensionDto"
+            }
+          },
+          "hasMoreLots": {
+            "type": "boolean"
+          },
+          "hasMoreHistory": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lots",
+          "history",
+          "hasMoreLots",
+          "hasMoreHistory"
+        ]
+      },
+      "ExtendWalletExpiryDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 250
+          }
+        },
+        "required": [
+          "requestId",
+          "lotId",
+          "expectedExpiresAt",
+          "expiresAt",
+          "reason"
+        ]
+      },
+      "WalletActivityNoticeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "GRANT",
+              "ACTIVATE",
+              "CAPTURE",
+              "EXPIRE",
+              "REVOKE_GRANT",
+              "REVERSE_CAPTURE"
+            ],
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amountToman": {
+            "type": "number"
+          },
+          "expiredToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "recordedAt",
+          "amountToman",
+          "expiredToman"
         ]
       }
     }

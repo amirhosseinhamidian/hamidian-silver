@@ -35,7 +35,12 @@ async function availableClaim(tx: Prisma.TransactionClient, userId: string, now:
   });
   if (!claim?.rewardPolicy) return null;
   const definition = claim.rewardPolicy.definition as unknown as ReferralRewardDefinitionDto;
-  if (!definition.enabled || !Array.isArray(definition.rules)) return null;
+  if (
+    !definition.enabled ||
+    definition.referredBenefit === 'FUTURE_CREDIT' ||
+    !Array.isArray(definition.rules)
+  )
+    return null;
   const rules = definition.rules.filter(
     (rule) =>
       rule.enabled &&

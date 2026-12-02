@@ -109,7 +109,7 @@ export function RewardActivationTimingForm({
           </strong>
         </p>
         <p className="text-sm">
-          مهلت مصرف فعلی از زمان صدور اعتبار{' '}
+          مهلت مصرف بسته‌های جدید از زمان فعال‌سازی{' '}
           <strong>{formatAdminInteger(timing.expiryDays)} روز</strong>
         </p>
         <p className="text-sm leading-6 text-[var(--admin-color-muted)]">
@@ -149,7 +149,7 @@ export function RewardActivationTimingForm({
               )}
               <FormField
                 id="reward-expiry-days"
-                label="مهلت مصرف از صدور اعتبار به روز"
+                label="مهلت مصرف از فعال‌سازی به روز"
                 hint="این مقدار برای بسته‌های جدید طبق نسخهٔ سیاستِ سفارش اعمال می‌شود."
                 required
               >

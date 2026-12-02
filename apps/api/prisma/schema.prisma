@@ -96,6 +96,7 @@ model User {
   walletReservations                  WalletReservation[]
   walletOperations                    WalletOperation[]            @relation("WalletOwner")
   walletCorrections                   WalletOperation[]            @relation("WalletActor")
+  walletExpiryExtensions              WalletExpiryExtension[]
   editedPromotions                    CampaignPromotion[]
   policySimulationReviews             PolicySimulationReview[]
   campaignQuotaChanges CampaignQuotaChange[]
@@ -2201,10 +2202,11 @@ model PurchaseRewardJob {
 }
 
 model ReferralCode {
-  userId    String   @id @db.Uuid
-  code      String   @unique @db.VarChar(24)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId     String   @id @db.Uuid
+  code       String   @unique @db.VarChar(24)
+  legacyCode String?  @unique @db.VarChar(24)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@map("referral_codes")
 }
@@ -2227,7 +2229,7 @@ model ReferralAttribution {
   checkoutOrders       Order[]   @relation("ReferralCheckoutOrders")
   rewardPolicy         ReferralRewardPolicyVersion? @relation(fields: [rewardPolicyVersion], references: [version], onDelete: Restrict)
   riskAssessment       ReferralRiskAssessment?
-  grantJob             ReferralGrantJob?
+  grantJobs            ReferralGrantJob[]
 
   @@index([referrerUserId, claimedAt, id], map: "referral_attributions_history_idx")
   @@index([rewardPolicyVersion])
@@ -2347,8 +2349,14 @@ enum ReferralGrantStatus {
   EXPIRED
 }
 
+enum ReferralGrantRecipient {
+  REFERRER
+  REFERRED
+}
+
 model ReferralGrantJob {
-  attributionId      String              @id @db.Uuid
+  attributionId      String              @db.Uuid
+  recipient          ReferralGrantRecipient @default(REFERRER)
   status             ReferralGrantStatus @default(PENDING)
   nextAttemptAt      DateTime?           @db.Timestamptz(3)
   attempts           Int                 @default(0)
@@ -2364,6 +2372,7 @@ model ReferralGrantJob {
   attribution        ReferralAttribution @relation(fields: [attributionId], references: [id], onDelete: Restrict)
   lot                WalletLot?          @relation(fields: [lotId], references: [id], onDelete: Restrict)
 
+  @@id([attributionId, recipient])
   @@index([nextAttemptAt, attributionId])
   @@index([budgetAt])
   @@map("referral_grant_jobs")
@@ -2415,7 +2424,7 @@ model WalletLot {
   capturedToman  Int                @default(0)
   expiredToman   Int                @default(0)
   revokedToman   Int                @default(0)
-  expiresAt      DateTime           @db.Timestamptz(3)
+  expiresAt      DateTime?          @db.Timestamptz(3)
   activatedAt    DateTime?          @db.Timestamptz(3)
   createdAt      DateTime           @default(now()) @db.Timestamptz(3)
   user           User               @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -2424,12 +2433,30 @@ model WalletLot {
   referralPolicy ReferralRewardPolicyVersion? @relation(fields: [referralPolicyVersion], references: [version], onDelete: Restrict)
   referralGrantJob ReferralGrantJob?
   entries        WalletLedgerEntry[]
+  expiryExtensions WalletExpiryExtension[]
 
   @@unique([source, sourceKey])
   @@index([userId, expiresAt, id])
   @@index([orderId])
   @@index([referralPolicyVersion])
   @@map("wallet_lots")
+}
+
+model WalletExpiryExtension {
+  id                String    @id @default(uuid()) @db.Uuid
+  lotId             String    @db.Uuid
+  requestId         String    @db.Uuid
+  actorUserId       String    @db.Uuid
+  previousExpiresAt DateTime  @db.Timestamptz(3)
+  expiresAt         DateTime  @db.Timestamptz(3)
+  reason            String    @db.VarChar(250)
+  recordedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  lot               WalletLot @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  actor             User      @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([lotId, requestId])
+  @@index([lotId, recordedAt, id])
+  @@map("wallet_expiry_extensions")
 }
 
 model WalletReservation {
@@ -2745,6 +2772,7 @@ enum NotificationOutboxEventType {
   PAYMENT_RECONCILIATION_REQUIRED
   STOCK_AVAILABLE
   WALLET_CREDIT_ACTIVATED
+  WALLET_CREDIT_EXPIRING
 }
 
 enum StockNotificationStatus {
@@ -3125,8 +3153,12 @@ model WalletNotificationSettings {
   activationTemplateVersion String?   @db.VarChar(32)
   activationIntervalMinutes Int       @default(15)
   expiryInAppEnabled         Boolean   @default(true)
-  expiryNoticeDays           Int       @default(30)
+  expiryNoticeDays           Int       @default(7)
   expiryUrgentDays           Int       @default(7)
+  expirySmsEnabled           Boolean   @default(false)
+  expirySmsNoticeDays        Int       @default(7)
+  expirySmsConsentKey        String?   @db.Uuid
+  expirySmsTemplateVersion   String?   @db.VarChar(32)
 
   @@map("wallet_notification_settings")
 }
@@ -3136,6 +3168,8 @@ model WalletNotificationPreference {
   activationSmsEnabled   Boolean   @default(false)
   activationConsentKey   String?   @db.Uuid
   expiryInAppEnabled     Boolean   @default(true)
+  expirySmsEnabled       Boolean   @default(false)
+  expirySmsConsentKey    String?   @db.Uuid
   lastDispatchAt         DateTime? @db.Timestamptz(3)
   user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 

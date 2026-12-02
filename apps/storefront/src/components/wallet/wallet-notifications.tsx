@@ -1,19 +1,123 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import type { components } from '@hamidian/contracts';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { FiCheck } from 'react-icons/fi';
 import { Button } from '@/components/ui/button';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import { formatWalletDate } from '@/lib/wallet/wallet-presentation';
 
 const path = '/api/wallet/notifications';
+const persianNumber = new Intl.NumberFormat('fa-IR');
 
-type Notifications = {
-  activationSmsEnabled: boolean;
-  expiryInAppEnabled: boolean;
-  smsAvailable: boolean;
-  expiryReminderAvailable: boolean;
-  expiryReminder: { urgent: boolean; amountToman: number; expiresAt: string } | null;
+type Notifications = components['schemas']['WalletCustomerNotificationsDto'];
+type ExpiryReminder = NonNullable<Notifications['expiryReminder']>;
+
+const activityTitles: Record<Notifications['activity'][number]['kind'], string> = {
+  GRANT: 'پاداش صادر شد',
+  ACTIVATE: 'اعتبار فعال شد',
+  CAPTURE: 'اعتبار در سفارش مصرف شد',
+  EXPIRE: 'اعتبار منقضی شد',
+  REVOKE_GRANT: 'پاداش اصلاح یا لغو شد',
+  REVERSE_CAPTURE: 'بازگشت اعتبار ثبت شد',
 };
+
+function remainingTime(milliseconds: number) {
+  const minutes = Math.floor(milliseconds / 60_000);
+  if (minutes < 1) return 'کمتر از یک دقیقه';
+  const values = [
+    [Math.floor(minutes / 1440), 'روز'],
+    [Math.floor((minutes % 1440) / 60), 'ساعت'],
+    [minutes % 60, 'دقیقه'],
+  ] as const;
+  return values
+    .filter(([amount]) => amount > 0)
+    .map(([amount, unit]) => `${persianNumber.format(amount)} ${unit}`)
+    .join(' و ');
+}
+
+function WalletExpiryNotice({
+  reminder,
+  onExpire,
+}: {
+  reminder: ExpiryReminder;
+  onExpire: () => void;
+}) {
+  const expiresAt = Date.parse(reminder.expiresAt);
+  const [remaining, setRemaining] = useState(() =>
+    Math.max(0, Math.min(reminder.remainingMilliseconds ?? Infinity, expiresAt - Date.now())),
+  );
+  useEffect(() => {
+    if (!Number.isFinite(expiresAt)) return;
+    const clientDeadline = Math.min(
+      expiresAt,
+      Date.now() + (reminder.remainingMilliseconds ?? Infinity),
+    );
+    let timer: number;
+    function tick() {
+      const next = Math.max(0, clientDeadline - Date.now());
+      setRemaining(next);
+      if (next > 0) timer = window.setTimeout(tick, Math.min(next, 60_000));
+      else onExpire();
+    }
+    const initial = clientDeadline - Date.now();
+    if (initial <= 0) return;
+    timer = window.setTimeout(tick, Math.min(initial, 60_000));
+    return () => window.clearTimeout(timer);
+  }, [expiresAt, onExpire, reminder.remainingMilliseconds]);
+  if (!Number.isFinite(remaining) || remaining <= 0) return null;
+  return (
+    <div className="space-y-1 rounded-sm border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
+      <p className="font-semibold" role="status">
+        {reminder.urgent ? 'انقضای اعتبار نزدیک است' : 'یادآوری انقضای اعتبار'}
+      </p>
+      <p>
+        {formatTomanPrice(reminder.amountToman)} تا{' '}
+        <time dateTime={reminder.expiresAt}>{formatWalletDate(reminder.expiresAt)}</time> قابل مصرف
+        است.
+      </p>
+      <p className="text-xs">زمان باقی‌مانده {remainingTime(remaining)}</p>
+    </div>
+  );
+}
+
+function PreferenceCheckbox({
+  name,
+  label,
+  defaultChecked,
+  disabled,
+}: {
+  name: string;
+  label: string;
+  defaultChecked: boolean;
+  disabled: boolean;
+}) {
+  return (
+    <label className="flex items-start gap-2">
+      <span className="relative mt-0.5 inline-flex size-[18px] shrink-0">
+        <input
+          type="checkbox"
+          name={name}
+          defaultChecked={defaultChecked}
+          disabled={disabled}
+          className="
+            peer size-full cursor-pointer appearance-none rounded-[3px] border
+            border-[var(--sf-color-muted)] bg-[var(--sf-color-canvas)]
+            checked:border-[var(--sf-color-ink)] checked:bg-[var(--sf-color-ink)]
+            focus-visible:outline-2 focus-visible:outline-offset-2
+            focus-visible:outline-[var(--sf-color-ink)]
+            disabled:cursor-not-allowed disabled:opacity-50 forced-colors:appearance-auto
+          "
+        />
+        <FiCheck
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 hidden size-full p-0.5 text-[var(--sf-color-inverse)] peer-checked:block forced-colors:invisible"
+        />
+      </span>
+      <span>{label}</span>
+    </label>
+  );
+}
 
 export function WalletNotifications({
   refreshKey,
@@ -22,6 +126,11 @@ export function WalletNotifications({
   const [loaded, setLoaded] = useState<{ key: number; data: Notifications | null }>();
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<'saved' | 'error'>();
+  const [expiryRevision, setExpiryRevision] = useState(0);
+  const refreshExpiredReminder = useCallback(
+    () => setExpiryRevision((revision) => revision + 1),
+    [],
+  );
   useEffect(() => {
     const controller = new AbortController();
     void fetch(path, { cache: 'no-store', signal: controller.signal })
@@ -34,7 +143,7 @@ export function WalletNotifications({
         if (!controller.signal.aborted) setLoaded({ key: refreshKey, data: null });
       });
     return () => controller.abort();
-  }, [refreshKey]);
+  }, [refreshKey, expiryRevision]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,6 +157,7 @@ export function WalletNotifications({
         body: JSON.stringify({
           activationSmsEnabled: form.has('activationSmsEnabled'),
           expiryInAppEnabled: form.has('expiryInAppEnabled'),
+          expirySmsEnabled: form.has('expirySmsEnabled'),
         }),
       });
       if (!response.ok) throw new Error('Wallet preferences unavailable');
@@ -64,18 +174,25 @@ export function WalletNotifications({
   }
 
   const data = loaded?.key === refreshKey ? loaded.data : undefined;
+  const noticeDays = data?.expiryNoticeDays;
+  const expiryLabel =
+    noticeDays === 7
+      ? 'یادآوری انقضای اعتبار یک هفته مانده به پایان آن'
+      : typeof noticeDays === 'number'
+        ? `یادآوری انقضای اعتبار ${persianNumber.format(noticeDays)} روز مانده به پایان آن`
+        : 'یادآوری انقضای اعتبار';
+  const smsNoticeDays = data?.expirySmsNoticeDays ?? 7;
+  const smsExpiryLabel =
+    smsNoticeDays === 7
+      ? 'پیامک یادآوری انقضا یک هفته مانده به پایان اعتبار'
+      : `پیامک یادآوری انقضا ${persianNumber.format(smsNoticeDays)} روز مانده به پایان اعتبار`;
   const reminder = data?.expiryReminder;
   const expiryNotice = reminder ? (
-    <div role="status" className="space-y-1 text-sm">
-      <p className="font-semibold">
-        {reminder.urgent ? 'انقضای اعتبار نزدیک است' : 'یادآوری انقضای اعتبار'}
-      </p>
-      <p>
-        {formatTomanPrice(reminder.amountToman)} تا{' '}
-        <time dateTime={reminder.expiresAt}>{formatWalletDate(reminder.expiresAt)}</time> قابل مصرف
-        است.
-      </p>
-    </div>
+    <WalletExpiryNotice
+      key={reminder.expiresAt}
+      reminder={reminder}
+      onExpire={refreshExpiredReminder}
+    />
   ) : null;
   if (reminderOnly) return expiryNotice;
 
@@ -100,27 +217,54 @@ export function WalletNotifications({
       {data && (
         <>
           {expiryNotice}
+          {Boolean(data.activity?.length) && (
+            <ul
+              aria-label="آخرین اعلان‌های کیف پول"
+              className="divide-y divide-[var(--sf-color-border)] text-sm"
+            >
+              {data.activity.map((notice) => (
+                <li key={notice.id} className="py-3">
+                  <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                    <p className="font-medium">{activityTitles[notice.kind]}</p>
+                    <p>{formatTomanPrice(notice.amountToman)}</p>
+                  </div>
+                  <time
+                    dateTime={notice.recordedAt}
+                    className="mt-1 block text-xs text-[var(--sf-color-muted)]"
+                  >
+                    {formatWalletDate(notice.recordedAt)}
+                  </time>
+                  {notice.kind === 'REVERSE_CAPTURE' && notice.expiredToman > 0 && (
+                    <p className="mt-1 text-xs">
+                      {formatTomanPrice(notice.expiredToman)} از مبلغ برگشتی منقضی شده است.
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           <form key={refreshKey} onSubmit={save} className="space-y-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="activationSmsEnabled"
-                defaultChecked={data.activationSmsEnabled}
-                disabled={saving}
-              />
-              پیامک فعال‌شدن اعتبار
-            </label>
+            <PreferenceCheckbox
+              name="activationSmsEnabled"
+              label="پیامک فعال‌شدن اعتبار"
+              defaultChecked={data.activationSmsEnabled}
+              disabled={saving}
+            />
             {!data.smsAvailable && <p>ارسال پیامک فعال‌سازی در حال حاضر غیرفعال است.</p>}
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="expiryInAppEnabled"
-                defaultChecked={data.expiryInAppEnabled}
-                disabled={saving}
-              />
-              یادآوری انقضا در کیف پول
-            </label>
+            <PreferenceCheckbox
+              name="expiryInAppEnabled"
+              label={expiryLabel}
+              defaultChecked={data.expiryInAppEnabled}
+              disabled={saving}
+            />
             {!data.expiryReminderAvailable && <p>یادآوری انقضا در حال حاضر غیرفعال است.</p>}
+            <PreferenceCheckbox
+              name="expirySmsEnabled"
+              label={smsExpiryLabel}
+              defaultChecked={data.expirySmsEnabled ?? false}
+              disabled={saving}
+            />
+            {!data.expirySmsAvailable && <p>ارسال پیامک انقضا در حال حاضر غیرفعال است.</p>}
             <Button type="submit" variant="outline" loading={saving} disabled={saving}>
               ذخیرهٔ تنظیمات اعلان
             </Button>

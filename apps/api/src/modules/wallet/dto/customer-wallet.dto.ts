@@ -27,6 +27,13 @@ export class CustomerWalletLedgerDto {
   hasMore!: boolean;
 }
 
+export class CustomerClubTermsDto {
+  purchaseRewardEnabled!: boolean;
+  walletCheckoutEnabled!: boolean;
+  @ApiProperty({ type: Number, nullable: true }) activationDelayDays!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) expiryDays!: number | null;
+}
+
 export const walletQuoteReasons = [
   'MINIMUM_CASH',
   'POLICY_DISABLED',
@@ -41,4 +48,8 @@ export class WalletPreviewDto {
 
   @ApiProperty({ enum: [...walletQuoteReasons], nullable: true })
   walletUnavailableReason!: (typeof walletQuoteReasons)[number] | null;
+}
+
+export class PurchaseRewardEstimateDto {
+  estimatedRewardToman!: number;
 }

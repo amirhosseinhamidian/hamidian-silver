@@ -4,7 +4,16 @@ import type { AdminNavigationIcon } from '@/lib/navigation/admin-navigation';
 import { cn } from '@/lib/ui/cn';
 
 export type AdminIconName =
-  AdminNavigationIcon | 'menu' | 'close' | 'chevron-left' | 'logout' | 'user' | 'pulse' | 'more';
+  | AdminNavigationIcon
+  | 'menu'
+  | 'close'
+  | 'chevron-left'
+  | 'logout'
+  | 'user'
+  | 'pulse'
+  | 'more'
+  | 'clock'
+  | 'gift';
 
 const iconPaths: Record<AdminIconName, ReactNode> = {
   dashboard: (
@@ -103,6 +112,18 @@ const iconPaths: Record<AdminIconName, ReactNode> = {
     </>
   ),
   pulse: <path d="M3 12h4l2-6 4 12 2-6h6" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  gift: (
+    <>
+      <rect x="3" y="8" width="18" height="4" rx="1" />
+      <path d="M5 12v9h14v-9M12 8v13M12 8H8a2.5 2.5 0 1 1 2.2-3.7L12 8Zm0 0h4a2.5 2.5 0 1 0-2.2-3.7L12 8Z" />
+    </>
+  ),
   more: (
     <>
       <circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" />

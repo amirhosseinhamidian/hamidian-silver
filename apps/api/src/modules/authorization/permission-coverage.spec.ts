@@ -24,7 +24,10 @@ function hasDecorator(node: ts.HasDecorators, name: string): boolean {
   return ts.getDecorators(node)?.some((decorator) => decoratorName(decorator) === name) ?? false;
 }
 
-function isPaymentDiscoveryRoute(controller: ts.ClassDeclaration, route: ts.Decorator): boolean {
+function isAuthenticatedCustomerReadRoute(
+  controller: ts.ClassDeclaration,
+  route: ts.Decorator,
+): boolean {
   const { expression } = route;
   if (decoratorName(route) !== 'Get' || !ts.isCallExpression(expression)) return false;
 
@@ -33,7 +36,9 @@ function isPaymentDiscoveryRoute(controller: ts.ClassDeclaration, route: ts.Deco
 
   return (
     (controller.name?.text === 'PaymentGatewaySettingsController' && path.text === 'gateways') ||
-    (controller.name?.text === 'PaymentsController' && path.text === 'card-to-card/settings')
+    (controller.name?.text === 'PaymentsController' && path.text === 'card-to-card/settings') ||
+    // policy-simulation.e2e-spec.ts checks authentication and ordinary customer access.
+    (controller.name?.text === 'WalletController' && path.text === 'club-terms')
   );
 }
 
@@ -61,7 +66,7 @@ function findUncoveredRoutes(file: string, source: string): string[] {
         hasDecorator(method, 'RequirePermissions') ||
         hasDecorator(method, 'Public') ||
         method.parameters.some((parameter) => hasDecorator(parameter, 'CurrentPrincipal')) ||
-        isPaymentDiscoveryRoute(controller, route)
+        isAuthenticatedCustomerReadRoute(controller, route)
       ) {
         continue;
       }
@@ -75,13 +80,15 @@ function findUncoveredRoutes(file: string, source: string): string[] {
 }
 
 describe('administrative API permission coverage', () => {
-  it('marks every endpoint in permission-protected controllers as public or permission-gated', () => {
+  it('recognizes public, administrative, and authenticated customer routes in mixed controllers', () => {
     const uncovered = collectControllerFiles(MODULES_ROOT).flatMap((file) =>
       findUncoveredRoutes(relative(process.cwd(), file), readFileSync(file, 'utf8')),
     );
 
     if (uncovered.length > 0) {
-      throw new Error(`Endpoints missing @Public or @RequirePermissions:\n${uncovered.join('\n')}`);
+      throw new Error(
+        `Endpoints missing @Public, @RequirePermissions, or a recognized customer route:\n${uncovered.join('\n')}`,
+      );
     }
     expect(uncovered).toEqual([]);
   });

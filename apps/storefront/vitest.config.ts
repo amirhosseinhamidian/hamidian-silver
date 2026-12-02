@@ -15,6 +15,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // Serialize jsdom test files to reduce load on Vitest's task-update RPC.
+    fileParallelism: false,
     clearMocks: true,
     restoreMocks: true,
   },

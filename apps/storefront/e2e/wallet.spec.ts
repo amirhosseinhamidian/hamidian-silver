@@ -1,16 +1,79 @@
 import { expect, test } from '@playwright/test';
 import { SESSION_COOKIE_NAME } from '../src/lib/auth/session-cookie';
+import { serializeCart, type CartItem } from '../src/lib/cart/cart-state';
 import { formatTomanPrice } from '../src/lib/catalog/presentation';
 import { expectNoHorizontalOverflow, waitForClientHydration } from './support/accessibility';
+
+test('keeps the cart checkout action in view without covering wallet credit', async ({ page }) => {
+  const desktop = (page.viewportSize()?.width ?? 0) >= 1024;
+  if (desktop) await page.setViewportSize({ width: 1440, height: 480 });
+
+  const items: CartItem[] = Array.from({ length: desktop ? 2 : 8 }, (_, index) => ({
+    key: `cart-${index}`,
+    variantId: `cart-${index}`,
+    productSlug: 'silver-ring',
+    productName: `انگشتر نقره ${index + 1}`,
+    variantLabel: 'سایز ۵۴',
+    media: null,
+    unitSalePriceToman: 800_000,
+    unitCompareAtPriceToman: null,
+    platingType: null,
+    unitPlatingPriceToman: 0,
+    platingLeadTimeDays: 0,
+    quantity: 1,
+    maxQuantity: 3,
+  }));
+  await page.addInitScript((cart) => {
+    localStorage.setItem('hamidian-storefront-cart-v1', cart);
+  }, serializeCart(items));
+  await page.route('**/api/wallet', (route) =>
+    route.fulfill({
+      json: { availableToman: 500_000, pendingToman: 0, reservedToman: 0 },
+    }),
+  );
+  await page.route('**/api/cart/wallet-estimate', (route) =>
+    route.fulfill({ json: { walletAppliedToman: 150_000 } }),
+  );
+
+  await page.goto('/cart');
+  const wallet = page.getByRole('region', { name: 'کیف پول سبد خرید' });
+  const checkout = page.getByRole('link', { name: 'ثبت سفارش', exact: true });
+  await expect(wallet.getByText(/اعتبار قابل استفاده در این سبد تا/)).toBeVisible();
+  if (desktop) {
+    const summary = page.getByRole('complementary').filter({ has: checkout });
+    await summary.evaluate((element) =>
+      window.scrollBy(0, element.getBoundingClientRect().top - 60),
+    );
+    await expect(checkout).toBeInViewport();
+    await expect(wallet).toBeInViewport({ ratio: 1 });
+    const [summaryBox, walletBox] = await Promise.all([
+      summary.boundingBox(),
+      wallet.boundingBox(),
+    ]);
+    expect(summaryBox).not.toBeNull();
+    expect(walletBox).not.toBeNull();
+    expect(summaryBox!.y + summaryBox!.height).toBeLessThan(walletBox!.y);
+    await page.evaluate(() => window.scrollBy(0, 24));
+    expect((await summary.boundingBox())?.y).toBeCloseTo(summaryBox!.y, 0);
+    expect((await wallet.boundingBox())?.y).toBeCloseTo(walletBox!.y, 0);
+  } else {
+    await wallet.evaluate((element) =>
+      window.scrollBy(0, element.getBoundingClientRect().top - 110),
+    );
+    await expect(checkout).toBeInViewport();
+  }
+});
 
 test('shows the amount due to expire and reloads the wallet after a reservation is released', async ({
   page,
 }) => {
-  const expiresAt = '2027-03-01T10:30:00.000Z';
+  const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
   const recordedAt = '2026-11-24T10:30:00.000Z';
   let released = false;
   let smsEnabled = false;
   let expiryInAppEnabled = true;
+  let expirySmsEnabled = false;
+  let expiryNoticeDays = 7;
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { phone: '09123456789' } }));
   await page.route('**/api/profile', (route) => route.fulfill({ json: { phone: '09123456789' } }));
   await page.route('**/api/profile/addresses', (route) => route.fulfill({ json: [] }));
@@ -32,6 +95,20 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
         page: 1,
         hasMore: false,
         items: [
+          {
+            id: 'pending-grant',
+            kind: 'GRANT',
+            recordedAt,
+            movements: [
+              {
+                lotId: 'pending-lot',
+                source: 'PURCHASE',
+                amountToman: 5_000,
+                expiresAt: null,
+                toBucket: 'PENDING',
+              },
+            ],
+          },
           {
             id: 'entry',
             kind: released ? 'RELEASE' : 'RESERVE',
@@ -57,44 +134,85 @@ test('shows the amount due to expire and reloads the wallet after a reservation 
       const preferences = route.request().postDataJSON() as {
         activationSmsEnabled: boolean;
         expiryInAppEnabled: boolean;
+        expirySmsEnabled: boolean;
       };
       smsEnabled = preferences.activationSmsEnabled;
       expiryInAppEnabled = preferences.expiryInAppEnabled;
+      expirySmsEnabled = preferences.expirySmsEnabled;
     }
     return route.fulfill({
       json: {
         activationSmsEnabled: smsEnabled,
         expiryInAppEnabled,
+        expirySmsEnabled,
+        expirySmsAvailable: true,
+        expirySmsNoticeDays: 7,
         smsAvailable: true,
         expiryReminderAvailable: true,
+        expiryNoticeDays,
+        activity: [
+          { id: 'notice-one', kind: 'ACTIVATE', recordedAt, amountToman: 10_000, expiredToman: 0 },
+          {
+            id: 'notice-two',
+            kind: 'REVERSE_CAPTURE',
+            recordedAt,
+            amountToman: 5_000,
+            expiredToman: 5_000,
+          },
+        ],
         expiryReminder: expiryInAppEnabled
-          ? { urgent: true, amountToman: 10_000, expiresAt }
+          ? { urgent: true, amountToman: 10_000, expiresAt, remainingMilliseconds: 86_400_000 }
           : null,
       },
     });
   });
-  await page.goto('/account');
+  await page.goto('/account/club/history');
   await waitForClientHydration(page);
-  await page.getByRole('tab', { name: 'کیف پول' }).click();
-  const panel = page.getByRole('tabpanel', { name: 'کیف پول' });
+  const panel = page.getByRole('region', { name: 'کیف پول', exact: true });
   await expect(panel.getByText('رزرو برای پرداخت')).toBeVisible();
+  await expect(panel.getByText('مهلت مصرف از فعال‌سازی شروع می‌شود')).toBeVisible();
   await expect(panel.getByText(/از اعتبار شما تا/)).toContainText(/۱۰.۰۰۰ تومان/);
   await expect(
     panel.getByText(/از اعتبار شما تا/).locator(`time[datetime="${expiresAt}"]`),
   ).toBeVisible();
   await expect(panel.getByText('انقضای اعتبار نزدیک است')).toBeVisible();
-  await panel.getByRole('checkbox', { name: 'پیامک فعال‌شدن اعتبار' }).check();
-  await panel.getByRole('checkbox', { name: 'یادآوری انقضا در کیف پول' }).uncheck();
+  await expect(panel.getByText(/زمان باقی‌مانده/)).toBeVisible();
+  const notices = panel.getByRole('list', { name: 'آخرین اعلان‌های کیف پول' });
+  await expect(notices.getByText('اعتبار فعال شد')).toHaveCount(1);
+  await expect(notices.getByText(/از مبلغ برگشتی منقضی شده است/)).toBeVisible();
+  const sms = panel.getByRole('checkbox', { name: 'پیامک فعال‌شدن اعتبار' });
+  const expiry = panel.getByRole('checkbox', {
+    name: 'یادآوری انقضای اعتبار یک هفته مانده به پایان آن',
+  });
+  const expirySms = panel.getByRole('checkbox', {
+    name: 'پیامک یادآوری انقضا یک هفته مانده به پایان اعتبار',
+  });
+  await expect(expirySms).not.toBeChecked();
+  await expirySms.check();
+  await sms.check();
+  await expect(sms).toHaveCSS('background-color', 'rgb(17, 17, 17)');
+  await expect(expiry).toBeChecked();
+  await expiry.focus();
+  await page.keyboard.press('Space');
+  await expect(expiry).not.toBeChecked();
   await panel.getByRole('button', { name: 'ذخیرهٔ تنظیمات اعلان' }).click();
   await expect(panel.getByText('تنظیمات اعلان ذخیره شد.')).toBeVisible();
   await expect(panel.getByText('انقضای اعتبار نزدیک است')).toHaveCount(0);
+  await expect(notices.getByText('اعتبار فعال شد')).toHaveCount(1);
   expect(smsEnabled).toBe(true);
+  expect(expirySmsEnabled).toBe(true);
   await expectNoHorizontalOverflow(page);
 
   released = true;
+  expiryNoticeDays = 14;
   await panel.getByRole('button', { name: 'به‌روزرسانی کیف پول' }).click();
   await expect(panel.getByText('آزادسازی رزرو')).toBeVisible();
   await expect(panel.getByText(/۶۰.۰۰۰ تومان/)).toBeVisible();
+  await expect(
+    panel.getByRole('checkbox', {
+      name: 'یادآوری انقضای اعتبار ۱۴ روز مانده به پایان آن',
+    }),
+  ).not.toBeChecked();
 });
 
 test('shows released wallet credit and keeps a late confirmation in review', async ({
@@ -171,10 +289,9 @@ test('shows released wallet credit and keeps a late confirmation in review', asy
     await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
 
     async function walletAvailable(amount: number) {
-      await page.goto('/account');
+      await page.goto('/account/club/history');
       await waitForClientHydration(page);
-      await page.getByRole('tab', { name: 'کیف پول' }).click();
-      const wallet = page.getByRole('tabpanel', { name: 'کیف پول' });
+      const wallet = page.getByRole('region', { name: 'کیف پول', exact: true });
       await expect(wallet.getByText(formatTomanPrice(amount), { exact: true })).toBeVisible();
     }
     await walletAvailable(40_000);

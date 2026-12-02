@@ -18,6 +18,7 @@ import {
   Max,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import {
   BooleanField,
@@ -28,6 +29,8 @@ import {
 
 export const referralRecipients = ['REFERRER', 'REFERRED'] as const;
 export type ReferralRecipient = (typeof referralRecipients)[number];
+export const referredBenefits = ['FIRST_ORDER_DISCOUNT', 'FUTURE_CREDIT'] as const;
+export type ReferredBenefit = (typeof referredBenefits)[number];
 const timestampPattern = /T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export class ReferralRewardRuleDto extends RewardGrantRuleDto {
@@ -60,6 +63,11 @@ export class ReferralRewardRuleDto extends RewardGrantRuleDto {
 export class ReferralRewardDefinitionDto {
   @BooleanField() enabled!: boolean;
   @Integer() periodBudgetToman!: number;
+
+  @ApiPropertyOptional({ enum: [...referredBenefits], default: 'FIRST_ORDER_DISCOUNT' })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(referredBenefits)
+  referredBenefit?: ReferredBenefit;
 
   @ApiProperty({ type: () => [ReferralRewardRuleDto], maxItems: 30 })
   @IsArray()
@@ -165,15 +173,27 @@ export class ReferralPolicyVersionParamDto {
 }
 
 export class ReferralScopeQueryDto {
-  @ApiProperty({ enum: ['category', 'campaign'] })
-  @IsIn(['category', 'campaign'])
-  kind!: 'category' | 'campaign';
+  @ApiProperty({ enum: ['category', 'campaign', 'product'] })
+  @IsIn(['category', 'campaign', 'product'])
+  kind!: 'category' | 'campaign' | 'product';
 
-  @ApiProperty({ minLength: 1, maxLength: 80 })
+  @ApiPropertyOptional({ minLength: 1, maxLength: 80 })
+  @IsOptional()
   @IsString()
   @Length(1, 80)
   @Type(() => Object)
-  q!: string;
+  q?: string;
+
+  @ApiPropertyOptional({
+    description: 'Comma-separated UUIDs for up to 50 categories or campaigns, or 100 products',
+    maxLength: 3699,
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(
+    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}(?:,[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}){0,99}$/i,
+  )
+  ids?: string;
 }
 
 export class ReferralScopeDto {
@@ -230,4 +250,6 @@ export class ReferralRewardPreviewDto {
   @ApiProperty({ type: () => [ReferralRewardPreviewLineDto] })
   recipients!: ReferralRewardPreviewLineDto[];
   totalToman!: number;
+  @ApiPropertyOptional({ enum: [...referredBenefits] })
+  referredBenefit?: ReferredBenefit;
 }

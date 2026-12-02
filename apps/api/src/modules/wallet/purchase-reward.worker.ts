@@ -266,13 +266,17 @@ export class PurchaseRewardWorker {
     if (basis.referralAllowsPurchaseReward === false) {
       return this.skip(tx, job, 'REFERRAL_COMBINATION_EXCLUDED', now);
     }
-    const referral = await tx.referralGrantJob.findFirst({
+    const referrals = await tx.referralGrantJob.findMany({
       where: { lotId: { not: null }, attribution: { firstOrderId: order.id } },
       select: { calculation: true },
     });
-    const referralRule = referral?.calculation as
-      { rule?: { allowPurchaseReward?: boolean } } | undefined;
-    if (referralRule?.rule?.allowPurchaseReward === false) {
+    if (
+      referrals.some(
+        ({ calculation }) =>
+          (calculation as { rule?: { allowPurchaseReward?: boolean } } | null)?.rule
+            ?.allowPurchaseReward === false,
+      )
+    ) {
       return this.skip(tx, job, 'REFERRAL_COMBINATION_EXCLUDED', now);
     }
     const previousCompletedPurchases = await previousPurchases(
@@ -298,6 +302,7 @@ export class PurchaseRewardWorker {
       baseToman: applied.rewardBaseToman,
       grantedToman: amountToman,
       activationDelayDays,
+      expiryDays: applied.expiryDays,
     } satisfies RecordedPurchaseReward;
     if (!amountToman) {
       return this.skip(tx, job, 'NO_REWARD', now, { policyVersion: policy.version, calculation });
@@ -310,7 +315,7 @@ export class PurchaseRewardWorker {
         sourceKey: order.id,
         policyVersion: policy.version,
         amountToman,
-        expiresAt: new Date(+now + applied.expiryDays * day),
+        expiresAt: null,
         idempotencyKey: `purchase-reward:grant:${order.id}`,
       },
       tx,
@@ -340,7 +345,8 @@ export class PurchaseRewardWorker {
     const lot = await this.purchaseLot(tx, order.id);
     if (!lot) throw new Error('Purchase reward lot not found.');
     if (lot.activatedAt) return this.complete(tx, job, now);
-    if (lot.expiresAt <= now) return this.skip(tx, job, 'CREDIT_EXPIRED', now);
+    if (lot.expiresAt !== null && lot.expiresAt <= now)
+      return this.skip(tx, job, 'CREDIT_EXPIRED', now);
     if (!isRewardablePurchase(order)) {
       await this.walletCheckout.adjustPurchaseReward(
         tx,
@@ -350,7 +356,8 @@ export class PurchaseRewardWorker {
       );
       return this.skip(tx, job, 'ORDER_INELIGIBLE', now);
     }
-    const { activationDelayDays: delay } = job.calculation as unknown as RecordedPurchaseReward;
+    const { activationDelayDays: delay, expiryDays } =
+      job.calculation as unknown as RecordedPurchaseReward;
     const nextCheck = this.activationCheck(order, now, delay);
     if (nextCheck > now) {
       await tx.purchaseRewardJob.update({
@@ -382,6 +389,7 @@ export class PurchaseRewardWorker {
         idempotencyKey: `purchase-reward:activate:${order.id}`,
       },
       tx,
+      lot.expiresAt === null ? expiryDays : undefined,
     );
     return this.complete(tx, job, now);
   }

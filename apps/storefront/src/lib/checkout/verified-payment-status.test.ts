@@ -18,6 +18,8 @@ describe('verified payment result', () => {
     expect(verifiedPaymentStatus('EXPIRED', 'RECONCILIATION_REQUIRED', true)).toBe('pending');
     expect(verifiedPaymentStatus('EXPIRED', 'REFUNDED')).toBe('failed');
     expect(verifiedPaymentStatus('PAID', 'PAID', true)).toBe('success');
+    expect(verifiedPaymentStatus('PAID', 'RECONCILIATION_REQUIRED')).toBe('pending');
+    expect(verifiedPaymentStatus('PAID', 'AWAITING_REVIEW', true)).toBe('receipt-pending');
   });
 
   it('uses the receipt message only when the server confirms a receipt awaiting review', () => {

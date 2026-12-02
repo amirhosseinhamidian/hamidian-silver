@@ -10,6 +10,7 @@ import { StockNotificationButton } from '@/components/catalog/stock-notification
 import { PlatingTypeIndicator } from '@/components/plating/plating-type-indicator';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { QuantityControl } from '@/components/ui/quantity-control';
+import { usePurchaseRewardEstimate } from '@/components/wallet/use-purchase-reward-estimate';
 import { trackAddToCart } from '@/lib/analytics/commerce-events';
 import { trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
@@ -98,6 +99,17 @@ export function ProductPurchasePanel({
     selectedVariant?.isAvailable === true &&
     selectedVariant.availableQuantity > 0 &&
     selectedSalePriceToman !== null;
+  const purchaseReward = usePurchaseRewardEstimate(
+    canAdd ? selectedVariant.id : undefined,
+    platingType,
+  );
+  const rewardStrip =
+    purchaseReward > 0 ? (
+      <p className="bg-[var(--sf-color-surface)] px-2 py-1 text-xs leading-5 text-[var(--sf-color-muted)]">
+        برآورد پاداش خرید هر واحد{' '}
+        <bdi className="font-semibold">{formatTomanPrice(purchaseReward)}</bdi>
+      </p>
+    ) : null;
   const hasMultipleVariants = product.variants.length > 1;
   const isSizeSelection = product.sizeMode === 'SIZED';
   const sizeGroup = product.variants.find((variant) => variant.size?.group)?.size?.group ?? null;
@@ -365,6 +377,7 @@ export function ProductPurchasePanel({
               priceClassName="text-lg"
               details
             />
+            {rewardStrip}
           </div>
         </div>
       ) : hasMultipleVariants ? (
@@ -440,6 +453,7 @@ export function ProductPurchasePanel({
               priceClassName="text-right text-xl font-semibold leading-none sm:text-2xl"
               details
             />
+            {rewardStrip}
           </div>
 
           <div

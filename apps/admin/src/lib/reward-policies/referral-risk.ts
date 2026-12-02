@@ -1,3 +1,5 @@
+import type { components } from '@hamidian/contracts';
+
 export const referralRiskPath = '/reward-policies/referral-risk';
 export const riskLabels = {
   SELF_REFERRAL: 'معرفی خود',
@@ -77,6 +79,7 @@ export type RiskCase = Omit<RiskPreview, 'evidence'> & {
   }[];
 };
 export type RiskQueue = { items: RiskCase[]; hasMore: boolean };
+export type RiskQueueSummary = components['schemas']['ReferralRiskSummaryDto'];
 export const caseUuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 export const binaryRiskSignals = new Set<RiskCode>(['SELF_REFERRAL']);
 export const similarityRiskSignals = new Set<RiskCode>(['SHARED_ADDRESS', 'SHARED_RECIPIENT']);

@@ -6,9 +6,15 @@ import type { ReferralGrantQueryDto, ReferralGrantReportDto } from './dto/referr
 
 const pageSize = 25;
 type Totals = ReferralGrantReportDto['totals'];
-type Row = Omit<ReferralGrantReportDto['items'][number], 'claimedAt' | 'creditExpiresAt'> & {
+type Row = Omit<
+  ReferralGrantReportDto['items'][number],
+  'claimedAt' | 'creditExpiresAt' | 'grantedToman' | 'revokedToman' | 'recoveryDueToman'
+> & {
   claimedAt: Date;
   creditExpiresAt: Date | null;
+  grantedToman: bigint;
+  revokedToman: bigint;
+  recoveryDueToman: bigint;
 };
 
 @Injectable()
@@ -27,22 +33,32 @@ export class ReferralGrantReportService {
             AND EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o.id AND i."returnedQuantity" < i.quantity)
           ) AS converted,
           CASE
-            WHEN j.status = 'APPROVED' AND l."expiresAt" <= ${now} THEN 'EXPIRED'
-            WHEN j.status IS NOT NULL THEN j.status
+            WHEN visible.status IS NOT NULL THEN visible.status
             WHEN a."firstOrderId" IS NOT NULL AND a."rewardPolicyVersion" IS NULL THEN 'REJECTED'
             WHEN a."expiresAt" <= ${now} THEN 'EXPIRED'
             ELSE 'PENDING'
           END AS status,
           r.action AS "riskAction", a."rewardPolicyVersion" AS "policyVersion",
-          j."ruleCode", j."resultCode", l."expiresAt" AS "creditExpiresAt",
-          COALESCE(l."grantedToman", 0) AS "grantedToman",
+          visible."ruleCode", visible."resultCode", visible."expiresAt" AS "creditExpiresAt",
+          COALESCE(l."grantedToman", 0)::bigint + COALESCE(bl."grantedToman", 0) AS "grantedToman",
           COALESCE(o."referralDiscountToman", 0) AS "buyerDiscountToman",
-          COALESCE(l."revokedToman", 0) AS "revokedToman",
-          COALESCE(j."recoveryDueToman", 0) AS "recoveryDueToman"
+          COALESCE(l."revokedToman", 0)::bigint + COALESCE(bl."revokedToman", 0) AS "revokedToman",
+          COALESCE(j."recoveryDueToman", 0)::bigint + COALESCE(bj."recoveryDueToman", 0) AS "recoveryDueToman"
         FROM "referral_attributions" a
-        LEFT JOIN "referral_grant_jobs" j ON j."attributionId" = a.id
+        LEFT JOIN "referral_grant_jobs" j ON j."attributionId" = a.id AND j.recipient = 'REFERRER'
+        LEFT JOIN "referral_grant_jobs" bj ON bj."attributionId" = a.id AND bj.recipient = 'REFERRED'
         LEFT JOIN "referral_risk_assessments" r ON r."attributionId" = a.id
         LEFT JOIN "wallet_lots" l ON l.id = j."lotId"
+        LEFT JOIN "wallet_lots" bl ON bl.id = bj."lotId"
+        LEFT JOIN LATERAL (
+          SELECT status, "ruleCode", "resultCode", "expiresAt" FROM (VALUES
+            (CASE WHEN j.status = 'APPROVED' AND l."expiresAt" <= ${now} THEN 'EXPIRED' ELSE j.status END, j."ruleCode", j."resultCode", l."expiresAt", 0),
+            (CASE WHEN bj.status = 'APPROVED' AND bl."expiresAt" <= ${now} THEN 'EXPIRED' ELSE bj.status END, bj."ruleCode", bj."resultCode", bl."expiresAt", 1)
+          ) AS jobs(status, "ruleCode", "resultCode", "expiresAt", recipient_order)
+          WHERE status IS NOT NULL
+          ORDER BY CASE status WHEN 'APPROVED' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'EXPIRED' THEN 2 ELSE 3 END, recipient_order
+          LIMIT 1
+        ) visible ON TRUE
         LEFT JOIN "orders" o ON o.id = a."firstOrderId"
         LEFT JOIN "payments" p ON p."orderId" = o.id
         WHERE a."claimedAt" >= ${since} AND a."claimedAt" <= ${now}
@@ -90,6 +106,9 @@ export class ReferralGrantReportService {
           },
           items: rows.slice(0, pageSize).map(({ claimedAt, creditExpiresAt, ...row }) => ({
             ...row,
+            grantedToman: exactWalletToman(row.grantedToman),
+            revokedToman: exactWalletToman(row.revokedToman),
+            recoveryDueToman: exactWalletToman(row.recoveryDueToman),
             claimedAt: claimedAt.toISOString(),
             creditExpiresAt: creditExpiresAt?.toISOString() ?? null,
           })),

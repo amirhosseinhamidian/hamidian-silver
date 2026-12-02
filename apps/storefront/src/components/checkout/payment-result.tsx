@@ -8,6 +8,7 @@ import { toPersianDigits } from '@/components/account/account-types';
 import { OrderFunnelAnalytics } from '@/components/analytics/conversion-trackers';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { ButtonLink } from '@/components/ui/button';
+import { OrderPurchaseReward } from '@/components/wallet/order-purchase-reward';
 import { verifiedOrderFunnel } from '@/lib/analytics/order-funnel';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 
@@ -269,6 +270,7 @@ export function PaymentResult({ status, orderId, order = null }: PaymentResultPr
       {order ? (
         <div className="sf-container grid gap-6 pt-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:pt-12">
           <div className="space-y-6">
+            {status === 'success' && <OrderPurchaseReward reward={order.purchaseReward} />}
             <OrderItems order={order} />
             <NextSteps status={status} />
           </div>

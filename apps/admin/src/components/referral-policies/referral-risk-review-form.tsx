@@ -7,12 +7,19 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { referralPolicyResponse } from '@/lib/reward-policies/referral-reward-policy';
-import { actionLabels, type RiskCase } from '@/lib/reward-policies/referral-risk';
+import type { RiskCase } from '@/lib/reward-policies/referral-risk';
+
+const choices = [
+  { value: 'ALLOW', label: 'تأیید پاداش', tone: 'text-[var(--admin-color-success)]' },
+  { value: 'HOLD', label: 'ادامهٔ تعلیق', tone: 'text-[var(--admin-color-warning)]' },
+  { value: 'REJECT', label: 'رد پاداش', tone: 'text-[var(--admin-color-danger)]' },
+] as const;
 
 export function ReferralRiskReviewForm({
   caseId,
   revision,
-}: Readonly<{ caseId: string; revision: number }>) {
+  preserveCaseHref,
+}: Readonly<{ caseId: string; revision: number; preserveCaseHref?: string }>) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,6 +45,7 @@ export function ReferralRiskReviewForm({
       });
       await referralPolicyResponse<RiskCase>(response);
       setSaved(true);
+      if (preserveCaseHref) router.replace(preserveCaseHref, { scroll: false });
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'ثبت تصمیم انجام نشد.');
@@ -47,28 +55,28 @@ export function ReferralRiskReviewForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="max-w-xl space-y-3">
-      <fieldset disabled={busy || saved} className="space-y-3">
-        <FormField id="risk-review-action" label="تصمیم بررسی" required>
-          {(props) => (
-            <select
-              {...props}
-              name="action"
-              defaultValue=""
-              required
-              className="min-h-10 w-full rounded border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] px-3 text-sm"
-            >
-              <option value="" disabled>
-                انتخاب تصمیم
-              </option>
-              {(['ALLOW', 'HOLD', 'REJECT'] as const).map((action) => (
-                <option key={action} value={action}>
-                  {actionLabels[action]}
-                </option>
-              ))}
-            </select>
-          )}
-        </FormField>
+    <form onSubmit={(event) => void submit(event)} className="space-y-4">
+      <fieldset disabled={busy || saved} className="space-y-4">
+        <fieldset>
+          <legend className="mb-2 text-sm font-bold">تصمیم مدیر</legend>
+          <div className="grid gap-2 min-[400px]:grid-cols-3">
+            {choices.map(({ value, label, tone }) => (
+              <label
+                key={value}
+                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[var(--admin-color-border)] px-2.5 py-2 text-xs font-bold has-checked:border-current has-checked:bg-[var(--admin-color-surface-subtle)] ${tone}`}
+              >
+                <input
+                  type="radio"
+                  name="action"
+                  value={value}
+                  required
+                  className="accent-current"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <FormField id="risk-review-reason" label="دلیل تصمیم برای حسابرسی" required>
           {(props) => <Textarea {...props} name="reason" required maxLength={250} minLength={3} />}
         </FormField>

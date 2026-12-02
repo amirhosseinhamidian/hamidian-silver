@@ -27,6 +27,8 @@ ALLOWED_KEYS = frozenset(
         "KAVENEGAR_ORDER_CANCELLED_TEMPLATE",
         "STOCK_NOTIFICATIONS_ENABLED",
         "KAVENEGAR_STOCK_AVAILABLE_TEMPLATE",
+        "WALLET_ACTIVATION_SMS_ENABLED", "WALLET_EXPIRY_SMS_ENABLED",
+        "KAVENEGAR_WALLET_ACTIVATION_TEMPLATE", "KAVENEGAR_WALLET_EXPIRY_TEMPLATE",
         "ADMIN_APP_ORIGIN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_RELAY_URL",
         "TELEGRAM_RELAY_SECRET", "BALE_BOT_TOKEN",
         "ADMIN_MESSAGING_REQUEST_TIMEOUT_MS",
@@ -207,6 +209,19 @@ def validate(values: dict[str, str]) -> list[str]:
             errors.append(
                 "KAVENEGAR_STOCK_AVAILABLE_TEMPLATE is required when stock notifications are enabled"
             )
+
+    for key in ("WALLET_ACTIVATION_SMS_ENABLED", "WALLET_EXPIRY_SMS_ENABLED"):
+        if key in values and values[key] not in ("true", "false"):
+            errors.append(f"{key} must be true or false")
+    for key in ("KAVENEGAR_WALLET_ACTIVATION_TEMPLATE", "KAVENEGAR_WALLET_EXPIRY_TEMPLATE"):
+        template = values.get(key, "")
+        if template and not KAVENEGAR_TEMPLATE_RE.fullmatch(template):
+            errors.append(f"{key} must be a valid template name or remain empty")
+    if values.get("WALLET_EXPIRY_SMS_ENABLED") == "true":
+        if sms != "kavenegar":
+            errors.append("WALLET_EXPIRY_SMS_ENABLED requires SMS_PROVIDER=kavenegar")
+        if not values.get("KAVENEGAR_WALLET_EXPIRY_TEMPLATE"):
+            errors.append("KAVENEGAR_WALLET_EXPIRY_TEMPLATE is required when expiry SMS is enabled")
 
     # PAYMENT_PROVIDER is a legacy flag; availability is set in Admin/DB.
     if values.get("PAYMENT_PROVIDER") != "disabled":

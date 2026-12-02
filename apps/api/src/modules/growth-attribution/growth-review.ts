@@ -155,7 +155,7 @@ export async function readGrowthReviewPeriod(tx: Prisma.TransactionClient, perio
 export async function readGrowthCreditCommitments(tx: Prisma.TransactionClient) {
   const [row] = await tx.$queryRaw<{ asOf: Date; commitment: Record<string, string> }[]>`
     SELECT CURRENT_TIMESTAMP AS "asOf", jsonb_build_object(
-      'pendingToman', COALESCE(SUM("pendingToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0)::text,
+      'pendingToman', COALESCE(SUM("pendingToman") FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" > CURRENT_TIMESTAMP), 0)::text,
       'availableToman', COALESCE(SUM("availableToman") FILTER (WHERE "expiresAt" > CURRENT_TIMESTAMP), 0)::text,
       'reservedToman', COALESCE(SUM("reservedToman"), 0)::text,
       'overduePendingOrAvailableToman', COALESCE(SUM("pendingToman"::bigint + "availableToman")

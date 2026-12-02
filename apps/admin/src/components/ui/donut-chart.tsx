@@ -12,12 +12,20 @@ type DonutChartProps = Readonly<{
   segments: readonly DonutChartSegment[];
   centerLabel?: string;
   className?: string;
+  compact?: boolean;
 }>;
 
 const RADIUS = 42;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const formatShare = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 1 });
 
-export function DonutChart({ title, segments, centerLabel = 'مجموع', className }: DonutChartProps) {
+export function DonutChart({
+  title,
+  segments,
+  centerLabel = 'مجموع',
+  className,
+  compact = false,
+}: DonutChartProps) {
   const normalizedSegments = segments.map((segment) => ({
     ...segment,
     value: Number.isFinite(segment.value) ? Math.max(0, segment.value) : 0,
@@ -26,8 +34,21 @@ export function DonutChart({ title, segments, centerLabel = 'مجموع', classN
   let consumed = 0;
 
   return (
-    <figure className={cn('grid items-center gap-5 sm:grid-cols-[10rem_minmax(0,1fr)]', className)}>
-      <div className="relative mx-auto size-40">
+    <figure
+      className={cn(
+        'grid items-center',
+        compact
+          ? 'gap-3 min-[87.5rem]:grid-cols-[minmax(0,1fr)_7.5rem]'
+          : 'gap-5 sm:grid-cols-[10rem_minmax(0,1fr)]',
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          'relative mx-auto',
+          compact ? 'size-36 min-[87.5rem]:order-last min-[87.5rem]:size-[7.5rem]' : 'size-40',
+        )}
+      >
         <svg
           role="img"
           aria-label={`${title}؛ مجموع ${formatAdminInteger(total)}`}
@@ -67,7 +88,9 @@ export function DonutChart({ title, segments, centerLabel = 'مجموع', classN
         </svg>
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
-            <p className="text-2xl font-black tabular-nums">{formatAdminInteger(total)}</p>
+            <p className={cn('font-black tabular-nums', compact ? 'text-xs' : 'text-2xl')}>
+              {formatAdminInteger(total)}
+            </p>
             <p className="mt-0.5 text-[0.625rem] text-[var(--admin-color-muted)]">{centerLabel}</p>
           </div>
         </div>
@@ -77,7 +100,13 @@ export function DonutChart({ title, segments, centerLabel = 'مجموع', classN
         <p className="sr-only">{title}</p>
         <ul className="space-y-2.5">
           {normalizedSegments.map((segment) => (
-            <li key={segment.label} className="flex items-center justify-between gap-4 text-xs">
+            <li
+              key={segment.label}
+              className={cn(
+                'flex items-center justify-between text-xs',
+                compact ? 'gap-2 min-[87.5rem]:flex-col min-[87.5rem]:items-start' : 'gap-4',
+              )}
+            >
               <span className="flex min-w-0 items-center gap-2 text-[var(--admin-color-muted)]">
                 <span
                   aria-hidden="true"
@@ -86,7 +115,19 @@ export function DonutChart({ title, segments, centerLabel = 'مجموع', classN
                 />
                 <span className="truncate">{segment.label}</span>
               </span>
-              <span className="font-black tabular-nums">{formatAdminInteger(segment.value)}</span>
+              <span
+                className={cn(
+                  'font-black tabular-nums',
+                  compact && 'flex flex-wrap items-baseline gap-x-1.5',
+                )}
+              >
+                <bdi>{formatAdminInteger(segment.value)}</bdi>
+                {compact && total > 0 && (
+                  <span className="whitespace-nowrap font-medium text-[var(--admin-color-muted)]">
+                    {formatShare.format(segment.value / total)}
+                  </span>
+                )}
+              </span>
             </li>
           ))}
         </ul>

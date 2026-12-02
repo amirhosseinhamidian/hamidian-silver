@@ -19,12 +19,21 @@ import type { ReferralRiskPolicyDto } from '../referrals/dto/referral-risk.dto';
 import { evaluateReferralRewards } from '../referrals/referral-reward-engine';
 import { assessReferralRisk, defaultReferralRiskPolicy } from '../referrals/referral-risk-engine';
 import { allocateCheckoutDiscount, allocateCheckoutToman } from '../wallet/wallet-checkout';
-import type { PolicyBasketResultDto, PolicyBasketScenarioDto } from './dto/policy-simulation.dto';
+import type { PolicyBasketQuoteDto, PolicyBasketScenarioDto } from './dto/policy-simulation.dto';
 import {
   DEFAULT_REWARD_ACTIVATION_DELAY_DAYS,
   type RewardPolicyDetailDto,
 } from './dto/reward-policy.dto';
 import { calculateRedemption, calculateRewardPolicy } from './reward-policy-engine';
+
+export const policyBasketVariantScope = {
+  isActive: true,
+  deletedAt: null,
+  OR: [
+    { sizeId: null },
+    { size: { isActive: true, deletedAt: null, group: { isActive: true, deletedAt: null } } },
+  ],
+} satisfies Prisma.ProductVariantWhereInput;
 
 async function readBasket(tx: Prisma.TransactionClient, items: PolicyBasketScenarioDto['items']) {
   const products = await tx.product.findMany({
@@ -44,14 +53,7 @@ async function readBasket(tx: Prisma.TransactionClient, items: PolicyBasketScena
       variants: {
         where: {
           sku: { in: items.flatMap(({ variantSku }) => (variantSku ? [variantSku] : [])) },
-          isActive: true,
-          deletedAt: null,
-          OR: [
-            { sizeId: null },
-            {
-              size: { isActive: true, deletedAt: null, group: { isActive: true, deletedAt: null } },
-            },
-          ],
+          ...policyBasketVariantScope,
         },
         select: { id: true, sku: true, salePriceToman: true },
       },
@@ -216,7 +218,7 @@ export async function evaluatePolicyBasket(
   tx: Prisma.TransactionClient,
   policy: RewardPolicyDetailDto,
   input: PolicyBasketScenarioDto,
-): Promise<PolicyBasketResultDto> {
+): Promise<PolicyBasketQuoteDto> {
   const warnings: string[] = [];
   const lines = await readBasket(tx, input.items);
   const merchandise = lines.map(
@@ -234,6 +236,7 @@ export async function evaluatePolicyBasket(
     merchandiseToman + input.shippingToman - merchandiseDiscountToman - shippingDiscountToman;
   const cashCap = (payable: number) => Math.max(0, payable - MIN_WALLET_CASH_PAYMENT_TOMAN);
   const referralContext = await referralScenario(tx, input, warnings);
+  const buyerGetsFutureCredit = referralContext?.definitions.referredBenefit === 'FUTURE_CREDIT';
   const referralLines = lines.map(({ categoryIds }, index) => ({
     categoryIds,
     eligibleToman: merchandise[index] - discountLines[index],
@@ -254,7 +257,9 @@ export async function evaluatePolicyBasket(
     referralContext?.definitions.rules.filter(
       (rule) =>
         rule.recipient === recipient &&
-        (recipient === 'REFERRER' || rule.expiryDays > (input.referral?.claimAgeDays ?? 0)),
+        (recipient === 'REFERRER' ||
+          buyerGetsFutureCredit ||
+          rule.expiryDays > (input.referral?.claimAgeDays ?? 0)),
     ) ?? [];
   const referralPreview = (recipient: 'REFERRED' | 'REFERRER', sample: ReferralRewardSampleDto) => {
     if (!referralContext) return null;
@@ -273,12 +278,14 @@ export async function evaluatePolicyBasket(
       ).recipients.find((row) => row.recipient === recipient) ?? null
     );
   };
-  const referred = referralPreview('REFERRED', {
-    ...referralSample,
-    confirmed:
-      referralContext?.eligible === true &&
-      (input.outcome === 'PAID' || input.outcome === 'UNPAID'),
-  });
+  const referred = buyerGetsFutureCredit
+    ? null
+    : referralPreview('REFERRED', {
+        ...referralSample,
+        confirmed:
+          referralContext?.eligible === true &&
+          (input.outcome === 'PAID' || input.outcome === 'UNPAID'),
+      });
   const referredRule = includeRules('REFERRED').find(({ code }) => code === referred?.ruleCode);
   if (referred?.reason === 'NO_MATCH') warnings.push('REFERRAL_RULE_CONDITIONS');
   if (input.referral && !includeRules('REFERRED').length)
@@ -341,7 +348,7 @@ export async function evaluatePolicyBasket(
     warnings.push(
       input.referral?.returnPending ? 'REFERRAL_RETURN_PENDING' : 'REFERRAL_DELIVERY_PENDING',
     );
-  const referrer = referralPreview('REFERRER', {
+  const deferredSample: ReferralRewardSampleDto = {
     ...referralSample,
     confirmed:
       referralSample.confirmed &&
@@ -369,13 +376,45 @@ export async function evaluatePolicyBasket(
           (input.referral?.referrerIncentivesToman ?? 0),
       ),
     ),
-  });
+  };
+  const referrer = referralPreview('REFERRER', deferredSample);
+  const referrerCreditToman = referrer?.amountToman ?? 0;
+  const futureBuyer = buyerGetsFutureCredit
+    ? referralPreview('REFERRED', {
+        ...deferredSample,
+        programCommittedToman: Math.min(
+          Number.MAX_SAFE_INTEGER,
+          deferredSample.programCommittedToman + referrerCreditToman,
+        ),
+        remainingIncentiveToman: Math.max(
+          0,
+          Math.min(
+            remainingBudget.incentivesPerOrderToman - incentives - referrerCreditToman,
+            remainingBudget.incentivesPerPeriodToman -
+              input.usage.periodIncentivesToman -
+              incentives -
+              referrerCreditToman,
+            remainingBudget.incentivesPerCustomerPeriodToman -
+              input.usage.customerIncentivesToman -
+              incentives,
+            applied && remaining !== null
+              ? remaining - merchandiseDiscountToman - shippingDiscountToman - referrerCreditToman
+              : TOMAN_INT_MAX,
+          ),
+        ),
+      })
+    : null;
   if (referrer?.reason === 'NO_MATCH') warnings.push('REFERRER_RULE_CONDITIONS');
-  if (referred?.reason === 'BUDGET_LIMIT' || referrer?.reason === 'BUDGET_LIMIT')
+  if (
+    referred?.reason === 'BUDGET_LIMIT' ||
+    referrer?.reason === 'BUDGET_LIMIT' ||
+    futureBuyer?.reason === 'BUDGET_LIMIT'
+  )
     warnings.push('REFERRAL_BUDGET_LIMIT');
   const recipients = [
     ...(referred ? [{ ...referred, amountToman: referralDiscountToman }] : []),
     ...(referrer ? [referrer] : []),
+    ...(futureBuyer ? [futureBuyer] : []),
   ];
   return {
     items: lines.map(
@@ -402,9 +441,18 @@ export async function evaluatePolicyBasket(
     campaignRevision: campaign?.revision ?? null,
     promotionVersion: campaign?.promotion?.version ?? null,
     remainingCampaignBudgetToman: remaining,
+    remainingReferralBudgetToman: referralContext
+      ? Math.max(
+          0,
+          referralContext.definitions.periodBudgetToman - referralSample.programCommittedToman,
+        )
+      : null,
     reward,
     referral: referralContext
       ? {
+          ...(referralContext.definitions.referredBenefit && {
+            referredBenefit: referralContext.definitions.referredBenefit,
+          }),
           recipients,
           totalToman: recipients.reduce((total, row) => total + row.amountToman, 0),
         }

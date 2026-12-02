@@ -48,7 +48,7 @@ export function CartWalletPreview({ request }: Readonly<{ request: string }>) {
   return (
     <section
       aria-label="کیف پول سبد خرید"
-      className="my-4 space-y-2 rounded-sm border border-[var(--sf-color-border)] p-4 text-sm lg:col-start-2 lg:row-start-2 lg:mt-0"
+      className="my-4 space-y-2 rounded-sm border border-[var(--sf-color-border)] p-4 text-sm lg:my-0 lg:min-h-0 lg:overflow-y-auto"
     >
       <h2 className="font-bold">اعتبار کیف پول</h2>
       {state.status === 'loading' && <p role="status">در حال دریافت مانده…</p>}

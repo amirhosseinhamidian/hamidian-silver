@@ -1,53 +1,78 @@
+import type { components } from '@hamidian/contracts';
 import { cookies } from 'next/headers';
-import { WalletActionForm } from '@/components/reward-policies/wallet-action-form';
+import { AdminIcon, type AdminIconName } from '@/components/layout/admin-icon';
+import {
+  WalletCustomerJobs,
+  WalletCustomerLedger,
+} from '@/components/reward-policies/wallet-customer-ledger';
+import { WalletCustomerSearch } from '@/components/reward-policies/wallet-customer-search';
+import {
+  WalletExpiryManagement,
+  type WalletExpiryData,
+} from '@/components/reward-policies/wallet-expiry-management';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/form-control';
 import { requireAdminSession } from '@/lib/auth/session';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { readJsonResponse, requestAdminCatalog } from '@/lib/catalog/catalog-api';
 import {
   formatAdminDateTime,
   formatAdminInteger,
+  formatAdminPhone,
   formatAdminToman,
 } from '@/lib/presentation/formatters';
+import { parseWalletMaintenanceReport } from '@/lib/reward-policies/wallet-maintenance';
 import {
-  rewardJobLabels,
+  walletCustomerName,
+  walletOperationLabels,
   walletOperationsPath,
   walletUuid,
   type AdminWalletBalance,
   type AdminWalletLedger,
   type RewardJobPage,
+  type WalletDirectory,
 } from '@/lib/reward-policies/wallet-operations';
 
 export const dynamic = 'force-dynamic';
-
-type Filters = { userId?: string; ledgerPage?: string; jobPage?: string };
-const maxPage = 10_000;
-const operationLabels = {
-  GRANT: 'صدور پاداش',
-  ACTIVATE: 'فعال‌سازی',
-  RESERVE: 'رزرو',
-  RELEASE: 'آزادسازی',
-  CAPTURE: 'مصرف اعتبار',
-  EXPIRE: 'انقضا',
-  REVOKE_GRANT: 'اصلاح پاداش',
-  REVERSE_CAPTURE: 'برگشت اعتبار',
+type Filters = {
+  userId?: string;
+  ledgerPage?: string;
+  jobPage?: string;
+  kind?: string;
+  lotPage?: string;
+  expiryPage?: string;
 };
-const bucketLabels = {
-  PENDING: 'در انتظار',
-  AVAILABLE: 'قابل مصرف',
-  RESERVED: 'رزروشده',
-  CAPTURED: 'مصرف‌شده',
-  EXPIRED: 'منقضی',
-  REVOKED: 'لغوشده',
-};
+const root = '/api/v1/wallet/admin';
+const reconciliationPath = '/reward-policies/maintenance';
+const unavailable = 'در دسترس نیست';
+const money = (amount?: number) =>
+  typeof amount === 'number' && Number.isSafeInteger(amount)
+    ? formatAdminToman(amount)
+    : unavailable;
+const count = (value?: number) =>
+  typeof value === 'number' && Number.isSafeInteger(value)
+    ? formatAdminInteger(value)
+    : unavailable;
 
-async function readAdmin<T>(token: string | undefined, path: string): Promise<T | null> {
+async function readAdmin<T>(
+  token: string | undefined,
+  path: string,
+  body?: unknown,
+): Promise<T | null> {
   if (!token) return null;
   try {
-    const response = await requestAdminCatalog(path, token);
+    const response = await requestAdminCatalog(path, token, {
+      signal: AbortSignal.timeout(5_000),
+      ...(body === undefined
+        ? {}
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+    });
     return response.ok ? ((await readJsonResponse(response)) as T) : null;
   } catch {
     return null;
@@ -56,35 +81,15 @@ async function readAdmin<T>(token: string | undefined, path: string): Promise<T 
 
 function pageNumber(value: string | undefined) {
   const number = Number(value);
-  return Number.isInteger(number) && number >= 1 && number <= maxPage ? number : 1;
+  return Number.isInteger(number) && number >= 1 && number <= 10_000 ? number : 1;
 }
 
-function PageLinks({
-  page,
-  hasMore,
-  href,
-}: Readonly<{
-  page: number;
-  hasMore: boolean;
-  href: (page: number) => string;
-}>) {
-  if (page === 1 && !hasMore) return null;
-  return (
-    <nav aria-label="صفحه‌بندی" className="mt-4 flex flex-wrap items-center gap-3">
-      {page > 1 && (
-        <ButtonLink href={href(page - 1)} size="sm" variant="outline">
-          صفحهٔ قبل
-        </ButtonLink>
-      )}
-      <span className="text-sm">صفحهٔ {formatAdminInteger(page)}</span>
-      {hasMore && page < maxPage && (
-        <ButtonLink href={href(page + 1)} size="sm" variant="outline">
-          صفحهٔ بعد
-        </ButtonLink>
-      )}
-    </nav>
-  );
-}
+const tones = {
+  primary: 'bg-[var(--admin-color-primary-soft)] text-[var(--admin-color-primary)]',
+  warning: 'bg-[var(--admin-color-warning-soft)] text-[var(--admin-color-warning)]',
+  info: 'bg-[var(--admin-color-info-soft)] text-[var(--admin-color-info)]',
+  neutral: 'bg-[var(--admin-color-surface-subtle)] text-[var(--admin-color-muted)]',
+};
 
 export default async function WalletOperationsPage({
   searchParams,
@@ -97,233 +102,282 @@ export default async function WalletOperationsPage({
   const canReadOrders = user.permissions.includes('orders.read');
   const filters = await searchParams;
   const input = typeof filters.userId === 'string' ? filters.userId.trim().toLowerCase() : '';
-  const userId = walletUuid.test(input) ? input : null;
+  const requestedId = walletUuid.test(input) ? input : null;
+  const kind =
+    typeof filters.kind === 'string' && Object.hasOwn(walletOperationLabels, filters.kind)
+      ? filters.kind
+      : undefined;
   const ledgerPage = pageNumber(filters.ledgerPage);
   const jobPage = pageNumber(filters.jobPage);
+  const lotPage = pageNumber(filters.lotPage);
+  const expiryPage = pageNumber(filters.expiryPage);
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const root = '/api/v1/wallet/admin';
-  const [balance, ledger, jobs] = userId
+  const get = <T,>(path: string, body?: unknown) => readAdmin<T>(token, root + path, body);
+  const [directory, report, requested] = await Promise.all([
+    get<WalletDirectory>('/customers/directory', {}),
+    get<components['schemas']['WalletMaintenanceReportDto']>('/maintenance/report?status=open'),
+    requestedId ? get<WalletDirectory>('/customers/directory', { q: requestedId }) : null,
+  ]);
+  const summary = parseWalletMaintenanceReport(report);
+  const selected = input ? requested?.items[0] : directory?.items[0];
+  const userId = selected?.id;
+  const ledgerQuery = (page: number, operationKind = kind) =>
+    new URLSearchParams({
+      page: String(page),
+      ...(operationKind ? { kind: operationKind } : {}),
+    }).toString();
+  const [balance, ledger, jobs, latestLedger, expiryData] = userId
     ? await Promise.all([
-        readAdmin<AdminWalletBalance>(token, `${root}/${userId}`),
-        readAdmin<AdminWalletLedger>(token, `${root}/${userId}/ledger?page=${ledgerPage}`),
-        readAdmin<RewardJobPage>(
-          token,
-          `${root}/purchase-reward-jobs/customers/${userId}?page=${jobPage}`,
+        get<AdminWalletBalance>('/' + userId),
+        get<AdminWalletLedger>('/' + userId + '/ledger?' + ledgerQuery(ledgerPage)),
+        get<RewardJobPage>('/purchase-reward-jobs/customers/' + userId + '?page=' + jobPage),
+        ledgerPage !== 1 || kind ? get<AdminWalletLedger>('/' + userId + '/ledger?page=1') : null,
+        get<WalletExpiryData>(
+          `/${userId}/expiry-management?lotPage=${lotPage}&historyPage=${expiryPage}`,
         ),
       ])
-    : [null, null, null];
-  const href = (newLedgerPage: number, newJobPage: number) =>
-    `${walletOperationsPath}?${new URLSearchParams({ userId: userId ?? '', ledgerPage: String(newLedgerPage), jobPage: String(newJobPage) })}`;
+    : [null, null, null, null, null];
+  const latest = (ledgerPage === 1 && !kind ? ledger : latestLedger)?.items[0];
+  const customerHref = walletOperationsPath + '?userId=' + (userId ?? '');
+  const href = (
+    nextLedgerPage: number,
+    nextJobPage: number,
+    nextLotPage = lotPage,
+    nextExpiryPage = expiryPage,
+  ) =>
+    customerHref +
+    '&' +
+    new URLSearchParams({
+      ledgerPage: String(nextLedgerPage),
+      jobPage: String(nextJobPage),
+      ...(nextLotPage > 1 ? { lotPage: String(nextLotPage) } : {}),
+      ...(nextExpiryPage > 1 ? { expiryPage: String(nextExpiryPage) } : {}),
+      ...(kind ? { kind } : {}),
+    });
+  const metrics: {
+    label: string;
+    value: string;
+    detail: string;
+    icon: AdminIconName;
+    tone: keyof typeof tones;
+  }[] = [
+    {
+      label: 'اعتبار قابل استفاده',
+      value: money(report?.spendableToman),
+      detail: 'مانده‌ای که مشتریان می‌توانند مصرف کنند',
+      icon: 'finance',
+      tone: 'primary',
+    },
+    {
+      label: 'در انتظار فعال‌سازی',
+      value: money(summary?.totals.pendingToman),
+      detail: 'پاداش‌های فعال‌نشده',
+      icon: 'clock',
+      tone: 'info',
+    },
+    {
+      label: 'اعتبار رزروشده',
+      value: money(summary?.totals.reservedToman),
+      detail: 'اعتبار سفارش‌های در جریان',
+      icon: 'products',
+      tone: 'info',
+    },
+    {
+      label: 'اعتبار نزدیک به انقضا',
+      value: money(report?.expiringToman),
+      detail: 'ماندهٔ فعال با سررسید تا ۷ روز آینده',
+      icon: 'clock',
+      tone: 'warning',
+    },
+    {
+      label: 'مشتریان دارای کیف پول',
+      value: count(report?.walletCustomers),
+      detail: 'حساب‌های دارای سابقهٔ اعتبار',
+      icon: 'users',
+      tone: 'neutral',
+    },
+  ];
 
   return (
-    <main className="admin-container space-y-6 py-6 sm:py-8 lg:py-10">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-black sm:text-3xl">مدیریت کیف پول مشتری</h1>
-        <ButtonLink href="/reward-policies" size="sm" variant="outline">
-          پاداش خرید
+    <main className="admin-container space-y-5 py-6 sm:space-y-6 sm:py-8">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black sm:text-3xl">مدیریت کیف پول مشتریان</h1>
+          <p className="mt-2 text-sm leading-6 text-[var(--admin-color-muted)]">
+            ماندهٔ اعتبار مشتریان و گردش دفتر کیف پول را بررسی و موارد نیازمند رسیدگی را پیگیری کن.
+          </p>
+        </div>
+        <ButtonLink href="/customer-club" size="sm" variant="outline">
+          داشبورد باشگاه
         </ButtonLink>
       </header>
-      <Card title="انتخاب حساب">
-        <form action={walletOperationsPath} className="flex flex-wrap items-end gap-3">
-          <div className="w-full max-w-sm space-y-1">
-            <label htmlFor="wallet-customer" className="text-sm font-semibold">
-              شناسهٔ مشتری
-            </label>
-            <Input
-              key={input}
-              id="wallet-customer"
-              name="userId"
-              defaultValue={input}
-              maxLength={36}
-              dir="ltr"
-              required
+
+      <dl
+        className="grid gap-3 min-[27rem]:grid-cols-2 md:grid-cols-3 min-[90rem]:grid-cols-5"
+        aria-label="شاخص‌های سراسری کیف پول"
+      >
+        {metrics.map(({ label, value, detail, icon, tone }) => (
+          <div
+            key={label}
+            className="space-y-2 rounded-xl border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-4 shadow-[var(--admin-shadow-sm)]"
+          >
+            <AdminIcon name={icon} className={'size-8 rounded-lg p-1.5 ' + tones[tone]} />
+            <dt className="text-sm font-bold">{label}</dt>
+            <dd className="break-words text-lg font-black tabular-nums">{value}</dd>
+            <dd className="text-xs leading-5 text-[var(--admin-color-muted)]">{detail}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2.6fr)_minmax(16rem,1fr)]">
+        <WalletCustomerSearch initial={directory} selectedId={userId} />
+
+        <div className="grid min-w-0 gap-4 xl:col-start-2 xl:row-start-2 xl:row-span-2">
+          <Card id="wallet-detail" className="min-w-0 scroll-mt-24" title="جزئیات کیف پول مشتری">
+            {!selected ? (
+              <p className="text-sm leading-6 text-[var(--admin-color-muted)]">
+                {input
+                  ? 'حساب انتخاب‌شده در دسترس نیست. مشتری را از فهرست پیدا کن.'
+                  : 'برای دیدن مانده و تراکنش‌ها یک مشتری را از فهرست انتخاب کن.'}
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-start gap-3">
+                  <AdminIcon
+                    name="user"
+                    className="size-9 shrink-0 rounded-full bg-[var(--admin-color-primary-soft)] p-2 text-[var(--admin-color-primary)]"
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="break-words font-bold">{walletCustomerName(selected)}</h3>
+                    <bdi dir="ltr" className="text-sm">
+                      {formatAdminPhone(selected.phone)}
+                    </bdi>
+                    <details className="text-xs text-[var(--admin-color-muted)]">
+                      <summary className="w-fit cursor-pointer">شناسهٔ مشتری</summary>
+                      <p className="break-all">
+                        <bdi>{selected.id}</bdi>
+                      </p>
+                    </details>
+                  </div>
+                </div>
+                {selected.needsReview && (
+                  <Badge dot tone="warning">
+                    مورد باز تطبیق
+                  </Badge>
+                )}
+                {balance ? (
+                  <dl className="grid gap-2 text-sm">
+                    {[
+                      ['قابل استفاده', money(balance.availableToman)],
+                      ['در انتظار فعال‌سازی', money(balance.pendingToman)],
+                      ['رزروشده', money(balance.reservedToman)],
+                      ['نزدیک به انقضا · ۷ روز', money(selected.expiringToman)],
+                    ].map(([label, value]) => (
+                      <div
+                        key={label}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--admin-color-surface-subtle)] px-3 py-2.5"
+                      >
+                        <dt className="text-xs">{label}</dt>
+                        <dd className="font-bold tabular-nums">{value}</dd>
+                      </div>
+                    ))}
+                    {balance.nextExpiryAt && (
+                      <div className="space-y-1 border-t border-[var(--admin-color-border)] pt-2 text-xs">
+                        <dt>نزدیک‌ترین سررسید</dt>
+                        <dd>
+                          {money(balance.nextExpiryToman)} ·{' '}
+                          <time dateTime={balance.nextExpiryAt}>
+                            {formatAdminDateTime(balance.nextExpiryAt)}
+                          </time>
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                ) : (
+                  <Alert tone="warning">دریافت ماندهٔ مشتری انجام نشد.</Alert>
+                )}
+                {latest && (
+                  <div className="space-y-1 border-t border-[var(--admin-color-border)] pt-3 text-xs">
+                    <p className="font-bold">آخرین فعالیت · {walletOperationLabels[latest.kind]}</p>
+                    <time dateTime={latest.recordedAt}>
+                      {formatAdminDateTime(latest.recordedAt)}
+                    </time>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <ButtonLink
+                    href={customerHref + '#wallet-ledger'}
+                    variant={canWrite ? 'primary' : 'outline'}
+                    size="sm"
+                  >
+                    {canWrite ? 'بررسی و اصلاح از دفتر' : 'مشاهدهٔ دفتر'}
+                  </ButtonLink>
+                  <ButtonLink href="#wallet-jobs" variant="outline" size="sm">
+                    پردازش پاداش
+                  </ButtonLink>
+                  <ButtonLink href="#wallet-expiry" variant="outline" size="sm">
+                    سررسید و تمدید
+                  </ButtonLink>
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card
+            className="min-w-0"
+            title="هشدارهای کیف پول"
+            description="سررسیدها و مواردی که به رسیدگی نیاز دارند"
+          >
+            <ul className="grid gap-2 text-sm">
+              <li className="rounded-lg bg-[var(--admin-color-warning-soft)] p-3">
+                {count(report?.expiringCustomers)}{' '}
+                <span className="text-xs">مشتری با اعتبار نزدیک به انقضا</span>
+              </li>
+              <li className="rounded-lg bg-[var(--admin-color-surface-subtle)] p-3">
+                {summary
+                  ? (summary.hasMore ? 'بیش از ' : '') + count(summary.issues.length)
+                  : unavailable}{' '}
+                <span className="text-xs">مورد باز در تطبیق کیف پول</span>
+              </li>
+            </ul>
+            <ButtonLink href={reconciliationPath} className="mt-3" variant="outline" size="sm">
+              مشاهدهٔ گزارش تطبیق
+            </ButtonLink>
+          </Card>
+        </div>
+
+        {userId && (
+          <div className="grid min-w-0 gap-4 xl:col-start-1">
+            <WalletExpiryManagement
+              data={expiryData}
+              userId={userId}
+              canWrite={canWrite}
+              lotPage={lotPage}
+              historyPage={expiryPage}
+              href={(nextLotPage, nextExpiryPage) =>
+                href(ledgerPage, jobPage, nextLotPage, nextExpiryPage) + '#wallet-expiry'
+              }
+            />
+            <WalletCustomerLedger
+              ledger={ledger}
+              userId={userId}
+              canWrite={canWrite}
+              canReadOrders={canReadOrders}
+              page={ledgerPage}
+              kind={kind}
+              customerHref={customerHref + '&jobPage=' + jobPage}
+              href={(next) => href(next, jobPage) + '#wallet-ledger'}
+            />
+            <WalletCustomerJobs
+              jobs={jobs}
+              canWrite={canWrite}
+              canReadOrders={canReadOrders}
+              page={jobPage}
+              href={(next) => href(ledgerPage, next) + '#wallet-jobs'}
             />
           </div>
-          <button
-            type="submit"
-            className="min-h-10 rounded px-4 text-sm font-bold text-white bg-[var(--admin-color-primary)]"
-          >
-            نمایش کیف پول
-          </button>
-        </form>
-        {input && !userId && (
-          <p role="alert" className="mt-3 text-sm">
-            شناسهٔ مشتری معتبر نیست.
-          </p>
         )}
-      </Card>
-      {userId && (
-        <>
-          <Card title="ماندهٔ حساب">
-            {balance ? (
-              <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <dt>قابل مصرف</dt>
-                  <dd className="font-bold">{formatAdminToman(balance.availableToman)}</dd>
-                </div>
-                <div>
-                  <dt>در انتظار تأیید</dt>
-                  <dd>{formatAdminToman(balance.pendingToman)}</dd>
-                </div>
-                <div>
-                  <dt>رزروشده</dt>
-                  <dd>{formatAdminToman(balance.reservedToman)}</dd>
-                </div>
-                <div>
-                  <dt>نزدیک‌ترین سررسید</dt>
-                  <dd>
-                    {balance.nextExpiryAt
-                      ? `${typeof balance.nextExpiryToman === 'number' ? formatAdminToman(balance.nextExpiryToman) : 'مبلغ در دسترس نیست'} · ${formatAdminDateTime(balance.nextExpiryAt)}`
-                      : 'سررسید فعالی ثبت نشده است'}
-                  </dd>
-                </div>
-              </dl>
-            ) : (
-              <Alert tone="danger">دریافت مانده انجام نشد.</Alert>
-            )}
-          </Card>
-          <Card title="وضعیت پردازش پاداش خرید">
-            {!jobs ? (
-              <Alert tone="danger">دریافت وضعیت پردازش انجام نشد.</Alert>
-            ) : jobs.items.length === 0 ? (
-              <p className="text-sm">موردی برای این حساب در این صفحه ثبت نشده است.</p>
-            ) : (
-              <ul className="divide-y divide-[var(--admin-color-border)]">
-                {jobs.items.map((job) => (
-                  <li key={job.orderId} className="space-y-2 py-3">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <strong>{rewardJobLabels[job.status]}</strong>
-                      {canReadOrders ? (
-                        <ButtonLink
-                          href={`/orders?orderId=${encodeURIComponent(job.orderId)}`}
-                          size="sm"
-                          variant="outline"
-                        >
-                          سفارش {job.orderNumber}
-                        </ButtonLink>
-                      ) : (
-                        <span>سفارش {job.orderNumber}</span>
-                      )}
-                      {job.resultCode && <bdi className="text-xs">{job.resultCode}</bdi>}
-                    </div>
-                    {job.reviewHeldAt ? (
-                      <p className="text-sm">
-                        در قفل بررسی از {formatAdminDateTime(job.reviewHeldAt)}
-                      </p>
-                    ) : (
-                      (job.status === 'WAITING' || job.status === 'PENDING') && (
-                        <p className="text-sm">نوبت بعد {formatAdminDateTime(job.nextAttemptAt)}</p>
-                      )
-                    )}
-                    {canWrite &&
-                      (job.status === 'PENDING' ||
-                        job.status === 'WAITING' ||
-                        job.status === 'DEAD_LETTER') && (
-                        <WalletActionForm
-                          key={String(job.reviewHeldAt)}
-                          fieldId={`hold-${job.orderId}`}
-                          label={job.reviewHeldAt ? 'برداشتن قفل بررسی' : 'قفل برای بررسی'}
-                          action={{ kind: 'review-hold', id: job.orderId, hold: !job.reviewHeldAt }}
-                        />
-                      )}
-                    {canWrite && job.status === 'DEAD_LETTER' && !job.reviewHeldAt && (
-                      <WalletActionForm
-                        fieldId={`retry-${job.orderId}`}
-                        label="تلاش دوبارهٔ پردازش"
-                        action={{ kind: 'retry', id: job.orderId }}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {jobs && (
-              <PageLinks
-                page={jobPage}
-                hasMore={jobs.hasMore}
-                href={(next) => href(ledgerPage, next)}
-              />
-            )}
-          </Card>
-          <Card title="دفتر تراکنش‌ها">
-            {!ledger ? (
-              <Alert tone="danger">دریافت دفتر تراکنش‌ها انجام نشد.</Alert>
-            ) : ledger.items.length === 0 ? (
-              <p className="text-sm">تراکنشی در این صفحه ثبت نشده است.</p>
-            ) : (
-              <ol className="divide-y divide-[var(--admin-color-border)]">
-                {ledger.items.map((entry) => (
-                  <li key={entry.id} className="space-y-2 py-3">
-                    <div className="flex flex-wrap gap-3">
-                      <strong>{operationLabels[entry.kind]}</strong>
-                      <time dateTime={entry.recordedAt} className="text-sm">
-                        {formatAdminDateTime(entry.recordedAt)}
-                      </time>
-                    </div>
-                    {entry.reason && <p className="text-sm">دلیل اصلاح {entry.reason}</p>}
-                    {entry.actorUserId && (
-                      <p className="break-all text-xs">
-                        شناسهٔ ثبت‌کننده <bdi>{entry.actorUserId}</bdi>
-                      </p>
-                    )}
-                    {entry.movements.map((movement, index) => {
-                      const correction =
-                        entry.kind === 'GRANT'
-                          ? 'REVOKE_GRANT'
-                          : entry.kind === 'CAPTURE'
-                            ? 'REVERSE_CAPTURE'
-                            : null;
-                      const targetId =
-                        correction === 'REVOKE_GRANT' ? movement.lotId : movement.reservationId;
-                      return (
-                        <div
-                          key={`${movement.lotId}-${index}`}
-                          className="space-y-2 rounded border border-[var(--admin-color-border)] p-3 text-sm"
-                        >
-                          <p>
-                            {formatAdminToman(movement.amountToman)} ·{' '}
-                            {movement.source === 'PURCHASE' ? 'پاداش خرید' : 'پاداش معرفی'} ·{' '}
-                            {bucketLabels[movement.toBucket]}
-                            {movement.fromBucket && ` از ${bucketLabels[movement.fromBucket]}`}
-                          </p>
-                          <p className="text-xs">
-                            سررسید {formatAdminDateTime(movement.expiresAt)} · نسخه{' '}
-                            {formatAdminInteger(movement.policyVersion)}
-                          </p>
-                          <p className="break-all text-xs">
-                            شناسهٔ بسته <bdi>{movement.lotId}</bdi>
-                          </p>
-                          {canWrite &&
-                            correction &&
-                            targetId &&
-                            (correction === 'REVOKE_GRANT' || index === 0) && (
-                              <WalletActionForm
-                                fieldId={`correction-${entry.id}-${index}`}
-                                label={
-                                  correction === 'REVOKE_GRANT'
-                                    ? 'کسر از پاداش'
-                                    : 'برگشت اعتبار مصرف‌شده'
-                                }
-                                action={{ kind: 'corrections', id: userId, targetId, correction }}
-                              />
-                            )}
-                        </div>
-                      );
-                    })}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {ledger && (
-              <PageLinks
-                page={ledgerPage}
-                hasMore={ledger.hasMore}
-                href={(next) => href(next, jobPage)}
-              />
-            )}
-          </Card>
-        </>
-      )}
+      </div>
     </main>
   );
 }

@@ -6,17 +6,25 @@ import type { Prisma } from '../../generated/prisma/client';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { PromotionLine } from '../promotions/promotion-engine';
-import { calculateRedemption } from '../reward-policies/reward-policy-engine';
+import {
+  calculateRedemption,
+  calculateRewardPolicy,
+} from '../reward-policies/reward-policy-engine';
 import { RewardPoliciesService } from '../reward-policies/reward-policies.service';
 import {
   allocateCheckoutDiscount,
   allocateCheckoutToman,
   type CheckoutPromotion,
 } from './wallet-checkout';
-import { spendableWalletLots } from './wallet-ledger';
+import { spendableWalletLots, type WalletCorrection } from './wallet-ledger';
 import { WalletLedgerService } from './wallet-ledger.service';
 import { purchaseRewardOrderSelect, resolvePurchaseRewardBasis } from './purchase-reward-basis';
-import { evaluatePurchaseReward, type RecordedPurchaseReward } from './purchase-reward-calculation';
+import {
+  evaluatePurchaseReward,
+  readPurchaseRewardBudget,
+  rewardablePurchasesAt,
+  type RecordedPurchaseReward,
+} from './purchase-reward-calculation';
 import type { WalletPreviewDto } from './dto/customer-wallet.dto';
 
 type WalletOrder = { id: string; userId: string; walletAppliedToman: number };
@@ -28,6 +36,8 @@ type WalletAllocation = {
 };
 type WalletQuote = {
   allocation: WalletAllocation | null;
+  maximumToman?: number;
+  redemptionBaseToman?: number;
   reason: WalletPreviewDto['walletUnavailableReason'];
 };
 
@@ -46,6 +56,54 @@ export class WalletCheckoutService {
     @Optional() private readonly config?: ConfigService,
   ) {}
 
+  async estimatePurchaseReward(
+    tx: Prisma.TransactionClient,
+    userId: string | null,
+    line: PromotionLine,
+    promotion: CheckoutPromotion | null | undefined,
+    now: Date,
+  ) {
+    if (!this.config?.get<boolean>('PURCHASE_REWARD_WORKER_ENABLED', false)) return 0;
+    const [control, { policy }] = await Promise.all([
+      tx.growthCreditIssuanceControl.findUnique({ where: { id: 1 }, select: { mode: true } }),
+      this.policies.active(now, tx),
+    ]);
+    if (control?.mode !== 'LIVE' || !policy?.enabled || !policy.definition.enabled) return 0;
+    const [{ usage }, previousPurchases] = await Promise.all([
+      readPurchaseRewardBudget(tx, userId, null, now),
+      userId ? rewardablePurchasesAt(tx, userId, now) : Promise.resolve(null),
+    ]);
+    const sample = {
+      lines: [
+        {
+          productId: line.productId,
+          categoryIds: [...line.categoryIds],
+          merchandiseToman: line.unitSalePriceToman,
+          directDiscountToman: allocateCheckoutDiscount([line], promotion)[0],
+          settledCreditToman: 0,
+          refundedCashToman: 0,
+        },
+      ],
+      couponApplied: false,
+      outcome: 'PAID' as const,
+      shippingDiscountToman: 0,
+      otherOrderIncentivesToman: 0,
+      availableCreditToman: 0,
+      usage,
+    };
+    // Anonymous visitors have no known purchase rank. Show a conservative estimate.
+    const ranks = previousPurchases === null ? [0, 1, 2] : [previousPurchases];
+    return Math.min(
+      ...ranks.map(
+        (previousCompletedPurchases) =>
+          calculateRewardPolicy(policy.version, policy.definition, {
+            ...sample,
+            previousCompletedPurchases,
+          }).estimatedRewardToman,
+      ),
+    );
+  }
+
   async quote(
     tx: Prisma.TransactionClient,
     userId: string,
@@ -53,6 +111,7 @@ export class WalletCheckoutService {
     payableBeforeWalletToman: number,
     promotion?: CheckoutPromotion | null,
     appliedDiscounts?: readonly number[],
+    requestedToman?: number,
   ): Promise<WalletQuote> {
     if (this.config?.get<boolean>('WALLET_CHECKOUT_ENABLED') === false)
       return { allocation: null, reason: 'POLICY_DISABLED' };
@@ -92,16 +151,23 @@ export class WalletCheckoutService {
     if (!redemption.maximumToman) {
       return {
         allocation: null,
+        redemptionBaseToman: redemption.redemptionBaseToman,
         reason: redemption.redemptionBaseToman ? 'POLICY_LIMIT' : 'NO_ELIGIBLE_ITEMS',
       };
     }
 
+    const amountToman = Math.min(
+      redemption.maximumToman,
+      requestedToman ?? redemption.maximumToman,
+    );
     return {
+      maximumToman: redemption.maximumToman,
+      redemptionBaseToman: redemption.redemptionBaseToman,
       allocation: {
         policyVersion: policy.version,
         bandCode: redemption.bandCode,
-        amountToman: redemption.maximumToman,
-        lineAmounts: allocateCheckoutToman(redemption.maximumToman, redemption.weights),
+        amountToman,
+        lineAmounts: allocateCheckoutToman(amountToman, redemption.weights),
       },
       reason: null,
     };
@@ -185,6 +251,7 @@ export class WalletCheckoutService {
     order: WalletOrder,
     requestedToman: number,
     key: string,
+    correction?: WalletCorrection,
   ) {
     if (!order.walletAppliedToman || !requestedToman) return;
     const capture = await this.reservation(tx, order, 'CAPTURED');
@@ -211,6 +278,7 @@ export class WalletCheckoutService {
         reservationId: capture.id,
         amountToman,
         idempotencyKey: key,
+        ...correction,
       },
       tx,
     );
@@ -221,12 +289,18 @@ export class WalletCheckoutService {
     order: Pick<WalletOrder, 'id' | 'userId'>,
     key: string,
     fullyRefunded: boolean,
+    correction?: WalletCorrection,
   ) {
     const where = { orderId: order.id, userId: order.userId, source: 'PURCHASE' as const };
     if (!(await tx.walletLot.findFirst({ where, select: { id: true } }))) return;
     await this.ledger.lockAccount(tx, order.userId);
     const lot = await tx.walletLot.findFirst({ where });
-    if (!lot || lot.policyVersion === null || lot.expiresAt <= new Date()) return;
+    if (
+      !lot ||
+      lot.policyVersion === null ||
+      (lot.expiresAt !== null && lot.expiresAt <= new Date())
+    )
+      return;
     const remaining = fullyRefunded
       ? 0
       : await this.remainingPurchaseReward(tx, order, lot.policyVersion);
@@ -236,7 +310,7 @@ export class WalletCheckoutService {
     );
     if (amountToman <= 0) return;
     await this.ledger.revokeGrant(
-      { userId: order.userId, lotId: lot.id, amountToman, idempotencyKey: key },
+      { userId: order.userId, lotId: lot.id, amountToman, idempotencyKey: key, ...correction },
       tx,
     );
   }

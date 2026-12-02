@@ -1,7 +1,7 @@
 import type { components } from '@hamidian/contracts';
 
 export const referralPath = '/account/referrals';
-export const referralCodePattern = /^[A-Za-z0-9_-]{24}$/;
+export const referralCodePattern = /^([A-Z0-9]{8}|[A-Za-z0-9_-]{24})$/;
 
 export type ReferralHistoryItem = {
   id: string;
@@ -29,10 +29,16 @@ export type ReceivedReferral = ReferralHistoryItem & { firstOrderId: string | nu
 export type ReferralOverview = {
   enabled: boolean;
   referrerEligible: boolean;
+  hasPriorPurchase: boolean;
   attributionDays: number;
   code: string | null;
   incoming: ReceivedReferral | null;
   outgoing: { items: ReferralHistoryItem[]; page: number; hasMore: boolean };
+};
+
+export type ReferralLinkResult = {
+  status: 'none' | 'pending' | 'registered' | 'invalid' | 'unavailable';
+  message?: string;
 };
 
 const messages: Record<string, string> = {
@@ -48,20 +54,23 @@ const messages: Record<string, string> = {
   BAD_REQUEST: 'کد معرفی را کامل و بدون فاصله وارد کنید.',
 };
 
-export async function referralError(response: Response) {
-  if (response.status === 429) return 'تعداد درخواست‌ها زیاد است. چند دقیقه بعد دوباره تلاش کنید.';
+export async function referralErrorCode(response: Response) {
   const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
-  const code = body?.error?.code;
+  return body?.error?.code;
+}
+
+export function referralErrorMessage(code?: string) {
   return code && Object.hasOwn(messages, code)
     ? messages[code]
     : 'نتیجهٔ درخواست مشخص نیست. وضعیت معرفی را بررسی کنید و دوباره تلاش کنید.';
 }
 
-export function referralCodeFromHash(hash: string) {
-  const code = new URLSearchParams(hash.slice(1)).get('code');
-  return code && referralCodePattern.test(code) ? code : '';
+export async function referralError(response: Response) {
+  if (response.status === 429) return 'تعداد درخواست‌ها زیاد است. چند دقیقه بعد دوباره تلاش کنید.';
+  return referralErrorMessage(await referralErrorCode(response));
 }
 
-export function referralLink(code: string) {
-  return `${referralPath}#code=${encodeURIComponent(code)}`;
+export function referralCodeFromHash(hash: string) {
+  const code = new URLSearchParams(hash.slice(1)).get('code');
+  return code === null || referralCodePattern.test(code) ? code : '';
 }

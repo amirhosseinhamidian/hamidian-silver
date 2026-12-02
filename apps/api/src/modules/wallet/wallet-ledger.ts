@@ -30,10 +30,15 @@ export type WalletGrant = WalletRequest & {
   orderId: string;
   sourceKey: string;
   amountToman: number;
-  expiresAt: Date;
 } & (
-    | { source: WalletSource; policyVersion: number; referralPolicyVersion?: never }
-    | { source: 'REFERRAL'; referralPolicyVersion: number; policyVersion?: never }
+    | {
+        source: WalletSource;
+        policyVersion: number;
+        referralPolicyVersion?: never;
+        expiresAt: Date;
+      }
+    | { source: 'PURCHASE'; policyVersion: number; referralPolicyVersion?: never; expiresAt: null }
+    | { source: 'REFERRAL'; referralPolicyVersion: number; policyVersion?: never; expiresAt: Date }
   );
 
 export type WalletLotRequest = WalletRequest & { lotId: string };
@@ -62,6 +67,7 @@ export function allocateWalletAmount<T extends { capacity: number }>(
   return unallocated === 0 ? allocations : null;
 }
 
-export function returnedWalletBucket(now: Date, expiresAt: Date) {
+export function returnedWalletBucket(now: Date, expiresAt: Date | null) {
+  if (expiresAt === null) throw new Error('Reserved wallet credit must have an expiry.');
   return expiresAt > now ? 'AVAILABLE' : 'EXPIRED';
 }

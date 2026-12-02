@@ -23,6 +23,7 @@ const NON_AUDITED_ACTIONS = new Set([
   'POST /reward-policies/simulation',
   'POST /reward-policies/policy-simulator/basket',
   'POST /reward-policies/policy-simulator/history',
+  'POST /wallet/admin/customers/simulation-context',
   'POST /referral-reward-policies/simulation',
   'POST /referral-risk/simulation',
   // Cart recovery is measured through aggregate lifecycle counts.

@@ -8,6 +8,7 @@ import type {
   ReferralRiskEvidenceDto,
   ReferralRiskPolicyDto,
   ReferralRiskQueueDto,
+  ReferralRiskSummaryDto,
   ReviewReferralRiskDto,
   RiskAction,
 } from './dto/referral-risk.dto';
@@ -173,6 +174,30 @@ export class ReferralRiskService {
       items: rows.slice(0, pageSize).map((row) => caseDto(row, now)),
       page,
       hasMore: rows.length > pageSize,
+    };
+  }
+
+  async summary(now = new Date()): Promise<ReferralRiskSummaryDto> {
+    const recentSince = new Date(+now - 7 * day);
+    const isOpen = Prisma.sql`action IN (${Prisma.join(
+      openActions.map((action) => Prisma.sql`${action}::"ReferralRiskAction"`),
+    )})`;
+    const [row] = await this.db.$queryRaw<Array<Record<keyof ReferralRiskSummaryDto, bigint>>>`
+      SELECT
+        COUNT(*) FILTER (WHERE ${isOpen}) AS open,
+        COUNT(*) FILTER (WHERE NOT (${isOpen})) AS resolved,
+        COUNT(*) FILTER (WHERE action = 'HOLD') AS held,
+        COUNT(*) FILTER (WHERE ${isOpen} AND "dueAt" <= ${now}) AS overdue,
+        (SELECT COUNT(DISTINCT "attributionId") FROM "referral_risk_reviews"
+         WHERE "recordedAt" BETWEEN ${recentSince} AND ${now}) AS "reviewedLastSevenDays"
+      FROM "referral_risk_assessments"
+    `;
+    return {
+      open: Number(row.open),
+      resolved: Number(row.resolved),
+      held: Number(row.held),
+      overdue: Number(row.overdue),
+      reviewedLastSevenDays: Number(row.reviewedLastSevenDays),
     };
   }
 

@@ -15,8 +15,10 @@ export function useWalletBalance(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     let pending: AbortController | undefined;
+    let expiryTimer: number | undefined;
     function load() {
       pending?.abort();
+      window.clearTimeout(expiryTimer);
       const controller = new AbortController();
       pending = controller;
       void fetch('/api/wallet', { cache: 'no-store', signal: controller.signal })
@@ -30,7 +32,21 @@ export function useWalletBalance(enabled = true) {
           const balance = (await response.json()) as WalletBalance;
           if (!Number.isSafeInteger(balance.availableToman))
             throw new Error('Invalid wallet balance');
-          if (!controller.signal.aborted) setState({ status: 'ready', balance });
+          if (controller.signal.aborted) return;
+          const deadline = Date.parse(balance.nextExpiryAt ?? '');
+          const milliseconds = deadline - Date.now();
+          if (milliseconds > 0) {
+            expiryTimer = window.setTimeout(
+              () => {
+                if (deadline <= Date.now()) {
+                  setState({ status: 'ready', balance: { ...balance, nextExpiryAt: null } });
+                }
+                load();
+              },
+              Math.min(milliseconds, 2_147_483_647),
+            );
+          }
+          setState({ status: 'ready', balance });
         })
         .catch(() => {
           if (!controller.signal.aborted) setState({ status: 'error' });
@@ -38,6 +54,7 @@ export function useWalletBalance(enabled = true) {
     }
     function signOut() {
       pending?.abort();
+      window.clearTimeout(expiryTimer);
       setState({ status: 'anonymous' });
     }
     function onPageShow(event: PageTransitionEvent) {
@@ -53,6 +70,7 @@ export function useWalletBalance(enabled = true) {
     window.addEventListener(AUTHENTICATION_ENDED_EVENT, signOut);
     return () => {
       pending?.abort();
+      window.clearTimeout(expiryTimer);
       window.removeEventListener('pageshow', onPageShow);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener(AUTHENTICATION_SUCCEEDED_EVENT, load);

@@ -92,25 +92,38 @@ export class ReferralRewardPoliciesService {
   }
 
   scopes(query: ReferralScopeQueryDto) {
-    const input = query.q.trim();
-    if (!input) return [];
-    const name = { contains: input, mode: 'insensitive' } as const;
+    const input = query.q?.trim();
+    const ids = query.ids?.split(',');
+    if ((query.q === undefined) === (ids === undefined))
+      throw new BadRequestException('Provide either a search term or selected identifiers.');
+    const maxIds = query.kind === 'product' ? 100 : 50;
+    if (ids && ids.length > maxIds) throw new BadRequestException('Too many selected identifiers.');
+    if (!input && !ids) return [];
+    const name = { contains: input?.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } as const;
+    const match = ids ? { id: { in: ids } } : { OR: [{ name }, { slug: name }] };
     const base = {
-      take: 20,
+      take: ids ? maxIds : 20,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true },
     } as const;
+    if (query.kind === 'product') {
+      return this.db.product.findMany({
+        ...base,
+        orderBy: [...base.orderBy],
+        where: { ...match, ...(ids ? {} : { status: 'ACTIVE', deletedAt: null }) },
+      });
+    }
     if (query.kind === 'category') {
       return this.db.category.findMany({
         ...base,
         orderBy: [...base.orderBy],
-        where: { isActive: true, deletedAt: null, OR: [{ name }, { slug: name }] },
+        where: { ...match, ...(ids ? {} : { isActive: true, deletedAt: null }) },
       });
     }
     return this.db.campaign.findMany({
       ...base,
       orderBy: [...base.orderBy],
-      where: { OR: [{ name }, { slug: name }] },
+      where: match,
     });
   }
 
@@ -153,6 +166,7 @@ export class ReferralRewardPoliciesService {
       const row = await tx.referralRewardPolicyVersion.findUniqueOrThrow({ where: { version } });
       if (row.publishedAt) return detail(row);
       const definition = definitionOf(row);
+      validate(() => validateReferralRewardPolicy(definition));
       await this.validateReferences(tx, definition);
       const [{ now }] = await tx.$queryRaw<Array<{ now: Date }>>`
         SELECT clock_timestamp()::timestamptz(3) AS now

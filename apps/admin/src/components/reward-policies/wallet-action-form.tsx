@@ -4,9 +4,11 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
 import { Input, Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { toAsciiDigits } from '@/lib/presentation/formatters';
+import { referralInstant } from '@/lib/reward-policies/referral-reward-policy';
 
 type Action =
   | {
@@ -16,6 +18,7 @@ type Action =
       correction: 'REVOKE_GRANT' | 'REVERSE_CAPTURE';
     }
   | { kind: 'review-hold'; id: string; hold: boolean }
+  | { kind: 'expiry-extensions'; id: string; lotId: string; expectedExpiresAt: string }
   | { kind: 'retry'; id: string };
 
 export function WalletActionForm({
@@ -54,8 +57,24 @@ export function WalletActionForm({
       setError('مبلغ معتبر را به عدد صحیح تومان وارد کنید.');
       return;
     }
-    const fingerprint = JSON.stringify({ action, amountToman, reason });
-    if (action.kind === 'corrections' && key.current?.fingerprint !== fingerprint) {
+    let expiresAt: string | null = null;
+    if (action.kind === 'expiry-extensions') {
+      try {
+        expiresAt = referralInstant(String(form.get('expiresAt') ?? ''));
+      } catch {
+        setError('تاریخ و ساعت معتبر وارد کنید.');
+        return;
+      }
+      if (!expiresAt || Date.parse(expiresAt) <= Date.parse(action.expectedExpiresAt)) {
+        setError('تاریخ و ساعت جدید باید بعد از سررسید فعلی باشد.');
+        return;
+      }
+    }
+    const fingerprint = JSON.stringify({ action, amountToman, reason, expiresAt });
+    if (
+      (action.kind === 'corrections' || action.kind === 'expiry-extensions') &&
+      key.current?.fingerprint !== fingerprint
+    ) {
       key.current = { fingerprint, id: crypto.randomUUID() };
     }
     const body =
@@ -67,9 +86,17 @@ export function WalletActionForm({
             amountToman,
             reason,
           }
-        : action.kind === 'review-hold'
-          ? { hold: action.hold, reason }
-          : {};
+        : action.kind === 'expiry-extensions'
+          ? {
+              lotId: action.lotId,
+              expectedExpiresAt: action.expectedExpiresAt,
+              expiresAt,
+              requestId: key.current?.id,
+              reason,
+            }
+          : action.kind === 'review-hold'
+            ? { hold: action.hold, reason }
+            : {};
     setStatus('busy');
     setError('');
     try {
@@ -87,7 +114,9 @@ export function WalletActionForm({
         response.status === 401 || response.status === 403
           ? 'برای ثبت این اقدام به نشست معتبر و مجوز تغییر مالی نیاز دارید.'
           : response.status === 400 || response.status === 409 || response.status === 404
-            ? 'این اقدام با وضعیت فعلی قابل ثبت نیست. گزارش و مبلغ را بررسی کنید.'
+            ? action.kind === 'expiry-extensions'
+              ? 'تمدید ثبت نشد. سررسید و وضعیت فعلی بسته را دوباره بررسی کنید.'
+              : 'این اقدام با وضعیت فعلی قابل ثبت نیست. گزارش و مبلغ را بررسی کنید.'
             : 'نتیجهٔ ثبت مشخص نیست. وضعیت فعلی را بررسی کنید.',
       );
     } catch {
@@ -125,6 +154,13 @@ export function WalletActionForm({
                   <Input {...props} name="amount" inputMode="numeric" maxLength={10} required />
                 )}
               </FormField>
+            )}
+            {action.kind === 'expiry-extensions' && (
+              <DualCalendarPicker
+                name="expiresAt"
+                label="تاریخ و ساعت سررسید جدید (تهران)"
+                required
+              />
             )}
             {action.kind !== 'retry' && (
               <FormField id={`${fieldId}-reason`} label="دلیل ثبت در حسابرسی" required>

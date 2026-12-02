@@ -1,12 +1,14 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, Post, Query } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
+import { Public } from '../auth/public.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import {
   IssuedReferralCodeDto,
   ReceivedReferralDto,
   ReferralClaimDto,
   ReferralCheckoutAvailabilityDto,
+  ReferralLinkValidityDto,
   ReferralOverviewDto,
   ReferralPageQueryDto,
 } from './dto/referral.dto';
@@ -35,6 +37,15 @@ export class ReferralsController {
   @ApiOkResponse({ type: ReferralCheckoutAvailabilityDto })
   checkout(@CurrentPrincipal() principal: AuthenticatedPrincipal) {
     return this.referrals.checkout(principal.userId);
+  }
+
+  @Public()
+  @Post('link/validate')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: ReferralLinkValidityDto })
+  validateLink(@Body() input: ReferralClaimDto) {
+    return this.referrals.validateLink(input.code);
   }
 
   @Post('code')

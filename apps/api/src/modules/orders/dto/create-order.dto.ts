@@ -21,6 +21,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PlatingType } from '../../../generated/prisma/enums';
+import { TOMAN_INT_MAX } from '../../../common/toman';
 import { SessionAttributionDto } from '../../growth-attribution/dto/attribution.dto';
 import { growthDevices } from '../../growth-attribution/dto/growth-dashboard.dto';
 
@@ -78,11 +79,18 @@ export class PromotionEstimateRequestDto {
 }
 
 export class CreateOrderDto {
-  @ApiPropertyOptional({ type: Boolean, description: 'Apply the maximum eligible wallet credit.' })
+  @ApiPropertyOptional({ type: Boolean, description: 'Apply eligible wallet credit.' })
   @IsOptional()
   @Type(() => Object)
   @IsBoolean()
   useWalletCredit?: boolean;
+
+  @IsOptional()
+  @Type(() => Object)
+  @IsInt()
+  @Min(1)
+  @Max(TOMAN_INT_MAX)
+  walletRequestedToman?: number;
 
   @ApiPropertyOptional({
     type: Boolean,

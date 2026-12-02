@@ -220,7 +220,6 @@ export class RewardPoliciesService {
     input: CreateRewardPolicyDto,
     actorUserId: string,
   ): Promise<RewardPolicyDetailDto> {
-    validate(() => validateRewardPolicy(input.definition));
     const requestedEffectiveAt = input.requestedEffectiveAt
       ? new Date(input.requestedEffectiveAt)
       : null;
@@ -228,18 +227,26 @@ export class RewardPoliciesService {
       throw new BadRequestException('Enter a valid effective time.');
     const definition = JSON.parse(JSON.stringify(input.definition)) as Prisma.InputJsonObject;
     return this.db.$transaction(async (tx) => {
-      const inserted = await tx.rewardPolicyVersion.createMany({
-        data: {
-          requestId: input.requestId,
-          createdById: actorUserId,
-          definition,
-          requestedEffectiveAt,
-        },
-        skipDuplicates: true,
-      });
-      const policy = await tx.rewardPolicyVersion.findUniqueOrThrow({
+      let policy = await tx.rewardPolicyVersion.findUnique({
         where: { requestId: input.requestId },
       });
+      let created = false;
+      if (!policy) {
+        validate(() => validateRewardPolicy(input.definition));
+        const inserted = await tx.rewardPolicyVersion.createMany({
+          data: {
+            requestId: input.requestId,
+            createdById: actorUserId,
+            definition,
+            requestedEffectiveAt,
+          },
+          skipDuplicates: true,
+        });
+        created = inserted.count > 0;
+        policy = await tx.rewardPolicyVersion.findUniqueOrThrow({
+          where: { requestId: input.requestId },
+        });
+      }
       if (
         policy.createdById !== actorUserId ||
         policy.requestedEffectiveAt?.valueOf() !== requestedEffectiveAt?.valueOf() ||
@@ -247,10 +254,10 @@ export class RewardPoliciesService {
       )
         throw new ConflictException('This draft request was already used with different values.');
       return attachHumanAuditEvent(detail(policy), {
-        title: inserted.count ? 'پیش‌نویس سیاست اعتبار ثبت شد.' : 'پیش‌نویس قبلی بازیابی شد.',
+        title: created ? 'پیش‌نویس سیاست اعتبار ثبت شد.' : 'پیش‌نویس قبلی بازیابی شد.',
         operationType: 'CREATE',
         entityName: String(policy.version),
-        changes: inserted.count
+        changes: created
           ? [{ field: 'version', label: 'نسخهٔ سیاست', before: null, after: policy.version }]
           : [],
       });
@@ -266,18 +273,22 @@ export class RewardPoliciesService {
       if (!locked) throw new NotFoundException('Reward policy version not found.');
       const policy = await tx.rewardPolicyVersion.findUniqueOrThrow({ where: { version } });
       if (policy.publishedAt) return detail(policy);
-      await this.validateEligibilityReferences(tx, definitionOf(policy));
+      const definition = definitionOf(policy);
+      validate(() => validateRewardPolicy(definition));
+      await this.validateEligibilityReferences(tx, definition);
       const [{ now }] = await tx.$queryRaw<Array<{ now: Date }>>`
         SELECT clock_timestamp()::timestamptz(3) AS now
       `;
       if (policy.requestedEffectiveAt && policy.requestedEffectiveAt < now)
         throw new BadRequestException('The requested effective time has passed. Save a new draft.');
+      const effectiveAt = policy.requestedEffectiveAt ?? now;
+      const { policy: previous } = await this.active(effectiveAt, tx);
       const published = await tx.rewardPolicyVersion.update({
         where: { version },
         data: {
           publishedAt: now,
           publishedById: actorUserId,
-          effectiveAt: policy.requestedEffectiveAt ?? now,
+          effectiveAt,
         },
       });
       return attachHumanAuditEvent(detail(published), {
@@ -288,10 +299,33 @@ export class RewardPoliciesService {
           {
             field: 'effectiveAt',
             label: 'زمان اثر',
-            before: null,
+            before: previous?.effectiveAt ?? null,
             after: published.effectiveAt?.toISOString() ?? null,
           },
-          { field: 'enabled', label: 'فعال', before: null, after: definitionOf(published).enabled },
+          {
+            field: 'version',
+            label: 'نسخهٔ سیاست',
+            before: previous?.version ?? null,
+            after: version,
+          },
+          {
+            field: 'enabled',
+            label: 'صدور پاداش',
+            before: previous?.definition.enabled ?? null,
+            after: definition.enabled,
+          },
+          {
+            field: 'activationDelayDays',
+            label: 'زمان فعال‌سازی به روز',
+            before: previous ? activationTiming(previous).activationDelayDays : null,
+            after: activationTiming(detail(published)).activationDelayDays,
+          },
+          {
+            field: 'expiryDays',
+            label: 'مهلت مصرف به روز',
+            before: previous?.definition.expiryDays ?? null,
+            after: definition.expiryDays,
+          },
         ],
       });
     });
