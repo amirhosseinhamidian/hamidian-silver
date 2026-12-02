@@ -7,7 +7,6 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
-import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import type { RequestWithAuth } from '../src/modules/authorization/authorization.types';
 import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
 import { PERMISSION_CODES } from '../src/modules/authorization/rbac.constants';
@@ -18,9 +17,10 @@ import { WalletLedgerService } from '../src/modules/wallet/wallet-ledger.service
 import { WalletMaintenanceReportService } from '../src/modules/wallet/wallet-maintenance-report.service';
 import { WalletMaintenanceController } from '../src/modules/wallet/wallet-maintenance.controller';
 import { WalletController } from '../src/modules/wallet/wallet.controller';
+import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 it('serializes concurrent spend, preserves append-only movements and reconciles the wallet snapshot', async () => {
-  const db = new PrismaService(new ConfigService());
+  const { db, close } = await createIsolatedTestDatabase();
   const wallet = new WalletLedgerService(db);
   const suffix = randomUUID();
   const phone = `+0${BigInt(`0x${suffix.replaceAll('-', '').slice(0, 12)}`)}`;
@@ -440,7 +440,7 @@ it('serializes concurrent spend, preserves append-only movements and reconciles 
     try {
       await app?.close();
     } finally {
-      await db.$disconnect();
+      await close();
     }
   }
-}, 45_000);
+}, 120_000);

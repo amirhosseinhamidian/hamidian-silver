@@ -1,6 +1,5 @@
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { CampaignLandingsService } from '../src/modules/campaigns/campaign-landings.service';
 import { CampaignQuotasService } from '../src/modules/campaigns/campaign-quotas.service';
 import { CampaignsService } from '../src/modules/campaigns/campaigns.service';
@@ -19,6 +18,7 @@ import { RewardPoliciesService } from '../src/modules/reward-policies/reward-pol
 import { WalletCheckoutService } from '../src/modules/wallet/wallet-checkout.service';
 import { WalletLedgerService } from '../src/modules/wallet/wallet-ledger.service';
 import { createFestivalDraft, publishFestival } from './support/festival-purchase';
+import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 it('reserves once, restores credit on returns and reconciles a late payment without capturing released reservations', async () => {
   const config = new ConfigService({
@@ -26,7 +26,7 @@ it('reserves once, restores credit on returns and reconciles a late payment with
     SHIPPING_PROVIDER: 'disabled',
     MANUAL_SHIPPING_COST_TOMAN: 0,
   });
-  const db = new PrismaService(config);
+  const { db, close } = await createIsolatedTestDatabase();
   const ledger = new WalletLedgerService(db);
   const wallet = new WalletCheckoutService(new RewardPoliciesService(db), ledger, config);
   const promotions = new PromotionsService(db, config);
@@ -82,13 +82,9 @@ it('reserves once, restores credit on returns and reconciles a late payment with
 
   try {
     const user = await db.user.create({ data: { phone: `+0${phoneSuffix}` } });
-    const warehouse =
-      (await db.warehouse.findFirst({
-        where: { isDefault: true, isActive: true, deletedAt: null },
-      })) ??
-      (await db.warehouse.create({
-        data: { name: 'Wallet checkout test', code: key, isDefault: true },
-      }));
+    const warehouse = await db.warehouse.create({
+      data: { name: 'Wallet checkout test', code: key, isDefault: true },
+    });
     const product = await db.product.create({
       data: {
         name: 'کالای آزمایشی',
@@ -498,6 +494,6 @@ it('reserves once, restores credit on returns and reconciles a late payment with
       db.orderFinanceSnapshot.findUnique({ where: { orderId: lateOrder.id } }),
     ).resolves.toBeNull();
   } finally {
-    await db.$disconnect();
+    await close();
   }
-}, 45_000);
+}, 120_000);
