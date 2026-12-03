@@ -7,6 +7,14 @@ const MOCK_API_ORIGIN = 'http://127.0.0.1:4311';
 const ACCESS_TOKEN = 'e2e-access-token';
 const OTP_CODE = '12345';
 const PHONE = '09123456789';
+const ADMIN_SMOKE = process.env.PLAYWRIGHT_UI_SMOKE === '1';
+const ADMIN_TOKEN = 'e2e-admin-token';
+const adminUser = {
+  id: '80000000-0000-4000-8000-000000000002',
+  phone: '09120000001',
+  roles: ['ADMIN'],
+  permissions: ['inventory.read'],
+};
 const ORDER_ID = '30000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '40000000-0000-4000-8000-000000000001';
 const PRODUCT_ID = '10000000-0000-4000-8000-000000000001';
@@ -69,6 +77,44 @@ const product = {
   ],
   attributes: [],
 };
+
+const smokeWarehouse = {
+  id: '60000000-0000-4000-8000-000000000001',
+  code: 'SMOKE',
+  name: 'انبار آزمایشی',
+  isDefault: true,
+  isActive: true,
+  createdAt: CREATED_AT,
+  updatedAt: CREATED_AT,
+};
+
+const smokeStock = [
+  {
+    inventoryId: '61000000-0000-4000-8000-000000000001',
+    id: VARIANT_ID,
+    sku: 'RING-52',
+    name: 'سایز ۵۲',
+    available: 2,
+  },
+  {
+    inventoryId: '61000000-0000-4000-8000-000000000002',
+    id: '20000000-0000-4000-8000-000000000002',
+    sku: 'RING-54',
+    name: 'سایز ۵۴',
+    available: 5,
+  },
+].map(({ inventoryId, id, sku, name, available }) => ({
+  inventoryId,
+  warehouse: { id: smokeWarehouse.id },
+  product: { id: product.id, name: product.name, slug: product.slug, status: 'ACTIVE' },
+  variant: { id, sku, name },
+  onHand: available,
+  reserved: 0,
+  available,
+  lowStockThreshold: 3,
+  isLowStock: available < 3,
+  updatedAt: CREATED_AT,
+}));
 
 const seoProduct = {
   ...product,
@@ -599,6 +645,24 @@ function gateway(response, attemptId) {
 async function handler(request, response) {
   const url = new URL(request.url ?? '/', MOCK_API_ORIGIN);
 
+  if (
+    ADMIN_SMOKE &&
+    request.method === 'GET' &&
+    request.headers.authorization === `Bearer ${ADMIN_TOKEN}`
+  ) {
+    if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminUser);
+    if (url.pathname === '/api/v1/profile') {
+      return json(response, 200, { firstName: 'مدیر', lastName: 'آزمایشی' });
+    }
+    if (url.pathname === '/api/v1/inventory/warehouses') {
+      return json(response, 200, [smokeWarehouse]);
+    }
+    if (url.pathname === '/api/v1/inventory/stock/catalog') {
+      const items = url.searchParams.get('warehouseId') === smokeWarehouse.id ? smokeStock : [];
+      return json(response, 200, items);
+    }
+  }
+
   if (request.method === 'GET' && url.pathname === '/health') {
     return json(response, 200, { status: 'ok' });
   }
@@ -1075,7 +1139,9 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/request') {
     const payload = await body(request);
-    if (payload.phone !== PHONE) return json(response, 400, { message: 'Invalid test phone.' });
+    if (payload.phone !== PHONE && !(ADMIN_SMOKE && payload.phone === adminUser.phone)) {
+      return json(response, 400, { message: 'Invalid test phone.' });
+    }
     return json(response, 202, {
       challengeId: '70000000-0000-4000-8000-000000000001',
       expiresAt: new Date(Date.now() + 120_000).toISOString(),
@@ -1084,14 +1150,15 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/verify') {
     const payload = await body(request);
-    if (payload.phone !== PHONE || payload.code !== OTP_CODE) {
+    const adminLogin = ADMIN_SMOKE && payload.phone === adminUser.phone;
+    if ((!adminLogin && payload.phone !== PHONE) || payload.code !== OTP_CODE) {
       return json(response, 401, { message: 'Invalid test OTP.' });
     }
     return json(response, 200, {
       tokenType: 'Bearer',
-      accessToken: ACCESS_TOKEN,
+      accessToken: adminLogin ? ADMIN_TOKEN : ACCESS_TOKEN,
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-      user: { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
+      user: adminLogin ? adminUser : { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
     });
   }
 
@@ -1117,6 +1184,18 @@ async function handler(request, response) {
       holderName: 'گالری حمدیان',
       bankName: 'بانک ملی',
     });
+  }
+
+  const purchaseRewardEstimatePath = '/api/v1/orders/purchase-reward-estimate';
+  if (
+    request.method === 'POST' &&
+    (url.pathname === purchaseRewardEstimatePath ||
+      url.pathname === `${purchaseRewardEstimatePath}/public`)
+  ) {
+    if (url.pathname === purchaseRewardEstimatePath && !requireAuthentication(request, response)) {
+      return;
+    }
+    return json(response, 200, { estimatedRewardToman: 0 });
   }
 
   if (request.method === 'POST' && url.pathname === '/api/v1/orders') {
