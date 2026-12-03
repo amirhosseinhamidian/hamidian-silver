@@ -62,7 +62,8 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm exec prisma migrate status
       - name: Format, lint, typecheck, unit tests and builds
-        run: pnpm verify
+        # Contract generation above already generates Prisma Client and builds the API.
+        run: pnpm verify:workspace && pnpm verify:api:checks
       - name: Run deployment host-tool unit checks
         run: python3 -m unittest discover -s deploy -p 'test_*.py'
       - name: Install browser for mocked purchase E2E

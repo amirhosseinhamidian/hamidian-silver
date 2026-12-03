@@ -26,9 +26,9 @@
 pnpm verify:seo-release
 ```
 
-این فرمان به‌ترتیب قراردادها را تولید می‌کند، Prisma schema را validate می‌کند، format/lint، تمام
-typecheckها، unit/integration testها، API E2E، buildهای production، تست ابزارهای deploy و Playwright
-Storefront را اجرا می‌کند.
+این فرمان ابتدا Prisma Client و قراردادها را تولید می‌کند و در همان مرحله API را می‌سازد. سپس
+Prisma schema، قالب، lint، Type Check، تست‌های واحد و یکپارچگی، E2E API و ساخت هر دو فرانت‌اند
+را بررسی می‌کند. تست ابزارهای deploy و Playwright فروشگاه در پایان اجرا می‌شوند.
 
 CI علاوه بر این موارد، تمام migrationها را روی PostgreSQL خالی با `prisma migrate deploy` اعمال و
 با `prisma migrate status` کنترل می‌کند. CI همچنین پس از تولید قراردادها هرگونه drift در فایل‌های
