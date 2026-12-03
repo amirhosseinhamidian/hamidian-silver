@@ -152,3 +152,21 @@
 | انتشار و ارزیابی رشد | QA-01…04، شبیه‌سازی، تست هم‌زمانی و E2E، Shadow Mode، Feature Flag، Rollback و گزارش KPI |
 
 برای هر تسک پیش‌نیاز و کد موجود بررسی شود، قرارداد و اثرات جانبی ثبت شوند، تغییر کوچک و تست‌پذیر باشد و شواهد اجرای تست‌های ضروری با معیارهای پذیرش تطبیق یابند. برای Migration از Dry Run، سازگاری نسخه‌ها و مسیر بازگشت استفاده شود. تست مالی باید شکست قطعی، پاسخ نامعلوم، رد رسید، Callback تکراری، هم‌زمانی، Retry Worker و برگشت را پوشش دهد. CI و انتشار از دستیابی به KPI جدا ثبت شوند. موارد باز در [DECISIONS.md](DECISIONS.md) و وضعیت در [TASK_TRACKER.md](TASK_TRACKER.md) پیگیری می‌شوند.
+
+### بررسی هدفمند تغییرات
+
+دامنه را از مسیرهای تغییرکرده و قرارداد یا رفتار تحت تأثیر تعیین کن. مسیر تست را نسبت به ریشهٔ اپ به فرمان آن بده. برای مثال، تست نمای موجودی با `pnpm admin:test src/components/inventory/inventory-management-view.test.tsx` اجرا می‌شود. در صورت ارتباط، lint همان اپ را با `pnpm admin:lint`، `pnpm storefront:lint` یا `pnpm api:lint` اجرا کن.
+
+برای پکیج Workspace، وابستگان ثبت‌شده را با فرمانی مثل `pnpm --filter '...@hamidian/locale' list --depth -1` پیدا کن. مصرف‌کننده‌های alias و import مستقیم را هم بررسی کن. برای `guide-markdown`، تنظیمات TypeScript و Vitest پنل و فروشگاه هر دو به سورس پکیج اشاره می‌کنند.
+
+| مسیر یا نوع تغییر                                  | بررسی لازم                                                                                                                                                                                                                                                 |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| تغییر محلی در `apps/admin` یا `apps/storefront`    | تست مرتبط با `pnpm admin:test <test-path>` یا `pnpm storefront:test <test-path>`. در صورت اثر بر نوع‌ها، Type Check همان اپ و برای تغییر UI بررسی بصری.                                                                                                    |
+| تغییر محلی در `apps/api` یا `apps/telegram-relay`  | تست API با `pnpm api:test --runInBand --runTestsByPath <test-path>` و در صورت ارتباط `pnpm api:typecheck`. تست Relay با `pnpm --filter @hamidian/telegram-relay test`.                                                                                     |
+| `packages/locale` یا `packages/guide-markdown`     | `pnpm frontend:typecheck` و تست‌های مرتبط هر دو مصرف‌کننده. برای Markdown، تست ویرایشگر پنل و رندر فروشگاه.                                                                                                                                                |
+| قرارداد HTTP، DTO یا `packages/contracts`          | برای تغییر قرارداد API، `pnpm contracts:generate` و Diff هر دو خروجی `packages/contracts/openapi.json` و `packages/contracts/src/schema.ts` را بررسی کن. `pnpm contracts:typecheck`، `pnpm frontend:typecheck` و تست‌های مسیر API و مصرف‌کنندهٔ تحت تأثیر. |
+| Prisma schema یا Migration                         | `pnpm db:validate`، `pnpm db:generate`، `pnpm api:typecheck` و آزمون سناریوی مرتبط با PostgreSQL ایزوله. برای تغییر Migration، آن را با `pnpm exec prisma migrate deploy` روی دیتابیس موقت اعمال و اثر قرارداد را جدا بررسی کن.                            |
+| پرداخت، موجودی، اعتبار یا دسترسی                   | `pnpm test:critical` همراه با تست دامنه و E2E مرتبط. برای اعتبار سفارش، تست کیف پول و `wallet-checkout.e2e-spec.ts` در کنار بستهٔ حساس بررسی شوند.                                                                                                         |
+| `pnpm-lock.yaml`، تنظیمات مشترک ریشه یا اثر نامشخص | وابستگان و همهٔ گیت‌های مرتبط را پوشش بده. اگر مرز اثر روشن نیست، با پیش‌نیازهای محیط ایزوله `pnpm verify` را اجرا کن.                                                                                                                                     |
+
+برای ادغام و انتشار، گیت‌های [CI](../../.github/workflows/production.yml) و در انتشار مرتبط با SEO فرمان `pnpm verify:seo-release` را حفظ کن. شکست، خطای قبلی و بررسی اجرا‌نشده را در گزارش تسک ثبت کن.

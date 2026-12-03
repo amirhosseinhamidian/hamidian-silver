@@ -45,7 +45,7 @@
 ## تست و تحویل
 
 - Node `24.9.0` و pnpm `11.9.0` را طبق `.nvmrc` و `package.json` به‌کار ببر. نصب CI با `pnpm install --frozen-lockfile` است.
-- فرمان موجود اپ را از `package.json` ریشه انتخاب کن. خانواده‌های اصلی `api:*`، `admin:*`، `storefront:*` و `frontend:*` هستند. بررسی حساس با `pnpm test:critical`، مرورگر با `pnpm storefront:test:e2e` و کنترل کامل با `pnpm verify` یا `pnpm verify:seo-release` است. پیش‌نیازهای محیط امن و پایگاه دادهٔ تست را بررسی کن.
+- فرمان موجود اپ را از `package.json` ریشه و دامنهٔ اجرا را از [ماتریس بررسی هدفمند](docs/execution/MASTER_PLAN.md#بررسی-هدفمند-تغییرات) انتخاب کن. بررسی حساس با `pnpm test:critical`، مرورگر با `pnpm storefront:test:e2e` و کنترل کامل با `pnpm verify` یا `pnpm verify:seo-release` است. پیش‌نیازهای محیط امن و پایگاه دادهٔ تست را بررسی کن.
 - پس از تغییر قرارداد، `pnpm contracts:generate` و typeهای مصرف‌کننده را بررسی کن. برای Prisma از `pnpm db:generate` و `pnpm db:validate` استفاده کن.
 - گزارش کوتاه را با تغییر، بررسی‌های اجراشده و نتیجه، و ریسک یا کار باقی‌مانده تحویل بده. برای تسک حساس، قرارداد، خطا، حالت مرزی و شواهد Unit/Integration، E2E و هم‌زمانی مرتبط را در مستندات اجرایی موجود ثبت کن. `DONE` به شواهد پذیرش نیاز دارد.
 - کار مستقل یا Context سنگین را در چت تازه با شناسهٔ تسک، شاخه یا commit مبنا، شواهد معتبر و کار باقی‌مانده از Tracker آغاز کن. برای ادامهٔ همان کار، اگر Context مناسب است، از چت جاری استفاده کن.
