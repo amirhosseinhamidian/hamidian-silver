@@ -581,6 +581,16 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         permissions: ['settings.read'],
       },
       {
+        id: 'gift-finder',
+        label: 'راهنمای انتخاب هدیه',
+        shortLabel: 'انتخاب هدیه',
+        href: '/gift-finder',
+        icon: 'settings',
+        description: 'مدیریت گزینه‌ها و بودجهٔ انتخاب هدیه',
+        roadmapStage: 32,
+        permissions: ['settings.read'],
+      },
+      {
         id: 'seo',
         label: 'عملکرد جست‌وجو',
         shortLabel: 'سئو',

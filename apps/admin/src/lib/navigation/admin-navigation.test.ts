@@ -80,6 +80,7 @@ describe('admin navigation', () => {
       'roles',
       'shipping-settings',
       'settings',
+      'gift-finder',
       'seo',
       'audit',
     ]);

@@ -208,6 +208,8 @@ describe('CatalogMediaService', () => {
     const categoryId = '10000000-0000-4000-8000-000000000001';
     const mediaId = '10000000-0000-4000-8000-000000000002';
     const transaction = {
+      $queryRaw: jest.fn(),
+      siteSettings: { count: jest.fn().mockResolvedValue(0) },
       category: {
         findFirst: jest.fn().mockResolvedValue({ id: categoryId, imageId: mediaId }),
         update: jest.fn(),
@@ -415,52 +417,62 @@ describe('CatalogMediaService', () => {
     });
   });
 
-  it('promotes the next image and removes an orphaned file from disk', async () => {
-    const productId = '10000000-0000-4000-8000-000000000001';
-    const mediaId = '10000000-0000-4000-8000-000000000002';
-    const nextMediaId = '10000000-0000-4000-8000-000000000003';
-    const transaction = {
-      productMedia: {
-        findUnique: jest.fn().mockResolvedValue({
-          isPrimary: true,
-          media: { storageKey: 'catalog/2026/09/product.webp' },
-        }),
-        delete: jest.fn(),
-        findFirst: jest.fn().mockResolvedValue({ mediaId: nextMediaId }),
-        update: jest.fn(),
-      },
-      media: {
-        findUnique: jest.fn().mockResolvedValue({
-          storageKey: 'catalog/2026/09/product.webp',
-          _count: {
-            productMedia: 0,
-            categoryImages: 0,
-            brandImages: 0,
-            brandHeroImages: 0,
-            countryImages: 0,
-            siteSettingsCatalogHero: 0,
-            homepageHeroSlides: 0,
-            storefrontContentHeroes: 0,
-          },
-        }),
-        update: jest.fn(),
-      },
-    };
-    prisma.$transaction.mockImplementation(
-      async (callback: (client: typeof transaction) => Promise<unknown>) => callback(transaction),
-    );
+  it.each([0, 1])(
+    'promotes the next image and respects %i gift finder reference',
+    async (references) => {
+      const productId = '10000000-0000-4000-8000-000000000001';
+      const mediaId = '10000000-0000-4000-8000-000000000002';
+      const nextMediaId = '10000000-0000-4000-8000-000000000003';
+      const transaction = {
+        $queryRaw: jest.fn(),
+        siteSettings: { count: jest.fn().mockResolvedValue(references) },
+        productMedia: {
+          findUnique: jest.fn().mockResolvedValue({
+            isPrimary: true,
+            media: { storageKey: 'catalog/2026/09/product.webp' },
+          }),
+          delete: jest.fn(),
+          findFirst: jest.fn().mockResolvedValue({ mediaId: nextMediaId }),
+          update: jest.fn(),
+        },
+        media: {
+          findUnique: jest.fn().mockResolvedValue({
+            storageKey: 'catalog/2026/09/product.webp',
+            _count: {
+              productMedia: 0,
+              categoryImages: 0,
+              brandImages: 0,
+              brandHeroImages: 0,
+              countryImages: 0,
+              siteSettingsCatalogHero: 0,
+              homepageHeroSlides: 0,
+              storefrontContentHeroes: 0,
+            },
+          }),
+          update: jest.fn(),
+        },
+      };
+      prisma.$transaction.mockImplementation(
+        async (callback: (client: typeof transaction) => Promise<unknown>) => callback(transaction),
+      );
 
-    await expect(service.removeProductMedia(productId, mediaId)).resolves.toEqual({
-      removed: true,
-    });
-    expect(transaction.productMedia.update).toHaveBeenCalledWith({
-      where: { productId_mediaId: { productId, mediaId: nextMediaId } },
-      data: { isPrimary: true },
-    });
-    expect(transaction.media.update).toHaveBeenCalledWith({
-      where: { id: mediaId },
-      data: { deletedAt: expect.any(Date) },
-    });
-    expect(localMediaStorage.delete).toHaveBeenCalledWith('catalog/2026/09/product.webp');
-  });
+      await expect(service.removeProductMedia(productId, mediaId)).resolves.toEqual({
+        removed: true,
+      });
+      expect(transaction.productMedia.update).toHaveBeenCalledWith({
+        where: { productId_mediaId: { productId, mediaId: nextMediaId } },
+        data: { isPrimary: true },
+      });
+      if (references) {
+        expect(transaction.media.update).not.toHaveBeenCalled();
+        expect(localMediaStorage.delete).not.toHaveBeenCalled();
+      } else {
+        expect(transaction.media.update).toHaveBeenCalledWith({
+          where: { id: mediaId },
+          data: { deletedAt: expect.any(Date) },
+        });
+        expect(localMediaStorage.delete).toHaveBeenCalledWith('catalog/2026/09/product.webp');
+      }
+    },
+  );
 });

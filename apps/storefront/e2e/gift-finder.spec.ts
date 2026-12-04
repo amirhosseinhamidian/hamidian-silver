@@ -21,11 +21,13 @@ test('finds available gifts within budget and preserves preferences when editing
   const style = page.getByRole('combobox', { name: 'سبک', exact: true });
   const category = page.getByRole('combobox', { name: 'نوع محصول', exact: true });
   await occasion.click();
+  await expect(page.getByRole('option', { name: 'فارغ‌التحصیلی', exact: true })).toBeVisible();
   await page.getByRole('option', { name: 'تولد', exact: true }).click();
   await recipient.click();
   await page.getByRole('option', { name: 'بانوان', exact: true }).click();
   await page.getByRole('button', { name: 'ادامه' }).click();
   await expect(page.getByRole('heading', { name: 'بودجه', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'تا یک میلیون تومان' })).toBeVisible();
   await page.getByRole('button', { name: 'ادامه' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'بودجه را به تومان' })).toBeVisible();
   await page.getByLabel(/حداکثر بودجه/).fill('۶۰۰٬۰۰۰');

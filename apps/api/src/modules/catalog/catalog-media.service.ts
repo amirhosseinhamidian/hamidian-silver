@@ -743,42 +743,7 @@ export class CatalogMediaService {
         }
       }
 
-      const media = await transaction.media.findUnique({
-        where: { id: mediaId },
-        select: {
-          storageKey: true,
-          _count: {
-            select: {
-              productMedia: true,
-              categoryImages: true,
-              categoryFeaturedImages: true,
-              categoryHeroMobileImages: true,
-              brandImages: true,
-              brandHeroImages: true,
-              brandHeroMobileImages: true,
-              countryImages: true,
-              siteSettingsCatalogHero: true,
-              siteSettingsCatalogHeroMobile: true,
-              homepageHeroSlides: true,
-              homepageHeroMobileSlides: true,
-              storefrontContentHeroes: true,
-              storefrontContentMobileHeroes: true,
-              campaignBanners: true,
-              campaignPlacementImages: true,
-              campaignPlacementMobileImages: true,
-              campaignPlacementStillImages: true,
-              festivalDesignAssets: true,
-            },
-          },
-        },
-      });
-      if (!media || Object.values(media._count).some((count) => count > 0)) return null;
-
-      await transaction.media.update({
-        where: { id: mediaId },
-        data: { deletedAt: new Date() },
-      });
-      return media.storageKey;
+      return this.markMediaDeletedWhenOrphaned(transaction, mediaId);
     });
 
     if (orphanedStorageKey) {
@@ -819,9 +784,10 @@ export class CatalogMediaService {
   }
 
   private async markMediaDeletedWhenOrphaned(
-    transaction: Pick<PrismaService, 'media'>,
+    transaction: Pick<PrismaService, 'media' | 'siteSettings' | '$queryRaw'>,
     mediaId: string,
   ): Promise<string | null> {
+    await transaction.$queryRaw`SELECT id FROM "media" WHERE id = ${mediaId}::uuid FOR UPDATE`;
     const media = await transaction.media.findUnique({
       where: { id: mediaId },
       select: {
@@ -852,6 +818,16 @@ export class CatalogMediaService {
       },
     });
     if (!media || Object.values(media._count).some((count) => count > 0)) return null;
+    const giftUsesMedia = await transaction.siteSettings.count({
+      where: {
+        id: 'site',
+        giftFinderConfiguration: {
+          path: ['options'],
+          array_contains: [{ mediaId: mediaId.toLowerCase() }],
+        },
+      },
+    });
+    if (giftUsesMedia) return null;
 
     await transaction.media.update({
       where: { id: mediaId },

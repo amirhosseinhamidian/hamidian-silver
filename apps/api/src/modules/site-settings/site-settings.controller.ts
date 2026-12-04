@@ -37,6 +37,12 @@ import { UpdateContentPageDto } from './dto/update-content-page.dto';
 import { ContentPagesService } from './content-pages.service';
 import { HomepageService } from './homepage.service';
 import { SiteSettingsService } from './site-settings.service';
+import { GiftFinderSettingsService } from './gift-finder-settings.service';
+import {
+  AdminGiftFinderSettingsDto,
+  PublicGiftFinderSettingsDto,
+  UpdateGiftFinderSettingsDto,
+} from './dto/gift-finder-settings.dto';
 
 @Controller({
   path: 'site-settings',
@@ -49,6 +55,7 @@ export class SiteSettingsController {
     private readonly contentPagesService: ContentPagesService,
     private readonly catalogMediaService: CatalogMediaService,
     private readonly publicMediaUrlService: PublicMediaUrlService,
+    private readonly giftFinderSettings: GiftFinderSettingsService,
   ) {}
 
   @Post('media')
@@ -152,6 +159,30 @@ export class SiteSettingsController {
   @ApiOkResponse({ type: PublicSiteSettingsDto })
   getPublicSettings(): Promise<PublicSiteSettingsDto> {
     return this.siteSettingsService.getPublicSettings();
+  }
+
+  @Public()
+  @Get('public/gift-finder')
+  @ApiOkResponse({ type: PublicGiftFinderSettingsDto })
+  getPublicGiftFinderSettings(): Promise<PublicGiftFinderSettingsDto> {
+    return this.giftFinderSettings.getPublic();
+  }
+
+  @Get('gift-finder')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: AdminGiftFinderSettingsDto })
+  getGiftFinderSettings(): Promise<AdminGiftFinderSettingsDto> {
+    return this.giftFinderSettings.getAdmin();
+  }
+
+  @Put('gift-finder')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOkResponse({ type: AdminGiftFinderSettingsDto })
+  updateGiftFinderSettings(
+    @Body() dto: UpdateGiftFinderSettingsDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ): Promise<AdminGiftFinderSettingsDto> {
+    return this.giftFinderSettings.save(dto, principal.userId);
   }
 
   @Public()

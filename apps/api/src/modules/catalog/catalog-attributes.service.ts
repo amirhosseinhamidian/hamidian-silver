@@ -15,6 +15,11 @@ import {
   validateCatalogAttributeValue,
 } from './catalog-attribute-values';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
+import {
+  GiftAssignmentStatus,
+  type GiftAttributeAssignmentDto,
+  type GiftAttributeAssignmentResultDto,
+} from './dto/gift-attribute-assignment.dto';
 import type {
   CatalogAttributeConfigDto,
   CatalogAttributeDefinitionDto,
@@ -245,6 +250,81 @@ export class CatalogAttributesService {
     return catalogHierarchyTransaction(this.prisma, (transaction) =>
       this.writeProductValue(transaction, productId, code, dto),
     );
+  }
+
+  async assignGiftOption(
+    input: GiftAttributeAssignmentDto,
+  ): Promise<GiftAttributeAssignmentResultDto[]> {
+    if (!input.preview && input.products.some(({ expectedRevision }) => expectedRevision == null)) {
+      throw new BadRequestException('Preview the attribute assignment before applying it.');
+    }
+
+    const results: GiftAttributeAssignmentResultDto[] = [];
+    for (const product of input.products) {
+      const { productId, expectedRevision } = product;
+      try {
+        results.push(
+          await catalogHierarchyTransaction(this.prisma, async (tx) => {
+            const definition = await this.requireDefinition(tx, input.code);
+            if (definition.version !== input.definitionVersion) {
+              return { productId, status: GiftAssignmentStatus.STALE };
+            }
+            const context = await this.loadCategoryContext(tx, productId);
+            const existing = await tx.catalogProductAttributeValue.findFirst({
+              where: { productId, attributeCode: input.code },
+              orderBy: { revision: 'desc' },
+            });
+            const revision = existing?.revision ?? 0;
+            const result = (status: GiftAssignmentStatus) => ({ productId, revision, status });
+            const multiple = definition.kind === 'MULTI_SELECT';
+            if (
+              definition.source !== CatalogAttributeSource.MANUAL ||
+              !(multiple || definition.kind === 'SELECT') ||
+              !attributeAppliesToCategories(definition, context.memberships, context.categories) ||
+              !definition.options.some(({ code }) => code === input.optionCode)
+            )
+              return result(GiftAssignmentStatus.NOT_APPLICABLE);
+
+            const previous = existing?.value as CatalogAttributeValueDto | null | undefined;
+            if (
+              previous?.optionCode === input.optionCode ||
+              previous?.optionCodes?.includes(input.optionCode)
+            ) {
+              return result(GiftAssignmentStatus.UNCHANGED);
+            }
+            if (previous && (!multiple || !Array.isArray(previous.optionCodes))) {
+              return result(GiftAssignmentStatus.EXISTING_VALUE);
+            }
+            if (!input.preview && revision !== expectedRevision)
+              return result(GiftAssignmentStatus.STALE);
+
+            const value = multiple
+              ? { optionCodes: [...(previous?.optionCodes ?? []), input.optionCode] }
+              : { optionCode: input.optionCode };
+            validateCatalogAttributeValue(definition, value);
+            if (input.preview) return result(GiftAssignmentStatus.READY);
+
+            const saved = await this.writeProductValue(tx, productId, input.code, {
+              expectedRevision: revision,
+              definitionVersion: definition.version,
+              value,
+            });
+            return { productId, revision: saved.revision, status: GiftAssignmentStatus.SAVED };
+          }),
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          results.push({ productId, status: GiftAssignmentStatus.NOT_FOUND });
+        } else if (error instanceof ConflictException) {
+          results.push({ productId, status: GiftAssignmentStatus.STALE });
+        } else if (error instanceof BadRequestException) {
+          results.push({ productId, status: GiftAssignmentStatus.NOT_APPLICABLE });
+        } else {
+          throw error;
+        }
+      }
+    }
+    return results;
   }
 
   async writeProductValue(

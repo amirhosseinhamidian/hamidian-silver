@@ -923,6 +923,23 @@ async function handler(request, response) {
     return response.end(pixel);
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/gift-finder') {
+    return json(response, 200, {
+      enabled: true,
+      options: {
+        recipient: [{ value: 'women', label: 'بانوان' }],
+        occasion: [
+          ...giftAttributeFixtures[0].values,
+          { value: 'graduation', label: 'فارغ‌التحصیلی' },
+        ],
+        style: giftAttributeFixtures[1].values,
+        category: [{ value: 'rings', label: 'انگشتر' }],
+      },
+      budgetBands: [{ label: 'تا یک میلیون تومان', minToman: 1, maxToman: 1000000, enabled: true }],
+      priorities: [],
+    });
+  }
+
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public') {
     return json(response, 200, {
       headerCategories: [],

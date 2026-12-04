@@ -4,6 +4,10 @@ import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CatalogAttributesService } from './catalog-attributes.service';
 import {
+  GiftAttributeAssignmentDto,
+  GiftAttributeAssignmentResultDto,
+} from './dto/gift-attribute-assignment.dto';
+import {
   CatalogAttributeDefinitionDto,
   CatalogProductAttributeDto,
   CreateCatalogAttributeDto,
@@ -20,6 +24,15 @@ export class CatalogAttributesController {
   @ApiOkResponse({ type: CatalogAttributeDefinitionDto, isArray: true })
   listDefinitions() {
     return this.attributes.listDefinitions();
+  }
+
+  @Post('gift-attribute-assignments')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiCreatedResponse({ type: GiftAttributeAssignmentResultDto, isArray: true })
+  assignGiftOption(
+    @Body() dto: GiftAttributeAssignmentDto,
+  ): Promise<GiftAttributeAssignmentResultDto[]> {
+    return this.attributes.assignGiftOption(dto);
   }
 
   @Post('attribute-definitions')

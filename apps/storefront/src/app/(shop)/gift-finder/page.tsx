@@ -11,6 +11,7 @@ import {
   maxGiftBudgetToman,
 } from '@/lib/catalog/gift-finder';
 import { getPublicFacetedCatalog } from '@/lib/catalog/public-catalog';
+import { getManagedGiftFinder } from '@/lib/catalog/public-gift-finder-settings';
 import { buildStorefrontPageMetadata, type StorefrontSearchParams } from '@/lib/seo/metadata';
 import { getPublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 
@@ -28,13 +29,20 @@ export default async function GiftFinderPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<StorefrontSearchParams> }>) {
   const slug = giftCollectionSlug((await searchParams).collection);
-  const [listing, landing] = await Promise.all([
-    getPublicFacetedCatalog({
-      ...giftFinderFilters({ page: 1, budget: maxGiftBudgetToman }),
-      pageSize: 1,
-    }).catch(() => null),
+  const [settings, landing] = await Promise.all([
+    getManagedGiftFinder().catch(() => undefined),
     slug ? getPublicCampaignLanding(slug, 1, '', true).catch(() => null) : null,
   ]);
+  const listing =
+    settings === null
+      ? await getPublicFacetedCatalog({
+          ...giftFinderFilters({ page: 1, budget: maxGiftBudgetToman }),
+          pageSize: 1,
+        }).catch(() => null)
+      : null;
+  const options =
+    settings?.options ??
+    (listing && !listing.invalidFilters ? giftFinderOptions(listing.facets) : null);
   const collection = landing?.active && landing.products.total > 0 ? landing : null;
   return (
     <main id="main-content" className="sf-container space-y-8 py-[var(--sf-section-space)]">
@@ -44,8 +52,14 @@ export default async function GiftFinderPage({
           بودجه و ترجیحاتتان را وارد کنید تا محصولات قابل خرید را ببینید.
         </p>
       </header>
-      {listing && !listing.invalidFilters ? (
-        <GiftFinderWizard options={giftFinderOptions(listing.facets)} />
+      {settings && !settings.enabled ? (
+        <p>راهنمای انتخاب هدیه در حال حاضر در دسترس نیست.</p>
+      ) : options ? (
+        <GiftFinderWizard
+          options={options}
+          budgetBands={settings?.budgetBands}
+          priorities={settings?.priorities}
+        />
       ) : (
         <div className="space-y-3">
           <p role="alert">دریافت گزینه‌های راهنمای هدیه انجام نشد.</p>

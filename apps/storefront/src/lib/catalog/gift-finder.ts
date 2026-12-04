@@ -6,6 +6,7 @@ import {
 } from './catalog-filter-state';
 import { maxCatalogFacetPage } from './catalog-pagination';
 import type { PublicCatalogProductSummary } from './public-catalog';
+import type { components } from '@hamidian/contracts';
 
 export const giftFinderPath = '/gift-finder';
 export const giftAttributeCodes = {
@@ -17,13 +18,22 @@ const attributeFields = Object.keys(giftAttributeCodes) as (keyof typeof giftAtt
 const categoryFields = [...attributeFields, 'category'] as const;
 export const maxGiftBudgetToman = catalogFacetRanges[0].ceiling;
 const optionCode = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const recipientPrefix = 'recipient:';
 
 export type GiftFinderChoices = Partial<Record<(typeof categoryFields)[number], string>>;
-export type GiftFinderRequest = GiftFinderChoices & { budget: number; page: number };
-export type GiftFinderOptions = Record<
-  (typeof categoryFields)[number],
-  PublicCatalogFacets['categories']
->;
+export type GiftFinderRequest = GiftFinderChoices & {
+  budget: number;
+  minBudget?: number;
+  page: number;
+};
+export type ManagedGiftFinder = components['schemas']['PublicGiftFinderSettingsDto'];
+export type GiftOption = {
+  value: string;
+  label: string;
+  categoryId?: string;
+  categoryIds?: string[];
+};
+export type GiftFinderOptions = Record<(typeof categoryFields)[number], readonly GiftOption[]>;
 export type GiftFinderResults = {
   items: PublicCatalogProductSummary[];
   totalPages: number;
@@ -37,12 +47,17 @@ export function readGiftBudget(value: string) {
 
 export function parseGiftFinderRequest(input: unknown): GiftFinderRequest | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { budget, page, ...values } = input as Record<string, unknown>;
+  const { budget, minBudget, page, ...values } = input as Record<string, unknown>;
   if (
     typeof budget !== 'number' ||
     !Number.isInteger(budget) ||
     budget < 1 ||
     budget > maxGiftBudgetToman ||
+    (minBudget !== undefined &&
+      (typeof minBudget !== 'number' ||
+        !Number.isInteger(minBudget) ||
+        minBudget < 1 ||
+        minBudget > budget)) ||
     typeof page !== 'number' ||
     !Number.isInteger(page) ||
     page < 1 ||
@@ -57,14 +72,19 @@ export function parseGiftFinderRequest(input: unknown): GiftFinderRequest | null
       typeof value !== 'string' ||
       !value ||
       value.trim() !== value ||
-      /[\p{Cc}]/u.test(value) ||
-      (field === 'category' ? value.length > 180 : value.length > 64 || !optionCode.test(value))
+      /[\p{Cc}]/u.test(value)
     ) {
       return null;
     }
+    const code =
+      field === 'recipient' && value.startsWith(recipientPrefix)
+        ? value.slice(recipientPrefix.length)
+        : value;
+    if (field === 'category' ? code.length > 180 : code.length > 64 || !optionCode.test(code))
+      return null;
     choices[field] = value;
   }
-  return { ...choices, budget, page };
+  return { ...choices, budget, page, ...(typeof minBudget === 'number' ? { minBudget } : {}) };
 }
 
 export function giftFinderFilters(input: GiftFinderRequest): CatalogFacetFilters {
@@ -74,14 +94,36 @@ export function giftFinderFilters(input: GiftFinderRequest): CatalogFacetFilters
     sort: 'featured',
     availability: 'in-stock',
     checkoutStockOnly: true,
-    minPriceToman: 1,
+    minPriceToman: input.minBudget ?? 1,
     maxPriceToman: input.budget,
     categories: input.category ? [input.category] : undefined,
     attributes: attributeFields.flatMap((key) => {
       const value = input[key];
-      return value ? [{ code: giftAttributeCodes[key], values: [value] }] : [];
+      if (!value) return [];
+      const currentRecipient = key === 'recipient' && value.startsWith(recipientPrefix);
+      return [
+        {
+          code: currentRecipient ? 'gift-recipient' : giftAttributeCodes[key],
+          values: [currentRecipient ? value.slice(recipientPrefix.length) : value],
+        },
+      ];
     }),
   };
+}
+
+export function giftStyleOptions(options: GiftFinderOptions, category: string | undefined) {
+  const id = options.category.find(({ value }) => value === category)?.categoryId;
+  return options.style.filter(
+    ({ categoryIds }) => !id || !categoryIds?.length || categoryIds.includes(id),
+  );
+}
+
+export function validGiftFinderChoices(input: GiftFinderRequest, options: GiftFinderOptions) {
+  return categoryFields.every((field) => {
+    const available =
+      field === 'style' ? giftStyleOptions(options, input.category) : options[field];
+    return !input[field] || available.some(({ value }) => value === input[field]);
+  });
 }
 
 export function giftFinderOptions(facets: PublicCatalogFacets): GiftFinderOptions {
@@ -107,13 +149,14 @@ export function giftFinderOptions(facets: PublicCatalogFacets): GiftFinderOption
 export function withinGiftBudget(
   item: Pick<PublicCatalogProductSummary, 'isAvailable' | 'availableQuantity' | 'salePriceToman'>,
   budget: number,
+  minBudget = 1,
 ): boolean {
   return (
     item.isAvailable &&
     item.availableQuantity > 0 &&
     item.salePriceToman !== null &&
     Number.isSafeInteger(item.salePriceToman) &&
-    item.salePriceToman >= 1 &&
+    item.salePriceToman >= minBudget &&
     item.salePriceToman <= budget
   );
 }

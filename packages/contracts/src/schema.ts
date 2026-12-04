@@ -1060,6 +1060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/gift-attribute-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogAttributesController_assignGiftOption_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/attribute-definitions/{code}": {
         parameters: {
             query?: never;
@@ -4740,6 +4756,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/site-settings/public/gift-finder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteSettingsController_getPublicGiftFinderSettings_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-settings/gift-finder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteSettingsController_getGiftFinderSettings_v1"];
+        put: operations["SiteSettingsController_updateGiftFinderSettings_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site-settings/public/homepage": {
         parameters: {
             query?: never;
@@ -7066,6 +7114,25 @@ export interface components {
             sortOrder: number;
             categoryIds: string[];
             excludedCategoryIds: string[];
+        };
+        GiftAttributeAssignmentItemDto: {
+            /** Format: uuid */
+            productId: string;
+            expectedRevision?: number;
+        };
+        GiftAttributeAssignmentDto: {
+            /** @enum {string} */
+            code: "gift-recipient" | "gift-occasion" | "gift-style";
+            definitionVersion: number;
+            optionCode: string;
+            preview: boolean;
+            products: components["schemas"]["GiftAttributeAssignmentItemDto"][];
+        };
+        GiftAttributeAssignmentResultDto: {
+            productId: string;
+            revision?: number;
+            /** @enum {string} */
+            status: "ready" | "saved" | "unchanged" | "existing_value" | "not_applicable" | "not_found" | "stale";
         };
         CreateCatalogAttributeDto: {
             /** @enum {string} */
@@ -9871,6 +9938,68 @@ export interface components {
             seoHomeTitle?: string | null;
             seoHomeDescription?: string | null;
             seoHomeOgMedia?: components["schemas"]["PublicSiteSettingsMediaDto"] | null;
+        };
+        GiftOptionDto: {
+            value: string;
+            label: string;
+            categoryId?: string;
+            categoryIds?: string[];
+            mediaUrl?: string;
+            mediaAlt?: string;
+            mediaMimeType?: string;
+        };
+        GiftOptionGroupsDto: {
+            recipient: components["schemas"]["GiftOptionDto"][];
+            occasion: components["schemas"]["GiftOptionDto"][];
+            category: components["schemas"]["GiftOptionDto"][];
+            style: components["schemas"]["GiftOptionDto"][];
+        };
+        GiftBudgetBandDto: {
+            label: string;
+            minToman: number;
+            maxToman: number | null;
+            enabled: boolean;
+        };
+        GiftOccasionPriorityDto: {
+            occasion: string;
+            recipient?: string;
+            startsAt?: string;
+            endsAt?: string;
+            priority: number;
+        };
+        PublicGiftFinderSettingsDto: {
+            enabled: boolean;
+            options: components["schemas"]["GiftOptionGroupsDto"];
+            budgetBands: components["schemas"]["GiftBudgetBandDto"][];
+            priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+        };
+        GiftOptionSettingDto: {
+            /** @enum {string} */
+            group: "recipient" | "occasion" | "category" | "style";
+            value: string;
+            enabled: boolean;
+            order?: number;
+            /** Format: uuid */
+            mediaId?: string | null;
+            categoryIds?: string[];
+        };
+        GiftFinderConfigurationDto: {
+            enabled: boolean;
+            budgetBands: components["schemas"]["GiftBudgetBandDto"][];
+            options: components["schemas"]["GiftOptionSettingDto"][];
+            priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+        };
+        AdminGiftFinderSettingsDto: {
+            revision: number;
+            configuration: components["schemas"]["GiftFinderConfigurationDto"];
+            availableOptions: components["schemas"]["GiftOptionGroupsDto"];
+        };
+        UpdateGiftFinderSettingsDto: {
+            enabled: boolean;
+            budgetBands: components["schemas"]["GiftBudgetBandDto"][];
+            options: components["schemas"]["GiftOptionSettingDto"][];
+            priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+            expectedRevision: number;
         };
         PublicHomepageHeroSlideDto: {
             title: string | null;
@@ -12990,6 +13119,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogAttributeDefinitionDto"];
+                };
+            };
+        };
+    };
+    CatalogAttributesController_assignGiftOption_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftAttributeAssignmentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftAttributeAssignmentResultDto"][];
                 };
             };
         };
@@ -18828,6 +18980,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicSiteSettingsDto"];
+                };
+            };
+        };
+    };
+    SiteSettingsController_getPublicGiftFinderSettings_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicGiftFinderSettingsDto"];
+                };
+            };
+        };
+    };
+    SiteSettingsController_getGiftFinderSettings_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGiftFinderSettingsDto"];
+                };
+            };
+        };
+    };
+    SiteSettingsController_updateGiftFinderSettings_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGiftFinderSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGiftFinderSettingsDto"];
                 };
             };
         };

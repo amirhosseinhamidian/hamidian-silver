@@ -7,10 +7,13 @@ import { Input } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import {
+  giftStyleOptions,
+  maxGiftBudgetToman,
   readGiftBudget,
   type GiftFinderChoices,
   type GiftFinderOptions,
   type GiftFinderResults,
+  type ManagedGiftFinder,
 } from '@/lib/catalog/gift-finder';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import { cn } from '@/lib/ui/cn';
@@ -27,15 +30,26 @@ type Search =
   | { status: 'loading' | 'invalid' | 'error'; page: number }
   | { status: 'ready'; page: number; result: GiftFinderResults };
 
-export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOptions }>) {
+export function GiftFinderWizard({
+  options,
+  budgetBands = [],
+  priorities = [],
+}: Readonly<{
+  options: GiftFinderOptions;
+  budgetBands?: ManagedGiftFinder['budgetBands'];
+  priorities?: ManagedGiftFinder['priorities'];
+}>) {
   const [step, setStep] = useState(0);
   const [choices, setChoices] = useState<GiftFinderChoices>({});
   const [budget, setBudget] = useState('');
+  const [selectedBand, setSelectedBand] = useState<number>();
   const [budgetError, setBudgetError] = useState(false);
   const [search, setSearch] = useState<Search>();
   const request = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
+  const band = selectedBand === undefined ? undefined : budgetBands[selectedBand];
+  const budgetAmount = band ? (band.maxToman ?? maxGiftBudgetToman) : readGiftBudget(budget);
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
@@ -51,7 +65,7 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
   }
 
   async function find(page: number) {
-    const amount = readGiftBudget(budget);
+    const amount = budgetAmount;
     if (amount === null) {
       edit(1);
       setBudgetError(true);
@@ -67,7 +81,7 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
       const response = await fetch('/api/catalog/gift-finder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...choices, budget: amount, page }),
+        body: JSON.stringify({ ...choices, budget: amount, minBudget: band?.minToman, page }),
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
@@ -85,7 +99,7 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
 
   function advance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (step === 1 && readGiftBudget(budget) === null) {
+    if (step === 1 && budgetAmount === null) {
       setBudgetError(true);
       return;
     }
@@ -94,7 +108,19 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
   }
 
   function select(field: Field) {
-    const available = options[field];
+    let available =
+      field === 'style' ? giftStyleOptions(options, choices.category) : options[field];
+    if (field === 'occasion' && priorities.length) {
+      const priority = new Map<string, number>();
+      for (const rule of priorities) {
+        if (!rule.recipient || rule.recipient === choices.recipient) {
+          priority.set(rule.occasion, Math.max(priority.get(rule.occasion) ?? 0, rule.priority));
+        }
+      }
+      available = [...available].sort(
+        (a, b) => (priority.get(b.value) ?? 0) - (priority.get(a.value) ?? 0),
+      );
+    }
     return (
       <FormField
         key={field}
@@ -110,9 +136,20 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
             className="min-h-11 w-full rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border-strong)] bg-[var(--sf-color-canvas)] px-3 text-sm"
             disabled={!available.length}
             value={choices[field] ?? ''}
-            onValueChange={(value) => {
-              setChoices((previous) => ({ ...previous, [field]: value || undefined }));
-            }}
+            onValueChange={(value) =>
+              setChoices((previous) => {
+                const next = { ...previous, [field]: value || undefined };
+                if (
+                  field === 'category' &&
+                  !giftStyleOptions(options, next.category).some(
+                    ({ value }) => value === next.style,
+                  )
+                ) {
+                  next.style = undefined;
+                }
+                return next;
+              })
+            }
             options={[
               { value: '', label: 'تفاوتی ندارد' },
               ...available.map(({ value, label }) => ({ value, label })),
@@ -123,7 +160,6 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
     );
   }
 
-  const budgetAmount = readGiftBudget(budget);
   const result = search?.status === 'ready' ? search.result : null;
   return (
     <div className="space-y-6">
@@ -161,29 +197,56 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
         {step < 3 ? (
           <form noValidate onSubmit={advance} className="space-y-6">
             {step === 1 ? (
-              <FormField
-                id="gift-budget"
-                label="حداکثر بودجه (تومان)"
-                required
-                hint="بودجه برای قیمت کالا سنجیده می‌شود. هزینهٔ ارسال در پرداخت محاسبه می‌شود."
-                error={
-                  budgetError ? 'بودجه را به تومان و به‌صورت عدد صحیح معتبر وارد کنید.' : undefined
-                }
-              >
-                {(props) => (
-                  <Input
-                    {...props}
-                    inputMode="numeric"
-                    value={budget}
-                    maxLength={18}
-                    onChange={(event) => {
-                      setBudget(event.target.value);
-                      setBudgetError(false);
-                    }}
-                    required
-                  />
+              <>
+                {budgetBands.length > 0 && (
+                  <div
+                    role="group"
+                    aria-label="بازه‌های بودجه"
+                    className="grid gap-2 sm:grid-cols-2"
+                  >
+                    {budgetBands.map((item, index) => (
+                      <Button
+                        type="button"
+                        key={index}
+                        variant={index === selectedBand ? 'solid' : 'outline'}
+                        aria-pressed={index === selectedBand}
+                        onClick={() => {
+                          setSelectedBand(index === selectedBand ? undefined : index);
+                          setBudgetError(false);
+                        }}
+                      >
+                        {item.label}
+                      </Button>
+                    ))}
+                  </div>
                 )}
-              </FormField>
+                <FormField
+                  id="gift-budget"
+                  label="حداکثر بودجه (تومان)"
+                  required
+                  hint="بودجه برای قیمت کالا سنجیده می‌شود. هزینهٔ ارسال در پرداخت محاسبه می‌شود."
+                  error={
+                    budgetError
+                      ? 'بودجه را به تومان و به‌صورت عدد صحیح معتبر وارد کنید.'
+                      : undefined
+                  }
+                >
+                  {(props) => (
+                    <Input
+                      {...props}
+                      inputMode="numeric"
+                      value={budget}
+                      maxLength={18}
+                      onChange={(event) => {
+                        setSelectedBand(undefined);
+                        setBudget(event.target.value);
+                        setBudgetError(false);
+                      }}
+                      required
+                    />
+                  )}
+                </FormField>
+              </>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
                 {step === 0
@@ -205,8 +268,10 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
             <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
               {budgetAmount !== null && (
                 <div>
-                  <dt className="text-xs text-[var(--sf-color-muted)]">حداکثر بودجه</dt>
-                  <dd>{formatTomanPrice(budgetAmount)}</dd>
+                  <dt className="text-xs text-[var(--sf-color-muted)]">
+                    {band ? 'بازهٔ بودجه' : 'حداکثر بودجه'}
+                  </dt>
+                  <dd>{band?.label ?? formatTomanPrice(budgetAmount)}</dd>
                 </div>
               )}
               {Object.entries(fields).map(([field, label]) => {
@@ -248,7 +313,10 @@ export function GiftFinderWizard({ options }: Readonly<{ options: GiftFinderOpti
               <Button
                 variant="outline"
                 onClick={() => {
-                  if (result?.suggestedBudget) setBudget(String(result.suggestedBudget));
+                  if (result?.suggestedBudget) {
+                    setSelectedBand(undefined);
+                    setBudget(String(result.suggestedBudget));
+                  }
                   edit(1);
                 }}
               >
