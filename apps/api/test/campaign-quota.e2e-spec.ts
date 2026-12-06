@@ -303,6 +303,16 @@ it('reconciles published festival prices with Checkout and protects quota across
     const full = await catalog.getPublicProduct(slug);
     expect(full.campaignQuota).toMatchObject({ sold: 1, remaining: 0 });
     expect(full.campaignOffer).toBeNull();
+    expect(await catalog.searchGiftFinder({ minBudget: 20_000, budget: 20_000 })).toMatchObject({
+      items: [
+        {
+          id: product.id,
+          matchedPriceToman: 20_000,
+          campaignOffer: null,
+          campaignQuota: { remaining: 0 },
+        },
+      ],
+    });
     await expect(landings.publicLanding(slug, 1)).resolves.toMatchObject({
       publicationVersion: published.revision,
       products: {

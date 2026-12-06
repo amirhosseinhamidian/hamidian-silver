@@ -19,6 +19,7 @@ type CatalogProductCardProps = Readonly<{
   onSelect?: () => void;
   recommendationId?: string;
   showBudgetMatch?: boolean;
+  budgetVariantId?: string;
   variant?: CatalogProductCardVariant;
   preview?: boolean;
 }>;
@@ -32,9 +33,14 @@ export function CatalogProductCard({
   onSelect,
   recommendationId,
   showBudgetMatch = false,
+  budgetVariantId,
   variant = 'default',
   preview = false,
 }: CatalogProductCardProps) {
+  const productPath = `/products/${product.slug}`;
+  const productHref = budgetVariantId
+    ? `${productPath}?${new URLSearchParams({ giftVariant: budgetVariantId })}`
+    : productPath;
   const sale =
     product.defaultSalePriceToman === undefined
       ? product.salePriceToman
@@ -61,7 +67,7 @@ export function CatalogProductCard({
     >
       <div className="relative">
         <Link
-          href={`/products/${product.slug}`}
+          href={productHref}
           prefetch={preview ? false : undefined}
           onClick={onSelect}
           className="
@@ -104,7 +110,7 @@ export function CatalogProductCard({
         ) : null}
 
         <Link
-          href={`/products/${product.slug}`}
+          href={productHref}
           prefetch={preview ? false : undefined}
           className="mt-2 block"
           onClick={onSelect}
@@ -137,11 +143,13 @@ export function CatalogProductCard({
           )}
         </div>
 
-        {showBudgetMatch && product.salePriceToman !== null && (
-          <p className="mt-2 text-xs leading-5 text-[var(--sf-color-muted)]">
-            واریانت موجود در بودجه از {formatTomanPrice(product.salePriceToman)}
-          </p>
-        )}
+        {(showBudgetMatch || (budgetVariantId && sale !== product.salePriceToman)) &&
+          product.salePriceToman !== null && (
+            <p className="mt-2 text-xs leading-5 text-[var(--sf-color-muted)]">
+              {showBudgetMatch ? 'واریانت موجود در بودجه از' : 'قیمت تنوع پیشنهادی'}{' '}
+              {formatTomanPrice(product.salePriceToman)}
+            </p>
+          )}
 
         {product.campaignQuota && (
           <CampaignQuotaProgress
@@ -152,7 +160,7 @@ export function CatalogProductCard({
         )}
         <div className="sf-catalog-card__action mt-auto pt-3 sm:pt-4">
           <ButtonLink
-            href={`/products/${product.slug}`}
+            href={productHref}
             prefetch={preview ? false : undefined}
             onClick={onSelect}
             variant="solid"

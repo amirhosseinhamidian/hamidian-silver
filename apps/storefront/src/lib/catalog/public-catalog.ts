@@ -347,7 +347,7 @@ export async function getPublicCatalogIndex(filters: CatalogFilters): Promise<{
 }
 
 export const getPublicCatalogProduct = cache(
-  async (slug: string): Promise<PublicCatalogProductDetail | null> => {
+  async (slug: string, checkoutStockOnly?: boolean): Promise<PublicCatalogProductDetail | null> => {
     const client = createPublicCatalogClient();
     const result = await client.GET('/api/v1/catalog/public/products/{slug}', {
       cache: 'no-store',
@@ -355,6 +355,7 @@ export const getPublicCatalogProduct = cache(
         path: {
           slug,
         },
+        ...(checkoutStockOnly ? { query: { checkoutStockOnly: true } } : {}),
       },
     });
 

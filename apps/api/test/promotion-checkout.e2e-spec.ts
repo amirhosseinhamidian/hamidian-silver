@@ -226,6 +226,22 @@ it('serializes a limited promotion and reconciles current campaign prices with C
     const single = await catalog.getPublicProduct(product.slug);
     expect(single.campaignOffer?.price).toMatchObject({ regularToman: 10_000, finalToman: 9_000 });
     expect(single.variants[0].campaignOffer?.price).toEqual(single.campaignOffer?.price);
+    expect(await catalog.searchGiftFinder({ budget: 9_000 })).toMatchObject({
+      total: 0,
+      items: [],
+      suggestedBudget: 10_000,
+    });
+    expect(await catalog.searchGiftFinder({ budget: 10_000 })).toMatchObject({
+      items: [{ id: product.id, matchedVariantId: variant.id, matchedPriceToman: 10_000 }],
+    });
+    await db.campaign.update({
+      where: { id: campaign.id },
+      data: { endsAt: new Date(Date.now() - 1_000) },
+    });
+    expect(await catalog.searchGiftFinder({ budget: 10_000 })).toMatchObject({
+      items: [{ id: product.id, matchedPriceToman: 10_000, campaignOffer: null }],
+    });
+    await db.campaign.update({ where: { id: campaign.id }, data: { endsAt: campaign.endsAt } });
 
     const second = await db.productVariant.create({
       data: { productId: product.id, sku: `${trackingId}-second`, salePriceToman: 7_000 },

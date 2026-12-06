@@ -1,48 +1,62 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  giftFinderFilters,
-  parseGiftFinderRequest,
-  readGiftBudget,
-  validGiftFinderChoices,
-  withinGiftBudget,
-} from './gift-finder';
+import { giftStyleOptions, parseGiftFinderRequest, readGiftBudget } from './gift-finder';
 
 describe('gift finder requests', () => {
-  it('uses the original attribute for old choices and does not infer a mapping', () => {
-    const request = { budget: 5_000_000, page: 1 };
-    expect(giftFinderFilters({ ...request, recipient: 'women' }).attributes).toEqual([
-      { code: 'intended-for', values: ['women'] },
-    ]);
-    const current = parseGiftFinderRequest({ ...request, recipient: 'recipient:mother' });
-    expect(current && giftFinderFilters(current).attributes).toEqual([
-      { code: 'gift-recipient', values: ['mother'] },
-    ]);
+  it('accepts an empty request and explicit multi-select preferences with an open budget', () => {
+    expect(parseGiftFinderRequest({})).toEqual({ page: 1 });
+    const request = {
+      minBudget: 600_000,
+      categories: ['rings', 'bracelets'],
+      styles: ['minimal', 'classic'],
+      sort: 'price-asc',
+      page: 2,
+    };
+    expect(parseGiftFinderRequest(request)).toEqual(request);
+    expect(parseGiftFinderRequest({ ...request, category: 'rings' })).toBeNull();
+    expect(parseGiftFinderRequest({ ...request, styles: ['minimal', 'minimal'] })).toBeNull();
   });
 
-  it('uses the same budget bounds for a managed band and rejects a reversed range', () => {
-    const request = { budget: 5_000_000, minBudget: 3_000_000, page: 1 };
-    expect(parseGiftFinderRequest({ ...request, minBudget: 6_000_000 })).toBeNull();
-    expect(giftFinderFilters(request)).toMatchObject({
-      minPriceToman: 3_000_000,
-      maxPriceToman: 5_000_000,
-    });
+  it('preserves both recipient formats and accepts the current single-choice form', () => {
     expect(
-      withinGiftBudget(
-        {
-          salePriceToman: 2_500_000,
-          availableQuantity: 1,
-          isAvailable: true,
-        },
-        request.budget,
-        request.minBudget,
-      ),
-    ).toBe(false);
+      parseGiftFinderRequest({ recipient: 'women', category: 'rings', style: 'minimal' }),
+    ).toEqual({
+      page: 1,
+      recipient: 'women',
+      categories: ['rings'],
+      styles: ['minimal'],
+    });
+    expect(parseGiftFinderRequest({ recipient: 'recipient:mother' })?.recipient).toBe(
+      'recipient:mother',
+    );
+    expect(parseGiftFinderRequest({ categories: ['legacy category'] })?.categories).toEqual([
+      'legacy category',
+    ]);
   });
 
-  it('accepts configured options without product counts and rejects unavailable or out-of-category choices', () => {
+  it('rejects reversed budgets, unrecognized controls and out-of-range values', () => {
+    expect(parseGiftFinderRequest({ minBudget: 6_000_000, budget: 5_000_000 })).toBeNull();
+    expect(parseGiftFinderRequest({ minBudget: 5_000_000, budget: 5_000_000 })).toMatchObject({
+      minBudget: 5_000_000,
+      budget: 5_000_000,
+    });
+    for (const invalid of [
+      { page: 1001 },
+      { budget: '5000000' },
+      { budget: null },
+      { recipient: ['women'] },
+      { categories: Array.from({ length: 17 }, (_, i) => `category-${i}`) },
+      { styles: [''] },
+      { availability: 'out-of-stock' },
+      { sort: 'unsupported' },
+    ]) {
+      expect(parseGiftFinderRequest(invalid)).toBeNull();
+    }
+  });
+
+  it('shows styles allowed for the selected category', () => {
     const options = {
-      recipient: [{ value: 'mother', label: 'مادر' }],
+      recipient: [],
       occasion: [],
       category: [
         { value: 'ring', label: 'انگشتر', categoryId: 'ring-category' },
@@ -50,16 +64,8 @@ describe('gift finder requests', () => {
       ],
       style: [{ value: 'minimal', label: 'مینیمال', categoryIds: ['ring-category'] }],
     };
-    const request = {
-      budget: 5_000_000,
-      page: 1,
-      recipient: 'mother',
-      category: 'ring',
-      style: 'minimal',
-    };
-    expect(validGiftFinderChoices(request, options)).toBe(true);
-    expect(validGiftFinderChoices({ ...request, recipient: 'disabled' }, options)).toBe(false);
-    expect(validGiftFinderChoices({ ...request, category: 'watch' }, options)).toBe(false);
+    expect(giftStyleOptions(options, 'ring')).toEqual(options.style);
+    expect(giftStyleOptions(options, 'watch')).toEqual([]);
   });
 
   it('accepts whole toman in local digits and rejects out-of-range values', () => {
@@ -68,47 +74,5 @@ describe('gift finder requests', () => {
     expect(readGiftBudget('۱٫۵')).toBeNull();
     expect(readGiftBudget('۰')).toBeNull();
     expect(readGiftBudget('2147483648')).toBeNull();
-  });
-
-  it('uses the catalog registry codes, commercial sort and in-stock variant budget', () => {
-    const input = parseGiftFinderRequest({
-      budget: 750_000,
-      page: 1,
-      occasion: 'birthday',
-      recipient: 'women',
-      style: 'minimal',
-      category: 'rings',
-    });
-    expect(input && giftFinderFilters(input)).toMatchObject({
-      page: 1,
-      sort: 'featured',
-      availability: 'in-stock',
-      checkoutStockOnly: true,
-      minPriceToman: 1,
-      maxPriceToman: 750_000,
-      categories: ['rings'],
-      attributes: [
-        { code: 'gift-occasion', values: ['birthday'] },
-        { code: 'intended-for', values: ['women'] },
-        { code: 'gift-style', values: ['minimal'] },
-      ],
-    });
-    expect(parseGiftFinderRequest({ budget: 750_000, page: 1, recipient: ['women'] })).toBeNull();
-    expect(
-      parseGiftFinderRequest({ budget: 750_000, page: 1, availability: 'out-of-stock' }),
-    ).toBeNull();
-  });
-
-  it('checks the matching available price independently of the card default price', () => {
-    const product = {
-      isAvailable: true,
-      availableQuantity: 1,
-      salePriceToman: 600_000,
-      defaultSalePriceToman: 900_000,
-    };
-    expect(withinGiftBudget(product, 600_000)).toBe(true);
-    expect(withinGiftBudget({ ...product, availableQuantity: 0 }, 600_000)).toBe(false);
-    expect(withinGiftBudget({ ...product, salePriceToman: null }, 600_000)).toBe(false);
-    expect(withinGiftBudget(product, 599_999)).toBe(false);
   });
 });

@@ -1,12 +1,18 @@
 import { Prisma } from '../../generated/prisma/client';
 
-export const catalogAttributeValuesCtes = Prisma.sql`
+export function buildCatalogAttributeValuesCtes(attributeCodes: readonly string[] = []) {
+  const products = attributeCodes.length
+    ? Prisma.sql`eligible_products`
+    : Prisma.sql`scoped_products`;
+  const revision = attributeCodes.length ? Prisma.sql`, v.revision` : Prisma.empty;
+  return Prisma.sql`
   attribute_definitions AS MATERIALIZED (
     SELECT v.*, d.code
     FROM "catalog_attribute_definitions" d
     JOIN "catalog_attribute_versions" v
       ON v."attributeCode" = d.code AND v.version = d."currentVersion"
     WHERE v."isActive" AND v.source = 'MANUAL'
+    ${attributeCodes.length ? Prisma.sql`AND d.code IN (${Prisma.join(attributeCodes)})` : Prisma.empty}
   ),
   attribute_options AS MATERIALIZED (
     SELECT d.code, option.value ->> 'code' AS value, option.value ->> 'label' AS label
@@ -25,8 +31,8 @@ export const catalogAttributeValuesCtes = Prisma.sql`
   ),
   current_values AS MATERIALIZED (
     SELECT DISTINCT ON (v."productId", v."attributeCode")
-      v."productId", v."attributeCode" AS code, v.value
-    FROM scoped_products p
+      v."productId", v."attributeCode" AS code, v.value ${revision}
+    FROM ${products} p
     JOIN "catalog_product_attribute_values" v ON v."productId" = p.id
     JOIN attribute_definitions d ON d.code = v."attributeCode"
     ORDER BY v."productId", v."attributeCode", v.revision DESC
@@ -43,7 +49,7 @@ export const catalogAttributeValuesCtes = Prisma.sql`
     )
   ),
   applicable_values AS MATERIALIZED (
-    SELECT v."productId", v.code, d.kind, d.unit, v.value
+    SELECT v."productId", v.code, d.kind, d.unit, v.value ${revision}
     FROM current_values v
     JOIN attribute_definitions d ON d.code = v.code
     WHERE v.value IS NOT NULL AND EXISTS (
@@ -54,7 +60,7 @@ export const catalogAttributeValuesCtes = Prisma.sql`
     )
   ),
   raw_attribute_choices AS (
-    SELECT v."productId", v.code, CASE
+    SELECT v."productId", v.code ${revision}, CASE
       WHEN v.kind = 'SELECT'
         AND jsonb_typeof(v.value -> 'optionCode') = 'string'
         AND v.value = jsonb_build_object('optionCode', v.value -> 'optionCode')
@@ -72,11 +78,11 @@ export const catalogAttributeValuesCtes = Prisma.sql`
     WHERE v.kind IN ('SELECT', 'MULTI_SELECT', 'BOOLEAN')
   ),
   valid_attribute_choices AS MATERIALIZED (
-    SELECT v."productId", v.code, array_agg(DISTINCT opt.value) AS choices
+    SELECT v."productId", v.code, array_agg(DISTINCT opt.value) AS choices ${revision}
     FROM raw_attribute_choices v
     CROSS JOIN LATERAL jsonb_array_elements_text(v.choices) choice(value)
     JOIN attribute_options opt ON opt.code = v.code AND opt.value = choice.value
-    GROUP BY v."productId", v.code, v.choices
+    GROUP BY v."productId", v.code, v.choices ${revision}
     HAVING COUNT(DISTINCT opt.value) = jsonb_array_length(v.choices)
   ),
   raw_attribute_ranges AS (
@@ -112,6 +118,9 @@ export const catalogAttributeValuesCtes = Prisma.sql`
       END
   )
 `;
+}
+
+export const catalogAttributeValuesCtes = buildCatalogAttributeValuesCtes();
 
 export const catalogFacetAttributesCtes = Prisma.sql`
   ${catalogAttributeValuesCtes},

@@ -28,6 +28,7 @@ test('finds available gifts within budget and preserves preferences when editing
   await page.getByRole('button', { name: 'ادامه' }).click();
   await expect(page.getByRole('heading', { name: 'بودجه', exact: true })).toBeFocused();
   await expect(page.getByRole('button', { name: 'تا یک میلیون تومان' })).toBeVisible();
+  await page.getByLabel(/حداکثر بودجه/).fill('۰');
   await page.getByRole('button', { name: 'ادامه' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'بودجه را به تومان' })).toBeVisible();
   await page.getByLabel(/حداکثر بودجه/).fill('۶۰۰٬۰۰۰');
@@ -51,7 +52,7 @@ test('finds available gifts within budget and preserves preferences when editing
   await expect(products.getByText(/واریانت موجود در بودجه از ۸۰۰.۰۰۰ تومان/)).toBeVisible();
   await expect(products.getByRole('link', { name: 'مشاهده و خرید' })).toHaveAttribute(
     'href',
-    '/products/silver-ring',
+    /^\/products\/silver-ring\?giftVariant=[a-f0-9-]+$/,
   );
   await expectNoHorizontalOverflow(page);
   await page.getByRole('button', { name: 'تغییر ترجیحات' }).click();
@@ -60,9 +61,47 @@ test('finds available gifts within budget and preserves preferences when editing
   await expect(products).toHaveCount(0);
 });
 
+test('allows submitting without a budget and follows the exact gift variant link', async ({
+  page,
+}) => {
+  await page.goto('/gift-finder');
+  await waitForClientHydration(page);
+  await page.getByRole('button', { name: 'ادامه' }).click();
+  await page.getByRole('button', { name: 'ادامه' }).click();
+  await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
+  await page.getByRole('link', { name: 'مشاهده و خرید' }).click();
+  await expect(page).toHaveURL(/\/products\/silver-ring\?giftVariant=/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    /\/products\/silver-ring$/,
+  );
+  await expect(page.getByRole('heading', { name: 'انتخاب و خرید' })).toBeVisible();
+  await expect(page.getByText('تنوع پیشنهادی در حال حاضر قابل خرید نیست.')).toHaveCount(0);
+});
+
 test('keeps the gift finder available for an archived collection', async ({ page }) => {
   await page.goto('/gift-finder?collection=archived-nowruz');
   await expect(page.getByRole('heading', { name: 'راهنمای انتخاب هدیه' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'دیدن مجموعهٔ آزمایشی' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'ادامه' })).toBeEnabled();
+});
+
+test('increases only the upper bound after the customer accepts the suggested budget', async ({
+  page,
+}) => {
+  await page.goto('/gift-finder');
+  await waitForClientHydration(page);
+  await page.getByRole('button', { name: 'ادامه' }).click();
+  await page.getByRole('button', { name: '۶۰۰ تا ۷۰۰ هزار تومان' }).click();
+  await page.getByRole('button', { name: 'ادامه' }).click();
+  await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
+  await page.getByRole('button', { name: 'افزایش بودجه' }).click();
+  await expect(page.getByText('حداقل بودجهٔ انتخابی', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'ادامه' }).click();
+  const search = page.waitForRequest(
+    (request) => request.url().endsWith('/api/catalog/gift-finder') && request.method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
+  expect((await search).postDataJSON()).toMatchObject({ minBudget: 600_000, budget: 800_000 });
+  await expect(page.getByRole('list', { name: 'محصولات پیشنهادی' })).toBeVisible();
 });

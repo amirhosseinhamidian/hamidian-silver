@@ -1985,6 +1985,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "checkoutStockOnly",
+            "required": false,
+            "in": "query",
+            "description": "Include live availability from the checkout warehouse for each variant.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1997,6 +2006,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": ""
           },
           "404": {
             "description": ""
@@ -12883,6 +12895,46 @@
         ]
       }
     },
+    "/api/v1/site-settings/public/gift-finder/recommendations": {
+      "post": {
+        "operationId": "SiteSettingsController_recommendGifts_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GiftFinderRecommendationsQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftFinderRecommendationsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SiteSettings"
+        ]
+      }
+    },
     "/api/v1/site-settings/gift-finder": {
       "get": {
         "operationId": "SiteSettingsController_getGiftFinderSettings_v1",
@@ -20331,6 +20383,10 @@
                 "$ref": "#/components/schemas/PublicCatalogSizeDto"
               }
             ]
+          },
+          "checkoutAvailableQuantity": {
+            "type": "number",
+            "minimum": 0
           },
           "inventoryMode": {
             "enum": [
@@ -33602,6 +33658,279 @@
           "options",
           "budgetBands",
           "priorities"
+        ]
+      },
+      "GiftFinderRecommendationsQueryDto": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74,
+            "pattern": "^(recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "categories": {
+            "uniqueItems": true,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^\\s\\p{Cc}](?:[^\\p{Cc}]*[^\\s\\p{Cc}])?$"
+            }
+          },
+          "styles": {
+            "uniqueItems": true,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            }
+          },
+          "minBudget": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "page": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 1
+          },
+          "sort": {
+            "enum": [
+              "relevance",
+              "price-asc",
+              "price-desc"
+            ],
+            "type": "string",
+            "description": "Defaults to relevance."
+          }
+        }
+      },
+      "GiftFinderReasonDto": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "enum": [
+              "recipient",
+              "occasion",
+              "style"
+            ],
+            "type": "string"
+          },
+          "match": {
+            "enum": [
+              "direct",
+              "mapped"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "match",
+          "label"
+        ]
+      },
+      "GiftFinderRecommendationDto": {
+        "type": "object",
+        "properties": {
+          "matchingVariants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCatalogMatchingVariantDto"
+            }
+          },
+          "shortDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoCanonicalPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoNoIndex": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "salePriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "defaultSalePriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "defaultCompareAtPriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "campaignOffer": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CatalogCampaignOfferDto"
+              }
+            ]
+          },
+          "campaignQuota": {
+            "$ref": "#/components/schemas/PublicCampaignQuotaDto"
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "sizeMode": {
+            "enum": [
+              "NONE",
+              "FREE_SIZE",
+              "SIZED"
+            ],
+            "type": "string"
+          },
+          "brand": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogBrandDto"
+              }
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCatalogCategoryDto"
+            }
+          },
+          "primaryMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogMediaDto"
+              }
+            ]
+          },
+          "section": {
+            "enum": [
+              "best",
+              "economical",
+              "other"
+            ],
+            "type": "string"
+          },
+          "match": {
+            "enum": [
+              "matched",
+              "nearby",
+              "neutral"
+            ],
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftFinderReasonDto"
+            }
+          },
+          "matchedVariantId": {
+            "type": "string"
+          },
+          "matchedPriceToman": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "availableQuantity": {
+            "type": "number"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shortDescription",
+          "salePriceToman",
+          "compareAtPriceToman",
+          "sizeMode",
+          "brand",
+          "categories",
+          "primaryMedia",
+          "section",
+          "match",
+          "reasons",
+          "matchedVariantId",
+          "matchedPriceToman",
+          "id",
+          "name",
+          "slug",
+          "availableQuantity",
+          "isAvailable"
+        ]
+      },
+      "GiftFinderRecommendationsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftFinderRecommendationDto"
+            }
+          },
+          "suggestedBudget": {
+            "type": "number",
+            "nullable": true
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "suggestedBudget",
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
         ]
       },
       "GiftOptionSettingDto": {

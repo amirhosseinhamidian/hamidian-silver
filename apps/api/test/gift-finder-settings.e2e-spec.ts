@@ -13,6 +13,7 @@ import { CatalogAttributesController } from '../src/modules/catalog/catalog-attr
 import { CatalogAttributesService } from '../src/modules/catalog/catalog-attributes.service';
 import { CatalogMediaService } from '../src/modules/catalog/catalog-media.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
+import { GiftFinderSort } from '../src/modules/catalog/dto/gift-finder-recommendations.dto';
 import { PublicCatalogAvailability } from '../src/modules/catalog/dto/public-catalog-facets.dto';
 import type { LocalMediaStorageService } from '../src/modules/catalog/local-media-storage.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
@@ -28,7 +29,7 @@ it('protects settings publication and adds registry values only after a valid pr
   let app: INestApplication<App> | undefined;
   try {
     const actor = await db.user.create({ data: { phone: '+989000000001' } });
-    const category = await db.category.create({ data: { name: 'Fixture', slug: 'fixture-gift' } });
+    const category = await db.category.create({ data: { name: 'Fixture', slug: 'fixture gift' } });
     const product = await db.product.create({
       data: {
         name: 'Fixture',
@@ -38,6 +39,7 @@ it('protects settings publication and adds registry values only after a valid pr
         categories: { create: { categoryId: category.id } },
       },
     });
+
     const warehouse =
       (await db.warehouse.findFirst({ where: { isDefault: true } })) ??
       (await db.warehouse.create({
@@ -86,6 +88,7 @@ it('protects settings publication and adds registry values only after a valid pr
     });
     await db.category.update({ where: { id: category.id }, data: { imageId: image.id } });
     const mediaUrls = new PublicMediaUrlService(new ConfigService());
+    const catalog = new CatalogService(db, mediaUrls);
     const module = await Test.createTestingModule({
       controllers: [SiteSettingsController, CatalogAttributesController],
       providers: [
@@ -96,7 +99,7 @@ it('protects settings publication and adds registry values only after a valid pr
         { provide: PublicMediaUrlService, useValue: mediaUrls },
         {
           provide: GiftFinderSettingsService,
-          useValue: new GiftFinderSettingsService(db, mediaUrls),
+          useValue: new GiftFinderSettingsService(db, mediaUrls, catalog),
         },
         { provide: CatalogAttributesService, useValue: attrs },
       ],
@@ -137,6 +140,29 @@ it('protects settings publication and adds registry values only after a valid pr
     const api = request(app.getHttpServer());
     const settings = '/api/v1/site-settings/gift-finder';
     const publicSettings = '/api/v1/site-settings/public/gift-finder';
+    const recommendations = `${publicSettings}/recommendations`;
+    const recommended = await api
+      .post(recommendations)
+      .send({ recipient: 'women', minBudget: 10_000, budget: 10_000 })
+      .expect(200);
+    expect(recommended.headers['cache-control']).toBe('no-store');
+    expect(recommended.body).toMatchObject({
+      total: 1,
+      items: [{ id: product.id, matchedPriceToman: 10_000, section: 'best', match: 'matched' }],
+    });
+    await api.post(recommendations).send({}).expect(200);
+    await api.post(recommendations).send([]).expect(400);
+    await api.post(recommendations).expect(400);
+    await api
+      .post(recommendations)
+      .send({ categories: [category.slug] })
+      .expect(200);
+    await api
+      .post(recommendations)
+      .send({ categories: ['missing'] })
+      .expect(400);
+    await api.post(recommendations).send({ minBudget: 2, budget: 1 }).expect(400);
+    await api.post(recommendations).send({ budget: '10000' }).expect(400);
     const published = await api.get(publicSettings).expect(200);
     expect(published.body.options.recipient).toEqual(
       expect.arrayContaining([
@@ -144,7 +170,6 @@ it('protects settings publication and adds registry values only after a valid pr
         expect.objectContaining({ value: 'women' }),
       ]),
     );
-    const catalog = new CatalogService(db, mediaUrls);
     await expect(
       catalog.searchPublicCatalog({
         checkoutStockOnly: true,
@@ -194,6 +219,7 @@ it('protects settings publication and adds registry values only after a valid pr
     });
     expect(storage.delete).not.toHaveBeenCalled();
     const after = await api.get(publicSettings).expect(200);
+    await api.post(recommendations).send({ recipient: 'recipient:father' }).expect(400);
     expect(after.body.options.recipient.map(({ value }: { value: string }) => value)).not.toContain(
       'recipient:father',
     );
@@ -274,6 +300,237 @@ it('protects settings publication and adds registry values only after a valid pr
     ]);
   } finally {
     await app?.close();
+    await close();
+  }
+}, 30_000);
+
+it('ranks the full buyable set and keeps variant, stock, price and section boundaries', async () => {
+  const { db, close } = await createIsolatedTestDatabase();
+  try {
+    const root = await db.category.create({ data: { name: 'Root', slug: 'fixture-root' } });
+    const child = await db.category.create({
+      data: { name: 'Child', slug: 'fixture-child', parentId: root.id },
+    });
+    const second = await db.category.create({
+      data: { name: 'Second', slug: 'fixture-second' },
+    });
+    const main =
+      (await db.warehouse.findFirst({ where: { isDefault: true } })) ??
+      (await db.warehouse.create({
+        data: { name: 'Checkout', code: 'GIFT-CHECKOUT', isDefault: true },
+      }));
+    const other = await db.warehouse.create({ data: { name: 'Other', code: 'GIFT-OTHER' } });
+    const makeProduct = (
+      slug: string,
+      categoryId = child.id,
+      salePriceToman: number | null = 120_000,
+    ) =>
+      db.product.create({
+        data: {
+          slug,
+          name: slug,
+          status: 'ACTIVE',
+          salePriceToman,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          categories: { create: { categoryId } },
+        },
+      });
+    const makeVariant = (
+      productId: string,
+      sku: string,
+      salePriceToman: number | null,
+      warehouseId = main.id,
+      reserved = 0,
+    ) =>
+      db.productVariant.create({
+        data: {
+          productId,
+          sku,
+          salePriceToman,
+          inventories: { create: { warehouseId, onHand: 3, reserved } },
+        },
+      });
+
+    const direct = await makeProduct('direct');
+    const exact = await makeVariant(direct.id, 'exact-gift', 100_000);
+    await makeVariant(direct.id, 'inherit-gift', null);
+    const mapped = await makeProduct('mapped', second.id);
+    await makeVariant(mapped.id, 'mapped-gift', 110_000);
+    const alternate = await makeProduct('alternate');
+    await makeVariant(alternate.id, 'alternate-gift', 105_000);
+    const split = await makeProduct('split');
+    await makeVariant(split.id, 'under', 90_000);
+    await makeVariant(split.id, 'over', 115_000);
+    const wrongWarehouse = await makeProduct('other-warehouse');
+    const wrongWarehouseVariant = await makeVariant(
+      wrongWarehouse.id,
+      'other-warehouse',
+      100_000,
+      other.id,
+    );
+    await db.inventory.create({
+      data: {
+        warehouseId: main.id,
+        variantId: wrongWarehouseVariant.id,
+        onHand: 3,
+        reserved: 3,
+      },
+    });
+    const missingPrice = await makeProduct('missing-price', child.id, null);
+    await makeVariant(missingPrice.id, 'missing-price', null);
+    const component = await makeProduct('component');
+    const componentVariant = await makeVariant(component.id, 'component', 200_000);
+    const bundle = await makeProduct('bundle');
+    await db.product.update({ where: { id: bundle.id }, data: { purchaseMode: 'COMPOSITE' } });
+    const bundleVariant = await db.productVariant.create({
+      data: {
+        productId: bundle.id,
+        sku: 'bundle',
+        salePriceToman: 100_000,
+        inventoryMode: 'COMPONENTS',
+        bundleComponents: { create: { quantity: 2, componentVariantId: componentVariant.id } },
+      },
+    });
+    await db.catalogMerchandisingEntry.create({
+      data: {
+        productId: bundle.id,
+        enabled: true,
+        pinned: true,
+        startsAt: new Date('2020-01-01T00:00:00Z'),
+        endsAt: new Date('2040-01-01T00:00:00Z'),
+      },
+    });
+    const outside = await makeProduct('outside');
+    await db.productCategory.deleteMany({ where: { productId: outside.id } });
+    await makeVariant(outside.id, 'outside', 100_000);
+
+    const attrs = new CatalogAttributesService(db);
+    const style = (await attrs.listDefinitions()).find(({ code }) => code === 'gift-style')!;
+    const { code, version, ...config } = style;
+    const updated = await attrs.updateDefinition(code, {
+      ...config,
+      expectedVersion: version,
+      categoryIds: [root.id, second.id],
+      legacyMappings: [{ legacyValue: 'classic fixture', value: { optionCodes: ['classic'] } }],
+    });
+    const assignment = { definitionVersion: updated.version, expectedRevision: 0 };
+    await attrs.setProductValue(direct.id, code, {
+      ...assignment,
+      value: { optionCodes: ['minimal', 'classic'] },
+    });
+    await attrs.setProductValue(mapped.id, code, {
+      ...assignment,
+      legacyValue: 'classic fixture',
+    });
+    await attrs.setProductValue(alternate.id, code, {
+      ...assignment,
+      value: { optionCodes: ['classic'] },
+    });
+    for (let index = 0; index < 14; index++) {
+      const item = await makeProduct(`neutral-${index}`);
+      await makeVariant(item.id, `neutral-${index}`, 80_000 + index * 100);
+      await db.product.update({
+        where: { id: item.id },
+        data: { createdAt: new Date('2026-02-01T00:00:00Z') },
+      });
+    }
+
+    const catalog = new CatalogService(db, new PublicMediaUrlService(new ConfigService()));
+    const categoryIds = [root.id, second.id];
+    const query = { categoryIds, budget: 120_000, styles: ['minimal', 'classic'] };
+    const first = await catalog.searchGiftFinder(query);
+    const next = await catalog.searchGiftFinder({ ...query, page: 2 });
+    expect(first).toMatchObject({ total: 19, totalPages: 2, suggestedBudget: null });
+    expect(
+      first.items
+        .slice(0, 3)
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual([direct.id, alternate.id, mapped.id].sort());
+    expect(first.items[2].id).toBe(mapped.id);
+    expect(first.items.find(({ id }) => id === direct.id)).toMatchObject({
+      matchedVariantId: exact.id,
+      matchedPriceToman: 100_000,
+      defaultSalePriceToman: 120_000,
+      match: 'matched',
+      section: 'best',
+      reasons: [{ group: 'style', match: 'direct' }],
+    });
+    expect(first.items[2]).toMatchObject({ reasons: [{ match: 'mapped', label: 'کلاسیک' }] });
+    expect(first.items[3]).toMatchObject({ id: bundle.id, match: 'nearby', reasons: [] });
+    const all = [...first.items, ...next.items];
+    expect(new Set(all.map(({ id }) => id)).size).toBe(19);
+    expect(all.filter(({ section }) => section === 'economical')).toHaveLength(4);
+    expect(all.filter(({ section }) => section === 'other')).toHaveLength(11);
+    expect(all.map(({ id }) => id)).not.toContain(wrongWarehouse.id);
+    const descending = await catalog.searchGiftFinder({
+      ...query,
+      sort: GiftFinderSort.PRICE_DESC,
+    });
+    expect(descending.items.slice(0, 8)).toEqual(first.items.slice(0, 8));
+    const otherPrices = descending.items.slice(8).map(({ matchedPriceToman }) => matchedPriceToman);
+    expect(otherPrices).toEqual([...otherPrices].sort((a, b) => b - a));
+
+    const addStyle = { code, definitionVersion: updated.version, optionCode: 'minimal' };
+    const [preview] = await attrs.assignGiftOption({
+      ...addStyle,
+      preview: true,
+      products: [{ productId: mapped.id }],
+    });
+    expect(
+      await attrs.assignGiftOption({
+        ...addStyle,
+        preview: false,
+        products: [{ productId: mapped.id, expectedRevision: preview.revision }],
+      }),
+    ).toMatchObject([{ status: 'saved' }]);
+    const classic = await catalog.searchGiftFinder({ ...query, styles: ['classic'] });
+    const minimal = await catalog.searchGiftFinder({ ...query, styles: ['minimal'] });
+    expect(classic.items.find(({ id }) => id === mapped.id)?.reasons).toMatchObject([
+      { match: 'mapped', label: 'کلاسیک' },
+    ]);
+    expect(minimal.items.find(({ id }) => id === mapped.id)?.reasons).toMatchObject([
+      { match: 'direct' },
+    ]);
+
+    const equality = { categoryIds, minBudget: 100_000, budget: 100_000 };
+    const equal = await catalog.searchGiftFinder(equality);
+    expect(equal.total).toBe(2);
+    expect(equal.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ matchedVariantId: exact.id, match: 'neutral' }),
+        expect.objectContaining({ matchedVariantId: bundleVariant.id, availableQuantity: 1 }),
+      ]),
+    );
+    await db.product.update({ where: { id: component.id }, data: { status: 'DRAFT' } });
+    expect(await catalog.searchGiftFinder(equality)).toMatchObject({ total: 1 });
+    expect(await catalog.getPublicProduct(wrongWarehouse.slug, true)).toMatchObject({
+      variants: [{ availableQuantity: 3, checkoutAvailableQuantity: 0 }],
+    });
+    const open = await catalog.searchGiftFinder({ categoryIds });
+    expect(open.total).toBe(18);
+    expect(await catalog.searchGiftFinder({ categoryIds, budget: 70_000 })).toMatchObject({
+      total: 0,
+      items: [],
+      suggestedBudget: 80_000,
+    });
+    expect(await catalog.searchGiftFinder({ ...query, page: 3 })).toMatchObject({
+      total: 18,
+      items: [],
+      suggestedBudget: null,
+    });
+    await db.inventory.updateMany({ where: { variantId: exact.id }, data: { reserved: 3 } });
+    await db.productVariant.update({ where: { id: exact.id }, data: { salePriceToman: 130_000 } });
+    expect(await catalog.getPublicProduct(direct.slug, true)).toMatchObject({
+      variants: expect.arrayContaining([
+        expect.objectContaining({
+          id: exact.id,
+          salePriceToman: 130_000,
+          checkoutAvailableQuantity: 0,
+        }),
+      ]),
+    });
+  } finally {
     await close();
   }
 }, 30_000);

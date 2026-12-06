@@ -1,7 +1,16 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { readCurrentCatalogAttributeDefinitions } from '../catalog/catalog-attributes.service';
+import { CatalogService } from '../catalog/catalog.service';
+import type { GiftFinderRecommendationsQueryDto } from '../catalog/dto/gift-finder-recommendations.dto';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import {
   GiftOptionGroup,
@@ -114,9 +123,12 @@ function validateConfiguration(configuration: GiftFinderConfigurationDto) {
 
 @Injectable()
 export class GiftFinderSettingsService {
+  private inFlightRecommendations = 0;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly mediaUrls: PublicMediaUrlService,
+    private readonly catalog: CatalogService,
   ) {}
 
   private async available(reader: GiftReader) {
@@ -248,6 +260,54 @@ export class GiftFinderSettingsService {
           (!recipient || options.recipient.some(({ value }) => value === recipient)),
       ),
     };
+  }
+
+  async recommend(query: GiftFinderRecommendationsQueryDto) {
+    const { recipient, occasion, categories = [], styles = [], minBudget, budget } = query;
+    if (minBudget !== undefined && budget !== undefined && minBudget > budget) {
+      throw new BadRequestException('Minimum gift budget must not exceed the maximum.');
+    }
+    if (this.inFlightRecommendations >= 3) {
+      throw new HttpException(
+        'Gift finder recommendations are busy.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    this.inFlightRecommendations++;
+    try {
+      const { enabled, options } = await this.getPublic();
+      if (!enabled) throw new NotFoundException('Gift finder is disabled.');
+      const categoryIds = options.category.flatMap(({ value, categoryId }) =>
+        categoryId && categories.includes(value) ? [categoryId] : [],
+      );
+      const validStyles = styles.every((style) =>
+        options.style.some(
+          ({ value, categoryIds: scope }) =>
+            value === style &&
+            (!categoryIds.length || !scope?.length || scope.some((id) => categoryIds.includes(id))),
+        ),
+      );
+      if (
+        (recipient && !options.recipient.some(({ value }) => value === recipient)) ||
+        (occasion && !options.occasion.some(({ value }) => value === occasion)) ||
+        categoryIds.length !== categories.length ||
+        !validStyles
+      ) {
+        throw new BadRequestException('A selected gift finder option is unavailable.');
+      }
+      return await this.catalog.searchGiftFinder({
+        recipient,
+        occasion,
+        categoryIds,
+        styles,
+        minBudget,
+        budget,
+        page: query.page,
+        sort: query.sort,
+      });
+    } finally {
+      this.inFlightRecommendations--;
+    }
   }
 
   async save(

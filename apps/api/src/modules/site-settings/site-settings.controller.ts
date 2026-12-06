@@ -1,17 +1,30 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Get,
+  Header,
+  HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
   Post,
   Put,
+  Req,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBody, ApiConsumes, ApiOkResponse, ApiParam } from '@nestjs/swagger';
+import type { Request } from 'express';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
 
 import { MEDIA_UPLOAD_LIMIT_BYTES } from '../../config/media-storage';
 import { StorefrontContentPageKey } from '../../generated/prisma/enums';
@@ -24,6 +37,10 @@ import { CatalogMediaService } from '../catalog/catalog-media.service';
 import type { CatalogUploadFile } from '../catalog/local-media-storage.service';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { UploadMediaDto } from '../catalog/dto/upload-media.dto';
+import {
+  GiftFinderRecommendationsDto,
+  GiftFinderRecommendationsQueryDto,
+} from '../catalog/dto/gift-finder-recommendations.dto';
 import { AdminSiteMediaDto } from './dto/admin-site-media.dto';
 import { AdminSiteSettingsDto } from './dto/admin-site-settings.dto';
 import { AdminHomepageDto } from './dto/admin-homepage.dto';
@@ -166,6 +183,25 @@ export class SiteSettingsController {
   @ApiOkResponse({ type: PublicGiftFinderSettingsDto })
   getPublicGiftFinderSettings(): Promise<PublicGiftFinderSettingsDto> {
     return this.giftFinderSettings.getPublic();
+  }
+
+  @Public()
+  @Post('public/gift-finder/recommendations')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiOkResponse({ type: GiftFinderRecommendationsDto })
+  @ApiBadRequestResponse()
+  @ApiNotFoundResponse()
+  @ApiTooManyRequestsResponse()
+  recommendGifts(
+    @Body() query: GiftFinderRecommendationsQueryDto,
+    @Req() request: Request,
+  ): Promise<GiftFinderRecommendationsDto> {
+    if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) {
+      throw new BadRequestException('Gift finder recommendations require an object body.');
+    }
+    return this.giftFinderSettings.recommend(query);
   }
 
   @Get('gift-finder')

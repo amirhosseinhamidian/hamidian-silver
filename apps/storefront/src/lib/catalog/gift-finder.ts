@@ -1,11 +1,9 @@
 import {
   catalogFacetRanges,
   readCatalogFacetFilters,
-  type CatalogFacetFilters,
   type PublicCatalogFacets,
 } from './catalog-filter-state';
 import { maxCatalogFacetPage } from './catalog-pagination';
-import type { PublicCatalogProductSummary } from './public-catalog';
 import type { components } from '@hamidian/contracts';
 
 export const giftFinderPath = '/gift-finder';
@@ -14,18 +12,27 @@ export const giftAttributeCodes = {
   recipient: 'intended-for',
   style: 'gift-style',
 } as const;
-const attributeFields = Object.keys(giftAttributeCodes) as (keyof typeof giftAttributeCodes)[];
-const categoryFields = [...attributeFields, 'category'] as const;
 export const maxGiftBudgetToman = catalogFacetRanges[0].ceiling;
 const optionCode = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const recipientPrefix = 'recipient:';
+const recipientCode = /^(recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const categorySlug = /^[^\s\p{Cc}](?:[^\p{Cc}]*[^\s\p{Cc}])?$/u;
+const requestFields = new Set([
+  'budget',
+  'minBudget',
+  'page',
+  'sort',
+  'recipient',
+  'occasion',
+  'category',
+  'categories',
+  'style',
+  'styles',
+]);
 
-export type GiftFinderChoices = Partial<Record<(typeof categoryFields)[number], string>>;
-export type GiftFinderRequest = GiftFinderChoices & {
-  budget: number;
-  minBudget?: number;
-  page: number;
-};
+export type GiftFinderChoices = Partial<
+  Record<keyof typeof giftAttributeCodes | 'category', string>
+>;
+export type GiftFinderRequest = components['schemas']['GiftFinderRecommendationsQueryDto'];
 export type ManagedGiftFinder = components['schemas']['PublicGiftFinderSettingsDto'];
 export type GiftOption = {
   value: string;
@@ -33,81 +40,71 @@ export type GiftOption = {
   categoryId?: string;
   categoryIds?: string[];
 };
-export type GiftFinderOptions = Record<(typeof categoryFields)[number], readonly GiftOption[]>;
-export type GiftFinderResults = {
-  items: PublicCatalogProductSummary[];
-  totalPages: number;
-  suggestedBudget: number | null;
-};
+export type GiftFinderOptions = Record<keyof GiftFinderChoices, readonly GiftOption[]>;
+export type GiftFinderResults = components['schemas']['GiftFinderRecommendationsDto'];
 
 export function readGiftBudget(value: string) {
   const { filters, invalidRange } = readCatalogFacetFilters({ maxPriceToman: value });
   return invalidRange ? null : (filters.maxPriceToman ?? null);
 }
 
-export function parseGiftFinderRequest(input: unknown): GiftFinderRequest | null {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const { budget, minBudget, page, ...values } = input as Record<string, unknown>;
-  if (
-    typeof budget !== 'number' ||
-    !Number.isInteger(budget) ||
-    budget < 1 ||
-    budget > maxGiftBudgetToman ||
-    (minBudget !== undefined &&
-      (typeof minBudget !== 'number' ||
-        !Number.isInteger(minBudget) ||
-        minBudget < 1 ||
-        minBudget > budget)) ||
-    typeof page !== 'number' ||
-    !Number.isInteger(page) ||
-    page < 1 ||
-    page > maxCatalogFacetPage
-  )
-    return null;
-  const choices: GiftFinderChoices = {};
-  for (const [key, value] of Object.entries(values)) {
-    const field = categoryFields.find((entry) => entry === key);
-    if (
-      !field ||
-      typeof value !== 'string' ||
-      !value ||
-      value.trim() !== value ||
-      /[\p{Cc}]/u.test(value)
-    ) {
-      return null;
-    }
-    const code =
-      field === 'recipient' && value.startsWith(recipientPrefix)
-        ? value.slice(recipientPrefix.length)
-        : value;
-    if (field === 'category' ? code.length > 180 : code.length > 64 || !optionCode.test(code))
-      return null;
-    choices[field] = value;
-  }
-  return { ...choices, budget, page, ...(typeof minBudget === 'number' ? { minBudget } : {}) };
+function validNumber(value: unknown, maximum: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= maximum;
 }
 
-export function giftFinderFilters(input: GiftFinderRequest): CatalogFacetFilters {
+function validCode(value: unknown, pattern: RegExp, maximum: number): value is string {
+  return typeof value === 'string' && value.length <= maximum && pattern.test(value);
+}
+
+function validList(value: unknown, pattern: RegExp, maximum: number): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 16 &&
+    new Set(value).size === value.length &&
+    value.every((entry) => validCode(entry, pattern, maximum))
+  );
+}
+
+export function parseGiftFinderRequest(input: unknown): GiftFinderRequest | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  if (Object.keys(input).some((field) => !requestFields.has(field))) return null;
+
+  const {
+    budget,
+    minBudget,
+    page = 1,
+    sort,
+    recipient,
+    occasion,
+    category,
+    categories,
+    style,
+    styles,
+  } = input as Record<string, unknown>;
+  if (
+    !validNumber(page, maxCatalogFacetPage) ||
+    (budget !== undefined && !validNumber(budget, maxGiftBudgetToman)) ||
+    (minBudget !== undefined && !validNumber(minBudget, budget ?? maxGiftBudgetToman)) ||
+    (recipient !== undefined && !validCode(recipient, recipientCode, 74)) ||
+    (occasion !== undefined && !validCode(occasion, optionCode, 64)) ||
+    (sort !== undefined && sort !== 'relevance' && sort !== 'price-asc' && sort !== 'price-desc') ||
+    (category !== undefined &&
+      (categories !== undefined || !validCode(category, categorySlug, 180))) ||
+    (style !== undefined && (styles !== undefined || !validCode(style, optionCode, 64))) ||
+    (categories !== undefined && !validList(categories, categorySlug, 180)) ||
+    (styles !== undefined && !validList(styles, optionCode, 64))
+  )
+    return null;
+
   return {
-    page: input.page,
-    pageSize: 12,
-    sort: 'featured',
-    availability: 'in-stock',
-    checkoutStockOnly: true,
-    minPriceToman: input.minBudget ?? 1,
-    maxPriceToman: input.budget,
-    categories: input.category ? [input.category] : undefined,
-    attributes: attributeFields.flatMap((key) => {
-      const value = input[key];
-      if (!value) return [];
-      const currentRecipient = key === 'recipient' && value.startsWith(recipientPrefix);
-      return [
-        {
-          code: currentRecipient ? 'gift-recipient' : giftAttributeCodes[key],
-          values: [currentRecipient ? value.slice(recipientPrefix.length) : value],
-        },
-      ];
-    }),
+    page,
+    minBudget,
+    budget,
+    sort,
+    recipient,
+    occasion,
+    categories: category === undefined ? categories : [category],
+    styles: style === undefined ? styles : [style],
   };
 }
 
@@ -116,14 +113,6 @@ export function giftStyleOptions(options: GiftFinderOptions, category: string | 
   return options.style.filter(
     ({ categoryIds }) => !id || !categoryIds?.length || categoryIds.includes(id),
   );
-}
-
-export function validGiftFinderChoices(input: GiftFinderRequest, options: GiftFinderOptions) {
-  return categoryFields.every((field) => {
-    const available =
-      field === 'style' ? giftStyleOptions(options, input.category) : options[field];
-    return !input[field] || available.some(({ value }) => value === input[field]);
-  });
 }
 
 export function giftFinderOptions(facets: PublicCatalogFacets): GiftFinderOptions {
@@ -144,21 +133,6 @@ export function giftFinderOptions(facets: PublicCatalogFacets): GiftFinderOption
     style: options(giftAttributeCodes.style),
     category: facets.categories.filter(({ count }) => count > 0),
   };
-}
-
-export function withinGiftBudget(
-  item: Pick<PublicCatalogProductSummary, 'isAvailable' | 'availableQuantity' | 'salePriceToman'>,
-  budget: number,
-  minBudget = 1,
-): boolean {
-  return (
-    item.isAvailable &&
-    item.availableQuantity > 0 &&
-    item.salePriceToman !== null &&
-    Number.isSafeInteger(item.salePriceToman) &&
-    item.salePriceToman >= minBudget &&
-    item.salePriceToman <= budget
-  );
 }
 
 export function giftCollectionSlug(value: unknown) {

@@ -4772,6 +4772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/site-settings/public/gift-finder/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteSettingsController_recommendGifts_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/site-settings/gift-finder": {
         parameters: {
             query?: never;
@@ -6759,6 +6775,7 @@ export interface components {
             compareAtPriceToman: number | null;
             campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
             size: components["schemas"]["PublicCatalogSizeDto"] | null;
+            checkoutAvailableQuantity?: number;
             /** @enum {string} */
             inventoryMode: "OWN" | "COMPONENTS";
             platingOptions: components["schemas"]["PublicCatalogPlatingOptionDto"][];
@@ -9973,6 +9990,67 @@ export interface components {
             budgetBands: components["schemas"]["GiftBudgetBandDto"][];
             priorities: components["schemas"]["GiftOccasionPriorityDto"][];
         };
+        GiftFinderRecommendationsQueryDto: {
+            recipient?: string;
+            occasion?: string;
+            categories?: string[];
+            styles?: string[];
+            minBudget?: number;
+            budget?: number;
+            /** @default 1 */
+            page: number;
+            /**
+             * @description Defaults to relevance.
+             * @enum {string}
+             */
+            sort?: "relevance" | "price-asc" | "price-desc";
+        };
+        GiftFinderReasonDto: {
+            /** @enum {string} */
+            group: "recipient" | "occasion" | "style";
+            /** @enum {string} */
+            match: "direct" | "mapped";
+            label: string;
+        };
+        GiftFinderRecommendationDto: {
+            matchingVariants?: components["schemas"]["PublicCatalogMatchingVariantDto"][];
+            shortDescription: string | null;
+            seoCanonicalPath?: string | null;
+            seoNoIndex?: boolean;
+            /** Format: date-time */
+            updatedAt?: string;
+            salePriceToman: number | null;
+            defaultSalePriceToman?: number | null;
+            defaultCompareAtPriceToman?: number | null;
+            campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
+            campaignQuota?: components["schemas"]["PublicCampaignQuotaDto"];
+            compareAtPriceToman: number | null;
+            /** @enum {string} */
+            sizeMode: "NONE" | "FREE_SIZE" | "SIZED";
+            brand: components["schemas"]["PublicCatalogBrandDto"] | null;
+            categories: components["schemas"]["PublicCatalogCategoryDto"][];
+            primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            /** @enum {string} */
+            section: "best" | "economical" | "other";
+            /** @enum {string} */
+            match: "matched" | "nearby" | "neutral";
+            reasons: components["schemas"]["GiftFinderReasonDto"][];
+            matchedVariantId: string;
+            matchedPriceToman: number;
+            id: string;
+            name: string;
+            slug: string;
+            availableQuantity: number;
+            isAvailable: boolean;
+        };
+        GiftFinderRecommendationsDto: {
+            items: components["schemas"]["GiftFinderRecommendationDto"][];
+            suggestedBudget: number | null;
+            page: number;
+            pageSize: number;
+            total: number;
+            totalPages: number;
+        };
         GiftOptionSettingDto: {
             /** @enum {string} */
             group: "recipient" | "occasion" | "category" | "style";
@@ -11967,7 +12045,10 @@ export interface operations {
     };
     CatalogController_getPublicProduct_v1: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include live availability from the checkout warehouse for each variant. */
+                checkoutStockOnly?: boolean;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -11983,6 +12064,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicCatalogProductDetailDto"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {
@@ -19000,6 +19087,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicGiftFinderSettingsDto"];
                 };
+            };
+        };
+    };
+    SiteSettingsController_recommendGifts_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftFinderRecommendationsQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftFinderRecommendationsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -21,6 +22,7 @@ import {
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiQuery,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { MEDIA_UPLOAD_LIMIT_BYTES } from '../../config/media-storage';
@@ -124,9 +126,26 @@ export class CatalogController {
   @Public()
   @Get('public/products/:slug')
   @ApiOkResponse({ type: PublicCatalogProductDetailDto })
+  @ApiBadRequestResponse()
   @ApiNotFoundResponse()
-  getPublicProduct(@Param('slug') slug: string) {
-    return this.catalogService.getPublicProduct(slug);
+  @ApiQuery({
+    name: 'checkoutStockOnly',
+    type: Boolean,
+    required: false,
+    description: 'Include live availability from the checkout warehouse for each variant.',
+  })
+  getPublicProduct(
+    @Param('slug') slug: string,
+    @Query('checkoutStockOnly') checkoutStockOnly?: string,
+  ) {
+    if (
+      checkoutStockOnly !== undefined &&
+      checkoutStockOnly !== 'true' &&
+      checkoutStockOnly !== 'false'
+    ) {
+      throw new BadRequestException('checkoutStockOnly must be true or false.');
+    }
+    return this.catalogService.getPublicProduct(slug, checkoutStockOnly === 'true');
   }
 
   @Public()

@@ -935,7 +935,10 @@ async function handler(request, response) {
         style: giftAttributeFixtures[1].values,
         category: [{ value: 'rings', label: 'انگشتر' }],
       },
-      budgetBands: [{ label: 'تا یک میلیون تومان', minToman: 1, maxToman: 1000000, enabled: true }],
+      budgetBands: [
+        { label: 'تا یک میلیون تومان', minToman: 1, maxToman: 1000000, enabled: true },
+        { label: '۶۰۰ تا ۷۰۰ هزار تومان', minToman: 600_000, maxToman: 700_000, enabled: true },
+      ],
       priorities: [],
     });
   }
@@ -1083,6 +1086,39 @@ async function handler(request, response) {
     return json(response, 200, facetedProducts(await body(request)));
   }
 
+  if (
+    request.method === 'POST' &&
+    url.pathname === '/api/v1/site-settings/public/gift-finder/recommendations'
+  ) {
+    const { budget, minBudget = 1, page = 1, recipient } = await body(request);
+    const price = product.salePriceToman;
+    const items =
+      minBudget <= price && (budget === undefined || budget >= price)
+        ? [
+            {
+              ...product,
+              defaultSalePriceToman: 1_200_000,
+              matchedPriceToman: price,
+              matchedVariantId: VARIANT_ID,
+              section: 'best',
+              match: recipient === 'women' ? 'matched' : 'neutral',
+              reasons:
+                recipient === 'women'
+                  ? [{ group: 'recipient', match: 'direct', label: 'بانوان' }]
+                  : [],
+            },
+          ]
+        : [];
+    return json(response, 200, {
+      items: page === 1 ? items : [],
+      page,
+      pageSize: 12,
+      total: items.length,
+      totalPages: items.length,
+      suggestedBudget: budget !== undefined && price > budget && price >= minBudget ? price : null,
+    });
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/v1/growth-attribution/measurement') {
     const measurement = await body(request);
     if (typeof measurement?.stage !== 'string') {
@@ -1094,7 +1130,20 @@ async function handler(request, response) {
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/catalog/public/products/silver-ring') {
-    return json(response, 200, product);
+    return json(
+      response,
+      200,
+      url.searchParams.get('checkoutStockOnly') === 'true'
+        ? {
+            ...product,
+            variants: product.variants.map((variant) => ({
+              ...variant,
+              salePriceToman: product.salePriceToman,
+              checkoutAvailableQuantity: variant.availableQuantity,
+            })),
+          }
+        : product,
+    );
   }
 
   if (

@@ -3,13 +3,7 @@ import type { Metadata } from 'next';
 import { GiftFinderWizard } from '@/components/catalog/gift-finder-wizard';
 import { ButtonLink } from '@/components/ui/button';
 import { getPublicCampaignLanding } from '@/lib/campaigns/public-campaigns';
-import {
-  giftCollectionSlug,
-  giftFinderFilters,
-  giftFinderOptions,
-  giftFinderPath,
-  maxGiftBudgetToman,
-} from '@/lib/catalog/gift-finder';
+import { giftCollectionSlug, giftFinderOptions, giftFinderPath } from '@/lib/catalog/gift-finder';
 import { getPublicFacetedCatalog } from '@/lib/catalog/public-catalog';
 import { getManagedGiftFinder } from '@/lib/catalog/public-gift-finder-settings';
 import { buildStorefrontPageMetadata, type StorefrontSearchParams } from '@/lib/seo/metadata';
@@ -36,7 +30,11 @@ export default async function GiftFinderPage({
   const listing =
     settings === null
       ? await getPublicFacetedCatalog({
-          ...giftFinderFilters({ page: 1, budget: maxGiftBudgetToman }),
+          page: 1,
+          sort: 'featured',
+          availability: 'in-stock',
+          checkoutStockOnly: true,
+          minPriceToman: 1,
           pageSize: 1,
         }).catch(() => null)
       : null;

@@ -180,6 +180,8 @@ export class PublicCatalogVariantDto {
   size!: PublicCatalogSizeDto | null;
 
   availableQuantity!: number;
+  @ApiPropertyOptional({ type: Number, minimum: 0 })
+  checkoutAvailableQuantity?: number;
   isAvailable!: boolean;
 
   @ApiProperty({ enum: VariantInventoryMode })

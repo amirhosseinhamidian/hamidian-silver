@@ -11,6 +11,7 @@ const {
   getPublicRelatedProducts,
   getPublicRelatedGuideArticles,
   getPublicSeoRedirect,
+  productPurchasePanel,
   permanentRedirect,
 } = vi.hoisted(() => ({
   getPublicCatalogProduct: vi.fn(),
@@ -20,6 +21,9 @@ const {
   ),
   getPublicRelatedGuideArticles: vi.fn(() => Promise.resolve([])),
   getPublicSeoRedirect: vi.fn(),
+  productPurchasePanel: vi
+    .fn<(props: { initialVariantId?: string }) => null>()
+    .mockReturnValue(null),
   permanentRedirect: vi.fn((destinationPath: string) => {
     throw new Error(`NEXT_REDIRECT:${destinationPath}`);
   }),
@@ -50,7 +54,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/components/cart/product-purchase-panel', () => ({
-  ProductPurchasePanel: () => null,
+  ProductPurchasePanel: productPurchasePanel,
 }));
 
 vi.mock('@/components/wishlist/wishlist-button', () => ({
@@ -87,6 +91,18 @@ const product: PublicCatalogProductDetail = {
 };
 
 describe('ProductDetailPage', () => {
+  it('passes the gift variant to the purchase panel and requests live checkout stock', async () => {
+    const variantId = '10000000-0000-4000-8000-000000000011';
+    getPublicCatalogProduct.mockResolvedValue(product);
+    render(
+      await ProductDetailPage({
+        params: Promise.resolve({ slug: product.slug }),
+        searchParams: Promise.resolve({ giftVariant: variantId }),
+      }),
+    );
+    expect(getPublicCatalogProduct).toHaveBeenLastCalledWith(product.slug, true);
+    expect(productPurchasePanel.mock.lastCall?.[0]).toMatchObject({ initialVariantId: variantId });
+  });
   it('shows only the numeric percentage beside discounted product prices', async () => {
     getPublicCatalogProduct.mockResolvedValue(product);
 

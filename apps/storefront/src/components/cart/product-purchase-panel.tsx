@@ -49,13 +49,33 @@ function getCartVariantLabel(
 type ProductPurchasePanelProps = Readonly<{
   product: PublicCatalogProductDetail;
   stockNotificationsEnabled?: boolean;
+  initialVariantId?: string;
 }>;
 
 export function ProductPurchasePanel({
-  product,
+  product: detail,
   stockNotificationsEnabled = process.env.NEXT_PUBLIC_STOCK_NOTIFICATIONS_ENABLED === 'true',
+  initialVariantId,
 }: ProductPurchasePanelProps) {
-  const initiallySelectedVariant = product.variants.length === 1 ? product.variants[0]?.id : '';
+  const product = useMemo(
+    () =>
+      initialVariantId
+        ? {
+            ...detail,
+            variants: detail.variants.map((variant) => {
+              const availableQuantity = variant.checkoutAvailableQuantity ?? 0;
+              return { ...variant, availableQuantity, isAvailable: availableQuantity > 0 };
+            }),
+          }
+        : detail,
+    [detail, initialVariantId],
+  );
+  const matchingGiftVariant = product.variants.find(
+    (variant) =>
+      variant.id === initialVariantId && variant.isAvailable && (variant.salePriceToman ?? 0) > 0,
+  );
+  const initiallySelectedVariant =
+    matchingGiftVariant?.id ?? (product.variants.length === 1 ? product.variants[0].id : '');
   const [variantId, setVariantId] = useState(initiallySelectedVariant);
   const [platingType, setPlatingType] = useState<CartPlatingType | null>(null);
   const [variantMessage, setVariantMessage] = useState<string | null>(null);
@@ -233,6 +253,11 @@ export function ProductPurchasePanel({
           راهنمای انتخاب سایز
         </Link>
       </div>
+      {initialVariantId && !matchingGiftVariant && (
+        <p role="status" className="mt-3 text-sm text-[var(--sf-color-muted)]">
+          تنوع پیشنهادی در حال حاضر قابل خرید نیست.
+        </p>
+      )}
       {product.campaignQuota && (
         <CampaignQuotaProgress
           quota={product.campaignQuota}

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
+import type { CatalogService } from '../catalog/catalog.service';
 import type { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { GiftFinderSettingsService } from './gift-finder-settings.service';
 
@@ -14,6 +15,7 @@ const recipientVersion = {
 };
 
 function setup(settings: unknown = null) {
+  const searchGiftFinder = jest.fn();
   const prisma = {
     siteSettings: { findUnique: jest.fn().mockResolvedValue(settings) },
     catalogAttributeDefinition: {
@@ -27,10 +29,34 @@ function setup(settings: unknown = null) {
     service: new GiftFinderSettingsService(
       prisma as unknown as PrismaService,
       {} as PublicMediaUrlService,
+      { searchGiftFinder } as unknown as CatalogService,
     ),
     prisma,
+    searchGiftFinder,
   };
 }
+
+it('bounds concurrent recommendation requests and releases capacity after a failure', async () => {
+  const { service, searchGiftFinder } = setup();
+  const pending = Promise.withResolvers<never>();
+  searchGiftFinder.mockReturnValue(pending.promise);
+  const admitted = Array.from({ length: 3 }, () => service.recommend({}));
+  const settled = Promise.allSettled(admitted);
+  await expect(service.recommend({})).rejects.toMatchObject({ status: 429 });
+  pending.reject(new Error('Query failed.'));
+  expect((await settled).map(({ status }) => status)).toEqual(['rejected', 'rejected', 'rejected']);
+  searchGiftFinder.mockResolvedValue({ items: [] });
+  await expect(service.recommend({})).resolves.toEqual({ items: [] });
+});
+
+it('rejects recommendation requests when the finder is disabled', async () => {
+  const { service, searchGiftFinder } = setup({
+    giftFinderRevision: 1,
+    giftFinderConfiguration: { enabled: false, budgetBands: [], options: [], priorities: [] },
+  });
+  await expect(service.recommend({})).rejects.toMatchObject({ status: 404 });
+  expect(searchGiftFinder).not.toHaveBeenCalled();
+});
 
 it('publishes active registry options without using product counts', async () => {
   const { service } = setup({

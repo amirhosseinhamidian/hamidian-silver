@@ -8,7 +8,6 @@ import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import {
   giftStyleOptions,
-  maxGiftBudgetToman,
   readGiftBudget,
   type GiftFinderChoices,
   type GiftFinderOptions,
@@ -27,7 +26,7 @@ const fields = {
 } as const;
 type Field = keyof typeof fields;
 type Search =
-  | { status: 'loading' | 'invalid' | 'error'; page: number }
+  | { status: 'loading' | 'invalid' | 'disabled' | 'error'; page: number }
   | { status: 'ready'; page: number; result: GiftFinderResults };
 
 export function GiftFinderWizard({
@@ -43,13 +42,19 @@ export function GiftFinderWizard({
   const [choices, setChoices] = useState<GiftFinderChoices>({});
   const [budget, setBudget] = useState('');
   const [selectedBand, setSelectedBand] = useState<number>();
+  const [customMinimum, setCustomMinimum] = useState<number>();
   const [budgetError, setBudgetError] = useState(false);
   const [search, setSearch] = useState<Search>();
   const request = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const band = selectedBand === undefined ? undefined : budgetBands[selectedBand];
-  const budgetAmount = band ? (band.maxToman ?? maxGiftBudgetToman) : readGiftBudget(budget);
+  const minimumBudget = band?.minToman ?? customMinimum;
+  const budgetAmount = band ? band.maxToman : budget.trim() ? readGiftBudget(budget) : undefined;
+  const invalidBudget =
+    !band &&
+    (budgetAmount === null ||
+      (budgetAmount !== undefined && minimumBudget !== undefined && budgetAmount < minimumBudget));
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
@@ -66,7 +71,7 @@ export function GiftFinderWizard({
 
   async function find(page: number) {
     const amount = budgetAmount;
-    if (amount === null) {
+    if (invalidBudget) {
       edit(1);
       setBudgetError(true);
       return;
@@ -81,12 +86,21 @@ export function GiftFinderWizard({
       const response = await fetch('/api/catalog/gift-finder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...choices, budget: amount, minBudget: band?.minToman, page }),
+        body: JSON.stringify({
+          ...choices,
+          budget: amount ?? undefined,
+          minBudget: minimumBudget,
+          page,
+        }),
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       if (response.status === 400) {
         setSearch({ status: 'invalid', page });
+        return;
+      }
+      if (response.status === 404) {
+        setSearch({ status: 'disabled', page });
         return;
       }
       if (!response.ok) throw new Error('Gift finder results unavailable.');
@@ -99,7 +113,7 @@ export function GiftFinderWizard({
 
   function advance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (step === 1 && budgetAmount === null) {
+    if (step === 1 && invalidBudget) {
       setBudgetError(true);
       return;
     }
@@ -212,6 +226,7 @@ export function GiftFinderWizard({
                         aria-pressed={index === selectedBand}
                         onClick={() => {
                           setSelectedBand(index === selectedBand ? undefined : index);
+                          setCustomMinimum(undefined);
                           setBudgetError(false);
                         }}
                       >
@@ -223,7 +238,6 @@ export function GiftFinderWizard({
                 <FormField
                   id="gift-budget"
                   label="حداکثر بودجه (تومان)"
-                  required
                   hint="بودجه برای قیمت کالا سنجیده می‌شود. هزینهٔ ارسال در پرداخت محاسبه می‌شود."
                   error={
                     budgetError
@@ -239,13 +253,18 @@ export function GiftFinderWizard({
                       maxLength={18}
                       onChange={(event) => {
                         setSelectedBand(undefined);
+                        setCustomMinimum(undefined);
                         setBudget(event.target.value);
                         setBudgetError(false);
                       }}
-                      required
                     />
                   )}
                 </FormField>
+                {customMinimum !== undefined && (
+                  <p className="text-xs text-[var(--sf-color-muted)]">
+                    حداقل بودجهٔ انتخابی {formatTomanPrice(customMinimum)} است.
+                  </p>
+                )}
               </>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
@@ -266,12 +285,17 @@ export function GiftFinderWizard({
         ) : (
           <>
             <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              {budgetAmount !== null && (
+              {(band || budgetAmount != null) && (
                 <div>
                   <dt className="text-xs text-[var(--sf-color-muted)]">
-                    {band ? 'بازهٔ بودجه' : 'حداکثر بودجه'}
+                    {minimumBudget !== undefined ? 'بازهٔ بودجه' : 'حداکثر بودجه'}
                   </dt>
-                  <dd>{band?.label ?? formatTomanPrice(budgetAmount)}</dd>
+                  <dd>
+                    {band?.label ??
+                      (customMinimum !== undefined
+                        ? `${formatTomanPrice(customMinimum)} تا ${formatTomanPrice(budgetAmount ?? null)}`
+                        : formatTomanPrice(budgetAmount ?? null))}
+                  </dd>
                 </div>
               )}
               {Object.entries(fields).map(([field, label]) => {
@@ -289,6 +313,9 @@ export function GiftFinderWizard({
             {search?.status === 'invalid' && (
               <p role="alert">یکی از انتخاب‌ها دیگر معتبر نیست. ترجیحات را بررسی کنید.</p>
             )}
+            {search?.status === 'disabled' && (
+              <p role="status">راهنمای انتخاب هدیه در حال حاضر در دسترس نیست.</p>
+            )}
             {search?.status === 'error' && (
               <div className="space-y-3">
                 <p role="alert">دریافت پیشنهادها انجام نشد.</p>
@@ -301,11 +328,11 @@ export function GiftFinderWizard({
               <p role="status" className="text-sm leading-7">
                 {result.suggestedBudget ? (
                   <>
-                    در این بودجه گزینه‌ای پیدا نشد. کمترین قیمتِ موجود با همین ترجیحات{' '}
+                    در این بودجه گزینه‌ای پیدا نشد. کمترین قیمتِ موجود بالاتر از سقف بودجه{' '}
                     {formatTomanPrice(result.suggestedBudget)} است.
                   </>
                 ) : (
-                  'برای این ترکیب محصولی با واریانت موجود و قیمت معتبر پیدا نشد. بودجه را افزایش دهید یا یکی از ترجیحات را بردارید.'
+                  'در محدودهٔ انتخابی محصول قابل خریدی پیدا نشد. می‌توانید بودجه یا نوع محصول را تغییر دهید.'
                 )}
               </p>
             )}
@@ -315,6 +342,7 @@ export function GiftFinderWizard({
                 onClick={() => {
                   if (result?.suggestedBudget) {
                     setSelectedBand(undefined);
+                    setCustomMinimum(minimumBudget);
                     setBudget(String(result.suggestedBudget));
                   }
                   edit(1);
@@ -322,6 +350,11 @@ export function GiftFinderWizard({
               >
                 {result?.suggestedBudget ? 'افزایش بودجه' : 'تغییر بودجه'}
               </Button>
+              {result?.items.length === 0 && choices.category && (
+                <Button variant="outline" onClick={() => edit(2)}>
+                  تغییر نوع محصول
+                </Button>
+              )}
               <Button variant="outline" onClick={() => edit(0)}>
                 تغییر ترجیحات
               </Button>
@@ -335,7 +368,12 @@ export function GiftFinderWizard({
           className="grid grid-cols-2 gap-x-2 gap-y-6 md:grid-cols-3 lg:grid-cols-4"
         >
           {result.items.map((product) => (
-            <CatalogProductCard key={product.id} product={product} showBudgetMatch />
+            <CatalogProductCard
+              key={product.id}
+              product={product}
+              budgetVariantId={product.matchedVariantId}
+              showBudgetMatch={Boolean(band || budgetAmount)}
+            />
           ))}
         </ul>
       )}

@@ -32,12 +32,18 @@ import {
   type CatalogFacetPageRow,
 } from './catalog-facets-query';
 import { CATALOG_RANKING_VERSION, isCommercialCatalogSort } from './catalog-ranking';
+import {
+  buildGiftFinderRecommendationsQuery,
+  type GiftFinderCriteria,
+  type GiftFinderPageRow,
+} from './gift-finder-recommendations-query';
 import { readRelatedProductPage } from './catalog-related-products';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
 import { CatalogAttributesService } from './catalog-attributes.service';
 import {
   catalogProductStockSql,
   catalogStockCte,
+  readCheckoutVariantStock,
   readMatchingCatalogVariants,
   type MatchingCatalogVariants,
 } from './catalog-variant-filter';
@@ -51,6 +57,11 @@ import { CreateBrandDto } from './dto/create-brand.dto';
 import { AdminCatalogProductsQueryDto } from './dto/admin-catalog-products-query.dto';
 import { CreateCountryDto } from './dto/create-country.dto';
 import { CreateProductDto } from './dto/create-product.dto';
+import {
+  GIFT_FINDER_MAX_PAGE,
+  GIFT_FINDER_PAGE_SIZE,
+  type GiftFinderRecommendationsDto,
+} from './dto/gift-finder-recommendations.dto';
 import type {
   PublicCatalogFacetsQueryDto,
   PublicFacetedCatalogDto,
@@ -1283,6 +1294,40 @@ export class CatalogService {
     return (await this.promotions?.catalogPromotions(reader, undefined, previewCampaignId)) ?? [];
   }
 
+  async searchGiftFinder(query: GiftFinderCriteria): Promise<GiftFinderRecommendationsDto> {
+    const page = query.page ?? 1;
+    return this.prisma.$transaction(
+      async (reader) => {
+        await reader.$executeRaw`SET LOCAL statement_timeout = '4s'`;
+        const [result] = await reader.$queryRaw<GiftFinderPageRow[]>(
+          buildGiftFinderRecommendationsQuery(query),
+        );
+        const listing = await this.hydrateFacetPage(
+          reader,
+          {
+            ...result,
+            invalidAttributeFilter: null,
+          },
+          page,
+          GIFT_FINDER_PAGE_SIZE,
+        );
+        const byId = new Map(result.items.map((item) => [item.id, item]));
+        return {
+          ...listing,
+          totalPages: Math.min(listing.totalPages, GIFT_FINDER_MAX_PAGE),
+          suggestedBudget: result.suggestedBudget,
+          items: listing.items.map((item) => {
+            const { matchedPriceToman, matchedVariantId, section, match, reasons } = byId.get(
+              item.id,
+            )!;
+            return { ...item, matchedPriceToman, matchedVariantId, section, match, reasons };
+          }),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10_000 },
+    );
+  }
+
   async readCampaignCollection(
     reader: CatalogPricingReader & Pick<PrismaService, '$queryRaw'>,
     query: PublicCatalogFacetsQueryDto,
@@ -1300,7 +1345,7 @@ export class CatalogService {
 
   private async hydrateFacetPage(
     reader: CatalogPricingReader,
-    result: CatalogFacetPageRow,
+    result: Pick<CatalogFacetPageRow, 'total' | 'items' | 'invalidAttributeFilter'>,
     page: number,
     pageSize: number,
     pricing?: CampaignCollectionPricing,
@@ -1800,8 +1845,20 @@ export class CatalogService {
     };
   }
 
-  async getPublicProduct(slug: string) {
-    const product = await this.prisma.product.findFirst({
+  async getPublicProduct(slug: string, checkoutStockOnly = false) {
+    return checkoutStockOnly
+      ? this.prisma.$transaction((reader) => this.readPublicProduct(reader, slug, true), {
+          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        })
+      : this.readPublicProduct(this.prisma, slug, false);
+  }
+
+  private async readPublicProduct(
+    reader: CatalogPricingReader & Pick<PrismaService, '$queryRaw'>,
+    slug: string,
+    checkoutStockOnly: boolean,
+  ) {
+    const product = await reader.product.findFirst({
       where: {
         slug,
         status: ProductStatus.ACTIVE,
@@ -2034,6 +2091,9 @@ export class CatalogService {
       throw new NotFoundException('Product was not found.');
     }
 
+    const checkoutStock = checkoutStockOnly
+      ? await readCheckoutVariantStock(reader, product.id)
+      : undefined;
     const variants = product.variants.map((variant) => {
       const availableQuantity = variantAvailableQuantity(variant, product.sizeMode);
       const weightGrams = variant.weightGrams;
@@ -2078,6 +2138,7 @@ export class CatalogService {
               }
             : null,
         availableQuantity,
+        ...(checkoutStock ? { checkoutAvailableQuantity: checkoutStock.get(variant.id) ?? 0 } : {}),
         isAvailable: availableQuantity > 0,
         inventoryMode: variant.inventoryMode,
         platingOptions,
@@ -2106,8 +2167,8 @@ export class CatalogService {
     const typedAttributes = await this.catalogAttributes?.listPublicValues(product.id);
     const [promotions, quotas] = this.promotions
       ? await Promise.all([
-          availableQuantity > 0 ? this.promotions.catalogPromotions(this.prisma) : undefined,
-          readPublicQuotas(this.prisma, [product.id]),
+          availableQuantity > 0 ? this.promotions.catalogPromotions(reader) : undefined,
+          readPublicQuotas(reader, [product.id]),
         ])
       : [];
     const campaignQuota = quotas?.get(product.id);

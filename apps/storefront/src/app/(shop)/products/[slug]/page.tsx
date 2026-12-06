@@ -97,10 +97,16 @@ export async function generateMetadata({
   });
 }
 
-export default async function ProductDetailPage({ params }: ProductDetailPageProps) {
-  const { slug } = await params;
+export default async function ProductDetailPage({ params, searchParams }: ProductDetailPageProps) {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const giftVariant = query?.giftVariant;
+  const initialVariantId =
+    typeof giftVariant === 'string' &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(giftVariant)
+      ? giftVariant.toLowerCase()
+      : undefined;
   const [product, settings, categories] = await Promise.all([
-    getPublicCatalogProduct(slug),
+    initialVariantId ? getPublicCatalogProduct(slug, true) : getPublicCatalogProduct(slug),
     getPublicSiteSettings(),
     getPublicCatalogCategories(),
   ]);
@@ -276,7 +282,11 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
               </div>
             ) : null}
 
-            <ProductPurchasePanel product={product} />
+            <ProductPurchasePanel
+              key={initialVariantId}
+              product={product}
+              initialVariantId={initialVariantId}
+            />
 
             {features.length > 0 ? (
               <section
