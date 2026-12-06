@@ -927,19 +927,60 @@ async function handler(request, response) {
     return json(response, 200, {
       enabled: true,
       options: {
-        recipient: [{ value: 'women', label: 'بانوان' }],
+        recipient: [
+          { value: 'recipient:mother', label: 'مادر' },
+          { value: 'recipient:father', label: 'پدر' },
+          { value: 'recipient:partner', label: 'همسر / پارتنر' },
+          { value: 'recipient:friend', label: 'دوست' },
+          { value: 'recipient:sister', label: 'خواهر' },
+          { value: 'recipient:brother', label: 'برادر' },
+          { value: 'recipient:child', label: 'فرزند' },
+          { value: 'recipient:colleague', label: 'همکار' },
+          { value: 'recipient:self', label: 'برای خودم' },
+          { value: 'recipient:other', label: 'سایر افراد' },
+          { value: 'women', label: 'بانوان' },
+        ],
         occasion: [
           ...giftAttributeFixtures[0].values,
           { value: 'graduation', label: 'فارغ‌التحصیلی' },
+          { value: 'mothers-day', label: 'روز مادر' },
+          { value: 'fathers-day', label: 'روز پدر' },
+          { value: 'valentine', label: 'ولنتاین' },
+          { value: 'wedding', label: 'ازدواج' },
+          { value: 'engagement', label: 'نامزدی' },
+          { value: 'surprise', label: 'سورپرایز' },
+          { value: 'appreciation', label: 'قدردانی' },
+          { value: 'promotion', label: 'ارتقا' },
+          { value: 'yalda', label: 'یلدا' },
+          { value: 'no-occasion', label: 'بدون مناسبت' },
+          { value: 'other', label: 'سایر مناسبت‌ها' },
         ],
-        style: giftAttributeFixtures[1].values,
-        category: [{ value: 'rings', label: 'انگشتر' }],
+        style: [
+          ...giftAttributeFixtures[1].values.map((style) => ({
+            ...style,
+            categoryIds: [catalogCategory.id],
+            ...(style.value === 'minimal'
+              ? { mediaUrl: media.url, mediaMimeType: media.mimeType }
+              : {}),
+          })),
+          { value: 'sport-watch', label: 'ساعت اسپرت', categoryIds: ['watch-fixture'] },
+        ],
+        category: [
+          {
+            value: 'rings',
+            label: 'انگشتر',
+            categoryId: catalogCategory.id,
+            mediaUrl: media.url,
+            mediaMimeType: media.mimeType,
+          },
+          { value: 'watches', label: 'ساعت', categoryId: 'watch-fixture' },
+        ],
       },
       budgetBands: [
         { label: 'تا یک میلیون تومان', minToman: 1, maxToman: 1000000, enabled: true },
         { label: '۶۰۰ تا ۷۰۰ هزار تومان', minToman: 600_000, maxToman: 700_000, enabled: true },
       ],
-      priorities: [],
+      priorities: [{ recipient: 'recipient:mother', occasion: 'yalda', priority: 10 }],
     });
   }
 

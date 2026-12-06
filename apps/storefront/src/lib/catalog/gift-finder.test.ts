@@ -64,8 +64,9 @@ describe('gift finder requests', () => {
       ],
       style: [{ value: 'minimal', label: 'مینیمال', categoryIds: ['ring-category'] }],
     };
-    expect(giftStyleOptions(options, 'ring')).toEqual(options.style);
-    expect(giftStyleOptions(options, 'watch')).toEqual([]);
+    expect(giftStyleOptions(options, ['ring'])).toEqual(options.style);
+    expect(giftStyleOptions(options, ['watch'])).toEqual([]);
+    expect(giftStyleOptions(options, ['watch', 'ring'])).toEqual(options.style);
   });
 
   it('accepts whole toman in local digits and rejects out-of-range values', () => {

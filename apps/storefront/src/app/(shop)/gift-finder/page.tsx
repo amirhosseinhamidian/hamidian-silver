@@ -3,13 +3,60 @@ import type { Metadata } from 'next';
 import { GiftFinderWizard } from '@/components/catalog/gift-finder-wizard';
 import { ButtonLink } from '@/components/ui/button';
 import { getPublicCampaignLanding } from '@/lib/campaigns/public-campaigns';
-import { giftCollectionSlug, giftFinderOptions, giftFinderPath } from '@/lib/catalog/gift-finder';
-import { getPublicFacetedCatalog } from '@/lib/catalog/public-catalog';
+import {
+  giftCollectionSlug,
+  giftFinderOptions,
+  giftFinderPath,
+  type GiftFinderOptions,
+} from '@/lib/catalog/gift-finder';
+import {
+  getPublicCatalogCategories,
+  getPublicFacetedCatalog,
+  type PublicCatalogCategoryPage,
+} from '@/lib/catalog/public-catalog';
 import { getManagedGiftFinder } from '@/lib/catalog/public-gift-finder-settings';
 import { buildStorefrontPageMetadata, type StorefrontSearchParams } from '@/lib/seo/metadata';
 import { getPublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 
 export const dynamic = 'force-dynamic';
+
+function isWatchCategory(slug: string, label: string) {
+  return /(?:^|-)watch(?:es)?(?:$|-)/i.test(slug) || label.includes('ساعت');
+}
+
+function categoryCards(
+  options: GiftFinderOptions,
+  categories: readonly PublicCatalogCategoryPage[],
+) {
+  const bySlug = new Map(categories.map((category) => [category.slug, category]));
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  return options.category.map((option) => {
+    const category = bySlug.get(option.value);
+    let ancestor = category;
+    let watchCategory = isWatchCategory(option.value, option.label);
+    let watchImage: PublicCatalogCategoryPage['image'] = null;
+    const seen = new Set<string>();
+    while (ancestor && !seen.has(ancestor.id)) {
+      seen.add(ancestor.id);
+      if (isWatchCategory(ancestor.slug, ancestor.name)) {
+        watchCategory = true;
+        watchImage ??= ancestor.featuredImage ?? ancestor.image;
+      }
+      ancestor = ancestor.parentId ? byId.get(ancestor.parentId) : undefined;
+    }
+    const image = category?.featuredImage ?? category?.image ?? watchImage;
+    return {
+      ...option,
+      watchCategory,
+      ...((!option.mediaUrl || !option.mediaMimeType?.startsWith('image/')) && image?.url
+        ? {
+            mediaUrl: image.url,
+            mediaMimeType: image.mimeType,
+          }
+        : {}),
+    };
+  });
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildStorefrontPageMetadata(await getPublicSiteSettings(), {
@@ -23,9 +70,10 @@ export default async function GiftFinderPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<StorefrontSearchParams> }>) {
   const slug = giftCollectionSlug((await searchParams).collection);
-  const [settings, landing] = await Promise.all([
+  const [settings, landing, categories] = await Promise.all([
     getManagedGiftFinder().catch(() => undefined),
     slug ? getPublicCampaignLanding(slug, 1, '', true).catch(() => null) : null,
+    getPublicCatalogCategories().catch(() => []),
   ]);
   const listing =
     settings === null
@@ -43,23 +91,24 @@ export default async function GiftFinderPage({
     (listing && !listing.invalidFilters ? giftFinderOptions(listing.facets) : null);
   const collection = landing?.active && landing.products.total > 0 ? landing : null;
   return (
-    <main id="main-content" className="sf-container space-y-8 py-[var(--sf-section-space)]">
-      <header className="max-w-2xl space-y-3">
-        <h1 className="text-3xl font-medium sm:text-5xl">راهنمای انتخاب هدیه</h1>
-        <p className="text-sm leading-7 text-[var(--sf-color-muted)]">
-          بودجه و ترجیحاتتان را وارد کنید تا محصولات قابل خرید را ببینید.
-        </p>
-      </header>
+    <main
+      id="main-content"
+      className="mx-auto w-full max-w-[72rem] space-y-7 px-4 py-4 sm:py-7 lg:py-10"
+    >
       {settings && !settings.enabled ? (
-        <p>راهنمای انتخاب هدیه در حال حاضر در دسترس نیست.</p>
+        <div className="space-y-3">
+          <h1 className="text-2xl font-bold">راهنمای انتخاب هدیه</h1>
+          <p>راهنمای انتخاب هدیه در حال حاضر در دسترس نیست.</p>
+        </div>
       ) : options ? (
         <GiftFinderWizard
-          options={options}
+          options={{ ...options, category: categoryCards(options, categories) }}
           budgetBands={settings?.budgetBands}
           priorities={settings?.priorities}
         />
       ) : (
         <div className="space-y-3">
+          <h1 className="text-2xl font-bold">راهنمای انتخاب هدیه</h1>
           <p role="alert">دریافت گزینه‌های راهنمای هدیه انجام نشد.</p>
           <ButtonLink
             href={slug ? `${giftFinderPath}?collection=${slug}` : giftFinderPath}

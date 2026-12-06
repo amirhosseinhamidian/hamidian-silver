@@ -29,9 +29,13 @@ const requestFields = new Set([
   'styles',
 ]);
 
-export type GiftFinderChoices = Partial<
-  Record<keyof typeof giftAttributeCodes | 'category', string>
->;
+export const maxGiftSelections = 16;
+export type GiftFinderChoices = {
+  recipient?: string | null;
+  occasion?: string | null;
+  categories?: string[];
+  styles?: string[];
+};
 export type GiftFinderRequest = components['schemas']['GiftFinderRecommendationsQueryDto'];
 export type ManagedGiftFinder = components['schemas']['PublicGiftFinderSettingsDto'];
 export type GiftOption = {
@@ -39,8 +43,14 @@ export type GiftOption = {
   label: string;
   categoryId?: string;
   categoryIds?: string[];
+  mediaUrl?: string;
+  mediaMimeType?: string;
+  watchCategory?: boolean;
 };
-export type GiftFinderOptions = Record<keyof GiftFinderChoices, readonly GiftOption[]>;
+export type GiftFinderOptions = Record<
+  keyof typeof giftAttributeCodes | 'category',
+  readonly GiftOption[]
+>;
 export type GiftFinderResults = components['schemas']['GiftFinderRecommendationsDto'];
 
 export function readGiftBudget(value: string) {
@@ -59,7 +69,7 @@ function validCode(value: unknown, pattern: RegExp, maximum: number): value is s
 function validList(value: unknown, pattern: RegExp, maximum: number): value is string[] {
   return (
     Array.isArray(value) &&
-    value.length <= 16 &&
+    value.length <= maxGiftSelections &&
     new Set(value).size === value.length &&
     value.every((entry) => validCode(entry, pattern, maximum))
   );
@@ -108,11 +118,26 @@ export function parseGiftFinderRequest(input: unknown): GiftFinderRequest | null
   };
 }
 
-export function giftStyleOptions(options: GiftFinderOptions, category: string | undefined) {
-  const id = options.category.find(({ value }) => value === category)?.categoryId;
+export function giftStyleOptions(options: GiftFinderOptions, categories: readonly string[] = []) {
+  const active = options.category.filter(({ value }) => categories.includes(value));
+  const ids = new Set(active.map(({ categoryId }) => categoryId).filter(Boolean));
   return options.style.filter(
-    ({ categoryIds }) => !id || !categoryIds?.length || categoryIds.includes(id),
+    ({ categoryIds }) => !ids.size || !categoryIds?.length || categoryIds.some((id) => ids.has(id)),
   );
+}
+
+export function giftOccasionOptions(
+  options: GiftFinderOptions['occasion'],
+  priorities: ManagedGiftFinder['priorities'],
+  recipient: string | null | undefined,
+) {
+  const weights = new Map<string, number>();
+  for (const { occasion, priority, recipient: target } of priorities) {
+    if (!target || target === recipient) {
+      weights.set(occasion, Math.max(weights.get(occasion) ?? 0, priority));
+    }
+  }
+  return [...options].sort((a, b) => (weights.get(b.value) ?? 0) - (weights.get(a.value) ?? 0));
 }
 
 export function giftFinderOptions(facets: PublicCatalogFacets): GiftFinderOptions {
