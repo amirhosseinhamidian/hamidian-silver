@@ -9926,6 +9926,7 @@ export interface components {
             altText: string | null;
         };
         PublicSiteSettingsDto: {
+            giftFinderEnabled?: boolean;
             headerCategories: components["schemas"]["PublicSiteSettingsHeaderCategoryDto"][];
             announcement: components["schemas"]["PublicSiteAnnouncementDto"];
             catalogHeroEnabled: boolean;
@@ -9984,11 +9985,29 @@ export interface components {
             endsAt?: string;
             priority: number;
         };
+        GiftPresetMediaDto: {
+            id: string;
+            url: string | null;
+            altText: string | null;
+            mimeType: string;
+        };
+        PublicGiftPresetDto: {
+            slug: string;
+            title: string;
+            recipient?: string;
+            occasion?: string;
+            category?: string;
+            style?: string;
+            minToman?: number;
+            maxToman?: number;
+            media?: components["schemas"]["GiftPresetMediaDto"];
+        };
         PublicGiftFinderSettingsDto: {
             enabled: boolean;
             options: components["schemas"]["GiftOptionGroupsDto"];
             budgetBands: components["schemas"]["GiftBudgetBandDto"][];
             priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+            presets?: components["schemas"]["PublicGiftPresetDto"][];
         };
         GiftFinderRecommendationsQueryDto: {
             recipient?: string;
@@ -10061,22 +10080,41 @@ export interface components {
             mediaId?: string | null;
             categoryIds?: string[];
         };
+        GiftPresetDto: {
+            slug: string;
+            title: string;
+            enabled: boolean;
+            order: number;
+            /** Format: uuid */
+            mediaId?: string | null;
+            recipient?: string;
+            occasion?: string;
+            category?: string;
+            style?: string;
+            minToman?: number;
+            maxToman?: number;
+            startsAt?: string;
+            endsAt?: string;
+        };
         GiftFinderConfigurationDto: {
             enabled: boolean;
             budgetBands: components["schemas"]["GiftBudgetBandDto"][];
             options: components["schemas"]["GiftOptionSettingDto"][];
             priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+            presets?: components["schemas"]["GiftPresetDto"][];
         };
         AdminGiftFinderSettingsDto: {
             revision: number;
             configuration: components["schemas"]["GiftFinderConfigurationDto"];
             availableOptions: components["schemas"]["GiftOptionGroupsDto"];
+            presetMedia?: components["schemas"]["GiftPresetMediaDto"][];
         };
         UpdateGiftFinderSettingsDto: {
             enabled: boolean;
             budgetBands: components["schemas"]["GiftBudgetBandDto"][];
             options: components["schemas"]["GiftOptionSettingDto"][];
             priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+            presets?: components["schemas"]["GiftPresetDto"][];
             expectedRevision: number;
         };
         PublicHomepageHeroSlideDto: {

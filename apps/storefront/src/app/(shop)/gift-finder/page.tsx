@@ -1,12 +1,15 @@
 import type { Metadata } from 'next';
 
 import { GiftFinderWizard } from '@/components/catalog/gift-finder-wizard';
+import { GiftFinderEntry } from '@/components/catalog/gift-finder-entry';
 import { ButtonLink } from '@/components/ui/button';
 import { getPublicCampaignLanding } from '@/lib/campaigns/public-campaigns';
 import {
   giftCollectionSlug,
+  giftEntrySource,
   giftFinderOptions,
   giftFinderPath,
+  giftPresetSlug,
   type GiftFinderOptions,
 } from '@/lib/catalog/gift-finder';
 import {
@@ -69,7 +72,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function GiftFinderPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<StorefrontSearchParams> }>) {
-  const slug = giftCollectionSlug((await searchParams).collection);
+  const query = await searchParams;
+  const slug = giftCollectionSlug(query.collection);
   const [settings, landing, categories] = await Promise.all([
     getManagedGiftFinder().catch(() => undefined),
     slug ? getPublicCampaignLanding(slug, 1, '', true).catch(() => null) : null,
@@ -90,6 +94,13 @@ export default async function GiftFinderPage({
     settings?.options ??
     (listing && !listing.invalidFilters ? giftFinderOptions(listing.facets) : null);
   const collection = landing?.active && landing.products.total > 0 ? landing : null;
+  const presetSlug = giftPresetSlug(query.preset);
+  const preset = settings?.presets?.find(({ slug }) => slug === presetSlug);
+  const source = giftEntrySource(query.gift_source);
+  const retryQuery = new URLSearchParams();
+  if (slug) retryQuery.set('collection', slug);
+  if (presetSlug) retryQuery.set('preset', presetSlug);
+  if (source !== 'direct') retryQuery.set('gift_source', source);
   return (
     <main
       id="main-content"
@@ -101,17 +112,37 @@ export default async function GiftFinderPage({
           <p>راهنمای انتخاب هدیه در حال حاضر در دسترس نیست.</p>
         </div>
       ) : options ? (
-        <GiftFinderWizard
-          options={{ ...options, category: categoryCards(options, categories) }}
-          budgetBands={settings?.budgetBands}
-          priorities={settings?.priorities}
-        />
+        <>
+          <GiftFinderEntry
+            key={`${source}:${preset?.slug ?? ''}`}
+            source={source === 'direct' && preset ? 'quick-route' : source}
+            preset={preset?.slug}
+          />
+          <GiftFinderWizard
+            key={preset?.slug ?? ''}
+            options={{ ...options, category: categoryCards(options, categories) }}
+            budgetBands={settings?.budgetBands}
+            priorities={settings?.priorities}
+            presets={settings?.presets}
+            collection={collection?.slug}
+            routeKey={JSON.stringify([slug, presetSlug])}
+            initialPreset={preset}
+            initialChoices={
+              preset && {
+                recipient: preset.recipient,
+                occasion: preset.occasion,
+                categories: preset.category ? [preset.category] : undefined,
+                styles: preset.style ? [preset.style] : undefined,
+              }
+            }
+          />
+        </>
       ) : (
         <div className="space-y-3">
           <h1 className="text-2xl font-bold">راهنمای انتخاب هدیه</h1>
           <p role="alert">دریافت گزینه‌های راهنمای هدیه انجام نشد.</p>
           <ButtonLink
-            href={slug ? `${giftFinderPath}?collection=${slug}` : giftFinderPath}
+            href={retryQuery.size ? `${giftFinderPath}?${retryQuery}` : giftFinderPath}
             variant="outline"
           >
             تلاش دوباره

@@ -38,6 +38,7 @@ export type GiftFinderChoices = {
 };
 export type GiftFinderRequest = components['schemas']['GiftFinderRecommendationsQueryDto'];
 export type ManagedGiftFinder = components['schemas']['PublicGiftFinderSettingsDto'];
+export type GiftPreset = components['schemas']['PublicGiftPresetDto'];
 export type GiftOption = {
   value: string;
   label: string;
@@ -162,6 +163,34 @@ export function giftFinderOptions(facets: PublicCatalogFacets): GiftFinderOption
 
 export function giftCollectionSlug(value: unknown) {
   return typeof value === 'string' && value.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+    ? value
+    : undefined;
+}
+
+const giftEntrySources = [
+  'desktop-menu',
+  'mobile-menu',
+  'catalog',
+  'empty-search',
+  'footer',
+  'article',
+  'quick-route',
+] as const;
+type GiftEntrySource = (typeof giftEntrySources)[number];
+
+export function giftEntrySource(value: unknown): GiftEntrySource | 'direct' {
+  return giftEntrySources.find((source) => source === value) ?? 'direct';
+}
+
+export function giftEntryHref(source: GiftEntrySource, preset?: string, collection?: string) {
+  const search = new URLSearchParams({ gift_source: source });
+  if (preset) search.set('preset', preset);
+  if (collection) search.set('collection', collection);
+  return `${giftFinderPath}?${search}`;
+}
+
+export function giftPresetSlug(value: unknown) {
+  return typeof value === 'string' && value.length <= 48 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
     ? value
     : undefined;
 }

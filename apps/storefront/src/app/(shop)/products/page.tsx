@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { FiArrowLeft, FiGift } from 'react-icons/fi';
 
 import { CatalogFacetedListing } from '@/components/catalog/catalog-faceted-listing';
 import { CatalogHero } from '@/components/catalog/catalog-hero';
@@ -16,6 +17,7 @@ import {
   type CatalogSearchParams,
 } from '@/lib/catalog/catalog-filter-state';
 import { maxCatalogFacetPage } from '@/lib/catalog/catalog-pagination';
+import { giftEntryHref } from '@/lib/catalog/gift-finder';
 import { getPublicFacetedCatalog } from '@/lib/catalog/public-catalog';
 import { ROOT_CATALOG_SEO } from '@/lib/seo/content-copy';
 import { buildStorefrontPageMetadata } from '@/lib/seo/metadata';
@@ -72,15 +74,29 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
             ]}
             className="text-[var(--sf-color-muted)]"
           />
-          <ButtonLink href="/gift-finder" variant="outline" size="sm">
-            راهنمای انتخاب هدیه
-          </ButtonLink>
         </div>
+        {siteSettings.giftFinderEnabled && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[var(--sf-radius-md)] bg-[var(--sf-color-surface)] p-3 sm:px-5 lg:px-7 lg:py-5">
+            <p className="flex items-center gap-2 text-sm font-semibold lg:text-base">
+              <FiGift aria-hidden="true" className="size-5 lg:size-6" />
+              دنبال هدیه می‌گردید؟
+            </p>
+            <ButtonLink
+              href={giftEntryHref('catalog')}
+              prefetch={false}
+              variant="outline"
+              className="w-full sm:w-auto lg:min-h-12 lg:px-6 lg:text-base"
+            >
+              راهنمای انتخاب هدیه <FiArrowLeft aria-hidden="true" />
+            </ButtonLink>
+          </div>
+        )}
         <CatalogFacetedListing
           path="/products"
           filtersEnabled={process.env.CATALOG_FACETS_ENABLED !== 'false'}
           filters={filters}
           listing={listing}
+          giftFinderEnabled={siteSettings.giftFinderEnabled}
           fallbackSources={getCatalogDevProductImageSources(listing.items)}
           prioritizeFirstImage={
             !siteSettings.catalogHeroEnabled || !siteSettings.catalogHeroMedia?.url

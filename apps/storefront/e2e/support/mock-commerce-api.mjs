@@ -981,11 +981,25 @@ async function handler(request, response) {
         { label: '۶۰۰ تا ۷۰۰ هزار تومان', minToman: 600_000, maxToman: 700_000, enabled: true },
       ],
       priorities: [{ recipient: 'recipient:mother', occasion: 'yalda', priority: 10 }],
+      presets: [
+        {
+          slug: 'mother',
+          title: 'هدیه برای مادر',
+          recipient: 'recipient:mother',
+          occasion: 'birthday',
+          category: 'rings',
+          style: 'minimal',
+          minToman: 600_000,
+          maxToman: 900_000,
+          media: { ...media, id: 'gift-fixture-image' },
+        },
+      ],
     });
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public') {
     return json(response, 200, {
+      giftFinderEnabled: true,
       headerCategories: [],
       announcement: {
         enabled: false,
@@ -1000,6 +1014,7 @@ async function handler(request, response) {
       catalogHeroTitle: null,
       catalogHeroSubtitle: null,
       catalogHeroMedia: null,
+      catalogHeroMobileMedia: null,
       galleryName: 'نقره حمیدیان',
       footerAbout: null,
       contactAddress: null,
@@ -1238,6 +1253,15 @@ async function handler(request, response) {
 
   if (request.method === 'GET' && url.pathname === '/api/v1/guide/public/articles/silver-care') {
     return json(response, 200, guideArticle);
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/v1/guide/public/articles/gift-guide') {
+    return json(response, 200, {
+      ...guideArticle,
+      slug: 'gift-guide',
+      title: 'چطور هدیه انتخاب کنیم؟',
+      seoCanonicalPath: '/guide/gift-guide',
+    });
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/guide/public/related-articles') {

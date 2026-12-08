@@ -74,6 +74,41 @@ it('publishes active registry options without using product counts', async () =>
   ]);
 });
 
+it('publishes only current, enabled presets with available choices, in configured order', async () => {
+  const preset = {
+    title: 'هدیه برای مادر',
+    enabled: true,
+    order: 2,
+    recipient: 'recipient:mother',
+  };
+  const { service } = setup({
+    giftFinderRevision: 1,
+    giftFinderConfiguration: {
+      enabled: true,
+      budgetBands: [],
+      priorities: [],
+      options: [{ group: 'recipient', value: 'recipient:father', enabled: false }],
+      presets: [
+        { ...preset, slug: 'mother' },
+        { ...preset, slug: 'budget', order: 1, maxToman: 700_000 },
+        { ...preset, slug: 'father', recipient: 'recipient:father' },
+        { ...preset, slug: 'hidden', enabled: false },
+        {
+          ...preset,
+          slug: 'future',
+          startsAt: '2999-01-01T00:00:00Z',
+          endsAt: '2999-02-01T00:00:00Z',
+        },
+      ],
+    },
+  });
+  const result = await service.getPublic();
+  expect(result).toHaveProperty('presets', [
+    { slug: 'budget', title: 'هدیه برای مادر', recipient: 'recipient:mother', maxToman: 700_000 },
+    { slug: 'mother', title: 'هدیه برای مادر', recipient: 'recipient:mother' },
+  ]);
+});
+
 it('keeps registry order unless an option is explicitly reordered', async () => {
   const configuration = {
     enabled: true,

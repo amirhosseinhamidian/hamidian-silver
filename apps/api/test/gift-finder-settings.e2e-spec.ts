@@ -86,8 +86,20 @@ it('protects settings publication and adds registry values only after a valid pr
         sizeBytes: 100,
       },
     });
+    const presetImage = await db.media.create({
+      data: { storageKey: 'fixture/preset.webp', mimeType: 'image/webp', sizeBytes: 100 },
+    });
+    const presetMediaCategory = await db.category.create({
+      data: {
+        name: 'Gift preset media fixture',
+        slug: 'gift-preset-media',
+        imageId: presetImage.id,
+      },
+    });
     await db.category.update({ where: { id: category.id }, data: { imageId: image.id } });
-    const mediaUrls = new PublicMediaUrlService(new ConfigService());
+    const mediaUrls = new PublicMediaUrlService(
+      new ConfigService({ MEDIA_PUBLIC_BASE_URL: 'https://media.example.test' }),
+    );
     const catalog = new CatalogService(db, mediaUrls);
     const module = await Test.createTestingModule({
       controllers: [SiteSettingsController, CatalogAttributesController],
@@ -190,8 +202,52 @@ it('protects settings publication and adds registry values only after a valid pr
         { group: 'category', value: category.id, enabled: true, mediaId: image.id },
         { group: 'style', value: 'minimal', enabled: true, categoryIds: [category.id] },
       ],
+      presets: [
+        {
+          slug: 'fixture-mother',
+          title: 'هدیه برای مادر',
+          enabled: true,
+          order: 0,
+          recipient: 'recipient:mother',
+          category: category.slug,
+          minToman: 8_000,
+          maxToman: 10_000,
+          mediaId: presetImage.id,
+        },
+        {
+          slug: 'fixture-father',
+          title: 'هدیه برای پدر',
+          enabled: false,
+          order: 1,
+          recipient: 'recipient:father',
+        },
+        { slug: 'fixture-pause', title: 'مسیر خاموش', enabled: false, order: 2, maxToman: 10_000 },
+      ],
     };
     await api.put(settings).set('x-test-role', 'reader').send(payload).expect(403);
+    await api
+      .put(settings)
+      .set('x-test-role', 'writer')
+      .send({
+        ...payload,
+        presets: [{ ...payload.presets[0], category: presetMediaCategory.slug, style: 'minimal' }],
+      })
+      .expect(400);
+    await api
+      .put(settings)
+      .set('x-test-role', 'writer')
+      .send({ ...payload, presets: [payload.presets[0], payload.presets[0]] })
+      .expect(400);
+    await api
+      .put(settings)
+      .set('x-test-role', 'writer')
+      .send({ ...payload, presets: [{ ...payload.presets[0], maxToman: '10000' }] })
+      .expect(400);
+    await api
+      .put(settings)
+      .set('x-test-role', 'writer')
+      .send({ ...payload, presets: [{ ...payload.presets[0], recipient: 'recipient:missing' }] })
+      .expect(400);
     await api
       .put(settings)
       .set('x-test-role', 'writer')
@@ -214,17 +270,38 @@ it('protects settings publication and adds registry values only after a valid pr
       mediaUrls,
     );
     await media.removeCategoryImage(category.id);
+    await media.removeCategoryImage(presetMediaCategory.id);
     expect(await db.media.findUnique({ where: { id: image.id } })).toMatchObject({
       deletedAt: null,
     });
     expect(storage.delete).not.toHaveBeenCalled();
+    expect(await db.media.findUnique({ where: { id: presetImage.id } })).toMatchObject({
+      deletedAt: null,
+    });
     const after = await api.get(publicSettings).expect(200);
+    expect(after.body.presets).toEqual([
+      {
+        slug: 'fixture-mother',
+        title: 'هدیه برای مادر',
+        recipient: 'recipient:mother',
+        category: category.slug,
+        minToman: 8_000,
+        maxToman: 10_000,
+        media: {
+          id: presetImage.id,
+          url: 'https://media.example.test/fixture/preset.webp',
+          altText: null,
+          mimeType: 'image/webp',
+        },
+      },
+    ]);
     await api.post(recommendations).send({ recipient: 'recipient:father' }).expect(400);
     expect(after.body.options.recipient.map(({ value }: { value: string }) => value)).not.toContain(
       'recipient:father',
     );
     await db.category.update({ where: { id: category.id }, data: { isActive: false } });
     const dormantPublic = await api.get(publicSettings).expect(200);
+    expect(dormantPublic.body.presets).toEqual([]);
     expect(
       dormantPublic.body.options.style.map(({ value }: { value: string }) => value),
     ).not.toContain('minimal');

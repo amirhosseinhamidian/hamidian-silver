@@ -17,6 +17,7 @@ type StorefrontShellProps = Readonly<{
   campaignNavigation?: PublicCampaignBanner | null;
   navigationCategories?: readonly StorefrontNavigationCategory[];
   authenticated?: boolean;
+  giftFinderEnabled?: boolean;
 }>;
 
 export function StorefrontShell({
@@ -27,6 +28,7 @@ export function StorefrontShell({
   campaignNavigation,
   navigationCategories = [],
   authenticated = false,
+  giftFinderEnabled = false,
 }: StorefrontShellProps) {
   return (
     <div
@@ -43,9 +45,10 @@ export function StorefrontShell({
         campaignCountdown={campaignCountdown}
         campaignNavigation={campaignNavigation}
         navigationCategories={navigationCategories}
+        giftFinderEnabled={giftFinderEnabled}
       />
       <div className="flex-1">{children}</div>
-      <StorefrontFooter content={footerContent} />
+      <StorefrontFooter content={footerContent} giftFinderEnabled={giftFinderEnabled} />
     </div>
   );
 }

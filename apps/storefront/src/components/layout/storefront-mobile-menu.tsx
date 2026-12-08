@@ -2,7 +2,8 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import Link from 'next/link';
-import { FiMenu, FiX } from 'react-icons/fi';
+import { FiGift, FiMenu, FiX } from 'react-icons/fi';
+import { giftEntryHref } from '@/lib/catalog/gift-finder';
 
 import { CampaignNavigationItem } from '@/components/layout/campaign-navigation-item';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
@@ -12,6 +13,7 @@ type StorefrontMobileMenuProps = Readonly<{
   navigationCategories: readonly StorefrontNavigationCategory[];
   campaign?: PublicCampaignBanner | null;
   preview?: boolean;
+  giftFinderEnabled?: boolean;
 }>;
 
 const utilityLinks = [
@@ -31,6 +33,7 @@ export function StorefrontMobileMenu({
   navigationCategories,
   campaign,
   preview = false,
+  giftFinderEnabled = false,
 }: StorefrontMobileMenuProps) {
   return (
     <DialogPrimitive.Root>
@@ -99,6 +102,21 @@ export function StorefrontMobileMenu({
               </li>
 
               {campaign && <CampaignNavigationItem campaign={campaign} mobile preview={preview} />}
+
+              {giftFinderEnabled && (
+                <li>
+                  <DialogPrimitive.Close asChild>
+                    <Link
+                      prefetch={false}
+                      href={giftEntryHref('mobile-menu')}
+                      className="flex items-center gap-2 py-4 text-sm font-semibold"
+                    >
+                      <FiGift aria-hidden="true" className="size-4" />
+                      انتخاب هدیه
+                    </Link>
+                  </DialogPrimitive.Close>
+                </li>
+              )}
 
               {navigationCategories.map((category) => (
                 <li key={category.id}>

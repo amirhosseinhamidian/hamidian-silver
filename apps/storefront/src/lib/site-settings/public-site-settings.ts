@@ -10,6 +10,7 @@ import {
 } from '@/lib/brand/identity';
 
 export type PublicSiteSettings = Readonly<{
+  giftFinderEnabled?: boolean;
   headerCategories: readonly Readonly<{ id: string; label: string; slug: string }>[];
   announcement: Readonly<{
     enabled: boolean;
@@ -139,6 +140,7 @@ function parsePublicSettings(value: unknown): PublicSiteSettings | null {
 
   return {
     headerCategories,
+    giftFinderEnabled: source.giftFinderEnabled !== false,
     announcement: {
       enabled: announcement.enabled === true,
       message: nullableText(announcement.message),

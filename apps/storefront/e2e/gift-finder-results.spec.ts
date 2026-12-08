@@ -17,6 +17,107 @@ async function submitPreferences(page: Page) {
   await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
 }
 
+test('keeps six editable preferences in a compact results summary', async ({ page }, testInfo) => {
+  await page.goto('/gift-finder');
+  await waitForClientHydration(page);
+  await page.getByRole('button', { name: 'همسر / پارتنر', exact: true }).click();
+  await page.getByRole('button', { name: 'ولنتاین', exact: true }).click();
+  await page.getByRole('button', { name: 'ادامه', exact: true }).click();
+  await page.getByRole('button', { name: 'تعیین بازهٔ دلخواه' }).click();
+  await page.getByLabel('حداقل بودجه (تومان)', { exact: true }).fill('۳٬۰۰۰٬۰۰۰');
+  await page.getByLabel('حداکثر بودجه (تومان)', { exact: true }).fill('۵٬۰۰۰٬۰۰۰');
+  await page.getByRole('button', { name: 'ادامه', exact: true }).click();
+  await page.getByRole('button', { name: 'هنوز نمی‌دانم، همه را پیشنهاد بده' }).click();
+  await page.getByRole('button', { name: 'مینیمال', exact: true }).click();
+  await page.getByRole('button', { name: 'کلاسیک', exact: true }).click();
+  await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
+
+  const summary = page.getByRole('region', { name: 'انتخاب‌های شما', exact: true });
+  const choices = summary.getByRole('button', { name: /^ویرایش .*، / });
+  await expect(choices).toHaveCount(6);
+  await page.evaluate(() => document.fonts.ready);
+  const compact = await summary.boundingBox();
+  const width = page.viewportSize()!.width;
+  const targetSizes = await choices.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().height),
+  );
+  await summary.screenshot({ path: testInfo.outputPath('gift-results-summary.png') });
+  expect.soft(compact!.height).toBeLessThanOrEqual(width >= 1024 ? 64 : 128);
+  expect.soft(Math.max(...targetSizes)).toBeLessThanOrEqual(28);
+  expect(Math.min(...targetSizes)).toBeGreaterThanOrEqual(24);
+  await expect(choices.first()).toHaveCSS('color', 'rgb(104, 104, 104)');
+  await expect(summary.getByRole('button', { name: 'شروع دوباره' })).toHaveText('شروع دوباره');
+  await expectNoHorizontalOverflow(page);
+  if (width < 640) {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expectNoHorizontalOverflow(page);
+    await expect(choices).toHaveCount(6);
+    await summary.screenshot({ path: testInfo.outputPath('gift-results-summary-320.png') });
+  }
+
+  await summary.getByRole('button', { name: /^ویرایش بودجه، / }).click();
+  await expect(page.getByRole('heading', { name: 'بودجهٔ هدیه' })).toBeFocused();
+  await expect(page.getByLabel('حداکثر بودجه (تومان)', { exact: true })).toHaveValue('۵٬۰۰۰٬۰۰۰');
+  await page.getByRole('button', { name: 'ادامه', exact: true }).click();
+  await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
+  await summary.getByRole('button', { name: 'شروع دوباره' }).click();
+  await expect(page.getByRole('button', { name: 'همسر / پارتنر', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
+test('refreshes current recommendations with the submitted choices and clears them on restart', async ({
+  page,
+}) => {
+  const requests: GiftFinderRequest[] = [];
+  await page.route(resultsEndpoint, async (route) => {
+    requests.push(route.request().postDataJSON() as GiftFinderRequest);
+    const response = await route.fetch();
+    const result = (await response.json()) as GiftFinderResults;
+    const items = result.items.map((product) => ({
+      ...product,
+      name: requests.length === 1 ? 'نتیجهٔ قبل از رفرش' : 'نتیجهٔ تازه پس از رفرش',
+    }));
+    await route.fulfill({ json: { ...result, items } });
+  });
+
+  await page.goto('/gift-finder?preset=mother');
+  await waitForClientHydration(page);
+  await page.getByRole('button', { name: 'پدر', exact: true }).click();
+  await page.getByRole('button', { name: 'ادامه', exact: true }).click();
+  await page.getByLabel('حداکثر بودجه (تومان)', { exact: true }).fill('۹۵۰٬۰۰۰');
+  await page.getByRole('button', { name: 'ادامه', exact: true }).click();
+  await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
+  await expect(page.getByRole('heading', { name: 'نتیجهٔ قبل از رفرش' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'نتیجهٔ تازه پس از رفرش' })).toBeVisible({
+    timeout: 5000,
+  });
+  const summary = page.getByRole('region', { name: 'انتخاب‌های شما', exact: true });
+  await expect(summary.getByRole('button', { name: 'ویرایش گیرندهٔ هدیه، پدر' })).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[1]).toMatchObject({
+    recipient: 'recipient:father',
+    occasion: 'birthday',
+    minBudget: 600_000,
+    budget: 950_000,
+    categories: ['rings'],
+    styles: ['minimal'],
+  });
+
+  await summary.getByRole('button', { name: 'شروع دوباره' }).click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'برای چه کسی هدیه می‌خرید؟' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'پدر', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  expect(requests).toHaveLength(2);
+});
+
 test('groups genuine recommendations, sorts and appends once, and restores the results after a product visit', async ({
   page,
 }, testInfo) => {
@@ -157,6 +258,12 @@ test('groups genuine recommendations, sorts and appends once, and restores the r
   await expect(other.getByRole('listitem')).toHaveCount(5);
   await expect(sort).toHaveText('کمترین قیمت');
   expect(calls).toHaveLength(5);
+
+  await page.reload();
+  await expect(other.getByRole('listitem')).toHaveCount(4);
+  await expect(sort).toHaveText('کمترین قیمت');
+  expect(calls).toHaveLength(6);
+  expect(calls[5]).toMatchObject({ page: 1, sort: 'price-asc', recipient: 'recipient:mother' });
 
   await page.getByRole('button', { name: 'ویرایش گیرندهٔ هدیه، مادر' }).click();
   await expect(page.getByRole('button', { name: 'مادر', exact: true })).toHaveAttribute(

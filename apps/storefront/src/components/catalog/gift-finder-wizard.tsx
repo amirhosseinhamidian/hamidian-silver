@@ -1,16 +1,20 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { FiArrowLeft } from 'react-icons/fi';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { FiArrowLeft, FiGift } from 'react-icons/fi';
+import { StorefrontImage } from '@/components/media/storefront-image';
 import { Button } from '@/components/ui/button';
 import {
   giftOccasionOptions,
+  giftEntryHref,
   giftStyleOptions,
   maxGiftSelections,
   type GiftFinderChoices,
   type GiftFinderOptions,
   type GiftFinderResults,
+  type GiftPreset,
   type ManagedGiftFinder,
 } from '@/lib/catalog/gift-finder';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
@@ -42,27 +46,35 @@ const noCategory = 'هنوز نمی‌دانم، همه را پیشنهاد بد
 const noStyle = 'مطمئن نیستم، همهٔ سبک‌ها را پیشنهاد بده';
 const noBudget = 'بودجه مشخصی ندارم';
 
-type SavedResults = {
-  url: string;
+type GiftBudgetBand = ManagedGiftFinder['budgetBands'][number];
+const noBudgetBands: readonly GiftBudgetBand[] = [];
+
+type SearchChoices = {
   choices: GiftFinderChoices;
+  presetTitle?: string;
   budgetChoice?: GiftBudgetChoice;
+  band?: GiftBudgetBand;
   draft: GiftBudgetDraft;
   budgetExpanded: boolean;
-  data: GiftResultData;
-  scroll: number;
 };
 
-let lastProductVisit: SavedResults | undefined;
+type SavedSearch = SearchChoices & {
+  routeKey: string;
+  sort: GiftResultSort;
+  visitId?: string;
+};
 
-function saveResultsForBack(saved: SavedResults) {
-  lastProductVisit = saved;
-  const historyState = window.history.state;
-  try {
-    window.history.replaceState({ ...historyState, giftFinderReturn: saved }, '');
-  } catch {
-    // Keep an in-memory copy if a long list exceeds the browser's history-state limit.
-    window.history.replaceState({ ...historyState, giftFinderReturn: true }, '');
-  }
+let lastProductVisit:
+  | {
+      id: string;
+      data: GiftResultData;
+      scroll: number;
+    }
+  | undefined;
+let productVisits = 0;
+
+function saveSearch(saved: SavedSearch | null) {
+  window.history.replaceState({ ...window.history.state, giftFinderSearch: saved }, '');
 }
 
 function toggleChoice(values: readonly string[] = [], choice: string | null): string[] {
@@ -75,23 +87,44 @@ function singleSelection(value: string | null | undefined) {
   return value === undefined ? undefined : value === null ? [] : [value];
 }
 
+function presetBudgetDraft(preset?: GiftPreset): GiftBudgetDraft {
+  return preset?.maxToman
+    ? {
+        minimum: preset.minToman ? giftBudgetNumber.format(preset.minToman) : '',
+        maximum: giftBudgetNumber.format(preset.maxToman),
+      }
+    : emptyGiftBudget;
+}
+
 export function GiftFinderWizard({
   options,
-  budgetBands = [],
+  budgetBands = noBudgetBands,
   priorities = [],
   initialChoices,
+  initialPreset,
+  presets = [],
+  collection,
+  routeKey = '',
 }: Readonly<{
   options: GiftFinderOptions;
-  budgetBands?: ManagedGiftFinder['budgetBands'];
+  budgetBands?: readonly GiftBudgetBand[];
   priorities?: ManagedGiftFinder['priorities'];
   initialChoices?: GiftFinderChoices;
+  initialPreset?: GiftPreset;
+  presets?: readonly GiftPreset[];
+  collection?: string;
+  routeKey?: string;
 }>) {
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(0);
   const [choices, setChoices] = useState<GiftFinderChoices>(initialChoices ?? {});
-  const [budgetChoice, setBudgetChoice] = useState<GiftBudgetChoice>();
-  const [draft, setDraft] = useState<GiftBudgetDraft>(emptyGiftBudget);
-  const [budgetExpanded, setBudgetExpanded] = useState(false);
+  const [presetTitle, setPresetTitle] = useState(initialPreset?.title);
+  const [budgetChoice, setBudgetChoice] = useState<GiftBudgetChoice>(
+    initialPreset?.maxToman ? 'custom' : undefined,
+  );
+  const [draft, setDraft] = useState(() => presetBudgetDraft(initialPreset));
+  const [budgetExpanded, setBudgetExpanded] = useState(Boolean(initialPreset?.maxToman));
+  const [retainedBand, setRetainedBand] = useState<GiftBudgetBand>();
   const [budgetError, setBudgetError] = useState(false);
   const [search, setSearch] = useState<GiftResultSearch>({});
   const request = useRef<{ controller: AbortController; query: GiftResultQuery } | null>(null);
@@ -99,26 +132,11 @@ export function GiftFinderWizard({
   const previousStep = useRef(step);
   const editTarget = useRef<GiftSummaryItem['target']>(undefined);
   const restoredScroll = useRef<number | null>(null);
-  const band = typeof budgetChoice === 'number' ? budgetBands[budgetChoice] : undefined;
+  const availableBands = retainedBand ? [...budgetBands, retainedBand] : budgetBands;
+  const band = typeof budgetChoice === 'number' ? availableBands[budgetChoice] : undefined;
   const custom = budgetChoice === 'custom' ? giftBudgetBounds(draft) : undefined;
   const minimumBudget = band?.minToman ?? custom?.minimum ?? undefined;
   const maximumBudget = band?.maxToman ?? custom?.maximum ?? undefined;
-  useEffect(() => {
-    const savedState = window.history.state?.giftFinderReturn as SavedResults | true | undefined;
-    const saved = savedState === true ? lastProductVisit : savedState;
-    if (!saved || saved.url !== window.location.href) return;
-    const frame = window.requestAnimationFrame(() => {
-      restoredScroll.current = saved.scroll;
-      setChoices(saved.choices);
-      setBudgetChoice(saved.budgetChoice);
-      setDraft(saved.draft);
-      setBudgetExpanded(saved.budgetExpanded);
-      setSearch({ data: saved.data });
-      setReached(2);
-      setStep(3);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
   useEffect(() => () => request.current?.controller.abort(), []);
   useEffect(() => {
     if (previousStep.current === step) return;
@@ -141,9 +159,7 @@ export function GiftFinderWizard({
     request.current?.controller.abort();
     request.current = null;
     setSearch({});
-    if (step === 3 && window.history.state?.giftFinderReturn) {
-      window.history.replaceState({ ...window.history.state, giftFinderReturn: null }, '');
-    }
+    if (step === 3) saveSearch(null);
     editTarget.current = target;
     setReached((visited) => Math.max(visited, next));
     setStep(next);
@@ -152,12 +168,22 @@ export function GiftFinderWizard({
   }
 
   function reset() {
+    setPresetTitle(undefined);
     setChoices({});
     setBudgetChoice(undefined);
     setDraft(emptyGiftBudget);
     setBudgetExpanded(false);
+    setRetainedBand(undefined);
     setReached(0);
     edit(0);
+  }
+
+  function reapplyInitialPreset() {
+    setPresetTitle(initialPreset?.title);
+    setChoices(initialChoices ?? {});
+    setDraft(presetBudgetDraft(initialPreset));
+    chooseBudget(initialPreset?.maxToman ? 'custom' : undefined);
+    heading.current?.focus();
   }
 
   function skipRecipient() {
@@ -191,13 +217,7 @@ export function GiftFinderWizard({
     });
   }
 
-  async function find(query: GiftResultQuery) {
-    if (custom && !custom.valid) {
-      edit(1);
-      setBudgetExpanded(true);
-      setBudgetError(true);
-      return;
-    }
+  const requestResults = useCallback(async (query: GiftResultQuery, input: SearchChoices) => {
     const { page, sort } = query;
     if (request.current?.query.page === page && request.current.query.sort === sort) return;
     request.current?.controller.abort();
@@ -205,6 +225,8 @@ export function GiftFinderWizard({
     request.current = { controller, query };
     setSearch(({ data }) => ({ data, pending: query }));
     setStep(3);
+    const { choices, band, budgetChoice, draft } = input;
+    const custom = budgetChoice === 'custom' ? giftBudgetBounds(draft) : undefined;
     try {
       const response = await fetch('/api/catalog/gift-finder', {
         method: 'POST',
@@ -214,8 +236,8 @@ export function GiftFinderWizard({
           occasion: choices.occasion ?? undefined,
           categories: choices.categories,
           styles: choices.styles,
-          budget: maximumBudget,
-          minBudget: minimumBudget,
+          budget: band?.maxToman ?? custom?.maximum ?? undefined,
+          minBudget: band?.minToman ?? custom?.minimum ?? undefined,
           page,
           sort,
         }),
@@ -245,12 +267,64 @@ export function GiftFinderWizard({
     } finally {
       if (request.current?.controller === controller) request.current = null;
     }
+  }, []);
+
+  useEffect(() => {
+    const saved = window.history.state?.giftFinderSearch as SavedSearch | null | undefined;
+    if (!saved || saved.routeKey !== routeKey) return;
+    const frame = window.requestAnimationFrame(() => {
+      setChoices(saved.choices);
+      setPresetTitle(saved.presetTitle);
+      setDraft(saved.draft);
+      setBudgetExpanded(saved.budgetExpanded);
+      const savedBand = saved.band;
+      if (savedBand) {
+        const index = budgetBands.findIndex(
+          (band) => band.minToman === savedBand.minToman && band.maxToman === savedBand.maxToman,
+        );
+        setRetainedBand(index === -1 ? savedBand : undefined);
+        setBudgetChoice(index === -1 ? budgetBands.length : index);
+      } else {
+        setRetainedBand(undefined);
+        setBudgetChoice(saved.budgetChoice);
+      }
+      setReached(2);
+      if (lastProductVisit && lastProductVisit.id === saved.visitId) {
+        restoredScroll.current = lastProductVisit.scroll;
+        setSearch({ data: lastProductVisit.data });
+        setStep(3);
+      } else {
+        void requestResults({ page: 1, sort: saved.sort }, saved);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [budgetBands, requestResults, routeKey]);
+
+  const currentChoices: SearchChoices = {
+    choices,
+    presetTitle,
+    budgetChoice,
+    draft,
+    budgetExpanded,
+    band,
+  };
+
+  function find(query: GiftResultQuery) {
+    if (custom && !custom.valid) {
+      edit(1);
+      setBudgetExpanded(true);
+      setBudgetError(true);
+      return;
+    }
+    if (query.page === 1) saveSearch({ ...currentChoices, routeKey, sort: query.sort });
+    void requestResults(query, currentChoices);
   }
 
   function changeSort(sort: GiftResultSort) {
     if (sort === search.data?.sort) {
       request.current?.controller.abort();
       request.current = null;
+      saveSearch({ ...currentChoices, routeKey, sort });
       setSearch({ data: search.data });
       return;
     }
@@ -270,15 +344,9 @@ export function GiftFinderWizard({
 
   function rememberProductVisit() {
     if (!search.data) return;
-    saveResultsForBack({
-      url: window.location.href,
-      choices,
-      budgetChoice,
-      draft,
-      budgetExpanded,
-      data: search.data,
-      scroll: window.scrollY,
-    });
+    const id = `${window.performance.timeOrigin}:${++productVisits}`;
+    lastProductVisit = { id, data: search.data, scroll: window.scrollY };
+    saveSearch({ ...currentChoices, routeKey, sort: search.data.sort, visitId: id });
   }
 
   function advance(event: FormEvent<HTMLFormElement>) {
@@ -413,6 +481,53 @@ export function GiftFinderWizard({
           )}
         </div>
       </header>
+      {step === 0 &&
+        (presetTitle ? (
+          <p className="rounded-[var(--sf-radius-md)] bg-[var(--sf-color-surface)] px-4 py-3 text-sm leading-7">
+            انتخاب‌های «{presetTitle}» از قبل وارد شده‌اند. می‌توانید آن‌ها را تغییر دهید.
+          </p>
+        ) : (
+          presets.length > 0 && (
+            <section aria-labelledby="gift-quick-routes" className="space-y-2">
+              <h2 id="gift-quick-routes" className="text-sm font-bold">
+                مسیرهای سریع انتخاب هدیه
+              </h2>
+              <ul className="flex flex-wrap gap-2">
+                {presets.map(({ slug, title, media }) => (
+                  <li key={slug} className="max-w-full">
+                    <Link
+                      href={giftEntryHref('quick-route', slug, collection)}
+                      prefetch={false}
+                      onNavigate={
+                        slug === initialPreset?.slug
+                          ? (event) => {
+                              event.preventDefault();
+                              reapplyInitialPreset();
+                            }
+                          : undefined
+                      }
+                      className="flex min-h-11 items-center gap-2 rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] px-3 py-1 text-sm hover:border-[var(--sf-color-ink)]"
+                    >
+                      {media?.url ? (
+                        <StorefrontImage
+                          src={media.url}
+                          alt=""
+                          width={64}
+                          height={64}
+                          sizes="32px"
+                          className="size-8 shrink-0 rounded object-cover"
+                        />
+                      ) : (
+                        <FiGift aria-hidden="true" className="size-4 shrink-0" />
+                      )}
+                      <span className="wrap-anywhere">{title}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        ))}
       <form
         noValidate
         onSubmit={advance}
@@ -420,7 +535,7 @@ export function GiftFinderWizard({
       >
         <div className="min-w-0 space-y-3">
           <GiftStepProgress step={step} reached={reached} onEdit={edit} />
-          {step > 0 && (
+          {(step > 0 || presetTitle) && (
             <div className="lg:hidden">
               <GiftChoicesSummary items={summary} onEdit={edit} onReset={reset} />
             </div>
@@ -468,7 +583,7 @@ export function GiftFinderWizard({
               </div>
             ) : step === 1 ? (
               <GiftFinderBudget
-                bands={budgetBands}
+                bands={availableBands}
                 choice={budgetChoice}
                 draft={draft}
                 expanded={budgetExpanded}

@@ -100,7 +100,7 @@ export function GiftFinderResultsView({
   const { data, failure, pending } = search;
   const result = data?.result;
   const empty = !pending && !failure && result?.items.length === 0;
-  const chips = summary.flatMap(({ title, value, values, step, target }) =>
+  const selections = summary.flatMap(({ title, value, values, step, target }) =>
     Array.from(new Set(values?.length ? values : value ? [value] : []), (label) => ({
       title,
       label,
@@ -168,33 +168,50 @@ export function GiftFinderResultsView({
 
       <section
         aria-labelledby="gift-result-choices"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--sf-radius-md)] bg-[var(--sf-color-surface)] px-3 py-2 sm:px-4"
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] bg-[var(--sf-color-surface)] px-2.5 py-1.5 sm:px-3 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-3"
       >
-        <h2 id="gift-result-choices" className="min-w-fit flex-1 text-sm font-bold lg:flex-none">
+        <h2 id="gift-result-choices" className="text-[0.8125rem] leading-5 font-semibold">
           انتخاب‌های شما
         </h2>
-        <div className="order-1 flex w-full flex-wrap gap-1.5 lg:order-0 lg:w-auto lg:flex-1">
-          {chips.map(({ title, label, step, target }) => (
-            <Button
-              key={`${title}-${label}`}
-              variant="outline"
-              className="max-w-full rounded-full border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-3 text-xs whitespace-normal lg:min-h-9"
-              aria-label={`ویرایش ${title}، ${label}`}
-              onClick={() => onEdit(step, target)}
-            >
-              {label}
-            </Button>
-          ))}
-          {!chips.length && (
-            <p className="py-2 text-xs text-[var(--sf-color-muted)]">بدون ترجیح مشخص</p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2 lg:border-s lg:border-[var(--sf-color-border)] lg:ps-2">
-          <Button variant="ghost" className="px-2 text-xs" onClick={() => onEdit(0)}>
-            <FiEdit2 aria-hidden="true" /> ویرایش انتخاب‌ها
+        {selections.length > 0 ? (
+          <ul className="order-last col-span-2 flex min-w-0 flex-wrap gap-1 lg:order-none lg:col-span-1">
+            {selections.map(({ title, label, step, target }) => (
+              <li key={`${title}-${label}`} className="max-w-full">
+                <button
+                  type="button"
+                  className="min-h-6 max-w-full cursor-pointer rounded-sm bg-[var(--sf-color-surface-emphasis)] px-1.5 py-0.5 text-[0.6875rem] leading-4 font-medium wrap-anywhere whitespace-normal text-[var(--sf-color-muted)] hover:bg-[var(--sf-color-border)] sm:min-h-7 sm:px-2 sm:text-xs"
+                  aria-label={`ویرایش ${title}، ${label}`}
+                  onClick={() => onEdit(step, target)}
+                >
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="order-last col-span-2 pb-1 text-xs text-[var(--sf-color-muted)] lg:order-none lg:col-span-1 lg:pb-0">
+            بدون ترجیح مشخص
+          </p>
+        )}
+        <div className="flex items-center lg:border-s lg:border-[var(--sf-color-border)] lg:ps-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1 px-2"
+            aria-label="ویرایش انتخاب‌ها"
+            onClick={() => onEdit(0)}
+          >
+            <FiEdit2 aria-hidden="true" className="size-3" /> ویرایش
           </Button>
-          <Button variant="ghost" className="px-2 text-xs" onClick={onReset}>
-            <FiRotateCcw aria-hidden="true" /> شروع دوباره
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1 px-2"
+            aria-label="شروع دوباره"
+            onClick={onReset}
+          >
+            <FiRotateCcw aria-hidden="true" className="size-3" />
+            شروع دوباره
           </Button>
         </div>
       </section>

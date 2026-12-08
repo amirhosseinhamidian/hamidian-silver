@@ -21,6 +21,8 @@ import {
   type GiftOptionDto,
   type GiftOptionGroupsDto,
   type GiftOptionSettingDto,
+  type GiftPresetDto,
+  type PublicGiftPresetDto,
   type PublicGiftFinderSettingsDto,
   type UpdateGiftFinderSettingsDto,
 } from './dto/gift-finder-settings.dto';
@@ -75,6 +77,86 @@ function configurationOf(value: Prisma.JsonValue | null | undefined): GiftFinder
   return (value as unknown as GiftFinderConfigurationDto | null) ?? defaultConfiguration;
 }
 
+function validSchedule({ startsAt, endsAt }: Pick<GiftPresetDto, 'startsAt' | 'endsAt'>) {
+  return (
+    (!startsAt && !endsAt) ||
+    Boolean(
+      startsAt &&
+      endsAt &&
+      /T.*(?:Z|[+-]\d\d:\d\d)$/.test(startsAt) &&
+      /T.*(?:Z|[+-]\d\d:\d\d)$/.test(endsAt) &&
+      Date.parse(startsAt) < Date.parse(endsAt),
+    )
+  );
+}
+
+function currentSchedule(
+  { startsAt, endsAt }: Pick<GiftPresetDto, 'startsAt' | 'endsAt'>,
+  now: number,
+) {
+  return (
+    !startsAt || (endsAt !== undefined && Date.parse(startsAt) <= now && now < Date.parse(endsAt))
+  );
+}
+
+function validPresetChoices(preset: GiftPresetDto, options: GiftOptionGroupsDto) {
+  const { recipient, occasion, category, style } = preset;
+  const selectedCategory = options.category.find(({ value }) => value === category);
+  return (
+    (!recipient || options.recipient.some(({ value }) => value === recipient)) &&
+    (!occasion || options.occasion.some(({ value }) => value === occasion)) &&
+    (!category || Boolean(selectedCategory)) &&
+    (!style ||
+      options.style.some(
+        ({ value, categoryIds }) =>
+          value === style &&
+          (!selectedCategory ||
+            !categoryIds?.length ||
+            Boolean(
+              selectedCategory.categoryId && categoryIds.includes(selectedCategory.categoryId),
+            )),
+      ))
+  );
+}
+
+function configuredPresets(
+  configuration: GiftFinderConfigurationDto,
+  options: GiftOptionGroupsDto,
+) {
+  if (configuration.presets) return configuration.presets;
+  const firstBand = configuration.budgetBands
+    .filter(({ enabled, maxToman }) => enabled && maxToman != null)
+    .sort((a, b) => a.minToman - b.minToman)[0];
+  const examples: GiftPresetDto[] = [
+    {
+      slug: 'mother',
+      title: 'هدیه برای مادر',
+      enabled: true,
+      order: 0,
+      recipient: 'recipient:mother',
+    },
+    {
+      slug: 'partner',
+      title: 'هدیه برای همسر یا پارتنر',
+      enabled: true,
+      order: 1,
+      recipient: 'recipient:partner',
+    },
+    { slug: 'birthday', title: 'هدیهٔ تولد', enabled: true, order: 2, occasion: 'birthday' },
+  ];
+  if (firstBand?.maxToman != null) {
+    examples.push({
+      slug: 'economical',
+      title: 'هدیهٔ اقتصادی',
+      enabled: true,
+      order: 3,
+      minToman: firstBand.minToman,
+      maxToman: firstBand.maxToman,
+    });
+  }
+  return examples.filter((preset) => validPresetChoices(preset, options));
+}
+
 type GiftReader = Pick<
   Prisma.TransactionClient,
   'siteSettings' | 'catalogAttributeDefinition' | 'category' | 'media'
@@ -102,21 +184,29 @@ function validateConfiguration(configuration: GiftFinderConfigurationDto) {
   ) {
     throw new BadRequestException('Invalid or repeated gift option settings.');
   }
+  if (configuration.priorities.some((priority) => !validSchedule(priority))) {
+    throw new BadRequestException(
+      'A calendar priority requires a valid start and end with timezone.',
+    );
+  }
+  const presets = configuration.presets ?? [];
   if (
-    configuration.priorities.some(
-      ({ startsAt, endsAt }) =>
-        Boolean(startsAt) !== Boolean(endsAt) ||
-        Boolean(
-          startsAt &&
-          endsAt &&
-          (!/T.*(?:Z|[+-]\d\d:\d\d)$/.test(startsAt) ||
-            !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(endsAt) ||
-            Date.parse(startsAt) >= Date.parse(endsAt)),
-        ),
+    new Set(presets.map(({ slug }) => slug)).size !== presets.length ||
+    presets.some(
+      (preset) =>
+        !validSchedule(preset) ||
+        !(
+          preset.recipient ||
+          preset.occasion ||
+          preset.category ||
+          preset.style ||
+          preset.maxToman
+        ) ||
+        (preset.minToman != null && (preset.maxToman == null || preset.minToman > preset.maxToman)),
     )
   ) {
     throw new BadRequestException(
-      'A calendar priority requires a valid start and end with timezone.',
+      'Gift presets require unique slugs, valid dates and at least one valid choice.',
     );
   }
 }
@@ -180,17 +270,36 @@ export class GiftFinderSettingsService {
 
   async getAdmin(): Promise<AdminGiftFinderSettingsDto> {
     const { configuration, revision, availableOptions } = await this.read();
+    const presets = configuredPresets(configuration, availableOptions);
+    const [options, presetMedia] = await Promise.all([
+      this.projectOptions(configuration, availableOptions, { includeDisabled: true }),
+      this.presetImages(presets),
+    ]);
     return {
-      configuration,
+      configuration: { ...configuration, presets },
       revision,
-      availableOptions: await this.projectOptions(configuration, availableOptions, true),
+      availableOptions: options,
+      presetMedia,
     };
+  }
+
+  private async presetImages(presets: readonly GiftPresetDto[]) {
+    const ids = [...new Set(presets.flatMap(({ mediaId }) => (mediaId ? [mediaId] : [])))];
+    if (!ids.length) return [];
+    const images = await this.prisma.media.findMany({
+      where: { id: { in: ids }, deletedAt: null, mimeType: { startsWith: 'image/' } },
+      select: { id: true, storageKey: true, altText: true, mimeType: true },
+    });
+    return images.map(({ storageKey, ...image }) => ({
+      ...image,
+      url: this.mediaUrls.resolve(storageKey),
+    }));
   }
 
   private async projectOptions(
     configuration: GiftFinderConfigurationDto,
     availableOptions: GiftOptionGroupsDto,
-    includeDisabled = false,
+    { includeDisabled = false, includeImages = true } = {},
   ) {
     const settings = new Map(configuration.options.map((option) => [optionKey(option), option]));
     const ids = [
@@ -200,12 +309,13 @@ export class GiftFinderSettingsService {
         ),
       ),
     ];
-    const images = ids.length
-      ? await this.prisma.media.findMany({
-          where: { id: { in: ids }, deletedAt: null },
-          select: { id: true, storageKey: true, altText: true, mimeType: true },
-        })
-      : [];
+    const images =
+      includeImages && ids.length
+        ? await this.prisma.media.findMany({
+            where: { id: { in: ids }, deletedAt: null },
+            select: { id: true, storageKey: true, altText: true, mimeType: true },
+          })
+        : [];
     const imagesById = new Map(images.map((image) => [image.id, image]));
     const activeIds = new Set(
       availableOptions.category
@@ -245,19 +355,54 @@ export class GiftFinderSettingsService {
     return options;
   }
 
-  async getPublic(): Promise<PublicGiftFinderSettingsDto> {
+  async getPublic(includePresets = true): Promise<PublicGiftFinderSettingsDto> {
     const { configuration, availableOptions } = await this.read();
     const options = await this.projectOptions(configuration, availableOptions);
     const now = Date.now();
+    const presets =
+      includePresets && configuration.enabled
+        ? configuredPresets(configuration, availableOptions)
+            .filter(
+              (preset) =>
+                preset.enabled &&
+                currentSchedule(preset, now) &&
+                validPresetChoices(preset, options),
+            )
+            .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug))
+        : [];
+    const images = new Map((await this.presetImages(presets)).map((image) => [image.id, image]));
     return {
       enabled: configuration.enabled,
       options,
       budgetBands: configuration.budgetBands.filter(({ enabled }) => enabled),
       priorities: configuration.priorities.filter(
         ({ startsAt, endsAt, occasion, recipient }) =>
-          (!startsAt || (Date.parse(startsAt) <= now && now < Date.parse(endsAt!))) &&
+          currentSchedule({ startsAt, endsAt }, now) &&
           options.occasion.some(({ value }) => value === occasion) &&
           (!recipient || options.recipient.some(({ value }) => value === recipient)),
+      ),
+      presets: presets.map(
+        ({
+          slug,
+          title,
+          recipient,
+          occasion,
+          category,
+          style,
+          minToman,
+          maxToman,
+          mediaId,
+        }): PublicGiftPresetDto => ({
+          slug,
+          title,
+          recipient,
+          occasion,
+          category,
+          style,
+          minToman,
+          maxToman,
+          ...(mediaId && images.has(mediaId) ? { media: images.get(mediaId) } : {}),
+        }),
       ),
     };
   }
@@ -275,7 +420,7 @@ export class GiftFinderSettingsService {
     }
     this.inFlightRecommendations++;
     try {
-      const { enabled, options } = await this.getPublic();
+      const { enabled, options } = await this.getPublic(false);
       if (!enabled) throw new NotFoundException('Gift finder is disabled.');
       const categoryIds = options.category.flatMap(({ value, categoryId }) =>
         categoryId && categories.includes(value) ? [categoryId] : [],
@@ -314,7 +459,7 @@ export class GiftFinderSettingsService {
     dto: UpdateGiftFinderSettingsDto,
     actorUserId: string,
   ): Promise<AdminGiftFinderSettingsDto> {
-    const { expectedRevision, ...values } = dto;
+    const { expectedRevision, presets, ...values } = dto;
     const configuration = {
       ...values,
       options: values.options.map((option) => ({
@@ -329,6 +474,19 @@ export class GiftFinderSettingsService {
         label: band.label.trim(),
         maxToman: band.maxToman ?? null,
       })),
+      presets: presets?.map((preset): GiftPresetDto => ({
+        ...preset,
+        title: preset.title.trim(),
+        mediaId: preset.mediaId?.toLowerCase() ?? preset.mediaId,
+        recipient: preset.recipient ?? undefined,
+        occasion: preset.occasion ?? undefined,
+        category: preset.category ?? undefined,
+        style: preset.style ?? undefined,
+        minToman: preset.minToman ?? undefined,
+        maxToman: preset.maxToman ?? undefined,
+        startsAt: preset.startsAt ?? undefined,
+        endsAt: preset.endsAt ?? undefined,
+      })),
     };
     validateConfiguration(configuration);
     await this.prisma.$transaction(async (tx) => {
@@ -341,6 +499,12 @@ export class GiftFinderSettingsService {
         throw new ConflictException('Gift finder settings have changed. Reload before saving.');
       }
       const previous = configurationOf(stored?.giftFinderConfiguration);
+      const savedPresets = configuredPresets(previous, availableOptions);
+      configuration.presets ??= savedPresets;
+      const previousPresets = new Map(savedPresets.map((preset) => [preset.slug, preset]));
+      const publishableOptions = await this.projectOptions(configuration, availableOptions, {
+        includeImages: false,
+      });
       const previousOptions = new Map(
         previous.options.map((option) => [optionKey(option), option]),
       );
@@ -363,18 +527,35 @@ export class GiftFinderSettingsService {
             !previousPriorities.has(priorityKey(rule)) &&
             (!has(GiftOptionGroup.OCCASION, rule.occasion) ||
               (rule.recipient && !has(GiftOptionGroup.RECIPIENT, rule.recipient))),
-        )
+        ) ||
+        configuration.presets.some((preset) => {
+          const previous = previousPresets.get(preset.slug);
+          const choicesChanged =
+            !previous ||
+            (['recipient', 'occasion', 'category', 'style'] as const).some(
+              (key) => previous[key] !== preset[key],
+            );
+          return (
+            (choicesChanged && !validPresetChoices(preset, availableOptions)) ||
+            (preset.enabled &&
+              (choicesChanged || !previous?.enabled) &&
+              !validPresetChoices(preset, publishableOptions))
+          );
+        })
       ) {
         throw new BadRequestException('One or more gift option references are unavailable.');
       }
       const mediaIds = [
-        ...new Set(
-          configuration.options.flatMap((option) =>
+        ...new Set([
+          ...configuration.options.flatMap((option) =>
             option.mediaId && option.mediaId !== previousOptions.get(optionKey(option))?.mediaId
               ? [option.mediaId]
               : [],
           ),
-        ),
+          ...configuration.presets.flatMap(({ slug, mediaId }) =>
+            mediaId && mediaId !== previousPresets.get(slug)?.mediaId ? [mediaId] : [],
+          ),
+        ]),
       ];
       if (mediaIds.length) {
         // Share row locks with orphan cleanup until the JSON reference is saved.

@@ -33349,6 +33349,9 @@
       "PublicSiteSettingsDto": {
         "type": "object",
         "properties": {
+          "giftFinderEnabled": {
+            "type": "boolean"
+          },
           "headerCategories": {
             "type": "array",
             "items": {
@@ -33631,6 +33634,89 @@
           "priority"
         ]
       },
+      "GiftPresetMediaDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "altText": {
+            "type": "string",
+            "nullable": true
+          },
+          "mimeType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "altText",
+          "mimeType"
+        ]
+      },
+      "PublicGiftPresetDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74,
+            "pattern": "^(?:recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "pattern": "^[^\\s\\p{Cc}](?:[^\\p{Cc}]*[^\\s\\p{Cc}])?$"
+          },
+          "style": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "minToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "maxToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "media": {
+            "$ref": "#/components/schemas/GiftPresetMediaDto"
+          }
+        },
+        "required": [
+          "slug",
+          "title"
+        ]
+      },
       "PublicGiftFinderSettingsDto": {
         "type": "object",
         "properties": {
@@ -33650,6 +33736,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GiftOccasionPriorityDto"
+            }
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicGiftPresetDto"
             }
           }
         },
@@ -33980,6 +34072,82 @@
           "enabled"
         ]
       },
+      "GiftPresetDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "mediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74,
+            "pattern": "^(?:recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "pattern": "^[^\\s\\p{Cc}](?:[^\\p{Cc}]*[^\\s\\p{Cc}])?$"
+          },
+          "style": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "minToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "maxToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "enabled",
+          "order"
+        ]
+      },
       "GiftFinderConfigurationDto": {
         "type": "object",
         "properties": {
@@ -34006,6 +34174,13 @@
             "items": {
               "$ref": "#/components/schemas/GiftOccasionPriorityDto"
             }
+          },
+          "presets": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPresetDto"
+            }
           }
         },
         "required": [
@@ -34026,6 +34201,12 @@
           },
           "availableOptions": {
             "$ref": "#/components/schemas/GiftOptionGroupsDto"
+          },
+          "presetMedia": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPresetMediaDto"
+            }
           }
         },
         "required": [
@@ -34059,6 +34240,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GiftOccasionPriorityDto"
+            }
+          },
+          "presets": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPresetDto"
             }
           },
           "expectedRevision": {

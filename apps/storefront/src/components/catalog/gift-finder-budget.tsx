@@ -129,7 +129,7 @@ export function GiftFinderBudget({
   onToggle,
   onDraft,
 }: Readonly<{
-  bands: ManagedGiftFinder['budgetBands'];
+  bands: readonly ManagedGiftFinder['budgetBands'][number][];
   choice: GiftBudgetChoice;
   draft: GiftBudgetDraft;
   expanded: boolean;

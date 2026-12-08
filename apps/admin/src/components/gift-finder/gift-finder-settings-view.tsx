@@ -19,6 +19,7 @@ import {
 } from '@/lib/presentation/formatters';
 import type { SiteMedia } from '@/lib/site-settings/site-settings-model';
 import { GiftAttributeAssignment } from './gift-attribute-assignment';
+import { GiftPresetEditor, giftPresetDrafts, giftPresetsFromDrafts } from './gift-preset-editor';
 
 type Settings = components['schemas']['AdminGiftFinderSettingsDto'];
 type Configuration = Settings['configuration'];
@@ -551,6 +552,7 @@ export function GiftFinderSettingsView({
   const [data, setData] = useState(initial);
   const [configuration, setConfiguration] = useState(initial.configuration);
   const [drafts, setDrafts] = useState(() => toDrafts(initial.configuration.budgetBands));
+  const [presets, setPresets] = useState(() => giftPresetDrafts(initial.configuration.presets));
   const [tab, setTab] = useState<(typeof tabs)[number][0]>('general');
   const [pending, setPending] = useState(false);
   const [uploadPending, setUploadPending] = useState(false);
@@ -566,6 +568,7 @@ export function GiftFinderSettingsView({
       const payload: components['schemas']['UpdateGiftFinderSettingsDto'] = {
         ...configuration,
         budgetBands: toBands(drafts),
+        presets: giftPresetsFromDrafts(presets),
         expectedRevision: data.revision,
       };
       const response = await fetch('/api/site-settings/gift-finder', {
@@ -576,12 +579,13 @@ export function GiftFinderSettingsView({
       if (response.status === 409)
         throw new Error('تنظیمات تغییر کرده است. صفحه را دوباره بارگیری کنید.');
       if (response.status === 400)
-        throw new Error('بازه‌های فعال، تاریخ‌ها و گزینه‌های مرتبط را بررسی کنید.');
+        throw new Error('بازه‌ها، تاریخ‌ها، گزینه‌های مرتبط و شناسهٔ مسیرهای سریع را بررسی کنید.');
       if (!response.ok) throw new Error('ذخیرهٔ تنظیمات انجام نشد.');
       const saved = (await response.json()) as Settings;
       setData(saved);
       setConfiguration(saved.configuration);
       setDrafts(toDrafts(saved.configuration.budgetBands));
+      setPresets(giftPresetDrafts(saved.configuration.presets));
       setFeedback({ ok: true, message: 'تنظیمات ذخیره شد.' });
     } catch (error) {
       setFeedback({
@@ -593,7 +597,7 @@ export function GiftFinderSettingsView({
     }
   }
 
-  const editableTab = tab === 'general' || tab === 'options' || tab === 'ranking';
+  const editableTab = tab !== 'analytics';
   return (
     <div className="space-y-4">
       <nav aria-label="بخش‌های تنظیمات راهنمای هدیه" className="flex flex-wrap gap-2">
@@ -656,9 +660,14 @@ export function GiftFinderSettingsView({
           />
         )}
         {tab === 'presets' && (
-          <p className="text-sm">
-            تنظیم ورودی‌های ازپیش‌انتخاب‌شده در مرحلهٔ مسیرهای سریع تکمیل می‌شود.
-          </p>
+          <GiftPresetEditor
+            drafts={presets}
+            available={data.availableOptions}
+            media={data.presetMedia ?? []}
+            disabled={disabled}
+            onChange={setPresets}
+            onUploadChange={setUploadPending}
+          />
         )}
         {tab === 'analytics' && (
           <p className="text-sm">

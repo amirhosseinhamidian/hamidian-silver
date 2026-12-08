@@ -307,7 +307,11 @@ test('fills the hero and keeps action and selection styling consistent', async (
   await expect(mother).toHaveCSS('background-color', 'rgb(241, 239, 236)');
   await expect(birthday).toHaveCSS('background-color', 'rgb(241, 239, 236)');
   if (width >= 1024) {
-    await page.evaluate(() => window.scrollTo(0, 400));
+    await proceed
+      .locator('../..')
+      .evaluate((sidebar) =>
+        window.scrollBy(0, Math.max(0, sidebar.getBoundingClientRect().top - 96) + 10),
+      );
     await expect
       .poll(async () => (await proceed.locator('../..').boundingBox())!.y)
       .toBeCloseTo(96, 0);

@@ -174,4 +174,21 @@ describe('StorefrontHeader', () => {
     );
     expect(screen.getByRole('button', { name: 'بستن منوی موبایل' })).toBeInTheDocument();
   });
+
+  it('uses separate gift entry links and hides them when the finder is disabled', () => {
+    const { rerender } = render(<StorefrontHeader giftFinderEnabled />);
+    const desktop = screen.getByRole('navigation', { name: 'پیمایش اصلی' });
+    expect(within(desktop).getByRole('link', { name: 'انتخاب هدیه' })).toHaveAttribute(
+      'href',
+      '/gift-finder?gift_source=desktop-menu',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'باز کردن منوی موبایل' }));
+    const mobile = screen.getByRole('navigation', { name: 'منوی موبایل' });
+    expect(within(mobile).getByRole('link', { name: 'انتخاب هدیه' })).toHaveAttribute(
+      'href',
+      '/gift-finder?gift_source=mobile-menu',
+    );
+    rerender(<StorefrontHeader giftFinderEnabled={false} />);
+    expect(screen.queryByRole('link', { name: 'انتخاب هدیه' })).not.toBeInTheDocument();
+  });
 });

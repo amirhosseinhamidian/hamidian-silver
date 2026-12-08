@@ -36,10 +36,16 @@ it('allows an optional gift collection on the gift finder destination', () => {
   expect(parseCampaignDestination(origin, '/gift-finder?collection=nowruz').href).toBe(
     `${origin}/gift-finder?collection=nowruz`,
   );
+  expect(
+    parseCampaignDestination(origin, '/gift-finder?collection=nowruz&preset=mother').href,
+  ).toBe(`${origin}/gift-finder?collection=nowruz&preset=mother`);
   for (const destination of [
     '/gift-finder?collection=nowruz&collection=other',
     '/gift-finder?collection=%2Fproducts',
     '/gift-finder?category=rings',
+    '/gift-finder?preset=mother&preset=father',
+    '/gift-finder?preset=%2Fproducts',
+    `/gift-finder?preset=${'a'.repeat(49)}`,
     '/products?collection=nowruz',
   ]) {
     expect(() => parseCampaignDestination(origin, destination)).toThrow();

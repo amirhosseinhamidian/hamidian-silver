@@ -8,6 +8,7 @@ import {
 } from '@/lib/analytics/analytics-consent';
 import { rememberAttributionVisit } from '@/lib/analytics/session-attribution';
 import { resolveStorefrontSeoRoutePolicy } from '@/lib/seo/route-policy';
+import { giftFinderPath } from '@/lib/catalog/gift-finder';
 
 export function AttributionLanding() {
   const pathname = usePathname();
@@ -26,7 +27,8 @@ export function AttributionLanding() {
     if (initialUrl.current !== current) leftInitialUrl.current = true;
     if (consent === null) return;
     const { reason } = resolveStorefrontSeoRoutePolicy(pathname);
-    if (reason !== 'public-page' && reason !== 'catalog-page') return;
+    if (pathname !== giftFinderPath && reason !== 'public-page' && reason !== 'catalog-page')
+      return;
     rememberAttributionVisit(
       new URLSearchParams(search),
       leftInitialUrl.current ? '' : document.referrer,
