@@ -3,8 +3,7 @@
 import Image from 'next/image';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FiArrowLeft } from 'react-icons/fi';
-import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import {
   giftOccasionOptions,
   giftStyleOptions,
@@ -24,6 +23,13 @@ import {
   type GiftBudgetDraft,
 } from './gift-finder-budget';
 import {
+  GiftFinderResultsView,
+  type GiftResultData,
+  type GiftResultQuery,
+  type GiftResultSearch,
+  type GiftResultSort,
+} from './gift-finder-results';
+import {
   GiftChoicesSummary,
   GiftOptionGrid,
   GiftStepProgress,
@@ -36,9 +42,28 @@ const noCategory = 'هنوز نمی‌دانم، همه را پیشنهاد بد
 const noStyle = 'مطمئن نیستم، همهٔ سبک‌ها را پیشنهاد بده';
 const noBudget = 'بودجه مشخصی ندارم';
 
-type Search =
-  | { status: 'loading' | 'invalid' | 'disabled' | 'error'; page: number }
-  | { status: 'ready'; page: number; result: GiftFinderResults };
+type SavedResults = {
+  url: string;
+  choices: GiftFinderChoices;
+  budgetChoice?: GiftBudgetChoice;
+  draft: GiftBudgetDraft;
+  budgetExpanded: boolean;
+  data: GiftResultData;
+  scroll: number;
+};
+
+let lastProductVisit: SavedResults | undefined;
+
+function saveResultsForBack(saved: SavedResults) {
+  lastProductVisit = saved;
+  const historyState = window.history.state;
+  try {
+    window.history.replaceState({ ...historyState, giftFinderReturn: saved }, '');
+  } catch {
+    // Keep an in-memory copy if a long list exceeds the browser's history-state limit.
+    window.history.replaceState({ ...historyState, giftFinderReturn: true }, '');
+  }
+}
 
 function toggleChoice(values: readonly string[] = [], choice: string | null): string[] {
   if (choice === null) return [];
@@ -68,25 +93,58 @@ export function GiftFinderWizard({
   const [draft, setDraft] = useState<GiftBudgetDraft>(emptyGiftBudget);
   const [budgetExpanded, setBudgetExpanded] = useState(false);
   const [budgetError, setBudgetError] = useState(false);
-  const [search, setSearch] = useState<Search>();
-  const request = useRef<AbortController | null>(null);
+  const [search, setSearch] = useState<GiftResultSearch>({});
+  const request = useRef<{ controller: AbortController; query: GiftResultQuery } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
+  const editTarget = useRef<GiftSummaryItem['target']>(undefined);
+  const restoredScroll = useRef<number | null>(null);
   const band = typeof budgetChoice === 'number' ? budgetBands[budgetChoice] : undefined;
   const custom = budgetChoice === 'custom' ? giftBudgetBounds(draft) : undefined;
   const minimumBudget = band?.minToman ?? custom?.minimum ?? undefined;
   const maximumBudget = band?.maxToman ?? custom?.maximum ?? undefined;
-  const result = search?.status === 'ready' ? search.result : null;
-
-  useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (previousStep.current !== step) heading.current?.focus();
+    const savedState = window.history.state?.giftFinderReturn as SavedResults | true | undefined;
+    const saved = savedState === true ? lastProductVisit : savedState;
+    if (!saved || saved.url !== window.location.href) return;
+    const frame = window.requestAnimationFrame(() => {
+      restoredScroll.current = saved.scroll;
+      setChoices(saved.choices);
+      setBudgetChoice(saved.budgetChoice);
+      setDraft(saved.draft);
+      setBudgetExpanded(saved.budgetExpanded);
+      setSearch({ data: saved.data });
+      setReached(2);
+      setStep(3);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => () => request.current?.controller.abort(), []);
+  useEffect(() => {
+    if (previousStep.current === step) return;
     previousStep.current = step;
+    const scroll = restoredScroll.current;
+    if (scroll !== null) {
+      restoredScroll.current = null;
+      heading.current?.focus({ preventScroll: true });
+      const frame = window.requestAnimationFrame(() =>
+        window.scrollTo({ top: scroll, behavior: 'instant' }),
+      );
+      return () => window.cancelAnimationFrame(frame);
+    }
+    const target = editTarget.current;
+    editTarget.current = undefined;
+    (target ? document.getElementById(`gift-${target}-choices`) : heading.current)?.focus();
   }, [step]);
 
-  function edit(next: number) {
-    request.current?.abort();
-    setSearch(undefined);
+  function edit(next: number, target?: GiftSummaryItem['target']) {
+    request.current?.controller.abort();
+    request.current = null;
+    setSearch({});
+    if (step === 3 && window.history.state?.giftFinderReturn) {
+      window.history.replaceState({ ...window.history.state, giftFinderReturn: null }, '');
+    }
+    editTarget.current = target;
     setReached((visited) => Math.max(visited, next));
     setStep(next);
     setBudgetError(false);
@@ -133,18 +191,19 @@ export function GiftFinderWizard({
     });
   }
 
-  async function find(page: number) {
+  async function find(query: GiftResultQuery) {
     if (custom && !custom.valid) {
       edit(1);
       setBudgetExpanded(true);
       setBudgetError(true);
       return;
     }
-    request.current?.abort();
+    const { page, sort } = query;
+    if (request.current?.query.page === page && request.current.query.sort === sort) return;
+    request.current?.controller.abort();
     const controller = new AbortController();
-    request.current = controller;
-    if (step === 3) heading.current?.focus();
-    setSearch({ status: 'loading', page });
+    request.current = { controller, query };
+    setSearch(({ data }) => ({ data, pending: query }));
     setStep(3);
     try {
       const response = await fetch('/api/catalog/gift-finder', {
@@ -158,20 +217,68 @@ export function GiftFinderWizard({
           budget: maximumBudget,
           minBudget: minimumBudget,
           page,
+          sort,
         }),
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       if (response.status === 400 || response.status === 404) {
-        setSearch({ status: response.status === 400 ? 'invalid' : 'disabled', page });
+        setSearch({
+          failure: { kind: response.status === 400 ? 'invalid' : 'disabled', query },
+        });
         return;
       }
       if (!response.ok) throw new Error('Gift finder results unavailable.');
       const next = (await response.json()) as GiftFinderResults;
-      if (!controller.signal.aborted) setSearch({ status: 'ready', page, result: next });
+      if (controller.signal.aborted) return;
+      setSearch(({ data }) => {
+        const previous = page > 1 && data?.sort === sort ? data.result.items : [];
+        const items = new Map(previous.map((product) => [product.id, product]));
+        for (const product of next.items)
+          if (!items.has(product.id)) items.set(product.id, product);
+        return { data: { sort, result: { ...next, items: [...items.values()] } } };
+      });
     } catch {
-      if (!controller.signal.aborted) setSearch({ status: 'error', page });
+      if (!controller.signal.aborted) {
+        setSearch(({ data }) => ({ data, failure: { kind: 'error', query } }));
+      }
+    } finally {
+      if (request.current?.controller === controller) request.current = null;
     }
+  }
+
+  function changeSort(sort: GiftResultSort) {
+    if (sort === search.data?.sort) {
+      request.current?.controller.abort();
+      request.current = null;
+      setSearch({ data: search.data });
+      return;
+    }
+    void find({ page: 1, sort });
+  }
+
+  function editBudget(suggested?: number) {
+    if (suggested !== undefined) {
+      changeDraft({
+        minimum: minimumBudget === undefined ? '' : giftBudgetNumber.format(minimumBudget),
+        maximum: giftBudgetNumber.format(suggested),
+      });
+    }
+    edit(1);
+    if (suggested !== undefined) setBudgetExpanded(true);
+  }
+
+  function rememberProductVisit() {
+    if (!search.data) return;
+    saveResultsForBack({
+      url: window.location.href,
+      choices,
+      budgetChoice,
+      draft,
+      budgetExpanded,
+      data: search.data,
+      scroll: window.scrollY,
+    });
   }
 
   function advance(event: FormEvent<HTMLFormElement>) {
@@ -182,7 +289,7 @@ export function GiftFinderWizard({
       return;
     }
     if (step < 2) edit(step + 1);
-    else void find(1);
+    else void find({ page: 1, sort: 'relevance' });
   }
 
   const budgetLabel =
@@ -194,6 +301,13 @@ export function GiftFinderWizard({
         : minimumBudget === undefined
           ? `تا ${formatTomanPrice(maximumBudget)}`
           : `${giftBudgetNumber.format(minimumBudget)} تا ${formatTomanPrice(maximumBudget)}`);
+  const selectedCategories = options.category.filter(({ value }) =>
+    choices.categories?.includes(value),
+  );
+  const categoryLabels = selectedCategories.map(({ label }) => label);
+  const styleLabels = options.style
+    .filter(({ value }) => choices.styles?.includes(value))
+    .map(({ label }) => label);
   const summary: GiftSummaryItem[] = [
     {
       title: 'گیرندهٔ هدیه',
@@ -210,34 +324,40 @@ export function GiftFinderWizard({
           ? noPreference
           : options.occasion.find(({ value }) => value === choices.occasion)?.label,
       step: 0,
+      target: 'occasion',
     },
     { title: 'بودجه', value: budgetLabel, step: 1 },
     {
       title: 'نوع هدیه',
       value:
-        choices.categories?.length === 0
-          ? 'همهٔ دسته‌ها'
-          : options.category
-              .filter(({ value }) => choices.categories?.includes(value))
-              .map(({ label }) => label)
-              .join('، ') || undefined,
+        choices.categories?.length === 0 ? 'همهٔ دسته‌ها' : categoryLabels.join('، ') || undefined,
+      values: categoryLabels,
       step: 2,
     },
     {
       title: 'سبک',
-      value:
-        choices.styles?.length === 0
-          ? 'همهٔ سبک‌ها'
-          : options.style
-              .filter(({ value }) => choices.styles?.includes(value))
-              .map(({ label }) => label)
-              .join('، ') || undefined,
+      value: choices.styles?.length === 0 ? 'همهٔ سبک‌ها' : styleLabels.join('، ') || undefined,
+      values: styleLabels,
       step: 2,
+      target: 'style',
     },
   ];
-  const selectedCategories = options.category.filter(({ value }) =>
-    choices.categories?.includes(value),
-  );
+  if (step === 3) {
+    return (
+      <GiftFinderResultsView
+        heading={heading}
+        summary={summary}
+        search={search}
+        hasBudget={minimumBudget !== undefined || maximumBudget !== undefined}
+        onEdit={edit}
+        onReset={reset}
+        onBudget={editBudget}
+        onSort={changeSort}
+        onRequest={(query) => void find(query)}
+        onProduct={rememberProductVisit}
+      />
+    );
+  }
   const watchesOnly =
     selectedCategories.length > 0 && selectedCategories.every(({ watchCategory }) => watchCategory);
   const watchImage = selectedCategories.find(
@@ -293,236 +413,135 @@ export function GiftFinderWizard({
           )}
         </div>
       </header>
-      {step < 3 ? (
-        <form
-          noValidate
-          onSubmit={advance}
-          className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-8"
-        >
-          <div className="min-w-0 space-y-3">
-            <GiftStepProgress step={step} reached={reached} onEdit={edit} />
-            {step > 0 && (
-              <div className="lg:hidden">
-                <GiftChoicesSummary items={summary} onEdit={edit} onReset={reset} />
-              </div>
-            )}
-            <div>
-              <h2
-                id="gift-step-title"
-                ref={heading}
-                tabIndex={-1}
-                className="mb-3 scroll-mt-24 text-xl font-bold leading-8 sm:text-2xl"
-              >
-                {stepTitles[step]}
-              </h2>
-              {step === 0 ? (
-                <div className="grid gap-5">
-                  <GiftOptionGrid
-                    title="گیرندهٔ هدیه"
-                    options={options.recipient}
-                    selected={singleSelection(choices.recipient)}
-                    onChoice={(value) =>
-                      setChoices((previous) => ({ ...previous, recipient: value }))
-                    }
-                    noPreference={noPreference}
-                    kind="recipient"
-                    hideLegend
-                  />
-                  <div className="border-t border-[var(--sf-color-border)] pt-4">
-                    <GiftOptionGrid
-                      title="به چه مناسبتی؟"
-                      options={giftOccasionOptions(options.occasion, priorities, choices.recipient)}
-                      selected={singleSelection(choices.occasion)}
-                      onChoice={(value) =>
-                        setChoices((previous) => ({ ...previous, occasion: value }))
-                      }
-                      noPreference={noPreference}
-                      kind="occasion"
-                      limit={10}
-                      moreLabel="مشاهدهٔ مناسبت‌های بیشتر"
-                    />
-                  </div>
-                </div>
-              ) : step === 1 ? (
-                <GiftFinderBudget
-                  bands={budgetBands}
-                  choice={budgetChoice}
-                  draft={draft}
-                  expanded={budgetExpanded}
-                  showError={budgetError}
-                  onChoose={chooseBudget}
-                  onToggle={() => setBudgetExpanded((expanded) => !expanded)}
-                  onDraft={changeDraft}
-                />
-              ) : (
-                <div className="grid gap-5">
-                  <GiftOptionGrid
-                    title="چه نوع هدیه‌ای را ترجیح می‌دهید؟"
-                    hint="می‌توانید یک یا چند گزینه انتخاب کنید."
-                    options={options.category}
-                    selected={choices.categories}
-                    onChoice={chooseCategory}
-                    noPreference={noCategory}
-                    kind="image"
-                    limit={8}
-                    multiple
-                  />
-                  <div className="border-t border-[var(--sf-color-border)] pt-4">
-                    <GiftOptionGrid
-                      title="چه سبکی را بیشتر می‌پسندید؟"
-                      options={availableStyles}
-                      selected={choices.styles}
-                      onChoice={(value) =>
-                        setChoices((previous) => ({
-                          ...previous,
-                          styles: toggleChoice(previous.styles, value),
-                        }))
-                      }
-                      noPreference={noStyle}
-                      kind="image"
-                      limit={8}
-                      multiple
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="sticky bottom-0 z-30 -mx-4 min-w-0 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:top-24 lg:bottom-auto lg:mx-0 lg:space-y-3 lg:border-t-0 lg:p-0">
-            <div className="hidden lg:block">
+      <form
+        noValidate
+        onSubmit={advance}
+        className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-8"
+      >
+        <div className="min-w-0 space-y-3">
+          <GiftStepProgress step={step} reached={reached} onEdit={edit} />
+          {step > 0 && (
+            <div className="lg:hidden">
               <GiftChoicesSummary items={summary} onEdit={edit} onReset={reset} />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {step > 0 && (
-                <Button variant="outline" onClick={() => edit(step - 1)}>
-                  بازگشت
-                </Button>
-              )}
-              {step === 0 && (
-                <Button
-                  variant="ghost"
-                  className="order-1 basis-full text-[var(--sf-color-muted)] lg:order-none lg:basis-auto"
-                  aria-label="عبور از این مرحله"
-                  onClick={skipRecipient}
-                >
-                  عبور
-                </Button>
-              )}
-              <Button type="submit" className="min-w-0 flex-1">
-                {step < 2 ? 'ادامه' : 'دیدن پیشنهادها'}
-                {step > 0 && <FiArrowLeft aria-hidden="true" />}
-              </Button>
-            </div>
-          </div>
-        </form>
-      ) : (
-        <>
-          <section
-            aria-labelledby="gift-step-title"
-            className="space-y-4 rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] p-4 sm:p-6"
-          >
+          )}
+          <div>
             <h2
               id="gift-step-title"
               ref={heading}
               tabIndex={-1}
-              className="scroll-mt-24 text-xl font-bold"
+              className="mb-3 scroll-mt-24 text-xl font-bold leading-8 sm:text-2xl"
             >
-              پیشنهادهای هدیه
+              {stepTitles[step]}
             </h2>
-            <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              {summary.map(
-                ({ title, value }) =>
-                  value && (
-                    <div key={title}>
-                      <dt className="text-xs text-[var(--sf-color-muted)]">{title}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ),
-              )}
-            </dl>
-            {search?.status === 'loading' && <p role="status">در حال بررسی قیمت و موجودی…</p>}
-            {search?.status === 'invalid' && (
-              <p role="alert">یکی از انتخاب‌ها دیگر معتبر نیست. ترجیحات را بررسی کنید.</p>
-            )}
-            {search?.status === 'disabled' && (
-              <p role="status">راهنمای انتخاب هدیه در حال حاضر در دسترس نیست.</p>
-            )}
-            {search?.status === 'error' && (
-              <div className="space-y-3">
-                <p role="alert">دریافت پیشنهادها انجام نشد.</p>
-                <Button variant="outline" onClick={() => void find(search.page)}>
-                  تلاش دوباره
-                </Button>
+            {step === 0 ? (
+              <div className="grid gap-5">
+                <GiftOptionGrid
+                  title="گیرندهٔ هدیه"
+                  options={options.recipient}
+                  selected={singleSelection(choices.recipient)}
+                  onChoice={(value) =>
+                    setChoices((previous) => ({ ...previous, recipient: value }))
+                  }
+                  noPreference={noPreference}
+                  kind="recipient"
+                  hideLegend
+                />
+                <div
+                  id="gift-occasion-choices"
+                  tabIndex={-1}
+                  className="scroll-mt-24 border-t border-[var(--sf-color-border)] pt-4"
+                >
+                  <GiftOptionGrid
+                    title="به چه مناسبتی؟"
+                    options={giftOccasionOptions(options.occasion, priorities, choices.recipient)}
+                    selected={singleSelection(choices.occasion)}
+                    onChoice={(value) =>
+                      setChoices((previous) => ({ ...previous, occasion: value }))
+                    }
+                    noPreference={noPreference}
+                    kind="occasion"
+                    limit={10}
+                    moreLabel="مشاهدهٔ مناسبت‌های بیشتر"
+                  />
+                </div>
+              </div>
+            ) : step === 1 ? (
+              <GiftFinderBudget
+                bands={budgetBands}
+                choice={budgetChoice}
+                draft={draft}
+                expanded={budgetExpanded}
+                showError={budgetError}
+                onChoose={chooseBudget}
+                onToggle={() => setBudgetExpanded((expanded) => !expanded)}
+                onDraft={changeDraft}
+              />
+            ) : (
+              <div className="grid gap-5">
+                <GiftOptionGrid
+                  title="چه نوع هدیه‌ای را ترجیح می‌دهید؟"
+                  hint="می‌توانید یک یا چند گزینه انتخاب کنید."
+                  options={options.category}
+                  selected={choices.categories}
+                  onChoice={chooseCategory}
+                  noPreference={noCategory}
+                  kind="image"
+                  limit={8}
+                  multiple
+                />
+                <div
+                  id="gift-style-choices"
+                  tabIndex={-1}
+                  className="scroll-mt-24 border-t border-[var(--sf-color-border)] pt-4"
+                >
+                  <GiftOptionGrid
+                    title="چه سبکی را بیشتر می‌پسندید؟"
+                    options={availableStyles}
+                    selected={choices.styles}
+                    onChoice={(value) =>
+                      setChoices((previous) => ({
+                        ...previous,
+                        styles: toggleChoice(previous.styles, value),
+                      }))
+                    }
+                    noPreference={noStyle}
+                    kind="image"
+                    limit={8}
+                    multiple
+                  />
+                </div>
               </div>
             )}
-            {result?.items.length === 0 && (
-              <p role="status" className="text-sm leading-7">
-                {result.suggestedBudget
-                  ? `در این بودجه گزینه‌ای پیدا نشد. کمترین قیمتِ موجود بالاتر از سقف بودجه ${formatTomanPrice(result.suggestedBudget)} است.`
-                  : 'در محدودهٔ انتخابی محصول قابل خریدی پیدا نشد. می‌توانید بودجه یا نوع محصول را تغییر دهید.'}
-              </p>
+          </div>
+        </div>
+        <div className="sticky bottom-0 z-30 -mx-4 min-w-0 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:top-24 lg:bottom-auto lg:mx-0 lg:space-y-3 lg:border-t-0 lg:p-0">
+          <div className="hidden lg:block">
+            <GiftChoicesSummary items={summary} onEdit={edit} onReset={reset} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {step > 0 && (
+              <Button variant="outline" onClick={() => edit(step - 1)}>
+                بازگشت
+              </Button>
             )}
-            <div className="flex flex-wrap gap-2">
+            {step === 0 && (
               <Button
-                variant="outline"
-                onClick={() => {
-                  if (result?.suggestedBudget) {
-                    changeDraft({
-                      minimum:
-                        minimumBudget === undefined ? '' : giftBudgetNumber.format(minimumBudget),
-                      maximum: giftBudgetNumber.format(result.suggestedBudget),
-                    });
-                    setBudgetExpanded(true);
-                  }
-                  edit(1);
-                }}
+                variant="ghost"
+                className="order-1 basis-full text-[var(--sf-color-muted)] lg:order-none lg:basis-auto"
+                aria-label="عبور از این مرحله"
+                onClick={skipRecipient}
               >
-                {result?.suggestedBudget ? 'افزایش بودجه' : 'تغییر بودجه'}
+                عبور
               </Button>
-              {result?.items.length === 0 && Boolean(choices.categories?.length) && (
-                <Button variant="outline" onClick={() => edit(2)}>
-                  تغییر نوع محصول
-                </Button>
-              )}
-              <Button variant="outline" onClick={() => edit(0)}>
-                تغییر ترجیحات
-              </Button>
-            </div>
-          </section>
-          {!!result?.items.length && (
-            <ul
-              aria-label="محصولات پیشنهادی"
-              className="grid grid-cols-2 gap-x-2 gap-y-6 md:grid-cols-3 lg:grid-cols-4"
-            >
-              {result.items.map((product) => (
-                <CatalogProductCard
-                  key={product.id}
-                  product={product}
-                  budgetVariantId={product.matchedVariantId}
-                  showBudgetMatch={Boolean(minimumBudget || maximumBudget)}
-                />
-              ))}
-            </ul>
-          )}
-          {search?.status === 'ready' && (search.page > 1 || search.result.totalPages > 1) && (
-            <nav aria-label="صفحه‌بندی پیشنهادها" className="flex flex-wrap gap-2">
-              {search.page > 1 && (
-                <Button variant="outline" onClick={() => void find(search.page - 1)}>
-                  صفحهٔ قبل
-                </Button>
-              )}
-              {search.page < search.result.totalPages && (
-                <Button variant="outline" onClick={() => void find(search.page + 1)}>
-                  صفحهٔ بعد
-                </Button>
-              )}
-            </nav>
-          )}
-          <ButtonLink href="/products" variant="text">
-            مشاهدهٔ همهٔ محصولات
-          </ButtonLink>
-        </>
-      )}
+            )}
+            <Button type="submit" className="min-w-0 flex-1">
+              {step < 2 ? 'ادامه' : 'دیدن پیشنهادها'}
+              {step > 0 && <FiArrowLeft aria-hidden="true" />}
+            </Button>
+          </div>
+        </div>
+      </form>
     </div>
   );
 }

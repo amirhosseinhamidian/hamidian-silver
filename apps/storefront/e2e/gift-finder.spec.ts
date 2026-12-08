@@ -44,6 +44,9 @@ test('finds available gifts within budget and preserves preferences when editing
   await expect(page.getByRole('status').filter({ hasText: 'کمترین قیمتِ موجود' })).toContainText(
     /۸۰۰.۰۰۰ تومان/,
   );
+  await expect(page.getByRole('button', { name: 'تغییر نوع هدیه' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تغییر سبک' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'محصولات پیشنهادی' })).toHaveCount(0);
   await page.getByRole('button', { name: 'افزایش بودجه' }).click();
   await expect(maximum).toHaveValue('۸۰۰٬۰۰۰');
   await page.getByRole('button', { name: 'ادامه' }).click();
@@ -52,13 +55,18 @@ test('finds available gifts within budget and preserves preferences when editing
   await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
   const products = page.getByRole('list', { name: 'محصولات پیشنهادی' });
   await expect(products.getByRole('listitem')).toHaveCount(1);
-  await expect(products.getByText(/واریانت موجود در بودجه از ۸۰۰.۰۰۰ تومان/)).toBeVisible();
-  await expect(products.getByRole('link', { name: 'مشاهده و خرید' })).toHaveAttribute(
+  await expect(page.getByRole('heading', { name: 'انتخاب‌های اقتصادی‌تر' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'مشاهدهٔ همهٔ پیشنهادها' })).toHaveCount(0);
+  await expect(products.getByText(/قیمت تنوع منطبق با بودجه ۸۰۰.۰۰۰ تومان/)).toBeVisible();
+  await expect(products.getByRole('link').last()).toHaveAttribute(
     'href',
     /^\/products\/silver-ring\?giftVariant=[a-f0-9-]+$/,
   );
   await expectNoHorizontalOverflow(page);
-  await page.getByRole('button', { name: 'تغییر ترجیحات' }).click();
+  await page
+    .getByRole('region', { name: 'انتخاب‌های شما' })
+    .getByRole('button', { name: 'ویرایش انتخاب‌ها' })
+    .click();
   await expect(occasion).toHaveAttribute('aria-pressed', 'true');
   await expect(recipient).toHaveAttribute('aria-pressed', 'true');
   await expect(products).toHaveCount(0);
@@ -72,7 +80,7 @@ test('allows submitting without a budget and follows the exact gift variant link
   await page.getByRole('button', { name: 'ادامه' }).click();
   await page.getByRole('button', { name: 'ادامه' }).click();
   await page.getByRole('button', { name: 'دیدن پیشنهادها' }).click();
-  const purchase = page.getByRole('link', { name: 'مشاهده و خرید' });
+  const purchase = page.getByRole('list', { name: 'محصولات پیشنهادی' }).getByRole('link').last();
   await purchase.focus();
   await purchase.press('Enter');
   await expect(page).toHaveURL(/\/products\/silver-ring\?giftVariant=/);

@@ -143,6 +143,26 @@ describe('CatalogProductCard', () => {
     );
   });
 
+  it('distinguishes the matched gift price and shows evidence on the shared card', () => {
+    render(
+      <CatalogProductCard
+        variant="gift"
+        product={{ ...product, defaultSalePriceToman: 1_200_000 }}
+        budgetVariantId="matched"
+        giftReason="سبک مینیمال"
+      />,
+    );
+
+    expect(screen.getByText(formatTomanPrice(1_200_000))).toBeInTheDocument();
+    expect(screen.getByText(`قیمت تنوع پیشنهادی ${formatTomanPrice(800_000)}`)).toBeInTheDocument();
+    expect(screen.getByText('سبک مینیمال')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: product.name }).closest('a')).toHaveAttribute(
+      'href',
+      '/products/silver-ring?giftVariant=matched',
+    );
+    expect(screen.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها' })).toBeVisible();
+  });
+
   it('offers a card wishlist action with the current product snapshot', () => {
     render(<CatalogProductCard product={product} />);
 

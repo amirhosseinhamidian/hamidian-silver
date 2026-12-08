@@ -8,7 +8,7 @@ import { CatalogWishlistButton } from '@/components/wishlist/catalog-wishlist-bu
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import type { PublicCatalogProductSummary } from '@/lib/catalog/public-catalog';
 
-export type CatalogProductCardVariant = 'default' | 'festival';
+export type CatalogProductCardVariant = 'default' | 'festival' | 'gift';
 
 type CatalogProductCardProps = Readonly<{
   product: PublicCatalogProductSummary;
@@ -20,6 +20,7 @@ type CatalogProductCardProps = Readonly<{
   recommendationId?: string;
   showBudgetMatch?: boolean;
   budgetVariantId?: string;
+  giftReason?: string;
   variant?: CatalogProductCardVariant;
   preview?: boolean;
 }>;
@@ -34,9 +35,12 @@ export function CatalogProductCard({
   recommendationId,
   showBudgetMatch = false,
   budgetVariantId,
+  giftReason,
   variant = 'default',
   preview = false,
 }: CatalogProductCardProps) {
+  const gift = variant === 'gift';
+  const ProductHeading = gift ? 'h3' : 'h2';
   const productPath = `/products/${product.slug}`;
   const productHref = budgetVariantId
     ? `${productPath}?${new URLSearchParams({ giftVariant: budgetVariantId })}`
@@ -63,12 +67,13 @@ export function CatalogProductCard({
     <li
       className="sf-catalog-card group flex min-w-0 flex-col p-1 sm:p-2"
       data-festival-card={variant === 'festival' ? '' : undefined}
+      data-gift-card={gift ? '' : undefined}
       data-recommendation={recommendationId}
     >
       <div className="relative">
         <Link
           href={productHref}
-          prefetch={preview ? false : undefined}
+          prefetch={preview || gift ? false : undefined}
           onClick={onSelect}
           className="
             sf-catalog-card__media relative block aspect-square overflow-hidden
@@ -84,7 +89,13 @@ export function CatalogProductCard({
             fetchPriority={preloadImage ? 'high' : undefined}
           />
           {badge ? (
-            <span className="absolute left-2 top-2 bg-[var(--sf-color-ink)] px-1.5 py-0.5 text-[0.625rem] text-white sm:left-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-xs">
+            <span
+              className={
+                gift
+                  ? 'absolute start-2 top-2 rounded-full bg-[var(--sf-color-canvas)] px-2 py-1 text-[0.625rem] font-semibold text-[var(--sf-color-ink)] sm:start-3 sm:top-3 sm:text-xs'
+                  : 'absolute left-2 top-2 bg-[var(--sf-color-ink)] px-1.5 py-0.5 text-[0.625rem] text-white sm:left-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-xs'
+              }
+            >
               {badge}
             </span>
           ) : null}
@@ -111,16 +122,16 @@ export function CatalogProductCard({
 
         <Link
           href={productHref}
-          prefetch={preview ? false : undefined}
+          prefetch={preview || gift ? false : undefined}
           className="mt-2 block"
           onClick={onSelect}
         >
-          <h2 className="text-xs font-medium leading-5 sm:text-base sm:leading-6">
+          <ProductHeading className="text-xs font-medium leading-5 sm:text-base sm:leading-6">
             {product.name}
-          </h2>
+          </ProductHeading>
         </Link>
 
-        {product.shortDescription ? (
+        {product.shortDescription && !gift ? (
           <p
             className="
               sf-catalog-card__description mx-auto mt-2 line-clamp-2 max-w-sm text-[0.6875rem] leading-5
@@ -131,7 +142,11 @@ export function CatalogProductCard({
           </p>
         ) : null}
 
-        <div className="mt-3 flex flex-col items-center gap-1">
+        <div
+          className={
+            gift ? 'mt-2 flex flex-col items-start gap-1' : 'mt-3 flex flex-col items-center gap-1'
+          }
+        >
           {(product.isAvailable || sale !== null) && (
             <CatalogPrice
               sale={sale}
@@ -143,13 +158,23 @@ export function CatalogProductCard({
           )}
         </div>
 
-        {(showBudgetMatch || (budgetVariantId && sale !== product.salePriceToman)) &&
+        {(gift
+          ? sale !== product.salePriceToman
+          : showBudgetMatch || (budgetVariantId && sale !== product.salePriceToman)) &&
           product.salePriceToman !== null && (
             <p className="mt-2 text-xs leading-5 text-[var(--sf-color-muted)]">
-              {showBudgetMatch ? 'واریانت موجود در بودجه از' : 'قیمت تنوع پیشنهادی'}{' '}
+              {showBudgetMatch
+                ? gift
+                  ? 'قیمت تنوع منطبق با بودجه'
+                  : 'واریانت موجود در بودجه از'
+                : 'قیمت تنوع پیشنهادی'}{' '}
               {formatTomanPrice(product.salePriceToman)}
             </p>
           )}
+
+        {giftReason && (
+          <p className="mt-2 text-xs leading-5 text-[var(--sf-color-muted)]">{giftReason}</p>
+        )}
 
         {product.campaignQuota && (
           <CampaignQuotaProgress
@@ -158,18 +183,20 @@ export function CatalogProductCard({
             showName={product.campaignQuota.campaignId !== product.campaignOffer?.campaignId}
           />
         )}
-        <div className="sf-catalog-card__action mt-auto pt-3 sm:pt-4">
-          <ButtonLink
-            href={productHref}
-            prefetch={preview ? false : undefined}
-            onClick={onSelect}
-            variant="solid"
-            size="sm"
-            className="w-full sm:min-h-11 sm:px-5 sm:text-sm"
-          >
-            {product.isAvailable ? 'مشاهده و خرید' : 'مشاهده محصول'}
-          </ButtonLink>
-        </div>
+        {!gift && (
+          <div className="sf-catalog-card__action mt-auto pt-3 sm:pt-4">
+            <ButtonLink
+              href={productHref}
+              prefetch={preview ? false : undefined}
+              onClick={onSelect}
+              variant="solid"
+              size="sm"
+              className="w-full sm:min-h-11 sm:px-5 sm:text-sm"
+            >
+              {product.isAvailable ? 'مشاهده و خرید' : 'مشاهده محصول'}
+            </ButtonLink>
+          </div>
+        )}
       </div>
     </li>
   );

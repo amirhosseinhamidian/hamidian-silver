@@ -251,7 +251,9 @@ export function GiftStepProgress({
 export type GiftSummaryItem = Readonly<{
   title: string;
   value?: string;
+  values?: readonly string[];
   step: number;
+  target?: 'occasion' | 'style';
 }>;
 
 export function GiftChoicesSummary({
