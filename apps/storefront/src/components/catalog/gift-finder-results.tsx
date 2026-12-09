@@ -97,7 +97,7 @@ export function GiftFinderResultsView({
   onBudget: (suggested?: number) => void;
   onSort: (sort: GiftResultSort) => void;
   onRequest: (query: GiftResultQuery) => void;
-  onProduct: () => void;
+  onProduct: (product: Recommendation) => void;
 }>) {
   const { data, failure, pending } = search;
   const result = data?.result;
@@ -312,7 +312,7 @@ export function GiftFinderResultsView({
                     giftReason={recommendationReason(product)}
                     budgetVariantId={product.matchedVariantId}
                     showBudgetMatch={hasBudget}
-                    onSelect={onProduct}
+                    onSelect={() => onProduct(product)}
                   />
                 ))}
               </ul>

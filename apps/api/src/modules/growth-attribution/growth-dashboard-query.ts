@@ -72,6 +72,7 @@ export function growthDashboardQuery(query: GrowthDashboardQueryDto, page: numbe
       FROM growth_funnel_events event CROSS JOIN report_period
       LEFT JOIN campaign_link_identities identity ON identity.id = event."campaignId" AND identity.campaign = event.campaign
       WHERE event."recordedAt" >= report_period.starts_at AND event."recordedAt" < report_period.ends_before
+        AND event.stage NOT LIKE 'gift_%'
         ${eventSource} ${eventMedium} ${eventCampaign} ${eventDevice} ${eventCatalog}
 
       UNION ALL

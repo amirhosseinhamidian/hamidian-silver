@@ -62,6 +62,7 @@ function categoryCards(
     const image = category?.featuredImage ?? category?.image ?? watchImage;
     return {
       ...option,
+      categoryId: option.categoryId ?? category?.id,
       watchCategory,
       ...((!option.mediaUrl || !option.mediaMimeType?.startsWith('image/')) && image?.url
         ? {
@@ -164,6 +165,7 @@ export default async function GiftFinderPage({
   const presetSlug = giftPresetSlug(query.preset);
   const preset = settings?.presets?.find(({ slug }) => slug === presetSlug);
   const source = giftEntrySource(query.gift_source);
+  const entrySource = source === 'direct' && preset ? 'quick-route' : source;
   const openPresetResults = source === 'homepage' && Boolean(preset);
   const routeKey = JSON.stringify(
     openPresetResults ? [slug, presetSlug, source] : [slug, presetSlug],
@@ -186,7 +188,7 @@ export default async function GiftFinderPage({
         <>
           <GiftFinderEntry
             key={`${source}:${preset?.slug ?? ''}`}
-            source={source === 'direct' && preset ? 'quick-route' : source}
+            source={entrySource}
             preset={preset?.slug}
           />
           <GiftFinderWizard
@@ -198,6 +200,7 @@ export default async function GiftFinderPage({
             collection={collection?.slug}
             routeKey={routeKey}
             initialPreset={preset}
+            entrySource={entrySource}
             openPresetResults={openPresetResults}
             breadcrumbs={
               <StorefrontBreadcrumbs

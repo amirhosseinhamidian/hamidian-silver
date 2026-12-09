@@ -4,6 +4,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import Link from 'next/link';
 import { FiGift, FiMenu, FiX } from 'react-icons/fi';
 import { giftEntryHref } from '@/lib/catalog/gift-finder';
+import { trackGiftEvent } from '@/lib/analytics/gift-measurement';
 
 import { CampaignNavigationItem } from '@/components/layout/campaign-navigation-item';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
@@ -36,7 +37,12 @@ export function StorefrontMobileMenu({
   giftFinderEnabled = false,
 }: StorefrontMobileMenuProps) {
   return (
-    <DialogPrimitive.Root>
+    <DialogPrimitive.Root
+      onOpenChange={(open) => {
+        if (open && giftFinderEnabled && !preview)
+          trackGiftEvent('gift_entry_view', { entrySource: 'mobile-menu' });
+      }}
+    >
       <DialogPrimitive.Trigger asChild>
         <button
           type="button"

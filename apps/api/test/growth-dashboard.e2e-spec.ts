@@ -1,4 +1,6 @@
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { type ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../src/generated/prisma/client';
 import {
@@ -13,6 +15,26 @@ import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { GrowthDashboardService } from '../src/modules/growth-attribution/growth-dashboard.service';
 import { GrowthMeasurementService } from '../src/modules/growth-attribution/growth-measurement.service';
 import { GrowthRevenueService } from '../src/modules/growth-attribution/growth-revenue.service';
+import { GiftPerformanceService } from '../src/modules/growth-attribution/gift-performance.service';
+import { GrowthAttributionController } from '../src/modules/growth-attribution/growth-attribution.controller';
+import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
+
+it('requires both settings and finance read permissions for the gift report', () => {
+  const guard = new PermissionsGuard(new Reflector());
+  const context = (permissionCodes?: string[]) =>
+    ({
+      getClass: () => GrowthAttributionController,
+      getHandler: () => GrowthAttributionController.prototype.readGiftPerformance,
+      switchToHttp: () => ({
+        getRequest: () => ({ auth: permissionCodes && { permissionCodes } }),
+      }),
+    }) as ExecutionContext;
+  expect(() => guard.canActivate(context())).toThrow(UnauthorizedException);
+  for (const permission of ['settings.read', 'finance.read']) {
+    expect(() => guard.canActivate(context([permission]))).toThrow(ForbiddenException);
+  }
+  expect(guard.canActivate(context(['settings.read', 'finance.read']))).toBe(true);
+});
 
 it('reconciles confirmed orders and dated refunds, filters reports and records campaign spend once', async () => {
   const prisma = new PrismaService(new ConfigService());
@@ -641,6 +663,154 @@ it('reconciles confirmed orders and dated refunds, filters reports and records c
           },
         });
         await expect(dashboard.read(rankQuery)).resolves.toMatchObject({ leadingChannel: null });
+        const giftReport = new GiftPerformanceService(scoped);
+        const visit = randomUUID();
+        const oldVisit = randomUUID();
+        const wrongProductVisit = randomUUID();
+        const wrongProductOrder = await order(inPeriod, inPeriod, 'mobile');
+        const gift = { version: 1, entrySource: 'homepage', preset: 'birthday' } as const;
+        const touchTime = new Date(inPeriod.getTime() - 60_000);
+        for (const [id, giftFinderVisitId] of [
+          [second.id, visit],
+          [first.id, oldVisit],
+          [pending.id, visit],
+          [wrongProductOrder.id, wrongProductVisit],
+        ]) {
+          await db.order.update({ where: { id }, data: { giftFinderVisitId } });
+        }
+        await db.order.update({
+          where: { id: second.id },
+          data: { status: OrderStatus.CANCELLED, cancelledAt: inPeriod },
+        });
+        const measure = async (
+          stage:
+            | 'gift_entry_view'
+            | 'gift_entry_click'
+            | 'gift_entry'
+            | 'gift_start'
+            | 'gift_step_view'
+            | 'gift_step_done'
+            | 'gift_results'
+            | 'gift_edit'
+            | 'select_item',
+          data: {
+            step?: 1 | 2 | 3;
+            empty?: boolean;
+            selectedProductId?: string;
+            categoryIds?: string[];
+          } = {},
+          visitId = visit,
+          when = touchTime,
+          recordedAt = when,
+        ) => {
+          const event = {
+            id: randomUUID(),
+            visitId,
+            device: 'mobile' as const,
+            stage,
+            productSlugs: stage === 'select_item' ? [product.slug] : [],
+            gift: {
+              ...gift,
+              ...data,
+              ...(stage === 'select_item' ? { list: 'gift_finder' as const } : {}),
+            },
+          };
+          await measurement.record(event);
+          await measurement.record(event);
+          await db.growthFunnelEvent.update({
+            where: { id: event.id },
+            data: { recordedAt, occurredAt: when },
+          });
+        };
+        await measure('gift_entry_view');
+        await measure('gift_entry_click');
+        await measure('gift_entry');
+        await measure('gift_start');
+        await measure('gift_step_view', { step: 1 });
+        await measure('gift_step_done', { step: 1 });
+        await measure('gift_step_view', { step: 2 });
+        await measure('gift_results', { empty: true, categoryIds: [category.id] });
+        await measure('gift_edit');
+        await measure('gift_results', { empty: false, categoryIds: [category.id] });
+        await measure(
+          'select_item',
+          { selectedProductId: product.id },
+          visit,
+          touchTime,
+          new Date(inPeriod.getTime() + 60_000),
+        );
+        await measure(
+          'select_item',
+          { selectedProductId: product.id },
+          visit,
+          touchTime,
+          new Date(inPeriod.getTime() + 60_000),
+        );
+        await measure(
+          'select_item',
+          { selectedProductId: product.id },
+          oldVisit,
+          new Date(before.getTime() - 60_000),
+        );
+        await measure('select_item', { selectedProductId: randomUUID() }, wrongProductVisit);
+        // A later cart action belongs to the measured recommendation only when product and visit match.
+        await db.growthFunnelEvent.create({
+          data: {
+            id: randomUUID(),
+            visitId: visit,
+            device: 'mobile',
+            stage: 'add_to_cart',
+            productSlugs: [product.slug],
+            recordedAt: inPeriod,
+          },
+        });
+        await expect(
+          giftReport.read({ from: period.from, to: period.from, dimension: 'category' }),
+        ).resolves.toMatchObject({
+          counts: {
+            views: 1,
+            entryClicks: 1,
+            entries: 1,
+            visits: 1,
+            startedVisits: 1,
+            resultVisits: 1,
+            emptyVisits: 1,
+            editedVisits: 1,
+            productClicks: 3,
+            productVisits: 2,
+            cartVisits: 1,
+            confirmedOrders: 2,
+            cancelledOrders: 1,
+            collectedToman: 20_000,
+          },
+          steps: [
+            { step: 1, viewed: 1, completed: 1 },
+            { step: 2, viewed: 1, completed: 0 },
+            { step: 3, viewed: 0, completed: 0 },
+          ],
+          items: [{ value: category.id, visits: 1 }],
+          total: 1,
+        });
+        await expect(
+          giftReport.read({ from: '2026-11-21', to: '2026-11-21' }),
+        ).resolves.toMatchObject({
+          counts: { confirmedOrders: 0, refundedToman: 500, netToman: -500 },
+        });
+        await expect(
+          giftReport.read({ from: period.from, to: period.from, entrySource: 'article' }),
+        ).resolves.toMatchObject({ counts: { views: 0, confirmedOrders: 0 }, items: [] });
+        await expect(
+          giftReport.read({
+            from: period.from,
+            to: period.from,
+            dimension: 'preset',
+            page: 2,
+            limit: 1,
+          }),
+        ).resolves.toMatchObject({ items: [], total: 1 });
+        await expect(giftReport.read({ from: '2026-10-01', to: '2027-02-01' })).rejects.toThrow(
+          /92 calendar days/,
+        );
         throw rollback;
       },
       { timeout: 20_000 },

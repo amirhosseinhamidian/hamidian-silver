@@ -1765,6 +1765,7 @@ model Order {
   referralCheckoutReleasedAt DateTime?               @db.Timestamptz(3)
   referralCheckoutAttribution ReferralAttribution?   @relation("ReferralCheckoutOrders", fields: [referralCheckoutAttributionId], references: [id], onDelete: Restrict)
   growthDevice          String?                       @db.VarChar(12)
+  giftFinderVisitId     String?                       @db.Uuid
   returns               OrderReturn[]
   supplierCredits       SupplierCredit[]
   costEntries           OrderCostEntry[]
@@ -1785,6 +1786,7 @@ model Order {
   @@index([reservationExpiresAt])
   @@index([returnAuthorizedByUserId])
   @@index([shippingCarrierLogoMediaIdSnapshot])
+  @@index([giftFinderVisitId, createdAt])
   @@map("orders")
 }
 
@@ -2570,9 +2572,12 @@ model GrowthFunnelEvent {
   campaign     String?  @db.VarChar(96)
   campaignId   String?  @db.VarChar(64)
   productSlugs String[] @db.VarChar(180)
+  gift         Json?
+  occurredAt   DateTime? @db.Timestamptz(3)
   recordedAt   DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([recordedAt])
+  @@index([visitId, recordedAt])
   @@map("growth_funnel_events")
 }
 

@@ -33,6 +33,7 @@ export default async function GiftFinderSettingsPage() {
           initial={(await response.json()) as components['schemas']['AdminGiftFinderSettingsDto']}
           canWrite={user.permissions.includes('settings.write')}
           canAssign={canAssign}
+          canReadPerformance={user.permissions.includes('finance.read')}
           definitions={definitions?.data ?? []}
         />
       ) : (

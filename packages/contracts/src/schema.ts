@@ -2404,6 +2404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/growth-attribution/gift-finder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GrowthAttributionController_readGiftPerformance_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/growth-attribution/measurement": {
         parameters: {
             query?: never;
@@ -8634,16 +8650,78 @@ export interface components {
             source: string;
             medium: string;
         };
+        GiftPerformanceCountsDto: {
+            views: number;
+            entryClicks: number;
+            entries: number;
+            visits: number;
+            startedVisits: number;
+            resultVisits: number;
+            emptyVisits: number;
+            editedVisits: number;
+            productClicks: number;
+            productVisits: number;
+            productViewVisits: number;
+            cartVisits: number;
+            checkoutVisits: number;
+            confirmedOrders: number;
+            cancelledOrders: number;
+            receivedReturns: number;
+            collectedToman: number;
+            refundedToman: number;
+            netToman: number;
+        };
+        GiftPerformanceStepDto: {
+            step: number;
+            viewed: number;
+            completed: number;
+        };
+        GiftPerformanceBreakdownDto: {
+            value: string;
+            visits: number;
+        };
+        GiftPerformanceDto: {
+            period: components["schemas"]["GrowthRevenuePeriodDto"];
+            counts: components["schemas"]["GiftPerformanceCountsDto"];
+            steps: components["schemas"]["GiftPerformanceStepDto"][];
+            items: components["schemas"]["GiftPerformanceBreakdownDto"][];
+            page: number;
+            limit: number;
+            total: number;
+        };
+        GiftMeasurementDto: {
+            /** @enum {number} */
+            version: 1;
+            /** @enum {string} */
+            list?: "gift_finder";
+            /** @enum {string} */
+            entrySource: "direct" | "homepage" | "desktop-menu" | "mobile-menu" | "catalog" | "empty-search" | "footer" | "article" | "quick-route";
+            /** @enum {number} */
+            step?: 1 | 2 | 3;
+            /** @enum {string} */
+            budgetBand?: "open" | "under-3m" | "3m-to-5m" | "5m-to-10m" | "over-10m";
+            /** Format: uuid */
+            selectedProductId?: string;
+            preset?: string;
+            empty?: boolean;
+            recipient?: string;
+            occasion?: string;
+            categoryIds?: string[];
+            styles?: string[];
+        };
         GrowthMeasurementDto: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             visitId: string;
+            /** Format: date-time */
+            occurredAt?: string;
             /** @enum {string} */
-            stage: "view_item_list" | "select_item" | "view_item" | "add_to_cart" | "begin_checkout";
+            stage: "view_item_list" | "select_item" | "view_item" | "add_to_cart" | "begin_checkout" | "gift_entry_view" | "gift_entry_click" | "gift_entry" | "gift_start" | "gift_step_view" | "gift_step_done" | "gift_results" | "gift_edit";
             /** @enum {string} */
             device: "desktop" | "mobile" | "tablet";
             productSlugs: string[];
+            gift?: components["schemas"]["GiftMeasurementDto"];
             source?: string;
             medium?: string;
             campaign?: string;
@@ -8919,6 +8997,11 @@ export interface components {
             /** @enum {number} */
             version: 1;
             touches: components["schemas"]["AttributionTouchDto"][];
+            /**
+             * Format: uuid
+             * @description Consented gift-finder visit, when available.
+             */
+            giftFinderVisitId?: string;
         };
         CreateOrderAddressDto: {
             recipientName: string;
@@ -15566,6 +15649,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GrowthCostDto"];
                 };
+            };
+        };
+    };
+    GrowthAttributionController_readGiftPerformance_v1: {
+        parameters: {
+            query: {
+                /** @description First included calendar day in Asia/Tehran. */
+                from: string;
+                /** @description Last included calendar day in Asia/Tehran. */
+                to: string;
+                entrySource?: "direct" | "homepage" | "desktop-menu" | "mobile-menu" | "catalog" | "empty-search" | "footer" | "article" | "quick-route";
+                device?: "desktop" | "mobile" | "tablet";
+                dimension?: "entrySource" | "preset" | "recipient" | "occasion" | "budgetBand" | "category" | "style";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftPerformanceDto"];
+                };
+            };
+            /** @description Invalid reporting period or filters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

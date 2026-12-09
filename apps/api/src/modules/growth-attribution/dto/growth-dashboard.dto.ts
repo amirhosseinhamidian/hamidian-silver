@@ -2,7 +2,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsDateString,
   IsIn,
@@ -16,7 +15,9 @@ import {
   MaxLength,
   Min,
   NotEquals,
+  ValidateNested,
 } from 'class-validator';
+import { GiftMeasurementDto, giftMeasurementStages } from './gift-measurement.dto';
 import { GrowthRevenuePeriodDto, GrowthRevenueQueryDto } from './growth-revenue.dto';
 
 export const growthDevices = ['desktop', 'mobile', 'tablet'] as const;
@@ -31,6 +32,7 @@ export const funnelStages = [
   'add_to_cart',
   'begin_checkout',
 ] as const;
+const measurementStages = [...funnelStages, ...giftMeasurementStages] as const;
 
 export class GrowthDashboardQueryDto extends GrowthRevenueQueryDto {
   @ApiPropertyOptional({ maxLength: 180 })
@@ -88,9 +90,15 @@ export class GrowthMeasurementDto {
   @IsUUID('4')
   visitId!: string;
 
-  @ApiProperty({ enum: [...funnelStages] })
-  @IsIn(funnelStages)
-  stage!: (typeof funnelStages)[number];
+  @ApiPropertyOptional({ format: 'date-time' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  @Length(24, 24)
+  occurredAt?: string;
+
+  @ApiProperty({ enum: [...measurementStages] })
+  @IsIn(measurementStages)
+  stage!: (typeof measurementStages)[number];
 
   @ApiProperty({ enum: [...growthDevices] })
   @IsIn(growthDevices)
@@ -98,12 +106,17 @@ export class GrowthMeasurementDto {
 
   @ApiProperty({ type: String, isArray: true, maxItems: 24 })
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(24)
   @IsString({ each: true })
   @Length(1, 180, { each: true })
   @Matches(slug, { each: true })
   productSlugs!: string[];
+
+  @ApiPropertyOptional({ type: () => GiftMeasurementDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => GiftMeasurementDto)
+  gift?: GiftMeasurementDto;
 
   @IsOptional()
   @IsString()

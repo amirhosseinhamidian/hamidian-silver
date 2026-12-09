@@ -7693,6 +7693,120 @@
         ]
       }
     },
+    "/api/v1/growth-attribution/gift-finder": {
+      "get": {
+        "operationId": "GrowthAttributionController_readGiftPerformance_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "First included calendar day in Asia/Tehran.",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Last included calendar day in Asia/Tehran.",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "entrySource",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "direct",
+                "homepage",
+                "desktop-menu",
+                "mobile-menu",
+                "catalog",
+                "empty-search",
+                "footer",
+                "article",
+                "quick-route"
+              ]
+            }
+          },
+          {
+            "name": "device",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "desktop",
+                "mobile",
+                "tablet"
+              ]
+            }
+          },
+          {
+            "name": "dimension",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "entrySource",
+                "preset",
+                "recipient",
+                "occasion",
+                "budgetBand",
+                "category",
+                "style"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftPerformanceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reporting period or filters."
+          }
+        },
+        "tags": [
+          "GrowthAttribution"
+        ]
+      }
+    },
     "/api/v1/growth-attribution/measurement": {
       "post": {
         "operationId": "GrowthAttributionController_measure_v1",
@@ -28276,6 +28390,254 @@
           "medium"
         ]
       },
+      "GiftPerformanceCountsDto": {
+        "type": "object",
+        "properties": {
+          "views": {
+            "type": "number"
+          },
+          "entryClicks": {
+            "type": "number"
+          },
+          "entries": {
+            "type": "number"
+          },
+          "visits": {
+            "type": "number"
+          },
+          "startedVisits": {
+            "type": "number"
+          },
+          "resultVisits": {
+            "type": "number"
+          },
+          "emptyVisits": {
+            "type": "number"
+          },
+          "editedVisits": {
+            "type": "number"
+          },
+          "productClicks": {
+            "type": "number"
+          },
+          "productVisits": {
+            "type": "number"
+          },
+          "productViewVisits": {
+            "type": "number"
+          },
+          "cartVisits": {
+            "type": "number"
+          },
+          "checkoutVisits": {
+            "type": "number"
+          },
+          "confirmedOrders": {
+            "type": "number"
+          },
+          "cancelledOrders": {
+            "type": "number"
+          },
+          "receivedReturns": {
+            "type": "number"
+          },
+          "collectedToman": {
+            "type": "number"
+          },
+          "refundedToman": {
+            "type": "number"
+          },
+          "netToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "views",
+          "entryClicks",
+          "entries",
+          "visits",
+          "startedVisits",
+          "resultVisits",
+          "emptyVisits",
+          "editedVisits",
+          "productClicks",
+          "productVisits",
+          "productViewVisits",
+          "cartVisits",
+          "checkoutVisits",
+          "confirmedOrders",
+          "cancelledOrders",
+          "receivedReturns",
+          "collectedToman",
+          "refundedToman",
+          "netToman"
+        ]
+      },
+      "GiftPerformanceStepDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "number"
+          },
+          "viewed": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "step",
+          "viewed",
+          "completed"
+        ]
+      },
+      "GiftPerformanceBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "visits": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "visits"
+        ]
+      },
+      "GiftPerformanceDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/GrowthRevenuePeriodDto"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/GiftPerformanceCountsDto"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPerformanceStepDto"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPerformanceBreakdownDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "period",
+          "counts",
+          "steps",
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "GiftMeasurementDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "enum": [
+              1
+            ],
+            "type": "number"
+          },
+          "list": {
+            "type": "string",
+            "enum": [
+              "gift_finder"
+            ]
+          },
+          "entrySource": {
+            "enum": [
+              "direct",
+              "homepage",
+              "desktop-menu",
+              "mobile-menu",
+              "catalog",
+              "empty-search",
+              "footer",
+              "article",
+              "quick-route"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "number"
+          },
+          "budgetBand": {
+            "enum": [
+              "open",
+              "under-3m",
+              "3m-to-5m",
+              "5m-to-10m",
+              "over-10m"
+            ],
+            "type": "string"
+          },
+          "selectedProductId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "preset": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "empty": {
+            "type": "boolean"
+          },
+          "recipient": {
+            "type": "string",
+            "maxLength": 74,
+            "pattern": "^(?:recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "categoryIds": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "styles": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        },
+        "required": [
+          "version",
+          "entrySource"
+        ]
+      },
       "GrowthMeasurementDto": {
         "type": "object",
         "properties": {
@@ -28287,13 +28649,27 @@
             "type": "string",
             "format": "uuid"
           },
+          "occurredAt": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "format": "date-time"
+          },
           "stage": {
             "enum": [
               "view_item_list",
               "select_item",
               "view_item",
               "add_to_cart",
-              "begin_checkout"
+              "begin_checkout",
+              "gift_entry_view",
+              "gift_entry_click",
+              "gift_entry",
+              "gift_start",
+              "gift_step_view",
+              "gift_step_done",
+              "gift_results",
+              "gift_edit"
             ],
             "type": "string"
           },
@@ -28306,7 +28682,6 @@
             "type": "string"
           },
           "productSlugs": {
-            "minItems": 1,
             "maxItems": 24,
             "type": "array",
             "items": {
@@ -28314,6 +28689,9 @@
               "maxLength": 180,
               "minLength": 1
             }
+          },
+          "gift": {
+            "$ref": "#/components/schemas/GiftMeasurementDto"
           },
           "source": {
             "type": "string",
@@ -29410,6 +29788,11 @@
             "items": {
               "$ref": "#/components/schemas/AttributionTouchDto"
             }
+          },
+          "giftFinderVisitId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Consented gift-finder visit, when available."
           }
         },
         "required": [

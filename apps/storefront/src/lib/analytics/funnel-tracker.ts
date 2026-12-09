@@ -40,7 +40,18 @@ function readSession(now: number): Session {
   return { id: window.crypto.randomUUID(), lastActivity: now, events: [] };
 }
 
-function eventId(input: FunnelEventInput, sessionId: string): string {
+function recentGiftClicks(session: Session, cutoff: number) {
+  return session.events.filter(
+    (event) =>
+      event.name === 'select_item' &&
+      event.list === 'gift_finder' &&
+      Boolean(event.gift?.selectedProductId) &&
+      Date.parse(event.occurredAt) >= cutoff,
+  );
+}
+
+function eventId(input: FunnelEventInput, session: Session): string {
+  const sessionId = session.id;
   if ('orderId' in input) {
     const recordId = input.name === 'refund_adjustment' ? input.refundId : input.orderId;
     return `v${FUNNEL_EVENT_VERSION}:${input.name}:${recordId}`;
@@ -48,12 +59,53 @@ function eventId(input: FunnelEventInput, sessionId: string): string {
   if (input.name === 'select_item' || input.name === 'add_to_cart') {
     return `v${FUNNEL_EVENT_VERSION}:${input.name}:${window.crypto.randomUUID()}`;
   }
+  if ('gift' in input && !('items' in input)) {
+    const {
+      entrySource,
+      preset,
+      step,
+      empty,
+      recipient,
+      occasion,
+      categoryIds,
+      styles,
+      budgetBand,
+    } = input.gift;
+    const selection =
+      input.name === 'gift_results'
+        ? [
+            empty,
+            recipient,
+            occasion,
+            budgetBand,
+            [...(categoryIds ?? [])].sort(),
+            [...(styles ?? [])].sort(),
+          ]
+        : step;
+    return `v${FUNNEL_EVENT_VERSION}:${sessionId}:${JSON.stringify([input.name, entrySource, preset, selection])}`;
+  }
   const items = input.items.map(({ productId, variantId, quantity }) =>
     JSON.stringify([productId, variantId, quantity]),
   );
   if (input.name === 'begin_checkout') items.sort();
   const list = 'list' in input ? input.list : '';
-  return `v${FUNNEL_EVENT_VERSION}:${sessionId}:${input.name}:${list}:${items.join(',')}`;
+  const entry =
+    'gift' in input && input.gift
+      ? `${JSON.stringify([input.gift.entrySource, input.gift.preset])}:`
+      : '';
+  if (input.name === 'view_item' || input.name === 'begin_checkout') {
+    const click = session.events.findLast(
+      (event) =>
+        event.name === 'select_item' &&
+        event.list === 'gift_finder' &&
+        input.items.some(({ productId }) =>
+          event.items.some((item) => item.productId === productId),
+        ),
+    );
+    if (click)
+      return `v${FUNNEL_EVENT_VERSION}:${sessionId}:${input.name}:${click.eventId}:${items.join(',')}`;
+  }
+  return `v${FUNNEL_EVENT_VERSION}:${sessionId}:${input.name}:${list}:${entry}${items.join(',')}`;
 }
 
 function storeEvent(input: FunnelEventInput, options: TrackOptions): boolean {
@@ -75,7 +127,7 @@ function storeEvent(input: FunnelEventInput, options: TrackOptions): boolean {
   const event: FunnelEvent = {
     ...input,
     version: FUNNEL_EVENT_VERSION,
-    eventId: eventId(input, session.id),
+    eventId: eventId(input, session),
     sessionId: session.id,
     occurredAt,
     ...(options.campaignId && CAMPAIGN_ID.test(options.campaignId)
@@ -105,7 +157,18 @@ function storeEvent(input: FunnelEventInput, options: TrackOptions): boolean {
     FUNNEL_SESSION_KEY,
     JSON.stringify({ ...session, lastActivity: now }),
   );
-  sendGrowthMeasurement(event);
+  const clicks =
+    input.name === 'begin_checkout'
+      ? recentGiftClicks(session, Math.max(consentSince, now - SESSION_IDLE_MS))
+      : [];
+  sendGrowthMeasurement(
+    event,
+    new Set(
+      clicks.flatMap((click) =>
+        'items' in click ? click.items.map(({ productId }) => productId) : [],
+      ),
+    ),
+  );
 
   if (
     input.name !== 'purchase_confirmed' ||
@@ -132,5 +195,18 @@ export async function trackFunnelEvent(input: FunnelEventInput, options: TrackOp
   } catch {
     // Storage or measurement failures must leave ordering and payment untouched.
     return false;
+  }
+}
+
+export function giftFinderVisitForOrder(): string | undefined {
+  try {
+    const consentSince = analyticsConsentSince();
+    if (consentSince === null) return undefined;
+    const now = Date.now();
+    const session = readSession(now);
+    const cutoff = Math.max(consentSince, now - SESSION_IDLE_MS);
+    return recentGiftClicks(session, cutoff).length ? session.id : undefined;
+  } catch {
+    return undefined;
   }
 }

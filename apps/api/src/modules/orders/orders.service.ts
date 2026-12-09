@@ -22,7 +22,11 @@ import { normalizeIranianMobile } from '../auth/phone-normalizer';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import { releaseCampaignQuota } from '../campaigns/campaign-quota';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
-import { attributionPolicy, buildOrderAttribution } from '../growth-attribution/attribution';
+import {
+  attributionPolicy,
+  buildOrderAttribution,
+  giftFinderVisitId,
+} from '../growth-attribution/attribution';
 import {
   createQuoteToken,
   matchesQuote,
@@ -586,6 +590,7 @@ export class OrdersService {
           customerNote,
           reservationExpiresAt,
           ...(dto.growthDevice ? { growthDevice: dto.growthDevice } : {}),
+          giftFinderVisitId: giftFinderVisitId(dto.attribution),
           ...(attribution ? { attribution: { create: attribution } } : {}),
           shippingAddress: {
             create: shippingAddress,

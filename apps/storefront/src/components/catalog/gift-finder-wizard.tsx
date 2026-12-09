@@ -2,7 +2,25 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import {
+  analyticsConsentSince,
+  subscribeToAnalyticsConsent,
+} from '@/lib/analytics/analytics-consent';
+import {
+  measuredGiftBudget,
+  trackGiftEvent,
+  trackGiftProducts,
+  type GiftEntryContext,
+} from '@/lib/analytics/gift-measurement';
 import { FiArrowLeft, FiGift } from 'react-icons/fi';
 import { StorefrontImage } from '@/components/media/storefront-image';
 import { Button } from '@/components/ui/button';
@@ -50,6 +68,7 @@ const firstResults: GiftResultQuery = { page: 1, sort: 'relevance' };
 
 type GiftBudgetBand = ManagedGiftFinder['budgetBands'][number];
 const noBudgetBands: readonly GiftBudgetBand[] = [];
+const measuredSteps = [1, 2, 3] as const;
 
 type SearchChoices = {
   choices: GiftFinderChoices;
@@ -110,6 +129,7 @@ export function GiftFinderWizard({
   routeKey = '',
   breadcrumbs,
   catalogLinks,
+  entrySource = 'direct',
 }: Readonly<{
   options: GiftFinderOptions;
   budgetBands?: readonly GiftBudgetBand[];
@@ -122,6 +142,7 @@ export function GiftFinderWizard({
   routeKey?: string;
   breadcrumbs?: ReactNode;
   catalogLinks?: ReactNode;
+  entrySource?: GiftEntryContext['entrySource'];
 }>) {
   const [step, setStep] = useState(openPresetResults ? 3 : 0);
   const [reached, setReached] = useState(openPresetResults ? 2 : 0);
@@ -147,6 +168,28 @@ export function GiftFinderWizard({
   const custom = budgetChoice === 'custom' ? giftBudgetBounds(draft) : undefined;
   const minimumBudget = band?.minToman ?? custom?.minimum ?? undefined;
   const maximumBudget = band?.maxToman ?? custom?.maximum ?? undefined;
+  const preset = initialPreset?.slug;
+  const consent = useSyncExternalStore(
+    subscribeToAnalyticsConsent,
+    analyticsConsentSince,
+    () => null,
+  );
+  useEffect(() => {
+    const visible = measuredSteps[step];
+    if (consent !== null && visible) {
+      trackGiftEvent('gift_step_view', { entrySource, preset }, { step: visible });
+    }
+  }, [consent, entrySource, preset, step]);
+
+  function start() {
+    trackGiftEvent('gift_start', { entrySource, preset });
+  }
+
+  function completeStep() {
+    const current = measuredSteps[step];
+    if (current) trackGiftEvent('gift_step_done', { entrySource, preset }, { step: current });
+  }
+
   useEffect(() => () => request.current?.controller.abort(), []);
   useEffect(() => {
     if (previousStep.current === step) return;
@@ -169,7 +212,10 @@ export function GiftFinderWizard({
     request.current?.controller.abort();
     request.current = null;
     setSearch({});
-    if (step === 3) saveSearch(openPresetResults ? { ...currentChoices, routeKey } : null);
+    if (step === 3) {
+      trackGiftEvent('gift_edit', { entrySource, preset });
+      saveSearch(openPresetResults ? { ...currentChoices, routeKey } : null);
+    }
     editTarget.current = target;
     setReached((visited) => Math.max(visited, next));
     setStep(next);
@@ -199,6 +245,8 @@ export function GiftFinderWizard({
   }
 
   function skipRecipient() {
+    start();
+    completeStep();
     setChoices((previous) => ({ ...previous, recipient: undefined, occasion: undefined }));
     edit(1);
   }
@@ -229,57 +277,89 @@ export function GiftFinderWizard({
     });
   }
 
-  const requestResults = useCallback(async (query: GiftResultQuery, input: SearchChoices) => {
-    const { page, sort } = query;
-    if (request.current?.query.page === page && request.current.query.sort === sort) return;
-    request.current?.controller.abort();
-    const controller = new AbortController();
-    request.current = { controller, query };
-    setSearch(({ data }) => ({ data, pending: query }));
-    setStep(3);
-    const { choices, band, budgetChoice, draft } = input;
-    const custom = budgetChoice === 'custom' ? giftBudgetBounds(draft) : undefined;
-    try {
-      const response = await fetch('/api/catalog/gift-finder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          recipient: choices.recipient ?? undefined,
-          occasion: choices.occasion ?? undefined,
-          categories: choices.categories,
-          styles: choices.styles,
-          budget: band?.maxToman ?? custom?.maximum ?? undefined,
-          minBudget: band?.minToman ?? custom?.minimum ?? undefined,
-          page,
-          sort,
-        }),
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      if (response.status === 400 || response.status === 404) {
-        setSearch({
-          failure: { kind: response.status === 400 ? 'invalid' : 'disabled', query },
+  const requestResults = useCallback(
+    async (query: GiftResultQuery, input: SearchChoices) => {
+      const { page, sort } = query;
+      if (request.current?.query.page === page && request.current.query.sort === sort) return;
+      request.current?.controller.abort();
+      const controller = new AbortController();
+      request.current = { controller, query };
+      setSearch(({ data }) => ({ data, pending: query }));
+      setStep(3);
+      const { choices, band, budgetChoice, draft } = input;
+      const custom = budgetChoice === 'custom' ? giftBudgetBounds(draft) : undefined;
+      const budget = band?.maxToman ?? custom?.maximum ?? undefined;
+      if (page === 1) trackGiftEvent('gift_start', { entrySource, preset });
+      try {
+        const response = await fetch('/api/catalog/gift-finder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recipient: choices.recipient ?? undefined,
+            occasion: choices.occasion ?? undefined,
+            categories: choices.categories,
+            styles: choices.styles,
+            budget,
+            minBudget: band?.minToman ?? custom?.minimum ?? undefined,
+            page,
+            sort,
+          }),
+          signal: controller.signal,
         });
-        return;
+        if (controller.signal.aborted) return;
+        if (response.status === 400 || response.status === 404) {
+          setSearch({
+            failure: { kind: response.status === 400 ? 'invalid' : 'disabled', query },
+          });
+          return;
+        }
+        if (!response.ok) throw new Error('Gift finder results unavailable.');
+        const next = (await response.json()) as GiftFinderResults;
+        if (controller.signal.aborted) return;
+        if (page === 1) {
+          const categoryIds = options.category.flatMap(({ value, categoryId }) =>
+            categoryId && choices.categories?.includes(value) ? [categoryId] : [],
+          );
+          trackGiftEvent(
+            'gift_results',
+            { entrySource, preset },
+            {
+              empty: next.items.length === 0,
+              recipient: choices.recipient ?? undefined,
+              occasion: choices.occasion ?? undefined,
+              categoryIds,
+              styles: choices.styles,
+              budgetBand: measuredGiftBudget(budget),
+            },
+          );
+        }
+        if (next.items.length) {
+          trackGiftProducts(
+            'view_item_list',
+            { entrySource, preset },
+            next.items.map((item) => ({
+              productId: item.slug,
+              variantId: item.matchedVariantId ?? undefined,
+            })),
+          );
+        }
+        setSearch(({ data }) => {
+          const previous = page > 1 && data?.sort === sort ? data.result.items : [];
+          const items = new Map(previous.map((product) => [product.id, product]));
+          for (const product of next.items)
+            if (!items.has(product.id)) items.set(product.id, product);
+          return { data: { sort, result: { ...next, items: [...items.values()] } } };
+        });
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearch(({ data }) => ({ data, failure: { kind: 'error', query } }));
+        }
+      } finally {
+        if (request.current?.controller === controller) request.current = null;
       }
-      if (!response.ok) throw new Error('Gift finder results unavailable.');
-      const next = (await response.json()) as GiftFinderResults;
-      if (controller.signal.aborted) return;
-      setSearch(({ data }) => {
-        const previous = page > 1 && data?.sort === sort ? data.result.items : [];
-        const items = new Map(previous.map((product) => [product.id, product]));
-        for (const product of next.items)
-          if (!items.has(product.id)) items.set(product.id, product);
-        return { data: { sort, result: { ...next, items: [...items.values()] } } };
-      });
-    } catch {
-      if (!controller.signal.aborted) {
-        setSearch(({ data }) => ({ data, failure: { kind: 'error', query } }));
-      }
-    } finally {
-      if (request.current?.controller === controller) request.current = null;
-    }
-  }, []);
+    },
+    [entrySource, options.category, preset],
+  );
 
   useEffect(() => {
     if (!openPresetResults && window.history.state?.giftFinderSearch?.routeKey !== routeKey) return;
@@ -373,8 +453,14 @@ export function GiftFinderWizard({
     if (suggested !== undefined) setBudgetExpanded(true);
   }
 
-  function rememberProductVisit() {
+  function rememberProductVisit(product: GiftFinderResults['items'][number]) {
     if (!search.data) return;
+    trackGiftProducts(
+      'select_item',
+      { entrySource, preset },
+      [{ productId: product.slug, variantId: product.matchedVariantId ?? undefined }],
+      product.id,
+    );
     const id = `${window.performance.timeOrigin}:${++productVisits}`;
     lastProductVisit = { id, data: search.data, scroll: window.scrollY };
     saveSearch({ ...currentChoices, routeKey, sort: search.data.sort, visitId: id });
@@ -387,6 +473,8 @@ export function GiftFinderWizard({
       setBudgetError(true);
       return;
     }
+    start();
+    completeStep();
     if (step < 2) edit(step + 1);
     else void find(firstResults);
   }
@@ -566,6 +654,10 @@ export function GiftFinderWizard({
       <form
         noValidate
         onSubmit={advance}
+        onClickCapture={(event) => {
+          if (event.target instanceof Element && event.target.closest('button')) start();
+        }}
+        onChangeCapture={start}
         className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-8"
       >
         <div className="min-w-0 space-y-3">

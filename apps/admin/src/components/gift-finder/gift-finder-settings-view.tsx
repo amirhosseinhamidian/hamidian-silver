@@ -1,6 +1,7 @@
 'use client';
 
 import type { components } from '@hamidian/contracts';
+import { GiftPerformanceView } from './gift-performance-view';
 import { useState, type FormEvent } from 'react';
 
 import { SiteMediaField } from '@/components/site-settings/site-media-field';
@@ -542,11 +543,13 @@ export function GiftFinderSettingsView({
   initial,
   canWrite,
   canAssign,
+  canReadPerformance = false,
   definitions,
 }: Readonly<{
   initial: Settings;
   canWrite: boolean;
   canAssign: boolean;
+  canReadPerformance?: boolean;
   definitions: readonly AttributeDefinition[];
 }>) {
   const [data, setData] = useState(initial);
@@ -620,66 +623,69 @@ export function GiftFinderSettingsView({
           {feedback.message}
         </Alert>
       )}
-      <form className="space-y-4" onSubmit={(event) => void save(event)}>
-        {tab === 'general' && (
-          <>
-            <section className={cardClass}>
-              <label className="flex items-center gap-2 font-semibold">
-                <input
-                  type="checkbox"
-                  checked={configuration.enabled}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    setConfiguration({ ...configuration, enabled: event.target.checked })
-                  }
-                />
-                فعال بودن راهنمای انتخاب هدیه
-              </label>
-              <ButtonLink variant="outline" size="sm" href="/settings">
-                تنظیمات صفحهٔ اصلی
-              </ButtonLink>
-            </section>
-            <BudgetEditor bands={drafts} update={setDrafts} disabled={disabled} />
-          </>
-        )}
-        {tab === 'options' && (
-          <OptionEditor
-            available={data.availableOptions}
-            options={configuration.options}
-            update={(options) => setConfiguration({ ...configuration, options })}
-            disabled={disabled}
-            onUploadChange={setUploadPending}
-          />
-        )}
-        {tab === 'ranking' && (
-          <PriorityEditor
-            priorities={configuration.priorities}
-            available={data.availableOptions}
-            update={(priorities) => setConfiguration({ ...configuration, priorities })}
-            disabled={disabled}
-          />
-        )}
-        {tab === 'presets' && (
-          <GiftPresetEditor
-            drafts={presets}
-            available={data.availableOptions}
-            media={data.presetMedia ?? []}
-            disabled={disabled}
-            onChange={setPresets}
-            onUploadChange={setUploadPending}
-          />
-        )}
-        {tab === 'analytics' && (
-          <p className="text-sm">
-            نمایش گزارش راهنمای هدیه پس از اتصال رویدادهای قیف تکمیل می‌شود.
-          </p>
-        )}
-        {editableTab && canWrite && (
-          <Button type="submit" disabled={disabled}>
-            {pending ? 'در حال ذخیره…' : 'ذخیرهٔ تنظیمات'}
-          </Button>
-        )}
-      </form>
+      {tab === 'analytics' &&
+        (canReadPerformance ? (
+          <GiftPerformanceView settings={data} />
+        ) : (
+          <Alert tone="info">دسترسی خواندن گزارش‌های مالی برای مشاهدهٔ عملکرد لازم است.</Alert>
+        ))}
+      {editableTab && (
+        <form className="space-y-4" onSubmit={(event) => void save(event)}>
+          {tab === 'general' && (
+            <>
+              <section className={cardClass}>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={configuration.enabled}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      setConfiguration({ ...configuration, enabled: event.target.checked })
+                    }
+                  />
+                  فعال بودن راهنمای انتخاب هدیه
+                </label>
+                <ButtonLink variant="outline" size="sm" href="/settings">
+                  تنظیمات صفحهٔ اصلی
+                </ButtonLink>
+              </section>
+              <BudgetEditor bands={drafts} update={setDrafts} disabled={disabled} />
+            </>
+          )}
+          {tab === 'options' && (
+            <OptionEditor
+              available={data.availableOptions}
+              options={configuration.options}
+              update={(options) => setConfiguration({ ...configuration, options })}
+              disabled={disabled}
+              onUploadChange={setUploadPending}
+            />
+          )}
+          {tab === 'ranking' && (
+            <PriorityEditor
+              priorities={configuration.priorities}
+              available={data.availableOptions}
+              update={(priorities) => setConfiguration({ ...configuration, priorities })}
+              disabled={disabled}
+            />
+          )}
+          {tab === 'presets' && (
+            <GiftPresetEditor
+              drafts={presets}
+              available={data.availableOptions}
+              media={data.presetMedia ?? []}
+              disabled={disabled}
+              onChange={setPresets}
+              onUploadChange={setUploadPending}
+            />
+          )}
+          {canWrite && (
+            <Button type="submit" disabled={disabled}>
+              {pending ? 'در حال ذخیره…' : 'ذخیرهٔ تنظیمات'}
+            </Button>
+          )}
+        </form>
+      )}
       {tab === 'options' && canAssign && <GiftAttributeAssignment definitions={definitions} />}
     </div>
   );

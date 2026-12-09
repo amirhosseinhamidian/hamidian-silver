@@ -36,6 +36,7 @@ let homepageGift = {};
 let giftSettingsReads = 0;
 let festivalHeader = null;
 const measuredStages = new Set();
+const measurements = [];
 
 const media = {
   url: `${MOCK_API_ORIGIN}/media/silver-ring.png`,
@@ -927,6 +928,10 @@ async function handler(request, response) {
   if (request.method === 'GET' && url.pathname === '/__e2e/measurement-stages') {
     return json(response, 200, [...measuredStages]);
   }
+  if (url.pathname === '/__e2e/measurements') {
+    if (request.method === 'POST') measurements.length = 0;
+    return json(response, 200, measurements);
+  }
 
   if (request.method === 'POST' && url.pathname === '/__e2e/approve-receipt') {
     if (!receiptSubmitted) return json(response, 409, { message: 'No receipt to approve.' });
@@ -1236,6 +1241,7 @@ async function handler(request, response) {
       return json(response, 400, { message: 'A measurement stage is required.' });
     }
     measuredStages.add(measurement.stage);
+    measurements.push(measurement);
     response.writeHead(204);
     return response.end();
   }

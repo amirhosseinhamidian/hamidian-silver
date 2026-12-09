@@ -6,6 +6,7 @@ import {
   subscribeToAnalyticsConsent,
 } from '@/lib/analytics/analytics-consent';
 import { trackAnalyticsEvent } from '@/lib/analytics/analytics';
+import { trackGiftEvent } from '@/lib/analytics/gift-measurement';
 import { giftFinderPath, type giftEntrySource } from '@/lib/catalog/gift-finder';
 
 export function GiftFinderEntry({
@@ -23,6 +24,7 @@ export function GiftFinderEntry({
   const sent = useRef(false);
   useEffect(() => {
     if (consent === null || sent.current) return;
+    trackGiftEvent('gift_entry', { entrySource: source, preset });
     sent.current = trackAnalyticsEvent('gift_finder_entry', {
       entry_source: source,
       preset_id: preset,

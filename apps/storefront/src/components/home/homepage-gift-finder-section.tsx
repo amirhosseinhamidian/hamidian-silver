@@ -6,6 +6,7 @@ import {
   subscribeToAnalyticsConsent,
 } from '@/lib/analytics/analytics-consent';
 import { trackAnalyticsEvent } from '@/lib/analytics/analytics';
+import { trackGiftEvent } from '@/lib/analytics/gift-measurement';
 import { giftPresetSlug } from '@/lib/catalog/gift-finder';
 
 export function HomepageGiftFinderSection({ children }: Readonly<{ children: ReactNode }>) {
@@ -24,6 +25,7 @@ export function HomepageGiftFinderSection({ children }: Readonly<{ children: Rea
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting || entry.intersectionRatio < 0.3 || viewed.current) return;
+        trackGiftEvent('gift_entry_view', { entrySource: 'homepage' });
         viewed.current = trackAnalyticsEvent('gift_finder_home_view', {
           page_location: `${window.location.origin}/`,
           page_referrer: '',
@@ -41,9 +43,11 @@ export function HomepageGiftFinderSection({ children }: Readonly<{ children: Rea
     const link = event.target.closest<HTMLElement>('a[data-gift-home-action]');
     const action = link?.dataset.giftHomeAction;
     if (action !== 'cta' && action !== 'preset') return;
+    const preset = action === 'preset' ? giftPresetSlug(link?.dataset.giftHomePreset) : undefined;
+    trackGiftEvent('gift_entry_click', { entrySource: 'homepage', preset });
     trackAnalyticsEvent('gift_finder_home_click', {
       action,
-      preset_id: action === 'preset' ? giftPresetSlug(link?.dataset.giftHomePreset) : undefined,
+      preset_id: preset,
       page_location: `${window.location.origin}/`,
       page_referrer: '',
     });

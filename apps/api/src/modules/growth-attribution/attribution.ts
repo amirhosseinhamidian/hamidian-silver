@@ -25,6 +25,16 @@ function record(input: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+const visitUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function giftFinderVisitId(input: unknown): string | undefined {
+  const payload = record(input);
+  const id = payload?.giftFinderVisitId;
+  return payload?.version === 1 && typeof id === 'string' && visitUuid.test(id)
+    ? id.toLowerCase()
+    : undefined;
+}
+
 function parseTouch(
   value: unknown,
   earliest: number,

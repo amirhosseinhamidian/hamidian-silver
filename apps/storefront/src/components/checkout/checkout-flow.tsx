@@ -21,7 +21,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { useWalletBalance } from '@/components/wallet/use-wallet-balance';
 import { trackBeginCheckout } from '@/lib/analytics/commerce-events';
-import { trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
+import { giftFinderVisitForOrder, trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
 import { growthDevice } from '@/lib/analytics/growth-measurement';
 import { submittedOrderEvent } from '@/lib/analytics/order-funnel';
 import { attributionForOrder } from '@/lib/analytics/session-attribution';
@@ -596,7 +596,11 @@ export function CheckoutFlow({
           }
           agreedQuote = newQuote;
         }
-        const attribution = attributionForOrder();
+        const acquisition = attributionForOrder();
+        const giftFinderVisitId = giftFinderVisitForOrder();
+        const attribution = giftFinderVisitId
+          ? { ...(acquisition ?? { version: 1, touches: [] }), giftFinderVisitId }
+          : acquisition;
         const device = growthDevice();
         const orderResponse = await fetch('/api/checkout/order', {
           method: 'POST',
