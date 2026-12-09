@@ -40,6 +40,28 @@ describe('resolveStorefrontSeoRoutePolicy', () => {
     ).toMatchObject({ canonicalPath: '/guide', index: false, follow: true });
   });
 
+  it('indexes the clean gift finder and keeps every parameter variant on the clean canonical', () => {
+    const path = '/gift-finder';
+    expect(resolveStorefrontSeoRoutePolicy(path)).toMatchObject({
+      canonicalPath: path,
+      index: true,
+      follow: true,
+    });
+    for (const query of [
+      'preset=mother',
+      'collection=nowruz',
+      'gift_source=homepage',
+      'utm_source=x',
+      'unknown=',
+    ]) {
+      expect(resolveStorefrontSeoRoutePolicy(path, new URLSearchParams(query))).toMatchObject({
+        canonicalPath: path,
+        index: false,
+        follow: true,
+      });
+    }
+  });
+
   it('indexes the clean campaign URL and limits pagination and filter variants', () => {
     const path = '/campaigns/nowruz';
     expect(

@@ -2,13 +2,14 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { FiArrowLeft, FiGift } from 'react-icons/fi';
 import { StorefrontImage } from '@/components/media/storefront-image';
 import { Button } from '@/components/ui/button';
 import {
   giftOccasionOptions,
   giftEntryHref,
+  giftFinderPageTitle,
   giftStyleOptions,
   maxGiftSelections,
   type GiftFinderChoices,
@@ -107,6 +108,8 @@ export function GiftFinderWizard({
   presets = [],
   collection,
   routeKey = '',
+  breadcrumbs,
+  catalogLinks,
 }: Readonly<{
   options: GiftFinderOptions;
   budgetBands?: readonly GiftBudgetBand[];
@@ -117,6 +120,8 @@ export function GiftFinderWizard({
   presets?: readonly GiftPreset[];
   collection?: string;
   routeKey?: string;
+  breadcrumbs?: ReactNode;
+  catalogLinks?: ReactNode;
 }>) {
   const [step, setStep] = useState(openPresetResults ? 3 : 0);
   const [reached, setReached] = useState(openPresetResults ? 2 : 0);
@@ -473,6 +478,7 @@ export function GiftFinderWizard({
 
   return (
     <div className="space-y-5 lg:space-y-6">
+      {step === 0 && breadcrumbs}
       <header
         className={
           step === 0
@@ -493,18 +499,20 @@ export function GiftFinderWizard({
           </div>
         )}
         <div className={step === 0 ? 'relative min-w-0 max-w-[61%] lg:max-w-[56%]' : 'min-w-0'}>
-          <h1 className="text-xs font-medium text-[var(--sf-color-muted)] sm:text-sm">
-            راهنمای انتخاب هدیه
-          </h1>
-          {step === 0 && (
+          {step === 0 ? (
             <>
-              <p className="mt-1 text-[1.05rem] font-bold leading-7 sm:text-2xl lg:text-3xl">
-                هدیه‌ای پیدا کنید که به دل بنشیند
-              </p>
+              <h1 className="text-[1.05rem] font-bold leading-7 sm:text-2xl lg:text-3xl">
+                {giftFinderPageTitle}
+              </h1>
               <p className="mt-1 text-xs leading-5 text-[var(--sf-color-muted)] sm:text-sm sm:leading-6">
-                با چند انتخاب ساده، هدیهٔ مناسب عزیزانتان را پیدا کنید.
+                گیرنده و مناسبت را مشخص کنید، بودجه را تعیین کنید و نوع زیورآلات و سبک دلخواه‌تان را
+                انتخاب کنید.
               </p>
             </>
+          ) : (
+            <h1 className="text-xs font-medium text-[var(--sf-color-muted)] sm:text-sm">
+              راهنمای انتخاب هدیه
+            </h1>
           )}
         </div>
       </header>
@@ -684,6 +692,7 @@ export function GiftFinderWizard({
           </div>
         </div>
       </form>
+      {step === 0 && catalogLinks}
     </div>
   );
 }

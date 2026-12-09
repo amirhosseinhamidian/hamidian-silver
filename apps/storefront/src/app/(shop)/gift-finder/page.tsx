@@ -1,13 +1,16 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import { GiftFinderWizard } from '@/components/catalog/gift-finder-wizard';
 import { GiftFinderEntry } from '@/components/catalog/gift-finder-entry';
+import { StorefrontBreadcrumbs } from '@/components/seo/storefront-breadcrumbs';
 import { ButtonLink } from '@/components/ui/button';
 import { getPublicCampaignLanding } from '@/lib/campaigns/public-campaigns';
 import {
   giftCollectionSlug,
   giftEntrySource,
   giftFinderOptions,
+  giftFinderPageTitle,
   giftFinderPath,
   giftPresetSlug,
   type GiftFinderOptions,
@@ -18,10 +21,19 @@ import {
   type PublicCatalogCategoryPage,
 } from '@/lib/catalog/public-catalog';
 import { getManagedGiftFinder } from '@/lib/catalog/public-gift-finder-settings';
-import { buildStorefrontPageMetadata, type StorefrontSearchParams } from '@/lib/seo/metadata';
+import {
+  buildStorefrontPageMetadata,
+  resolveStorefrontCanonicalPath,
+  type StorefrontSearchParams,
+} from '@/lib/seo/metadata';
 import { getPublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 
 export const dynamic = 'force-dynamic';
+
+const breadcrumbItems = [
+  { href: '/', label: 'خانه' },
+  { href: giftFinderPath, label: giftFinderPageTitle },
+];
 
 function isWatchCategory(slug: string, label: string) {
   return /(?:^|-)watch(?:es)?(?:$|-)/i.test(slug) || label.includes('ساعت');
@@ -61,11 +73,66 @@ function categoryCards(
   });
 }
 
-export async function generateMetadata(): Promise<Metadata> {
-  return buildStorefrontPageMetadata(await getPublicSiteSettings(), {
+function GiftCatalogLinks({
+  categories,
+  options,
+}: Readonly<{ categories: readonly PublicCatalogCategoryPage[]; options: GiftFinderOptions }>) {
+  const enabledSlugs = new Set(options.category.map(({ value }) => value));
+  const links = new Map([['/products', 'مشاهده محصولات فروشگاه']]);
+  for (const category of categories) {
+    if (links.size >= 5) break;
+    const count = category.activeSubtreeProductCount ?? category.activeProductCount;
+    if (
+      !enabledSlugs.has(category.slug) ||
+      category.seoNoIndex ||
+      category.hasProducts === false ||
+      count === 0
+    ) {
+      continue;
+    }
+    const href = resolveStorefrontCanonicalPath(
+      category.seoCanonicalPath,
+      `/categories/${category.slug}`,
+    );
+    if (!links.has(href)) links.set(href, category.name);
+  }
+
+  return (
+    <nav
+      aria-label="مرور محصولات و دسته‌ها"
+      className="border-t border-[var(--sf-color-border)] pt-4 text-sm"
+    >
+      <ul className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        {Array.from(links, ([href, label]) => (
+          <li key={href}>
+            <Link
+              href={href}
+              className="underline-offset-4 hover:underline focus-visible:underline"
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export async function generateMetadata({
+  searchParams,
+}: Readonly<{ searchParams: Promise<StorefrontSearchParams> }>): Promise<Metadata> {
+  const [siteSettings, giftSettings, query] = await Promise.all([
+    getPublicSiteSettings(),
+    getManagedGiftFinder().catch(() => null),
+    searchParams,
+  ]);
+  return buildStorefrontPageMetadata(siteSettings, {
     pathname: giftFinderPath,
-    title: 'راهنمای انتخاب هدیه',
-    description: 'محصول موجود برای هدیه را با توجه به بودجه، مناسبت و سلیقه پیدا کنید.',
+    searchParams: query,
+    seoNoIndex: giftSettings?.enabled !== true,
+    title: giftFinderPageTitle,
+    description:
+      'زیورآلات نقرهٔ موجود را برای هدیه پیدا کنید. گیرنده و مناسبت، بودجه و سبک دلخواه را مشخص کنید تا پیشنهادهای گالری حمیدیان را ببینید.',
   });
 }
 
@@ -132,6 +199,13 @@ export default async function GiftFinderPage({
             routeKey={routeKey}
             initialPreset={preset}
             openPresetResults={openPresetResults}
+            breadcrumbs={
+              <StorefrontBreadcrumbs
+                items={breadcrumbItems}
+                className="text-[var(--sf-color-muted)]"
+              />
+            }
+            catalogLinks={<GiftCatalogLinks categories={categories} options={options} />}
             initialChoices={
               preset && {
                 recipient: preset.recipient,

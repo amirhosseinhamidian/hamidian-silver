@@ -966,7 +966,7 @@ async function handler(request, response) {
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/gift-finder') {
     giftSettingsReads++;
     return json(response, 200, {
-      enabled: true,
+      enabled: !homepageGift.disabled,
       options: {
         recipient: [
           { value: 'recipient:mother', label: 'مادر' },
@@ -1028,7 +1028,7 @@ async function handler(request, response) {
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public') {
     return json(response, 200, {
-      giftFinderEnabled: true,
+      giftFinderEnabled: !homepageGift.disabled,
       headerCategories: [],
       announcement: {
         enabled: false,
@@ -1067,8 +1067,9 @@ async function handler(request, response) {
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/homepage') {
+    const showGiftFinderIntro = homepageGift.enabled && !homepageGift.disabled;
     return json(response, 200, {
-      giftFinderIntro: homepageGift.enabled
+      giftFinderIntro: showGiftFinderIntro
         ? {
             enabled: true,
             eyebrow: 'راهنمای انتخاب هدیه',
@@ -1199,6 +1200,7 @@ async function handler(request, response) {
     request.method === 'POST' &&
     url.pathname === '/api/v1/site-settings/public/gift-finder/recommendations'
   ) {
+    if (homepageGift.disabled) return json(response, 404, { message: 'Gift finder is disabled.' });
     const { budget, minBudget = 1, page = 1, recipient } = await body(request);
     const price = product.salePriceToman;
     const items =

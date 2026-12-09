@@ -7,6 +7,7 @@ import { maxCatalogFacetPage } from './catalog-pagination';
 import type { components } from '@hamidian/contracts';
 
 export const giftFinderPath = '/gift-finder';
+export const giftFinderPageTitle = 'راهنمای انتخاب هدیه نقره';
 export const giftAttributeCodes = {
   occasion: 'gift-occasion',
   recipient: 'intended-for',
