@@ -10117,6 +10117,22 @@ export interface components {
             presets?: components["schemas"]["GiftPresetDto"][];
             expectedRevision: number;
         };
+        PublicHomepageGiftIdeaDto: {
+            slug: string;
+            title: string;
+            media?: components["schemas"]["GiftPresetMediaDto"];
+        };
+        PublicHomepageGiftFinderDto: {
+            eyebrow?: string | null;
+            note?: string | null;
+            enabled: boolean;
+            title: string;
+            description: string;
+            actionLabel: string;
+            desktopMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            mobileMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            presets: components["schemas"]["PublicHomepageGiftIdeaDto"][];
+        };
         PublicHomepageHeroSlideDto: {
             title: string | null;
             subtitle: string | null;
@@ -10148,6 +10164,7 @@ export interface components {
             isoCode: string;
         };
         PublicHomepageDto: {
+            giftFinderIntro?: components["schemas"]["PublicHomepageGiftFinderDto"] | null;
             primaryHeroSlides: components["schemas"]["PublicHomepageHeroSlideDto"][];
             secondaryHero: components["schemas"]["PublicHomepageHeroSlideDto"] | null;
             newProducts: components["schemas"]["PublicCatalogProductSummaryDto"][];
@@ -10240,6 +10257,20 @@ export interface components {
             id: string;
             mimeType: string;
         };
+        AdminHomepageGiftFinderDto: {
+            eyebrow?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            desktopMediaId?: string | null;
+            /** Format: uuid */
+            mobileMediaId?: string | null;
+            desktopMedia: components["schemas"]["AdminHomepageHeroMediaDto"] | null;
+            mobileMedia: components["schemas"]["AdminHomepageHeroMediaDto"] | null;
+            enabled: boolean;
+            title: string;
+            description: string;
+            actionLabel: string;
+        };
         AdminHomepageHeroSlideDto: {
             media: components["schemas"]["AdminHomepageHeroMediaDto"];
             /** Format: uuid */
@@ -10261,6 +10292,7 @@ export interface components {
             priority: number;
         };
         AdminHomepageDto: {
+            giftFinderIntro?: components["schemas"]["AdminHomepageGiftFinderDto"];
             primaryHeroSlides: components["schemas"]["AdminHomepageHeroSlideDto"][];
             secondaryHero: components["schemas"]["AdminHomepageHeroSlideDto"] | null;
             featuredCategories: components["schemas"]["AdminHomepageSelectionDto"][];
@@ -10270,6 +10302,18 @@ export interface components {
             /** Format: date-time */
             updatedAt: string | null;
             manufacturerCountriesEnabled: boolean;
+        };
+        UpdateHomepageGiftFinderDto: {
+            eyebrow?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            desktopMediaId?: string | null;
+            /** Format: uuid */
+            mobileMediaId?: string | null;
+            enabled: boolean;
+            title: string;
+            description: string;
+            actionLabel: string;
         };
         UpdateHomepageHeroSlideDto: {
             /** Format: uuid */
@@ -10284,6 +10328,7 @@ export interface components {
             isActive?: boolean;
         };
         UpdateHomepageDto: {
+            giftFinderIntro?: components["schemas"]["UpdateHomepageGiftFinderDto"] | null;
             primaryHeroSlides: components["schemas"]["UpdateHomepageHeroSlideDto"][];
             secondaryHero?: components["schemas"]["UpdateHomepageHeroSlideDto"] | null;
             categoryIds: string[];

@@ -359,18 +359,6 @@ export class GiftFinderSettingsService {
     const { configuration, availableOptions } = await this.read();
     const options = await this.projectOptions(configuration, availableOptions);
     const now = Date.now();
-    const presets =
-      includePresets && configuration.enabled
-        ? configuredPresets(configuration, availableOptions)
-            .filter(
-              (preset) =>
-                preset.enabled &&
-                currentSchedule(preset, now) &&
-                validPresetChoices(preset, options),
-            )
-            .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug))
-        : [];
-    const images = new Map((await this.presetImages(presets)).map((image) => [image.id, image]));
     return {
       enabled: configuration.enabled,
       options,
@@ -381,30 +369,61 @@ export class GiftFinderSettingsService {
           options.occasion.some(({ value }) => value === occasion) &&
           (!recipient || options.recipient.some(({ value }) => value === recipient)),
       ),
-      presets: presets.map(
-        ({
-          slug,
-          title,
-          recipient,
-          occasion,
-          category,
-          style,
-          minToman,
-          maxToman,
-          mediaId,
-        }): PublicGiftPresetDto => ({
-          slug,
-          title,
-          recipient,
-          occasion,
-          category,
-          style,
-          minToman,
-          maxToman,
-          ...(mediaId && images.has(mediaId) ? { media: images.get(mediaId) } : {}),
-        }),
-      ),
+      presets:
+        includePresets && configuration.enabled
+          ? await this.projectPresets(configuration, availableOptions, options, now)
+          : [],
     };
+  }
+
+  async getHomepagePresets(value?: Prisma.JsonValue) {
+    const configuration = configurationOf(value);
+    if (!configuration.enabled || configuration.presets?.every(({ enabled }) => !enabled))
+      return [];
+    const { availableOptions } = await this.available(this.prisma);
+    const options = await this.projectOptions(configuration, availableOptions, {
+      includeImages: false,
+    });
+    const presets = await this.projectPresets(configuration, availableOptions, options, Date.now());
+    return presets.map(({ slug, title, media }) => ({ slug, title, media }));
+  }
+
+  private async projectPresets(
+    configuration: GiftFinderConfigurationDto,
+    availableOptions: GiftOptionGroupsDto,
+    options: GiftOptionGroupsDto,
+    now: number,
+  ): Promise<PublicGiftPresetDto[]> {
+    const presets = configuredPresets(configuration, availableOptions)
+      .filter(
+        (preset) =>
+          preset.enabled && currentSchedule(preset, now) && validPresetChoices(preset, options),
+      )
+      .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+    const images = new Map((await this.presetImages(presets)).map((image) => [image.id, image]));
+    return presets.map(
+      ({
+        slug,
+        title,
+        recipient,
+        occasion,
+        category,
+        style,
+        minToman,
+        maxToman,
+        mediaId,
+      }): PublicGiftPresetDto => ({
+        slug,
+        title,
+        recipient,
+        occasion,
+        category,
+        style,
+        minToman,
+        maxToman,
+        ...(mediaId && images.has(mediaId) ? { media: images.get(mediaId) } : {}),
+      }),
+    );
   }
 
   async recommend(query: GiftFinderRecommendationsQueryDto) {

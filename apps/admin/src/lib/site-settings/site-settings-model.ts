@@ -66,6 +66,7 @@ export type AdminHomepageSlide = Readonly<{
 }>;
 
 export type AdminHomepageSettings = Readonly<{
+  giftFinderIntro?: AdminHomepageGiftFinder;
   primaryHeroSlides: readonly AdminHomepageSlide[];
   secondaryHero: AdminHomepageSlide | null;
   categoryIds: readonly string[];
@@ -74,6 +75,19 @@ export type AdminHomepageSettings = Readonly<{
   manufacturerCountriesEnabled: boolean;
   manufacturerCountryIds: readonly string[];
   updatedAt: string | null;
+}>;
+
+export type AdminHomepageGiftFinder = Readonly<{
+  enabled: boolean;
+  eyebrow: string | null;
+  title: string;
+  description: string;
+  actionLabel: string;
+  note: string | null;
+  desktopMediaId: string | null;
+  desktopMedia: SiteMedia | null;
+  mobileMediaId: string | null;
+  mobileMedia: SiteMedia | null;
 }>;
 
 export type SiteSettingsReference = Readonly<{
@@ -354,6 +368,25 @@ export function parseAdminHomepageSettings(value: unknown): AdminHomepageSetting
     ? source.manufacturerCountries.map((item) => text(record(item)?.id))
     : null;
   const updatedAt = nullableText(source.updatedAt);
+  const intro = record(source.giftFinderIntro);
+  const title = text(intro?.title);
+  const description = text(intro?.description);
+  const actionLabel = text(intro?.actionLabel);
+  const giftFinderIntro =
+    intro && typeof intro.enabled === 'boolean' && title && description && actionLabel
+      ? {
+          enabled: intro.enabled,
+          title,
+          description,
+          actionLabel,
+          eyebrow: nullableText(intro.eyebrow) ?? null,
+          note: nullableText(intro.note) ?? null,
+          desktopMediaId: text(intro.desktopMediaId),
+          mobileMediaId: text(intro.mobileMediaId),
+          desktopMedia: parseMedia(intro.desktopMedia),
+          mobileMedia: parseMedia(intro.mobileMedia),
+        }
+      : undefined;
   if (
     slides.some((slide) => slide === null) ||
     (secondary === null && source.secondaryHero !== null) ||
@@ -371,6 +404,7 @@ export function parseAdminHomepageSettings(value: unknown): AdminHomepageSetting
     return null;
   }
   return {
+    giftFinderIntro,
     primaryHeroSlides: slides as AdminHomepageSlide[],
     secondaryHero: secondary,
     categoryIds: categories as string[],

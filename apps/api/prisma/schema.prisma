@@ -510,6 +510,7 @@ model SiteSettings {
   cartRecoveryRetentionDays Int @default(14)
   giftFinderConfiguration Json?
   giftFinderRevision Int @default(0)
+  homepageGiftFinder Json?
   updatedByUserId     String?  @db.Uuid
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @updatedAt @db.Timestamptz(3)

@@ -1,10 +1,12 @@
 import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsInt,
   IsOptional,
+  IsObject,
   IsString,
   IsUUID,
   Length,
@@ -50,7 +52,66 @@ export class UpdateHomepageHeroSlideDto {
   isActive?: boolean;
 }
 
+export class UpdateHomepageGiftFinderDto {
+  @Type(() => Object)
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @Type(() => Object)
+  @IsString()
+  @Length(1, 80)
+  @Matches(/\S/u)
+  eyebrow?: string | null;
+
+  @Type(() => Object)
+  @IsString()
+  @Length(1, 120)
+  @Matches(/\S/u)
+  title!: string;
+
+  @Type(() => Object)
+  @IsString()
+  @Length(1, 240)
+  @Matches(/\S/u)
+  description!: string;
+
+  @Type(() => Object)
+  @IsString()
+  @Length(1, 60)
+  @Matches(/\S/u)
+  actionLabel!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @Type(() => Object)
+  @IsString()
+  @Length(1, 100)
+  @Matches(/\S/u)
+  note?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' })
+  @IsOptional()
+  @Type(() => Object)
+  @IsUUID('4')
+  desktopMediaId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'uuid' })
+  @IsOptional()
+  @Type(() => Object)
+  @IsUUID('4')
+  mobileMediaId?: string | null;
+}
+
 export class UpdateHomepageDto {
+  @ApiPropertyOptional({ type: () => UpdateHomepageGiftFinderDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => UpdateHomepageGiftFinderDto)
+  giftFinderIntro?: UpdateHomepageGiftFinderDto | null;
+
   @IsArray()
   @ArrayMaxSize(10)
   @ValidateNested({ each: true })

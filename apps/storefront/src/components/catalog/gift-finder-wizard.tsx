@@ -45,6 +45,7 @@ const noPreference = 'تفاوتی ندارد';
 const noCategory = 'هنوز نمی‌دانم، همه را پیشنهاد بده';
 const noStyle = 'مطمئن نیستم، همهٔ سبک‌ها را پیشنهاد بده';
 const noBudget = 'بودجه مشخصی ندارم';
+const firstResults: GiftResultQuery = { page: 1, sort: 'relevance' };
 
 type GiftBudgetBand = ManagedGiftFinder['budgetBands'][number];
 const noBudgetBands: readonly GiftBudgetBand[] = [];
@@ -60,7 +61,7 @@ type SearchChoices = {
 
 type SavedSearch = SearchChoices & {
   routeKey: string;
-  sort: GiftResultSort;
+  sort?: GiftResultSort;
   visitId?: string;
 };
 
@@ -102,6 +103,7 @@ export function GiftFinderWizard({
   priorities = [],
   initialChoices,
   initialPreset,
+  openPresetResults = false,
   presets = [],
   collection,
   routeKey = '',
@@ -111,12 +113,13 @@ export function GiftFinderWizard({
   priorities?: ManagedGiftFinder['priorities'];
   initialChoices?: GiftFinderChoices;
   initialPreset?: GiftPreset;
+  openPresetResults?: boolean;
   presets?: readonly GiftPreset[];
   collection?: string;
   routeKey?: string;
 }>) {
-  const [step, setStep] = useState(0);
-  const [reached, setReached] = useState(0);
+  const [step, setStep] = useState(openPresetResults ? 3 : 0);
+  const [reached, setReached] = useState(openPresetResults ? 2 : 0);
   const [choices, setChoices] = useState<GiftFinderChoices>(initialChoices ?? {});
   const [presetTitle, setPresetTitle] = useState(initialPreset?.title);
   const [budgetChoice, setBudgetChoice] = useState<GiftBudgetChoice>(
@@ -126,7 +129,9 @@ export function GiftFinderWizard({
   const [budgetExpanded, setBudgetExpanded] = useState(Boolean(initialPreset?.maxToman));
   const [retainedBand, setRetainedBand] = useState<GiftBudgetBand>();
   const [budgetError, setBudgetError] = useState(false);
-  const [search, setSearch] = useState<GiftResultSearch>({});
+  const [search, setSearch] = useState<GiftResultSearch>(
+    openPresetResults ? { pending: firstResults } : {},
+  );
   const request = useRef<{ controller: AbortController; query: GiftResultQuery } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
@@ -159,7 +164,7 @@ export function GiftFinderWizard({
     request.current?.controller.abort();
     request.current = null;
     setSearch({});
-    if (step === 3) saveSearch(null);
+    if (step === 3) saveSearch(openPresetResults ? { ...currentChoices, routeKey } : null);
     editTarget.current = target;
     setReached((visited) => Math.max(visited, next));
     setStep(next);
@@ -176,6 +181,8 @@ export function GiftFinderWizard({
     setRetainedBand(undefined);
     setReached(0);
     edit(0);
+    if (openPresetResults)
+      saveSearch({ routeKey, choices: {}, draft: emptyGiftBudget, budgetExpanded: false });
   }
 
   function reapplyInitialPreset() {
@@ -270,9 +277,22 @@ export function GiftFinderWizard({
   }, []);
 
   useEffect(() => {
-    const saved = window.history.state?.giftFinderSearch as SavedSearch | null | undefined;
-    if (!saved || saved.routeKey !== routeKey) return;
+    if (!openPresetResults && window.history.state?.giftFinderSearch?.routeKey !== routeKey) return;
     const frame = window.requestAnimationFrame(() => {
+      const saved = window.history.state?.giftFinderSearch as SavedSearch | null | undefined;
+      if (!saved || saved.routeKey !== routeKey) {
+        if (!openPresetResults || !initialPreset) return;
+        const presetSearch: SearchChoices = {
+          choices: initialChoices ?? {},
+          presetTitle: initialPreset.title,
+          budgetChoice: initialPreset.maxToman ? 'custom' : undefined,
+          draft: presetBudgetDraft(initialPreset),
+          budgetExpanded: Boolean(initialPreset.maxToman),
+        };
+        saveSearch({ ...presetSearch, routeKey, sort: firstResults.sort });
+        void requestResults(firstResults, presetSearch);
+        return;
+      }
       setChoices(saved.choices);
       setPresetTitle(saved.presetTitle);
       setDraft(saved.draft);
@@ -288,6 +308,12 @@ export function GiftFinderWizard({
         setRetainedBand(undefined);
         setBudgetChoice(saved.budgetChoice);
       }
+      if (!saved.sort) {
+        setSearch({});
+        setReached(0);
+        setStep(0);
+        return;
+      }
       setReached(2);
       if (lastProductVisit && lastProductVisit.id === saved.visitId) {
         restoredScroll.current = lastProductVisit.scroll;
@@ -298,7 +324,7 @@ export function GiftFinderWizard({
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [budgetBands, requestResults, routeKey]);
+  }, [budgetBands, initialChoices, initialPreset, openPresetResults, requestResults, routeKey]);
 
   const currentChoices: SearchChoices = {
     choices,
@@ -357,7 +383,7 @@ export function GiftFinderWizard({
       return;
     }
     if (step < 2) edit(step + 1);
-    else void find({ page: 1, sort: 'relevance' });
+    else void find(firstResults);
   }
 
   const budgetLabel =
@@ -417,6 +443,7 @@ export function GiftFinderWizard({
         summary={summary}
         search={search}
         hasBudget={minimumBudget !== undefined || maximumBudget !== undefined}
+        presetTitle={openPresetResults ? presetTitle : undefined}
         onEdit={edit}
         onReset={reset}
         onBudget={editBudget}

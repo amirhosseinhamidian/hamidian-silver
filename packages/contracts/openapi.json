@@ -34263,6 +34263,103 @@
           "expectedRevision"
         ]
       },
+      "PublicHomepageGiftIdeaDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "media": {
+            "$ref": "#/components/schemas/GiftPresetMediaDto"
+          }
+        },
+        "required": [
+          "slug",
+          "title"
+        ]
+      },
+      "PublicHomepageGiftFinderDto": {
+        "type": "object",
+        "properties": {
+          "eyebrow": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "\\S"
+          },
+          "actionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          },
+          "desktopMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogMediaDto"
+              }
+            ]
+          },
+          "mobileMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogMediaDto"
+              }
+            ]
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicHomepageGiftIdeaDto"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "title",
+          "description",
+          "actionLabel",
+          "desktopMedia",
+          "mobileMedia",
+          "presets"
+        ]
+      },
       "PublicHomepageHeroSlideDto": {
         "type": "object",
         "properties": {
@@ -34409,6 +34506,15 @@
       "PublicHomepageDto": {
         "type": "object",
         "properties": {
+          "giftFinderIntro": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicHomepageGiftFinderDto"
+              }
+            ]
+          },
           "primaryHeroSlides": {
             "type": "array",
             "items": {
@@ -34844,6 +34950,82 @@
           "mimeType"
         ]
       },
+      "AdminHomepageGiftFinderDto": {
+        "type": "object",
+        "properties": {
+          "eyebrow": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "desktopMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "mobileMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "desktopMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminHomepageHeroMediaDto"
+              }
+            ]
+          },
+          "mobileMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminHomepageHeroMediaDto"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "\\S"
+          },
+          "actionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "desktopMedia",
+          "mobileMedia",
+          "enabled",
+          "title",
+          "description",
+          "actionLabel"
+        ]
+      },
       "AdminHomepageHeroSlideDto": {
         "type": "object",
         "properties": {
@@ -34931,6 +35113,9 @@
       "AdminHomepageDto": {
         "type": "object",
         "properties": {
+          "giftFinderIntro": {
+            "$ref": "#/components/schemas/AdminHomepageGiftFinderDto"
+          },
           "primaryHeroSlides": {
             "type": "array",
             "items": {
@@ -34990,6 +35175,62 @@
           "manufacturerCountriesEnabled"
         ]
       },
+      "UpdateHomepageGiftFinderDto": {
+        "type": "object",
+        "properties": {
+          "eyebrow": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "desktopMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "mobileMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "\\S"
+          },
+          "actionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "enabled",
+          "title",
+          "description",
+          "actionLabel"
+        ]
+      },
       "UpdateHomepageHeroSlideDto": {
         "type": "object",
         "properties": {
@@ -35042,6 +35283,15 @@
       "UpdateHomepageDto": {
         "type": "object",
         "properties": {
+          "giftFinderIntro": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateHomepageGiftFinderDto"
+              }
+            ]
+          },
           "primaryHeroSlides": {
             "maxItems": 10,
             "type": "array",

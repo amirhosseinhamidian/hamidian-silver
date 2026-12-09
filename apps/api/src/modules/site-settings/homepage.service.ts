@@ -1,14 +1,36 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { HomepageHeroPlacement, ProductStatus } from '../../generated/prisma/enums';
+import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { AdminHomepageDto } from './dto/admin-homepage.dto';
-import { PublicHomepageDto, PublicHomepageHeroSlideDto } from './dto/public-homepage.dto';
-import { UpdateHomepageDto, UpdateHomepageHeroSlideDto } from './dto/update-homepage.dto';
+import {
+  PublicHomepageDto,
+  PublicHomepageGiftFinderDto,
+  PublicHomepageHeroSlideDto,
+} from './dto/public-homepage.dto';
+import { GiftFinderSettingsService } from './gift-finder-settings.service';
+import {
+  UpdateHomepageDto,
+  UpdateHomepageGiftFinderDto,
+  UpdateHomepageHeroSlideDto,
+} from './dto/update-homepage.dto';
 
 const SITE_SETTINGS_ID = 'site';
+const defaultGiftFinderIntro: UpdateHomepageGiftFinderDto = {
+  enabled: true,
+  eyebrow: 'راهنمای انتخاب هدیه',
+  title: 'برای آدم‌های خاص، هدیه‌ای خاص',
+  description: 'با چند انتخاب ساده، هدیه‌ای متناسب با مناسبت، سلیقه و بودجه‌تان پیدا کنید.',
+  actionLabel: 'پیدا کردن هدیه مناسب',
+  note: '۳ مرحله ساده، بدون نیاز به ثبت‌نام',
+};
+
+function giftFinderIntroOf(value?: Prisma.JsonValue): UpdateHomepageGiftFinderDto {
+  return (value as UpdateHomepageGiftFinderDto | null | undefined) ?? defaultGiftFinderIntro;
+}
 
 function nullableText(value: string | null | undefined): string | null {
   return value?.trim() || null;
@@ -24,9 +46,26 @@ export class HomepageService {
     private readonly prisma: PrismaService,
     private readonly catalogService: CatalogService,
     private readonly publicMediaUrlService: PublicMediaUrlService,
+    private readonly giftFinderSettings: GiftFinderSettingsService,
   ) {}
 
   async getPublicHomepage(): Promise<PublicHomepageDto> {
+    const settingsQuery = this.prisma.siteSettings
+      .findUnique({
+        where: { id: SITE_SETTINGS_ID },
+        select: {
+          manufacturerCountriesEnabled: true,
+          homepageGiftFinder: true,
+          giftFinderConfiguration: true,
+        },
+      })
+      .then(async (settings) => ({
+        settings,
+        giftFinderIntro: await this.getPublicGiftFinderIntro(
+          settings?.homepageGiftFinder,
+          settings?.giftFinderConfiguration,
+        ),
+      }));
     const [
       heroSlides,
       categorySelections,
@@ -35,7 +74,7 @@ export class HomepageService {
       manufacturerCountrySelections,
       newProducts,
       brands,
-      settings,
+      { settings, giftFinderIntro },
     ] = await Promise.all([
       this.prisma.homepageHeroSlide.findMany({
         where: { isActive: true },
@@ -90,10 +129,7 @@ export class HomepageService {
       }),
       this.catalogService.listPublicProducts({ page: 1, pageSize: 4 }),
       this.catalogService.listPublicBrands(),
-      this.prisma.siteSettings.findUnique({
-        where: { id: SITE_SETTINGS_ID },
-        select: { manufacturerCountriesEnabled: true },
-      }),
+      settingsQuery,
     ]);
 
     const [categories, popularProducts] = await Promise.all([
@@ -118,6 +154,7 @@ export class HomepageService {
     );
 
     return {
+      giftFinderIntro,
       primaryHeroSlides,
       secondaryHero: secondaryHeroRecord ? this.projectPublicHeroSlide(secondaryHeroRecord) : null,
       newProducts: newProducts.items,
@@ -153,6 +190,31 @@ export class HomepageService {
     };
   }
 
+  private async getPublicGiftFinderIntro(
+    value?: Prisma.JsonValue,
+    configuration?: Prisma.JsonValue,
+  ): Promise<PublicHomepageGiftFinderDto | null> {
+    const intro = giftFinderIntroOf(value);
+    if (!intro.enabled || (configuration as { enabled?: boolean } | null)?.enabled === false)
+      return null;
+    const [content, presets] = await Promise.all([
+      this.projectGiftFinderIntro(intro),
+      this.giftFinderSettings.getHomepagePresets(configuration).catch(() => []),
+    ]);
+    const { desktopMedia, mobileMedia, ...copy } = content;
+    const withoutMediaId = (media: typeof desktopMedia) => {
+      if (!media) return null;
+      const { id: _id, ...publicMedia } = media;
+      return publicMedia;
+    };
+    return {
+      ...copy,
+      presets,
+      desktopMedia: withoutMediaId(desktopMedia),
+      mobileMedia: withoutMediaId(mobileMedia),
+    };
+  }
+
   async getAdminHomepage(): Promise<AdminHomepageDto> {
     const [slides, categories, products, brands, manufacturerCountries, settings] =
       await Promise.all([
@@ -166,7 +228,7 @@ export class HomepageService {
         this.prisma.homepageManufacturerCountry.findMany({ orderBy: { priority: 'asc' } }),
         this.prisma.siteSettings.findUnique({
           where: { id: SITE_SETTINGS_ID },
-          select: { manufacturerCountriesEnabled: true, updatedAt: true },
+          select: { manufacturerCountriesEnabled: true, updatedAt: true, homepageGiftFinder: true },
         }),
       ]);
 
@@ -202,6 +264,10 @@ export class HomepageService {
     });
 
     return {
+      giftFinderIntro: await this.projectGiftFinderIntro(
+        giftFinderIntroOf(settings?.homepageGiftFinder),
+        true,
+      ),
       primaryHeroSlides: slides
         .filter(({ placement }) => placement === HomepageHeroPlacement.PRIMARY)
         .map(projectSlide),
@@ -270,7 +336,39 @@ export class HomepageService {
       this.validateCountries(dto.manufacturerCountryIds),
     ]);
 
+    const giftFinderIntro = dto.giftFinderIntro
+      ? {
+          ...dto.giftFinderIntro,
+          title: dto.giftFinderIntro.title.trim(),
+          description: dto.giftFinderIntro.description.trim(),
+          actionLabel: dto.giftFinderIntro.actionLabel.trim(),
+          eyebrow: nullableText(dto.giftFinderIntro.eyebrow),
+          note: nullableText(dto.giftFinderIntro.note),
+          desktopMediaId: dto.giftFinderIntro.desktopMediaId?.toLowerCase() ?? null,
+          mobileMediaId: dto.giftFinderIntro.mobileMediaId?.toLowerCase() ?? null,
+        }
+      : dto.giftFinderIntro;
+    const giftFinderUpdate =
+      giftFinderIntro === undefined ? {} : { homepageGiftFinder: giftFinderIntro ?? Prisma.DbNull };
+
     await this.prisma.$transaction(async (transaction) => {
+      const imageIds = [
+        ...new Set(
+          [giftFinderIntro?.desktopMediaId, giftFinderIntro?.mobileMediaId].filter(
+            (id): id is string => Boolean(id),
+          ),
+        ),
+      ];
+      if (imageIds.length) {
+        const media = await transaction.$queryRaw<{ id: string }[]>(Prisma.sql`
+          SELECT id FROM "media"
+          WHERE id IN (${Prisma.join(imageIds.map((id) => Prisma.sql`${id}::uuid`))})
+            AND "deletedAt" IS NULL AND "mimeType" IN ('image/jpeg', 'image/png', 'image/webp', 'image/avif')
+          ORDER BY id FOR UPDATE
+        `);
+        if (media.length !== imageIds.length)
+          throw new NotFoundException('One or more gift finder images were not found.');
+      }
       await transaction.homepageHeroSlide.deleteMany();
       await transaction.homepageFeaturedCategory.deleteMany();
       await transaction.homepagePopularProduct.deleteMany();
@@ -321,10 +419,12 @@ export class HomepageService {
         where: { id: SITE_SETTINGS_ID },
         create: {
           id: SITE_SETTINGS_ID,
+          ...giftFinderUpdate,
           manufacturerCountriesEnabled: dto.manufacturerCountriesEnabled,
           updatedByUserId: actorUserId,
         },
         update: {
+          ...giftFinderUpdate,
           manufacturerCountriesEnabled: dto.manufacturerCountriesEnabled,
           updatedByUserId: actorUserId,
         },
@@ -332,6 +432,44 @@ export class HomepageService {
     });
 
     return this.getAdminHomepage();
+  }
+
+  private async projectGiftFinderIntro(intro: UpdateHomepageGiftFinderDto, admin = false) {
+    const { desktopMediaId, mobileMediaId, ...copy } = intro;
+    const ids = [
+      ...new Set([desktopMediaId, mobileMediaId].filter((id): id is string => Boolean(id))),
+    ];
+    const images = ids.length
+      ? await this.prisma.media.findMany({
+          where: { id: { in: ids }, deletedAt: null, mimeType: { startsWith: 'image/' } },
+          select: {
+            id: true,
+            storageKey: true,
+            mimeType: true,
+            altText: true,
+            width: true,
+            height: true,
+          },
+        })
+      : [];
+    const project = (id?: string | null) => {
+      const image = images.find((media) => media.id === id);
+      if (!image) return null;
+      return {
+        id: image.id,
+        url: this.publicMediaUrlService.resolve(image.storageKey),
+        mimeType: image.mimeType,
+        altText: image.altText,
+        width: image.width,
+        height: image.height,
+      };
+    };
+    return {
+      ...copy,
+      ...(admin && { desktopMediaId, mobileMediaId }),
+      desktopMedia: project(desktopMediaId),
+      mobileMedia: project(mobileMediaId),
+    };
   }
 
   private normalizeSlide(slide: UpdateHomepageHeroSlideDto) {

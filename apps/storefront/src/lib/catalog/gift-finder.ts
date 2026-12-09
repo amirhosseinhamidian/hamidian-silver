@@ -168,6 +168,7 @@ export function giftCollectionSlug(value: unknown) {
 }
 
 const giftEntrySources = [
+  'homepage',
   'desktop-menu',
   'mobile-menu',
   'catalog',

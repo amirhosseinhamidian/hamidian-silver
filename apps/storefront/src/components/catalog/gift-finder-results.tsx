@@ -79,6 +79,7 @@ export function GiftFinderResultsView({
   summary,
   search,
   hasBudget,
+  presetTitle,
   onEdit,
   onReset,
   onBudget,
@@ -90,6 +91,7 @@ export function GiftFinderResultsView({
   summary: readonly GiftSummaryItem[];
   search: GiftResultSearch;
   hasBudget: boolean;
+  presetTitle?: string;
   onEdit: (step: number, target?: GiftSummaryItem['target']) => void;
   onReset: () => void;
   onBudget: (suggested?: number) => void;
@@ -162,7 +164,7 @@ export function GiftFinderResultsView({
           </div>
         </div>
         <p className="mx-auto w-fit rounded-full bg-[var(--sf-color-surface-emphasis)] px-3 py-1 text-xs font-medium lg:mx-0">
-          انتخاب هدیه در ۳ مرحله تکمیل شد
+          {presetTitle ?? 'انتخاب هدیه در ۳ مرحله تکمیل شد'}
         </p>
       </header>
 

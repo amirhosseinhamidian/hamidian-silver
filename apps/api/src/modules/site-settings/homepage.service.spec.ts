@@ -5,6 +5,7 @@ import type { PrismaService } from '../../infrastructure/database/prisma.service
 import type { CatalogService } from '../catalog/catalog.service';
 import type { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { HomepageService } from './homepage.service';
+import type { GiftFinderSettingsService } from './gift-finder-settings.service';
 
 const media = {
   storageKey: 'homepage/hero.webp',
@@ -46,6 +47,9 @@ describe('HomepageService', () => {
     resolve: jest.fn((storageKey: string) => `https://media.hamidian.test/${storageKey}`),
   };
   let service: HomepageService;
+  const giftFinder = {
+    getHomepagePresets: jest.fn().mockResolvedValue([{ slug: 'mother', title: 'هدیه برای مادر' }]),
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -53,6 +57,7 @@ describe('HomepageService', () => {
       prisma as unknown as PrismaService,
       catalogService as unknown as CatalogService,
       publicMediaUrlService as unknown as PublicMediaUrlService,
+      giftFinder as unknown as GiftFinderSettingsService,
     );
   });
 
@@ -189,6 +194,17 @@ describe('HomepageService', () => {
       'turkey',
       'thailand',
     ]);
+
+    expect(result.giftFinderIntro).toMatchObject({
+      enabled: true,
+      desktopMedia: null,
+      mobileMedia: null,
+      presets: [{ slug: 'mother' }],
+    });
+    prisma.siteSettings.findUnique.mockResolvedValue({ homepageGiftFinder: { enabled: false } });
+    expect((await service.getPublicHomepage()).giftFinderIntro).toBeNull();
+    expect(giftFinder.getHomepagePresets).toHaveBeenCalledTimes(1);
+    expect(prisma.media.findMany).not.toHaveBeenCalled();
   });
 
   it('rejects incomplete or unsafe hero actions before writing', async () => {

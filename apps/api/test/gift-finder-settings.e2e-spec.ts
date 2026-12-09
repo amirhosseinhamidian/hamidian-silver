@@ -96,22 +96,36 @@ it('protects settings publication and adds registry values only after a valid pr
         imageId: presetImage.id,
       },
     });
+    const introImage = await db.media.create({
+      data: { storageKey: 'fixture/gift-intro.webp', mimeType: 'image/webp', sizeBytes: 100 },
+    });
+    const introCategory = await db.category.create({
+      data: {
+        name: 'Homepage gift fixture',
+        slug: 'homepage-gift-fixture',
+        imageId: introImage.id,
+      },
+    });
     await db.category.update({ where: { id: category.id }, data: { imageId: image.id } });
     const mediaUrls = new PublicMediaUrlService(
       new ConfigService({ MEDIA_PUBLIC_BASE_URL: 'https://media.example.test' }),
     );
     const catalog = new CatalogService(db, mediaUrls);
+    const giftFinder = new GiftFinderSettingsService(db, mediaUrls, catalog);
     const module = await Test.createTestingModule({
       controllers: [SiteSettingsController, CatalogAttributesController],
       providers: [
         { provide: SiteSettingsService, useValue: {} },
-        { provide: HomepageService, useValue: {} },
+        {
+          provide: HomepageService,
+          useValue: new HomepageService(db, catalog, mediaUrls, giftFinder),
+        },
         { provide: ContentPagesService, useValue: {} },
         { provide: CatalogMediaService, useValue: {} },
         { provide: PublicMediaUrlService, useValue: mediaUrls },
         {
           provide: GiftFinderSettingsService,
-          useValue: new GiftFinderSettingsService(db, mediaUrls, catalog),
+          useValue: giftFinder,
         },
         { provide: CatalogAttributesService, useValue: attrs },
       ],
@@ -150,6 +164,63 @@ it('protects settings publication and adds registry values only after a valid pr
     await app.init();
 
     const api = request(app.getHttpServer());
+    const homepagePath = '/api/v1/site-settings/homepage';
+    const publicHomepagePath = '/api/v1/site-settings/public/homepage';
+    const homepage = {
+      primaryHeroSlides: [],
+      categoryIds: [],
+      popularProductIds: [],
+      featuredBrandIds: [],
+      manufacturerCountriesEnabled: false,
+      manufacturerCountryIds: [],
+    };
+    const giftFinderIntro = {
+      enabled: true,
+      title: 'هدیهٔ ویژه',
+      description: 'پیشنهادهای فروشگاه',
+      actionLabel: 'دیدن راهنما',
+      desktopMediaId: introImage.id,
+      mobileMediaId: presetImage.id,
+    };
+    await api
+      .put(homepagePath)
+      .set('x-test-role', 'reader')
+      .send({ ...homepage, giftFinderIntro })
+      .expect(403);
+    await api
+      .put(homepagePath)
+      .set('x-test-role', 'writer')
+      .send({ ...homepage, giftFinderIntro: [{ ...giftFinderIntro }] })
+      .expect(400);
+    await api
+      .put(homepagePath)
+      .set('x-test-role', 'writer')
+      .send({ ...homepage, giftFinderIntro: { ...giftFinderIntro, enabled: 'true' } })
+      .expect(400);
+    await api
+      .put(homepagePath)
+      .set('x-test-role', 'writer')
+      .send({ ...homepage, giftFinderIntro })
+      .expect(200);
+    await api.put(homepagePath).set('x-test-role', 'writer').send(homepage).expect(200);
+    const publicHomepage = await api.get(publicHomepagePath).expect(200);
+    expect(publicHomepage.body.giftFinderIntro).toMatchObject({
+      title: giftFinderIntro.title,
+      desktopMedia: { url: 'https://media.example.test/fixture/gift-intro.webp' },
+      mobileMedia: { url: 'https://media.example.test/fixture/preset.webp' },
+      presets: expect.arrayContaining([expect.objectContaining({ slug: 'mother' })]),
+    });
+    expect(publicHomepage.body.giftFinderIntro).not.toHaveProperty('desktopMediaId');
+    expect(publicHomepage.body.giftFinderIntro.desktopMedia).not.toHaveProperty('id');
+    await api
+      .put(homepagePath)
+      .set('x-test-role', 'writer')
+      .send({
+        ...homepage,
+        giftFinderIntro: { ...giftFinderIntro, enabled: false, mobileMediaId: null },
+      })
+      .expect(200);
+    expect((await api.get(publicHomepagePath).expect(200)).body.giftFinderIntro).toBeNull();
     const settings = '/api/v1/site-settings/gift-finder';
     const publicSettings = '/api/v1/site-settings/public/gift-finder';
     const recommendations = `${publicSettings}/recommendations`;
@@ -271,11 +342,15 @@ it('protects settings publication and adds registry values only after a valid pr
     );
     await media.removeCategoryImage(category.id);
     await media.removeCategoryImage(presetMediaCategory.id);
+    await media.removeCategoryImage(introCategory.id);
     expect(await db.media.findUnique({ where: { id: image.id } })).toMatchObject({
       deletedAt: null,
     });
     expect(storage.delete).not.toHaveBeenCalled();
     expect(await db.media.findUnique({ where: { id: presetImage.id } })).toMatchObject({
+      deletedAt: null,
+    });
+    expect(await db.media.findUnique({ where: { id: introImage.id } })).toMatchObject({
       deletedAt: null,
     });
     const after = await api.get(publicSettings).expect(200);

@@ -821,12 +821,17 @@ export class CatalogMediaService {
     const giftUsesMedia = await transaction.siteSettings.count({
       where: {
         id: 'site',
-        OR: ['options', 'presets'].map((key) => ({
-          giftFinderConfiguration: {
-            path: [key],
-            array_contains: [{ mediaId: mediaId.toLowerCase() }],
-          },
-        })),
+        OR: [
+          ...['options', 'presets'].map((key) => ({
+            giftFinderConfiguration: {
+              path: [key],
+              array_contains: [{ mediaId: mediaId.toLowerCase() }],
+            },
+          })),
+          ...['desktopMediaId', 'mobileMediaId'].map((key) => ({
+            homepageGiftFinder: { path: [key], equals: mediaId.toLowerCase() },
+          })),
+        ],
       },
     });
     if (giftUsesMedia) return null;

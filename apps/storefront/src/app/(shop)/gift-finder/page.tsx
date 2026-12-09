@@ -97,6 +97,10 @@ export default async function GiftFinderPage({
   const presetSlug = giftPresetSlug(query.preset);
   const preset = settings?.presets?.find(({ slug }) => slug === presetSlug);
   const source = giftEntrySource(query.gift_source);
+  const openPresetResults = source === 'homepage' && Boolean(preset);
+  const routeKey = JSON.stringify(
+    openPresetResults ? [slug, presetSlug, source] : [slug, presetSlug],
+  );
   const retryQuery = new URLSearchParams();
   if (slug) retryQuery.set('collection', slug);
   if (presetSlug) retryQuery.set('preset', presetSlug);
@@ -119,14 +123,15 @@ export default async function GiftFinderPage({
             preset={preset?.slug}
           />
           <GiftFinderWizard
-            key={preset?.slug ?? ''}
+            key={`wizard:${openPresetResults ? 'results' : 'form'}:${preset?.slug ?? ''}`}
             options={{ ...options, category: categoryCards(options, categories) }}
             budgetBands={settings?.budgetBands}
             priorities={settings?.priorities}
             presets={settings?.presets}
             collection={collection?.slug}
-            routeKey={JSON.stringify([slug, presetSlug])}
+            routeKey={routeKey}
             initialPreset={preset}
+            openPresetResults={openPresetResults}
             initialChoices={
               preset && {
                 recipient: preset.recipient,

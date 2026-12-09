@@ -81,6 +81,19 @@ const data: SiteSettingsData = {
   },
 };
 
+const giftFinderIntro = {
+  enabled: true,
+  eyebrow: 'راهنمای هدیه',
+  title: 'هدیه‌ای خاص',
+  description: 'توضیح',
+  actionLabel: 'پیدا کردن هدیه',
+  note: null,
+  desktopMediaId: 'desktop-id',
+  desktopMedia: null,
+  mobileMediaId: 'mobile-id',
+  mobileMedia: null,
+};
+
 describe('SiteSettingsView', () => {
   beforeEach(() => {
     refresh.mockReset();
@@ -321,5 +334,75 @@ describe('SiteSettingsView', () => {
 
     expect(screen.getByText(/حداقل چهار کشور انتخاب کنید/)).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('saves the homepage gift introduction with independent image selections and its visibility', async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValue(Response.json({}));
+    render(
+      <SiteSettingsView
+        canWrite
+        data={{
+          ...data,
+          homepage: {
+            ...data.homepage!,
+            giftFinderIntro,
+          },
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'عنوان اصلی راهنمای هدیه' }), {
+      target: { value: 'انتخاب هدیه برای تولد' },
+    });
+    fireEvent.click(screen.getByLabelText('نمایش راهنمای هدیه در صفحهٔ اصلی'));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره تنظیمات صفحه اصلی' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/site-settings/homepage');
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      giftFinderIntro: {
+        enabled: false,
+        title: 'انتخاب هدیه برای تولد',
+        desktopMediaId: 'desktop-id',
+        mobileMediaId: 'mobile-id',
+      },
+    });
+  });
+
+  it('preserves homepage edits made during a hero image upload', async () => {
+    const fetchMock = vi.mocked(fetch);
+    const desktopUpload = Promise.withResolvers<Response>();
+    const mobileUpload = Promise.withResolvers<Response>();
+    fetchMock
+      .mockReturnValueOnce(desktopUpload.promise)
+      .mockReturnValueOnce(mobileUpload.promise)
+      .mockResolvedValueOnce(Response.json({}));
+    render(
+      <SiteSettingsView
+        data={{ ...data, homepage: { ...data.homepage!, giftFinderIntro } }}
+        canWrite
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن اسلاید' }));
+    const [desktopInput, mobileInput] = screen.getAllByLabelText('انتخاب تصویر');
+    fireEvent.change(desktopInput!, {
+      target: { files: [new File(['desktop'], 'desktop.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.change(mobileInput!, {
+      target: { files: [new File(['mobile'], 'mobile.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'عنوان اصلی راهنمای هدیه' }), {
+      target: { value: 'هدیه‌ای به‌یادماندنی' },
+    });
+    mobileUpload.resolve(Response.json({ id: 'hero-mobile', mimeType: 'image/webp' }));
+    desktopUpload.resolve(Response.json({ id: 'hero-desktop', mimeType: 'image/webp' }));
+
+    await waitFor(() => expect(screen.getAllByLabelText('جایگزینی تصویر')).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره تنظیمات صفحه اصلی' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toMatchObject({
+      primaryHeroSlides: [{ mediaId: 'hero-desktop', mobileMediaId: 'hero-mobile' }],
+      giftFinderIntro: { title: 'هدیه‌ای به‌یادماندنی' },
+    });
   });
 });

@@ -120,4 +120,39 @@ describe('StorefrontHome', () => {
 
     expect(screen.queryByRole('heading', { name: 'کشورهای سازنده' })).not.toBeInTheDocument();
   });
+
+  it('inserts the gift finder after the first categories and before popular products', () => {
+    render(
+      <StorefrontHome
+        homepage={{
+          ...homepage,
+          ...{
+            giftFinderIntro: {
+              enabled: true,
+              eyebrow: 'راهنمای انتخاب هدیه',
+              title: 'برای آدم‌های خاص، هدیه‌ای خاص',
+              description: 'هدیه را بر اساس بودجه پیدا کنید.',
+              actionLabel: 'پیدا کردن هدیه مناسب',
+              note: '۳ مرحله ساده، بدون نیاز به ثبت‌نام',
+              desktopMedia: null,
+              mobileMedia: null,
+              presets: [],
+            },
+          },
+        }}
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { name: 'برای آدم‌های خاص، هدیه‌ای خاص' });
+    expect(screen.getByRole('link', { name: 'پیدا کردن هدیه مناسب' })).toHaveAttribute(
+      'href',
+      '/gift-finder?gift_source=homepage',
+    );
+    expect(screen.getByRole('heading', { name: 'انگشتر' }).compareDocumentPosition(heading)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(
+      heading.compareDocumentPosition(screen.getByRole('heading', { name: 'محبوب‌ترین محصولات' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 });

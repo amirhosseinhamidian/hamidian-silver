@@ -1,4 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PickType } from '@nestjs/swagger';
+import { PublicGiftPresetDto } from './gift-finder-settings.dto';
+import { UpdateHomepageGiftFinderDto } from './update-homepage.dto';
 
 import {
   PublicCatalogBrandDto,
@@ -42,7 +44,30 @@ export class PublicHomepageManufacturerCountryDto extends PublicCatalogCountryDt
   image!: PublicCatalogMediaDto | null;
 }
 
+export class PublicHomepageGiftIdeaDto extends PickType(PublicGiftPresetDto, [
+  'slug',
+  'title',
+  'media',
+] as const) {}
+
+export class PublicHomepageGiftFinderDto extends OmitType(UpdateHomepageGiftFinderDto, [
+  'desktopMediaId',
+  'mobileMediaId',
+] as const) {
+  @ApiProperty({ type: () => PublicCatalogMediaDto, nullable: true })
+  desktopMedia!: PublicCatalogMediaDto | null;
+
+  @ApiProperty({ type: () => PublicCatalogMediaDto, nullable: true })
+  mobileMedia!: PublicCatalogMediaDto | null;
+
+  @ApiProperty({ type: () => [PublicHomepageGiftIdeaDto] })
+  presets!: PublicHomepageGiftIdeaDto[];
+}
+
 export class PublicHomepageDto {
+  @ApiPropertyOptional({ type: () => PublicHomepageGiftFinderDto, nullable: true })
+  giftFinderIntro?: PublicHomepageGiftFinderDto | null;
+
   @ApiProperty({ type: () => PublicHomepageHeroSlideDto, isArray: true })
   primaryHeroSlides!: PublicHomepageHeroSlideDto[];
 

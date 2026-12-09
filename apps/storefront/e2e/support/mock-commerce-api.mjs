@@ -32,6 +32,8 @@ let orderCreated = false;
 let receiptSubmitted = false;
 let apiUnavailable = false;
 let campaignPlacements = false;
+let homepageGift = {};
+let giftSettingsReads = 0;
 let festivalHeader = null;
 const measuredStages = new Set();
 
@@ -42,6 +44,31 @@ const media = {
   height: 64,
   mimeType: 'image/png',
 };
+
+function activeGiftFixtures() {
+  if (homepageGift.noIdeas) return [];
+  const presets = [
+    {
+      slug: 'mother',
+      title: 'هدیه برای مادر',
+      recipient: 'recipient:mother',
+      occasion: 'birthday',
+      category: 'rings',
+      style: 'minimal',
+      minToman: 600_000,
+      maxToman: 900_000,
+      media: { ...media, id: 'gift-fixture-image' },
+    },
+  ];
+  if (!homepageGift.withIdeas) return presets;
+  return [
+    ...presets,
+    { slug: 'partner', title: 'هدیه برای همسر', recipient: 'recipient:partner' },
+    { slug: 'birthday', title: 'هدیهٔ تولد', occasion: 'birthday' },
+    { slug: 'economical', title: 'هدیهٔ اقتصادی', maxToman: 1_000_000 },
+    { slug: 'valentine', title: 'هدیهٔ ولنتاین', occasion: 'valentine' },
+  ];
+}
 
 const product = {
   id: PRODUCT_ID,
@@ -676,6 +703,7 @@ async function handler(request, response) {
     receiptSubmitted = false;
     apiUnavailable = false;
     campaignPlacements = false;
+    homepageGift = {};
     festivalHeader = null;
     measuredStages.clear();
     return json(response, 200, { reset: true });
@@ -693,6 +721,11 @@ async function handler(request, response) {
   if (request.method === 'POST' && url.pathname === '/__e2e/campaign-placements') {
     campaignPlacements = Boolean((await body(request)).enabled);
     return json(response, 200, { campaignPlacements });
+  }
+
+  if (url.pathname === '/__e2e/homepage-gift') {
+    if (request.method === 'POST') homepageGift = await body(request);
+    return json(response, 200, { giftSettingsReads });
   }
 
   if (request.method === 'POST' && url.pathname === '/__e2e/festival-header') {
@@ -911,7 +944,14 @@ async function handler(request, response) {
     return json(response, 503, { message: 'Mock API is unavailable.' });
   }
 
-  if (request.method === 'GET' && url.pathname === '/media/silver-ring.png') {
+  if (
+    request.method === 'GET' &&
+    [
+      '/media/silver-ring.png',
+      '/media/gift-intro-desktop.png',
+      '/media/gift-intro-mobile.png',
+    ].includes(url.pathname)
+  ) {
     const pixel = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURejl4f///9E5aMAAAAABYktHRAH/Ai3eAAAAB3RJTUUH6gkLFAI3ML67FQAAAA9JREFUKM9jYBgFo4B8AAACQAABjMWrdwAAAABJRU5ErkJggg==',
       'base64',
@@ -924,6 +964,7 @@ async function handler(request, response) {
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/gift-finder') {
+    giftSettingsReads++;
     return json(response, 200, {
       enabled: true,
       options: {
@@ -981,19 +1022,7 @@ async function handler(request, response) {
         { label: '۶۰۰ تا ۷۰۰ هزار تومان', minToman: 600_000, maxToman: 700_000, enabled: true },
       ],
       priorities: [{ recipient: 'recipient:mother', occasion: 'yalda', priority: 10 }],
-      presets: [
-        {
-          slug: 'mother',
-          title: 'هدیه برای مادر',
-          recipient: 'recipient:mother',
-          occasion: 'birthday',
-          category: 'rings',
-          style: 'minimal',
-          minToman: 600_000,
-          maxToman: 900_000,
-          media: { ...media, id: 'gift-fixture-image' },
-        },
-      ],
+      presets: activeGiftFixtures(),
     });
   }
 
@@ -1039,6 +1068,28 @@ async function handler(request, response) {
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/homepage') {
     return json(response, 200, {
+      giftFinderIntro: homepageGift.enabled
+        ? {
+            enabled: true,
+            eyebrow: 'راهنمای انتخاب هدیه',
+            title: 'برای آدم‌های خاص، هدیه‌ای خاص',
+            description:
+              'با چند انتخاب ساده، هدیه‌ای متناسب با مناسبت، سلیقه و بودجه‌تان پیدا کنید.',
+            actionLabel: 'پیدا کردن هدیه مناسب',
+            note: '۳ مرحله ساده، بدون نیاز به ثبت‌نام',
+            desktopMedia: homepageGift.images
+              ? { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png` }
+              : null,
+            mobileMedia: homepageGift.images
+              ? { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-mobile.png` }
+              : null,
+            presets: activeGiftFixtures().map(({ slug, title }) => ({
+              slug,
+              title,
+              media: null,
+            })),
+          }
+        : null,
       primaryHeroSlides: campaignPlacements
         ? [
             {
@@ -1054,8 +1105,10 @@ async function handler(request, response) {
         : [],
       secondaryHero: null,
       newProducts: [product],
-      featuredCategories: [],
-      popularProducts: [],
+      featuredCategories: homepageGift.adjacent
+        ? [{ ...catalogCategory, image: media, priority: 1 }]
+        : [],
+      popularProducts: homepageGift.adjacent ? [product] : [],
       featuredBrands: [],
       manufacturerCountriesEnabled: false,
       manufacturerCountries: [],
