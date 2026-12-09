@@ -111,6 +111,7 @@ describe('SiteSettingsService', () => {
 
     await expect(service.getPublicSettings()).resolves.toEqual({
       headerCategories: [],
+      giftFinderEnabled: true,
       announcement: {
         enabled: false,
         message: null,
@@ -138,10 +139,13 @@ describe('SiteSettingsService', () => {
   });
 
   it('projects only public media fields and resolves its public URL', async () => {
-    prisma.siteSettings.findUnique.mockResolvedValue(settingsRecord());
+    prisma.siteSettings.findUnique.mockResolvedValue(
+      settingsRecord({ giftFinderConfiguration: { enabled: false } }),
+    );
 
     await expect(service.getPublicSettings()).resolves.toEqual({
       headerCategories: [],
+      giftFinderEnabled: false,
       announcement: {
         enabled: false,
         message: null,

@@ -38,13 +38,27 @@ test('keeps six editable preferences in a compact results summary', async ({ pag
   await page.evaluate(() => document.fonts.ready);
   const compact = await summary.boundingBox();
   const width = page.viewportSize()!.width;
-  const targetSizes = await choices.evaluateAll((elements) =>
-    elements.map((element) => element.getBoundingClientRect().height),
+  const choiceSizes = await choices.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return {
+        width,
+        height,
+        labelHeight: element.firstElementChild?.getBoundingClientRect().height,
+      };
+    }),
   );
   await summary.screenshot({ path: testInfo.outputPath('gift-results-summary.png') });
-  expect.soft(compact!.height).toBeLessThanOrEqual(width >= 1024 ? 64 : 128);
-  expect.soft(Math.max(...targetSizes)).toBeLessThanOrEqual(28);
-  expect(Math.min(...targetSizes)).toBeGreaterThanOrEqual(24);
+  expect.soft(compact!.height).toBeLessThanOrEqual(width >= 1024 ? 64 : 150);
+  for (const { width, height, labelHeight } of choiceSizes) {
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
+    expect(labelHeight).toBeLessThanOrEqual(28);
+  }
+  for (const name of ['ویرایش انتخاب‌ها', 'شروع دوباره']) {
+    const action = await summary.getByRole('button', { name, exact: true }).boundingBox();
+    expect(action?.height).toBeGreaterThanOrEqual(44);
+  }
   await expect(choices.first()).toHaveCSS('color', 'rgb(104, 104, 104)');
   await expect(summary.getByRole('button', { name: 'شروع دوباره' })).toHaveText('شروع دوباره');
   await expectNoHorizontalOverflow(page);

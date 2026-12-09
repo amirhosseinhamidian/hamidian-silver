@@ -170,22 +170,24 @@ export function GiftFinderResultsView({
 
       <section
         aria-labelledby="gift-result-choices"
-        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] bg-[var(--sf-color-surface)] px-2.5 py-1.5 sm:px-3 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-3"
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] bg-[var(--sf-color-surface)] px-2.5 py-1.5 sm:px-3 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-3"
       >
         <h2 id="gift-result-choices" className="text-[0.8125rem] leading-5 font-semibold">
           انتخاب‌های شما
         </h2>
         {selections.length > 0 ? (
-          <ul className="order-last col-span-2 flex min-w-0 flex-wrap gap-1 lg:order-none lg:col-span-1">
+          <ul className="order-last col-span-2 flex min-w-0 flex-wrap gap-x-1 lg:order-none lg:col-span-1">
             {selections.map(({ title, label, step, target }) => (
               <li key={`${title}-${label}`} className="max-w-full">
                 <button
                   type="button"
-                  className="min-h-6 max-w-full cursor-pointer rounded-sm bg-[var(--sf-color-surface-emphasis)] px-1.5 py-0.5 text-[0.6875rem] leading-4 font-medium wrap-anywhere whitespace-normal text-[var(--sf-color-muted)] hover:bg-[var(--sf-color-border)] sm:min-h-7 sm:px-2 sm:text-xs"
+                  className="group inline-flex min-h-11 min-w-11 max-w-full cursor-pointer items-center justify-center rounded-sm text-[0.6875rem] leading-4 font-medium text-[var(--sf-color-muted)] sm:text-xs"
                   aria-label={`ویرایش ${title}، ${label}`}
                   onClick={() => onEdit(step, target)}
                 >
-                  {label}
+                  <span className="inline-flex min-h-6 min-w-0 items-center rounded-sm bg-[var(--sf-color-surface-emphasis)] px-1.5 py-0.5 text-center wrap-anywhere whitespace-normal group-hover:bg-[var(--sf-color-border)] sm:min-h-7 sm:px-2">
+                    {label}
+                  </span>
                 </button>
               </li>
             ))}
@@ -199,7 +201,7 @@ export function GiftFinderResultsView({
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1 px-2"
+            className="min-h-11 gap-1 px-2"
             aria-label="ویرایش انتخاب‌ها"
             onClick={() => onEdit(0)}
           >
@@ -208,7 +210,7 @@ export function GiftFinderResultsView({
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1 px-2"
+            className="min-h-11 gap-1 px-2"
             aria-label="شروع دوباره"
             onClick={onReset}
           >
