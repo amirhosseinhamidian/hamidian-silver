@@ -5,8 +5,9 @@ import WishlistPage from '@/app/(shop)/wishlist/page';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import type { WishlistItem } from '@/lib/wishlist/wishlist-state';
 
-const { toggleItem, wishlistItem } = vi.hoisted(() => ({
+const { toggleItem, retryReview, wishlistItem } = vi.hoisted(() => ({
   toggleItem: vi.fn(),
+  retryReview: vi.fn(),
   wishlistItem: {
     productId: 'product-1',
     slug: 'silver-ring-azar',
@@ -23,6 +24,8 @@ const item: WishlistItem = wishlistItem;
 vi.mock('@/lib/wishlist/wishlist-store', () => ({
   useWishlist: () => ({
     items: [wishlistItem],
+    status: 'ready',
+    retryReview,
     toggleItem,
   }),
 }));

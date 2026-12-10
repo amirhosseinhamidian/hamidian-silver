@@ -1,8 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { SupplierProductImportStatus } from '../../../generated/prisma/enums';
 
 export class ListSupplierImportDraftsQueryDto {
+  @IsOptional()
+  @IsIn(['ACTIVE', 'HISTORY'])
+  view?: 'ACTIVE' | 'HISTORY';
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

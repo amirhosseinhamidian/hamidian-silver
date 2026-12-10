@@ -36,6 +36,8 @@ describe('NotificationOutboxWorker', () => {
       ...eventOverrides,
     };
     const prisma = {
+      $transaction: jest.fn(),
+      $queryRaw: jest.fn().mockResolvedValue([{ id: '30000000-0000-4000-8000-000000000002' }]),
       notificationOutboxEvent: {
         findMany: jest.fn().mockResolvedValue([event]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -60,6 +62,7 @@ describe('NotificationOutboxWorker', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
+    prisma.$transaction.mockImplementation((callback) => callback(prisma));
     const smsSender: SmsSender = {
       sendOtp: jest.fn(),
       sendMessage: jest.fn().mockResolvedValue(undefined),
@@ -264,6 +267,35 @@ describe('NotificationOutboxWorker', () => {
         notifiedAt: expect.any(Date),
       },
     });
+  });
+
+  it('skips an archived product instead of sending or retrying its event', async () => {
+    const subscriptionId = '30000000-0000-4000-8000-000000000001';
+    const { worker, prisma, smsSender } = createWorker({
+      type: NotificationOutboxEventType.STOCK_AVAILABLE,
+      aggregateType: 'STOCK_SUBSCRIPTION',
+      aggregateId: subscriptionId,
+    });
+    prisma.$queryRaw.mockResolvedValue([]);
+
+    await worker.dispatchPending();
+
+    expect(smsSender.sendTemplate).not.toHaveBeenCalled();
+    expect(prisma.notificationOutboxEvent.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: NotificationOutboxStatus.SKIPPED,
+          claimedAt: null,
+          processedAt: expect.any(Date),
+        }),
+      }),
+    );
+    expect(prisma.stockNotificationSubscription.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: subscriptionId, status: StockNotificationStatus.QUEUED },
+        data: { status: StockNotificationStatus.CANCELLED },
+      }),
+    );
   });
 
   it('does not claim queued stock events while the feature is disabled', async () => {

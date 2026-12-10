@@ -14,12 +14,17 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
-import { PlatingType, ProductPurchaseMode } from '../../../generated/prisma/enums';
+import { PlatingType, ProductKind, ProductPurchaseMode } from '../../../generated/prisma/enums';
 import { PRODUCT_SEO_CANONICAL_PATH_PATTERN } from '../../seo/seo-validation';
 import { ProductAttributeInputDto } from './create-product.dto';
 
 export class UpdateProductDto {
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsEnum(ProductKind)
+  kind?: ProductKind;
+
   @IsOptional()
   @IsEnum(ProductPurchaseMode)
   purchaseMode?: ProductPurchaseMode;

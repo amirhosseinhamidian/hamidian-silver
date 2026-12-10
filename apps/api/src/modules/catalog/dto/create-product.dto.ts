@@ -20,6 +20,7 @@ import {
 } from 'class-validator';
 import {
   PlatingType,
+  ProductKind,
   ProductPurchaseMode,
   ProductStatus,
   SizeMode,
@@ -122,6 +123,9 @@ export class ProductAttributeInputDto {
 }
 
 export class CreateProductDto {
+  @IsEnum(ProductKind, { message: 'نوع کالا را مشخص کنید.' })
+  kind!: ProductKind;
+
   @IsOptional()
   @IsUUID('4')
   supplierImportDraftId?: string;

@@ -73,6 +73,24 @@ export class RecoveredCartItemDto {
   maxQuantity!: number;
 }
 
+export class CartReviewItemDto extends RecoveredCartItemDto {
+  @ApiProperty({ type: Number, nullable: true })
+  unitCompareAtPriceToman!: number | null;
+}
+
+export class CartReviewDto {
+  @ApiProperty({
+    type: 'array',
+    items: {
+      oneOf: [
+        { $ref: '#/components/schemas/CartReviewItemDto' },
+        { type: 'object', nullable: true, enum: [null] },
+      ],
+    },
+  })
+  lines!: (CartReviewItemDto | null)[];
+}
+
 export class SavedCartReviewLineDto {
   productName!: string;
   previousQuantity!: number;

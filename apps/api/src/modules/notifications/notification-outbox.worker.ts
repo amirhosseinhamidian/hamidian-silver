@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import type { Prisma } from '../../generated/prisma/client';
 import {
   NotificationOutboxEventType,
   NotificationOutboxStatus,
@@ -212,6 +213,9 @@ export class NotificationOutboxWorker {
         const isWalletCredit =
           event.type === NotificationOutboxEventType.WALLET_CREDIT_ACTIVATED ||
           event.type === NotificationOutboxEventType.WALLET_CREDIT_EXPIRING;
+        const isStockNotice =
+          event.type === NotificationOutboxEventType.STOCK_AVAILABLE &&
+          event.aggregateType === 'STOCK_SUBSCRIPTION';
         let message: SendSmsMessage | SendSmsTemplateMessage | null;
         try {
           if (isWalletCredit) {
@@ -219,6 +223,9 @@ export class NotificationOutboxWorker {
               throw new Error('WALLET_SMS_PROVIDER_UNAVAILABLE');
             }
             message = await this.walletNotifications.prepareDispatch(event, claimedAt);
+            if (message === null) continue;
+          } else if (isStockNotice) {
+            message = await this.prepareStockDispatch(event, claimedAt);
             if (message === null) continue;
           } else {
             message = await this.buildMessage(
@@ -263,7 +270,7 @@ export class NotificationOutboxWorker {
           continue;
         }
 
-        if (!isWalletCredit) {
+        if (!isWalletCredit && !isStockNotice) {
           const dispatching = await this.prisma.notificationOutboxEvent.updateMany({
             where: { id: event.id, status: NotificationOutboxStatus.PROCESSING, claimedAt },
             data: { status: NotificationOutboxStatus.DISPATCHING },
@@ -283,31 +290,33 @@ export class NotificationOutboxWorker {
         }
 
         // A failure to record a provider acknowledgement leaves the dispatch for reconciliation.
-        const sent = await this.prisma.notificationOutboxEvent.updateMany({
-          where: {
-            id: event.id,
-            status: NotificationOutboxStatus.DISPATCHING,
-            claimedAt,
-          },
-          data: {
-            status: NotificationOutboxStatus.SENT,
-            processedAt: new Date(),
-            claimedAt: null,
-            lastError: null,
-          },
-        });
-
-        if (sent.count === 1 && event.aggregateType === 'STOCK_SUBSCRIPTION') {
-          await this.prisma.stockNotificationSubscription.updateMany({
+        const settle = (tx: Prisma.TransactionClient) =>
+          tx.notificationOutboxEvent.updateMany({
             where: {
-              id: event.aggregateId,
-              status: StockNotificationStatus.QUEUED,
+              id: event.id,
+              status: NotificationOutboxStatus.DISPATCHING,
+              claimedAt,
             },
             data: {
-              status: StockNotificationStatus.NOTIFIED,
-              notifiedAt: new Date(),
+              status: NotificationOutboxStatus.SENT,
+              processedAt: new Date(),
+              claimedAt: null,
+              lastError: null,
             },
           });
+
+        if (isStockNotice) {
+          await this.prisma.$transaction(async (tx) => {
+            const sent = await settle(tx);
+            if (sent.count === 1) {
+              await tx.stockNotificationSubscription.updateMany({
+                where: { id: event.aggregateId, status: StockNotificationStatus.QUEUED },
+                data: { status: StockNotificationStatus.NOTIFIED, notifiedAt: new Date() },
+              });
+            }
+          });
+        } else {
+          await settle(this.prisma);
         }
       }
     } catch (error) {
@@ -437,19 +446,49 @@ export class NotificationOutboxWorker {
     this.logger.warn(`Notification outbox event ${eventId} failed: ${this.errorMessage(error)}`);
   }
 
-  private async buildMessage(
-    type: NotificationOutboxEventType,
-    aggregateType: string,
-    aggregateId: string,
-    _payload: unknown,
-  ): Promise<SendSmsMessage | SendSmsTemplateMessage | null> {
-    if (
-      aggregateType === 'STOCK_SUBSCRIPTION' &&
-      type === NotificationOutboxEventType.STOCK_AVAILABLE
-    ) {
-      const subscription = await this.prisma.stockNotificationSubscription.findFirst({
+  private async prepareStockDispatch(
+    event: { id: string; aggregateId: string },
+    claimedAt: Date,
+  ): Promise<SendSmsTemplateMessage | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const target = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT product."id"
+        FROM "stock_notification_subscriptions" AS subscription
+        JOIN "products" AS product ON product."id" = subscription."productId"
+        WHERE subscription."id" = ${event.aggregateId}::uuid
+          AND subscription."status" = 'QUEUED'
+          AND product."status" = 'ACTIVE' AND product."deletedAt" IS NULL
+          AND EXISTS (
+            SELECT 1 FROM "product_variants" AS variant
+            WHERE variant."productId" = product."id"
+              AND variant."isActive" AND variant."deletedAt" IS NULL
+              AND (subscription."variantId" IS NULL OR subscription."variantId" = variant."id")
+          )
+        FOR SHARE OF product
+      `;
+      const where = { id: event.id, status: NotificationOutboxStatus.PROCESSING, claimedAt };
+      if (target.length === 0) {
+        const skipped = await tx.notificationOutboxEvent.updateMany({
+          where,
+          data: {
+            status: NotificationOutboxStatus.SKIPPED,
+            claimedAt: null,
+            processedAt: new Date(),
+            lastError: 'STOCK_NOTICE_TARGET_UNAVAILABLE',
+          },
+        });
+        if (skipped.count === 1) {
+          await tx.stockNotificationSubscription.updateMany({
+            where: { id: event.aggregateId, status: StockNotificationStatus.QUEUED },
+            data: { status: StockNotificationStatus.CANCELLED },
+          });
+        }
+        return null;
+      }
+
+      const subscription = await tx.stockNotificationSubscription.findFirst({
         where: {
-          id: aggregateId,
+          id: event.aggregateId,
           status: StockNotificationStatus.QUEUED,
         },
         select: {
@@ -486,9 +525,24 @@ export class NotificationOutboxWorker {
         ? `${subscription.product.name} (${variantLabel})`
         : subscription.product.name;
 
-      return this.stockAvailableMessage(subscription.user.phone, targetLabel);
-    }
+      const message = this.stockAvailableMessage(subscription.user.phone, targetLabel);
+      if (!this.smsSender.sendTemplate) {
+        throw new Error('Configured SMS sender does not support this notification type.');
+      }
+      const claimed = await tx.notificationOutboxEvent.updateMany({
+        where,
+        data: { status: NotificationOutboxStatus.DISPATCHING },
+      });
+      return claimed.count === 1 ? message : null;
+    });
+  }
 
+  private async buildMessage(
+    type: NotificationOutboxEventType,
+    aggregateType: string,
+    aggregateId: string,
+    _payload: unknown,
+  ): Promise<SendSmsMessage | SendSmsTemplateMessage | null> {
     if (aggregateType !== 'ORDER') {
       throw new Error(`Unsupported notification aggregate type: ${aggregateType}`);
     }

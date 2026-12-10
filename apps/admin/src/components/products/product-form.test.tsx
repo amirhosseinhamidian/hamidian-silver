@@ -52,7 +52,39 @@ const importDraft: AdminSupplierImportDraft = {
   reviewedBy: null,
 };
 
+function selectProductKind(kind: 'WATCH' | 'JEWELRY') {
+  const control = screen.getByLabelText(/نوع کالا/);
+  const field = control.closest('form')?.querySelector('select[name="kind"]');
+  if (!field) throw new Error('Missing product kind form control');
+  fireEvent.change(field, { target: { value: kind } });
+}
+
 describe('ProductForm', () => {
+  it('requires the operator to classify a supplier draft before creating a product', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductForm data={data} mode="create" importDraft={importDraft} />);
+
+    const form = screen.getByLabelText(/نوع کالا/).closest('form');
+    if (!form) throw new Error('Missing product form');
+    fireEvent.submit(form);
+
+    expect(screen.getByText('نوع کالا را مشخص کنید.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps a BSJ watch draft untouched and makes no image or product request', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductForm data={data} mode="create" importDraft={importDraft} />);
+
+    selectProductKind('WATCH');
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+
+    expect(screen.getByText(/ساعت در کاتالوگ فروشگاه پذیرفته نمی‌شود/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('shows required attributes inherited from a parent and respects excluded branches', () => {
     const parent = data.categories[0]!;
     const child = { id: 'category-child', name: 'انگشتر زنانه', active: true, parentId: parent.id };
@@ -140,6 +172,7 @@ describe('ProductForm', () => {
     fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), {
       target: { value: '۳۰٬۰۰۰٬۰۰۰' },
     });
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
@@ -148,6 +181,7 @@ describe('ProductForm', () => {
     const [, init] = fetchMock.mock.calls[2] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({
       supplierImportDraftId: importDraft.id,
+      kind: 'JEWELRY',
       name: importDraft.title,
       salePriceToman: 30_000_000,
       attributes: [{ key: 'نوع آبکاری', value: 'رودیوم', sortOrder: 1 }],
@@ -190,6 +224,7 @@ describe('ProductForm', () => {
     fireEvent.change(screen.getByLabelText('انتخاب تصاویر محصول از دستگاه'), {
       target: { files: [front, side] },
     });
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
@@ -234,6 +269,7 @@ describe('ProductForm', () => {
     fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'RING-۰۰۱' } });
     fireEvent.change(screen.getByLabelText(/وزن تنوع ۱/), { target: { value: '۴٫۲۵' } });
     fireEvent.click(screen.getByLabelText('انگشتر'));
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -306,6 +342,7 @@ describe('ProductForm', () => {
       target: { value: '۴٬۵۰۰٬۰۰۰' },
     });
     fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'RING-001' } });
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -336,6 +373,7 @@ describe('ProductForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'افزودن تنوع' }));
     fireEvent.change(screen.getByLabelText(/SKU تنوع ۲/), { target: { value: 'NECKLACE-B' } });
     fireEvent.change(screen.getByLabelText(/نام تنوع ۲/), { target: { value: 'مدل طلایی' } });
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -377,6 +415,7 @@ describe('ProductForm', () => {
       target: { value: 'رودیوم' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'انتقال ویژگی ۲ به بالا' }));
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -420,6 +459,7 @@ describe('ProductForm', () => {
       target: { value: 'طراحی ظریف نقره با فرم مدرن برای استایل روزمره' },
     });
     fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'RING-001' } });
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     expect(screen.getByText('توضیح کوتاه محصول حداکثر باید ۷ واژه باشد.')).toBeInTheDocument();
@@ -442,6 +482,7 @@ describe('ProductForm', () => {
     for (const input of screen.getAllByLabelText(/مقدار ویژگی/)) {
       fireEvent.change(input, { target: { value: 'زیرکونیا' } });
     }
+    selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
     expect(screen.getByText('کلید ویژگی‌های محصول نباید تکراری باشد.')).toBeInTheDocument();

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountDashboard } from '@/components/account/account-dashboard';
+import { formatTomanPrice } from '@/lib/catalog/presentation';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -61,6 +62,20 @@ describe('AccountDashboard', () => {
                 platingType: null,
                 lineTotalToman: 3_000_000,
               },
+              {
+                id: 'item-2',
+                quantity: 1,
+                productNameSnapshot: 'ساعت قدیمی',
+                productSlug: '',
+                primaryMedia: {
+                  url: 'https://media.example/watch.webp',
+                  mimeType: 'image/webp',
+                  altText: 'ساعت قدیمی',
+                  width: 800,
+                  height: 800,
+                },
+                lineTotalToman: 1_200_000,
+              },
             ],
           },
         ],
@@ -100,6 +115,22 @@ describe('AccountDashboard', () => {
       'src',
       'https://media.example/ring.webp',
     );
+    expect(within(panel).getByRole('link', { name: 'انگشتر نقره مهتاب' })).toHaveAttribute(
+      'href',
+      '/products/silver-ring',
+    );
+    expect(within(panel).getByRole('link', { name: 'مشاهده انگشتر نقره مهتاب' })).toHaveAttribute(
+      'href',
+      '/products/silver-ring',
+    );
+    const watchImage = within(panel).getByRole('img', { name: 'ساعت قدیمی' });
+    expect(watchImage).toHaveAttribute('src', 'https://media.example/watch.webp');
+    expect(watchImage.closest('a')).toBeNull();
+    const watchName = within(panel).getByText('ساعت قدیمی');
+    expect(watchName.closest('a')).toBeNull();
+    expect(
+      within(watchName.closest('li')!).getByText(formatTomanPrice(1_200_000)),
+    ).toBeInTheDocument();
     expect(within(panel).queryByText('POST-۱۲۳')).not.toBeInTheDocument();
     expect(within(panel).queryByText('کد رهگیری ثبت نشده است.')).not.toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: 'مشاهده جزئیات سفارش' })).toHaveAttribute(

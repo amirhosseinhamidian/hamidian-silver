@@ -10,13 +10,14 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiExtraModels, ApiOkResponse } from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import { Public } from '../auth/public.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CancelOrderDto } from './dto/cancel-order.dto';
+import { CartReviewDto, CartReviewItemDto } from './dto/cart-recovery.dto';
 import {
   CreateOrderDto,
   CreateOrderItemDto,
@@ -50,6 +51,16 @@ export class OrdersController {
   @ApiOkResponse({ type: PromotionEstimateDto })
   estimate(@Body() dto: PromotionEstimateRequestDto): Promise<PromotionEstimateDto> {
     return this.ordersService.estimatePromotions(dto.items);
+  }
+
+  @Post('cart-review')
+  @Public()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiExtraModels(CartReviewItemDto)
+  @ApiOkResponse({ type: CartReviewDto })
+  reviewCart(@Body() dto: PromotionEstimateRequestDto): Promise<CartReviewDto> {
+    return this.ordersService.reviewCart(dto.items);
   }
 
   @Post('wallet-estimate')

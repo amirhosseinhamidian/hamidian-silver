@@ -7,11 +7,15 @@ import { walletReason, type WalletPreview } from '@/lib/wallet/wallet-presentati
 import { useWalletBalance } from './use-wallet-balance';
 import { WalletBalanceView } from './wallet-balance';
 
-export function CartWalletPreview({ request }: Readonly<{ request: string }>) {
+export function CartWalletPreview({
+  request,
+  pricingKey,
+}: Readonly<{ request: string; pricingKey?: string }>) {
   const { state, refresh } = useWalletBalance();
   const [revision, setRevision] = useState(0);
   const [estimate, setEstimate] = useState<{
     request: string;
+    pricingKey?: string;
     revision: number;
     value: WalletPreview | null;
   }>();
@@ -30,21 +34,26 @@ export function CartWalletPreview({ request }: Readonly<{ request: string }>) {
           if (!response.ok) throw new Error('Wallet estimate unavailable');
           const value = (await response.json()) as WalletPreview;
           if (!Number.isSafeInteger(value.walletAppliedToman)) throw new Error('Invalid estimate');
-          if (!controller.signal.aborted) setEstimate({ request, revision, value });
+          if (!controller.signal.aborted) setEstimate({ request, pricingKey, revision, value });
         })
         .catch(() => {
-          if (!controller.signal.aborted) setEstimate({ request, revision, value: null });
+          if (!controller.signal.aborted)
+            setEstimate({ request, pricingKey, revision, value: null });
         });
     }, 250);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [request, balance, revision]);
+  }, [request, pricingKey, balance, revision]);
 
   if (state.status === 'anonymous') return null;
   const current =
-    estimate?.request === request && estimate.revision === revision ? estimate.value : undefined;
+    estimate?.request === request &&
+    estimate.pricingKey === pricingKey &&
+    estimate.revision === revision
+      ? estimate.value
+      : undefined;
   return (
     <section
       aria-label="کیف پول سبد خرید"

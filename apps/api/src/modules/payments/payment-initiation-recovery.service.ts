@@ -10,6 +10,7 @@ import {
   type ResolvePaymentInitiationRecoveryDto,
 } from './dto/resolve-payment-initiation-recovery.dto';
 import {
+  expiredSaatYekIranDargahRedirect,
   expiredWalletRedirect,
   PaymentInitiationRecoveryPolicy,
 } from './payment-initiation-recovery-policy';
@@ -19,6 +20,10 @@ const RECOVERY_MIN_AGE_MS = 2 * 60 * 1000;
 const RECOVERY_FAILURE_CODE = 'INITIATION_RECOVERY_ABANDONED';
 const RECOVERY_FAILURE_MESSAGE =
   'Manager abandoned an unknown payment initiation after provider review.';
+const GATEWAY_EXPIRY_RESOLUTION = 'GATEWAY_EXPIRED';
+const GATEWAY_EXPIRY_FAILURE_CODE = 'IRANDARGAH_EXPIRY_RECORDED';
+const GATEWAY_EXPIRY_FAILURE_MESSAGE =
+  'Manager recorded expired IranDargah payment after provider review.';
 
 @Injectable()
 export class PaymentInitiationRecoveryService {
@@ -30,17 +35,18 @@ export class PaymentInitiationRecoveryService {
 
   listCandidates(now = new Date()) {
     const cutoff = new Date(now.getTime() - RECOVERY_MIN_AGE_MS);
+    const candidateStatuses = [
+      { status: PaymentAttemptStatus.CREATED },
+      ...(this.walletCheckout ? [expiredWalletRedirect(now)] : []),
+      expiredSaatYekIranDargahRedirect(now),
+    ];
 
     return this.prisma.paymentAttempt.findMany({
       where: {
         createdAt: {
           lte: cutoff,
         },
-        ...(this.walletCheckout
-          ? {
-              OR: [{ status: PaymentAttemptStatus.CREATED }, expiredWalletRedirect(now)],
-            }
-          : { status: PaymentAttemptStatus.CREATED }),
+        OR: candidateStatuses,
       },
       take: 100,
       orderBy: {
@@ -121,7 +127,22 @@ export class PaymentInitiationRecoveryService {
         attempt.payment.order.walletAppliedToman > 0 &&
         attempt.payment.order.reservationExpiresAt <= now &&
         dto.resolution === PaymentInitiationRecoveryResolution.ABANDONED;
-      if (attempt.status !== PaymentAttemptStatus.CREATED && !isExpiredWalletRedirect) {
+      const expiredSaatYekRedirect = expiredSaatYekIranDargahRedirect(now);
+      const isExpiredSaatYekRedirect =
+        attempt.status === PaymentAttemptStatus.REDIRECTED &&
+        attempt.payment.order.walletAppliedToman === 0 &&
+        dto.resolution === PaymentInitiationRecoveryResolution.ABANDONED &&
+        Boolean(
+          await transaction.paymentAttempt.findFirst({
+            where: { id: attemptId, ...expiredSaatYekRedirect },
+            select: { id: true },
+          }),
+        );
+      if (
+        attempt.status !== PaymentAttemptStatus.CREATED &&
+        !isExpiredWalletRedirect &&
+        !isExpiredSaatYekRedirect
+      ) {
         return this.resolveExisting(attempt, dto);
       }
       if (isExpiredWalletRedirect && (dto.note?.trim().length ?? 0) < 3) {
@@ -129,6 +150,25 @@ export class PaymentInitiationRecoveryService {
           ErrorCode.PAYMENT_FAILED,
           'ثبت نتیجهٔ استعلام درگاه برای آزادسازی اعتبار لازم است.',
         );
+      }
+      let recoveryNote = dto.note ?? null;
+      if (isExpiredSaatYekRedirect) {
+        recoveryNote = dto.note?.trim() ?? '';
+        if (recoveryNote.length < 3) {
+          throw new DomainException(
+            ErrorCode.PAYMENT_FAILED,
+            'شناسه تراکنش و نتیجهٔ انقضا را از گزارش ایران‌درگاه ثبت کنید.',
+          );
+        }
+        if (
+          attempt.amountToman !== attempt.payment.amountToman ||
+          attempt.payment.amountToman !== attempt.payment.order.grandTotalToman
+        ) {
+          throw new DomainException(
+            ErrorCode.PAYMENT_FAILED,
+            'مبلغ تلاش، پرداخت و سفارش یکسان نیست.',
+          );
+        }
       }
 
       const cutoff = new Date(now.getTime() - RECOVERY_MIN_AGE_MS);
@@ -153,11 +193,13 @@ export class PaymentInitiationRecoveryService {
       const resolutionData =
         dto.resolution === PaymentInitiationRecoveryResolution.REDIRECTED
           ? this.redirectResolutionData(attempt, dto, now)
-          : this.abandonedResolutionData(dto);
+          : this.abandonedResolutionData(dto, isExpiredSaatYekRedirect);
       const data = {
         ...resolutionData,
-        initiationRecoveryResolution: dto.resolution,
-        initiationRecoveryNote: dto.note ?? null,
+        initiationRecoveryResolution: isExpiredSaatYekRedirect
+          ? GATEWAY_EXPIRY_RESOLUTION
+          : dto.resolution,
+        initiationRecoveryNote: recoveryNote,
         initiationRecoveryResolvedByUserId: actorUserId,
         initiationRecoveryResolvedAt: now,
       };
@@ -172,6 +214,7 @@ export class PaymentInitiationRecoveryService {
             createdAt: {
               lte: cutoff,
             },
+            ...(isExpiredSaatYekRedirect ? expiredSaatYekRedirect : {}),
           },
           data,
         });
@@ -207,12 +250,14 @@ export class PaymentInitiationRecoveryService {
         return this.resolveExisting(current, dto);
       }
 
+      // These orders are already expired with cancelled payments. Record the attempt outcome only.
       if (
-        attempt.payment.order.campaignQuotaRestricted &&
+        !isExpiredSaatYekRedirect &&
         dto.resolution === PaymentInitiationRecoveryResolution.ABANDONED
-      )
-        await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
-      if (dto.resolution === PaymentInitiationRecoveryResolution.ABANDONED) {
+      ) {
+        if (attempt.payment.order.campaignQuotaRestricted) {
+          await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
+        }
         await this.walletCheckout?.releaseAfterFailure(transaction, attempt.payment.order);
       }
 
@@ -293,7 +338,10 @@ export class PaymentInitiationRecoveryService {
     };
   }
 
-  private abandonedResolutionData(dto: ResolvePaymentInitiationRecoveryDto) {
+  private abandonedResolutionData(
+    dto: ResolvePaymentInitiationRecoveryDto,
+    isExpiredSaatYekRedirect: boolean,
+  ) {
     if (dto.authority || dto.paymentUrl) {
       throw new DomainException(
         ErrorCode.PAYMENT_CALLBACK_INVALID,
@@ -303,8 +351,10 @@ export class PaymentInitiationRecoveryService {
 
     return {
       status: PaymentAttemptStatus.FAILED,
-      failureCode: RECOVERY_FAILURE_CODE,
-      failureMessage: RECOVERY_FAILURE_MESSAGE,
+      failureCode: isExpiredSaatYekRedirect ? GATEWAY_EXPIRY_FAILURE_CODE : RECOVERY_FAILURE_CODE,
+      failureMessage: isExpiredSaatYekRedirect
+        ? GATEWAY_EXPIRY_FAILURE_MESSAGE
+        : RECOVERY_FAILURE_MESSAGE,
     };
   }
 
@@ -330,9 +380,10 @@ export class PaymentInitiationRecoveryService {
 
     if (
       dto.resolution === PaymentInitiationRecoveryResolution.ABANDONED &&
-      attempt.initiationRecoveryResolution === PaymentInitiationRecoveryResolution.ABANDONED &&
       attempt.status === PaymentAttemptStatus.FAILED &&
-      attempt.failureCode === RECOVERY_FAILURE_CODE
+      ((attempt.initiationRecoveryResolution === PaymentInitiationRecoveryResolution.ABANDONED &&
+        attempt.failureCode === RECOVERY_FAILURE_CODE) ||
+        attempt.initiationRecoveryResolution === GATEWAY_EXPIRY_RESOLUTION)
     ) {
       return attempt;
     }

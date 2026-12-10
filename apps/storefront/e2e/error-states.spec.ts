@@ -10,20 +10,31 @@ test.afterEach(async ({ request }) => {
   expect((await request.post(`${mockApiOrigin}/__e2e/reset`)).ok()).toBeTruthy();
 });
 
-test('unknown URL and deleted product use storefront 404 instead of the Next.js default', async ({
-  page,
-}) => {
+test('an unknown URL uses the storefront 404 page', async ({ page }) => {
   const unknown = await page.goto('/a-route-that-does-not-exist');
   expect(unknown?.status()).toBe(404);
   await expect(page.getByRole('heading', { name: 'صفحه موردنظر پیدا نشد' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'مشاهده محصولات' })).toBeVisible();
-
-  const deleted = await page.goto('/products/deleted-silver-ring');
-  // A streamed notFound() response can be HTTP 200 in the App Router.
-  expect([200, 404]).toContain(deleted?.status());
-  await expect(page.getByRole('heading', { name: 'این محصول پیدا نشد' })).toBeVisible();
-  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
 });
+
+for (const { path, heading } of [
+  { path: '/products/deleted-silver-ring', heading: 'این محصول پیدا نشد' },
+  { path: '/products/retired-watch', heading: 'این محصول پیدا نشد' },
+  { path: '/categories/retired-watches', heading: 'دسته‌بندی پیدا نشد' },
+  { path: '/brands/retired-watch-brand', heading: 'برند پیدا نشد' },
+]) {
+  test(`${path} returns HTTP 404 and its storefront error page`, async ({ page, request }) => {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(404);
+    expect(response.headers()['location']).toBeUndefined();
+    expect(await response.text()).not.toContain('<link rel="canonical"');
+
+    const pageResponse = await page.goto(path);
+    expect(pageResponse?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
+  });
+}
 
 test('missing media uses the local placeholder without hiding the product', async ({ page }) => {
   await page.route('**/_next/image?**', async (route) => {

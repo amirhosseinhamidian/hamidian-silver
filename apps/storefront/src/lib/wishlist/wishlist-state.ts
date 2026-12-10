@@ -96,6 +96,39 @@ export function toggleWishlistItem(
   return [item, ...items].slice(0, MAX_WISHLIST_ITEMS);
 }
 
+export function reconcileWishlistReview(items: readonly WishlistItem[], payload: unknown) {
+  if (!isRecord(payload) || !Array.isArray(payload.items)) return null;
+  const remaining = new Map(items.map((item) => [item.productId.toLowerCase(), item]));
+  const visible = new Map<string, WishlistItem>();
+  for (const record of payload.items as unknown[]) {
+    if (
+      !isRecord(record) ||
+      typeof record.id !== 'string' ||
+      typeof record.slug !== 'string' ||
+      !record.slug ||
+      typeof record.name !== 'string' ||
+      !record.name ||
+      !isNullableSafeInteger(record.salePriceToman) ||
+      !isNullableSafeInteger(record.compareAtPriceToman)
+    )
+      return null;
+    const id = record.id.toLowerCase();
+    const item = remaining.get(id);
+    if (!item || visible.has(id)) return null;
+    visible.set(id, {
+      ...item,
+      slug: record.slug,
+      name: record.name,
+      salePriceToman: record.salePriceToman,
+      compareAtPriceToman: record.compareAtPriceToman,
+    });
+  }
+  return items.flatMap(({ productId }) => {
+    const item = visible.get(productId.toLowerCase());
+    return item ? [item] : [];
+  });
+}
+
 export function isWishlistItem(items: readonly WishlistItem[], productId: string): boolean {
   return items.some((item) => item.productId === productId);
 }

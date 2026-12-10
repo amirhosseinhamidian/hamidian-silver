@@ -40,7 +40,7 @@ type Props = Readonly<{
 
 type Queue = 'active' | 'history';
 type Resolution = 'REDIRECTED' | 'ABANDONED';
-type ResolutionFilter = 'all' | Resolution;
+type ResolutionFilter = 'all' | Resolution | 'GATEWAY_EXPIRED';
 type ActiveAction = Readonly<{
   candidate: PaymentInitiationCandidate;
   resolution: Resolution;
@@ -124,6 +124,9 @@ function PriorityBadge({ createdAt }: Readonly<{ createdAt: string }>) {
 }
 
 function ResolutionBadge({ resolution }: Readonly<{ resolution: string | null }>) {
+  if (resolution === 'GATEWAY_EXPIRED') {
+    return <Badge tone="neutral">انقضای درگاه ثبت شد</Badge>;
+  }
   return resolution === 'REDIRECTED' ? (
     <Badge tone="success">هدایت بازیابی شد</Badge>
   ) : (
@@ -314,8 +317,10 @@ export function PaymentRecoveryView({ summary, candidates, history, failed, canW
   const redirectedCount = history.filter(
     (attempt) => attempt.initiationRecoveryResolution === 'REDIRECTED',
   ).length;
-  const abandonedCount = history.filter(
-    (attempt) => attempt.initiationRecoveryResolution === 'ABANDONED',
+  const closedCount = history.filter(
+    (attempt) =>
+      attempt.initiationRecoveryResolution === 'ABANDONED' ||
+      attempt.initiationRecoveryResolution === 'GATEWAY_EXPIRED',
   ).length;
   const activeFilterCount =
     Number(Boolean(search.trim())) +
@@ -540,7 +545,7 @@ export function PaymentRecoveryView({ summary, candidates, history, failed, canW
               value: redirectedCount,
               color: 'var(--admin-color-success)',
             },
-            { label: 'مختومه', value: abandonedCount, color: 'var(--admin-color-muted)' },
+            { label: 'مختومه', value: closedCount, color: 'var(--admin-color-muted)' },
           ]}
         />
         <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--admin-color-border)] pt-4">
@@ -610,6 +615,7 @@ export function PaymentRecoveryView({ summary, candidates, history, failed, canW
               { value: 'all', label: 'همه نتایج' },
               { value: 'REDIRECTED', label: 'هدایت بازیابی‌شده' },
               { value: 'ABANDONED', label: 'مختومه‌شده' },
+              { value: 'GATEWAY_EXPIRED', label: 'انقضای درگاه ثبت‌شده' },
             ]}
           />
         ) : null}
@@ -626,7 +632,7 @@ export function PaymentRecoveryView({ summary, candidates, history, failed, canW
           emptyDescription={
             activeFilterCount
               ? 'عبارت جستجو یا فیلتر درگاه را تغییر دهید.'
-              : 'هیچ شروع پرداخت نامشخصی از آستانه بررسی عبور نکرده است.'
+              : 'هیچ تلاش پرداختی آمادهٔ بازیابی یا تعیین تکلیف نیست.'
           }
           renderMobileCard={(candidate) => (
             <MobileDataCard
@@ -821,7 +827,9 @@ export function PaymentRecoveryView({ summary, candidates, history, failed, canW
                 </>
               ) : (
                 <Alert tone="danger" title="این عملیات برگشت‌پذیر نیست">
-                  فقط پس از اطمینان از ساخته‌نشدن تراکنش در پنل درگاه، تلاش را مختومه کنید.
+                  {action.candidate.status === 'REDIRECTED'
+                    ? 'پس از تأیید وصول‌نشدن وجه در پنل درگاه، شناسه تراکنش و نتیجه استعلام را ثبت کنید.'
+                    : 'فقط پس از اطمینان از ساخته‌نشدن تراکنش در پنل درگاه، تلاش را مختومه کنید.'}
                 </Alert>
               )}
               <FormField

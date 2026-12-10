@@ -48,11 +48,58 @@ describe('CatalogService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.$transaction.mockReset();
     service = new CatalogService(
       prisma as unknown as PrismaService,
       publicMediaUrl as unknown as PublicMediaUrlService,
     );
   });
+
+  it.each([
+    ['a watch', { kind: 'WATCH' }, 'ساعت'],
+    ['an unclassified item', {}, 'نوع کالا'],
+  ])('refuses to create %s in the catalog', async (_label, classification, message) => {
+    const dto = {
+      name: 'Sample product',
+      slug: 'sample-product',
+      sizeMode: SizeMode.NONE,
+      variants: [{ sku: 'SAMPLE-1' }],
+      ...classification,
+    };
+    prisma.$transaction.mockRejectedValueOnce(new Error('Unexpected catalog write'));
+
+    await expect(service.createProduct(dto as CreateProductDto)).rejects.toThrow(message);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, null, 'نوع کالا'],
+    ['JEWELRY', { hostname: 'saatyek.com', adapterKey: null }, 'ساعت یک'],
+  ])(
+    'blocks publication of a retired or unclassified product',
+    async (kind, supplierSource, message) => {
+      const transaction = {
+        product: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'archived-product',
+            kind,
+            categories: [],
+            supplierImportDraft: supplierSource && { supplierSource },
+          }),
+          update: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+        },
+      };
+      prisma.product.findFirst.mockResolvedValue({ id: 'archived-product' });
+      prisma.product.update.mockResolvedValue({ status: 'ACTIVE' });
+      prisma.$transaction.mockImplementationOnce((callback) => callback(transaction));
+
+      await expect(
+        service.updateProductStatus('archived-product', ProductStatus.ACTIVE),
+      ).rejects.toThrow(message);
+      expect(prisma.product.update).not.toHaveBeenCalled();
+      expect(transaction.product.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('normalizes country ISO codes to uppercase', async () => {
     prisma.country.create.mockResolvedValue({
@@ -74,9 +121,38 @@ describe('CatalogService', () => {
     );
   });
 
+  it('keeps variant-priced products priced when refreshing a wishlist snapshot', async () => {
+    prisma.product.findMany.mockResolvedValueOnce([
+      {
+        id: 'silver-id',
+        slug: 'silver-pendant',
+        name: 'آویز نقره',
+        salePriceToman: null,
+        compareAtPriceToman: null,
+        variants: [
+          { salePriceToman: 120_000, compareAtPriceToman: null },
+          { salePriceToman: 90_000, compareAtPriceToman: 100_000 },
+        ],
+      },
+    ]);
+
+    await expect(service.reviewWishlist(['silver-id'])).resolves.toEqual({
+      items: [
+        {
+          id: 'silver-id',
+          slug: 'silver-pendant',
+          name: 'آویز نقره',
+          salePriceToman: 90_000,
+          compareAtPriceToman: 100_000,
+        },
+      ],
+    });
+  });
+
   it('rejects a product without variants', async () => {
     await expect(
       service.createProduct({
+        kind: 'JEWELRY',
         name: 'Silver Ring',
         slug: 'silver-ring',
         sizeMode: SizeMode.NONE,
@@ -90,6 +166,7 @@ describe('CatalogService', () => {
   it('rejects a size on a non-sized product', async () => {
     await expect(
       service.createProduct({
+        kind: 'JEWELRY',
         name: 'Silver Pendant',
         slug: 'silver-pendant',
         sizeMode: SizeMode.FREE_SIZE,
@@ -108,6 +185,7 @@ describe('CatalogService', () => {
 
     await expect(
       service.createProduct({
+        kind: 'JEWELRY',
         name: 'Silver Ring',
         slug: 'silver-ring',
         sizeMode: SizeMode.SIZED,
@@ -179,6 +257,7 @@ describe('CatalogService', () => {
     );
 
     const dto: CreateProductDto = {
+      kind: 'JEWELRY',
       name: 'Silver Ring',
       slug: 'silver-ring',
       status: ProductStatus.ACTIVE,
@@ -213,6 +292,7 @@ describe('CatalogService', () => {
 
     expect(transaction.product.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
+        kind: 'JEWELRY',
         name: 'Silver Ring',
         slug: 'silver-ring',
         status: ProductStatus.ACTIVE,
@@ -263,6 +343,13 @@ describe('CatalogService', () => {
           id: draftId,
           status: 'PENDING_REVIEW',
           productId: null,
+          supplierSource: {
+            hostname: 'bsjsilver.com',
+            adapterKey: 'bsj-silver',
+            isActive: true,
+            deletedAt: null,
+            supplier: { isActive: true, deletedAt: null },
+          },
         }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -288,6 +375,7 @@ describe('CatalogService', () => {
       service.createProduct(
         {
           supplierImportDraftId: draftId,
+          kind: 'JEWELRY',
           name: 'Silver Bracelet',
           slug: 'silver-bracelet',
           sizeMode: SizeMode.NONE,
@@ -299,7 +387,11 @@ describe('CatalogService', () => {
     ).resolves.toEqual({ id: productId, name: 'Silver Bracelet' });
 
     expect(transaction.supplierProductImportDraft.updateMany).toHaveBeenCalledWith({
-      where: { id: draftId, productId: null },
+      where: expect.objectContaining({
+        id: draftId,
+        productId: null,
+        supplierSource: expect.objectContaining({ isActive: true, deletedAt: null }),
+      }),
       data: expect.objectContaining({
         productId,
         status: 'IMPORTED',
@@ -311,6 +403,7 @@ describe('CatalogService', () => {
 
   it('rejects more than one primary product media item', async () => {
     const dto: CreateProductDto = {
+      kind: 'JEWELRY',
       name: 'Silver Necklace',
       slug: 'silver-necklace',
       sizeMode: SizeMode.NONE,
@@ -354,6 +447,7 @@ describe('CatalogService', () => {
       product: {
         findFirst: jest.fn().mockResolvedValue({
           id: productId,
+          categories: [],
           salePriceToman: 4_000_000,
           compareAtPriceToman: 5_000_000,
         }),
@@ -417,6 +511,7 @@ describe('CatalogService', () => {
       product: {
         findFirst: jest.fn().mockResolvedValue({
           id: productId,
+          categories: [],
           primaryCategoryId: oldCategoryId,
           salePriceToman: null,
           compareAtPriceToman: null,
@@ -449,6 +544,7 @@ describe('CatalogService', () => {
   it('rejects blank or duplicate product attribute keys before opening a transaction', async () => {
     await expect(
       service.createProduct({
+        kind: 'JEWELRY',
         name: 'Silver Ring',
         slug: 'silver-ring',
         sizeMode: SizeMode.NONE,
@@ -462,6 +558,7 @@ describe('CatalogService', () => {
 
     await expect(
       service.createProduct({
+        kind: 'JEWELRY',
         name: 'Silver Ring',
         slug: 'silver-ring',
         sizeMode: SizeMode.NONE,
@@ -479,6 +576,7 @@ describe('CatalogService', () => {
       product: {
         findFirst: jest.fn().mockResolvedValue({
           id: productId,
+          categories: [],
           slug: 'old-ring',
           salePriceToman: 4_000_000,
           compareAtPriceToman: null,
