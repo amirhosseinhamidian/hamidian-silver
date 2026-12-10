@@ -45,6 +45,7 @@ const STATUS_PRESENTATION: Record<
 > = {
   CREATED: { label: 'ایجادشده', tone: 'warning', color: '#f59e0b' },
   REDIRECTED: { label: 'هدایت‌شده', tone: 'info', color: '#2563eb' },
+  AWAITING_REVIEW: { label: 'در انتظار بررسی رسید', tone: 'warning', color: '#b45309' },
   VERIFIED: { label: 'تأییدشده', tone: 'success', color: '#059669' },
   FAILED: { label: 'ناموفق', tone: 'danger', color: '#dc2626' },
   RECONCILIATION_REQUIRED: {
