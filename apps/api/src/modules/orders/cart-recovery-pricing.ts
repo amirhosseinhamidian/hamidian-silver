@@ -1,10 +1,22 @@
 import { calculatePlatingPriceToman } from '../../common/plating-price';
 import { ProductStatus, SizeMode, VariantInventoryMode } from '../../generated/prisma/enums';
 import type { Prisma } from '../../generated/prisma/client';
-import type { RecoveredCartItemDto } from './dto/cart-recovery.dto';
+import type { CartReviewItemDto, RecoveredCartItemDto } from './dto/cart-recovery.dto';
 import type { CreateOrderItemDto } from './dto/create-order.dto';
 
 export async function loadRecoveryItems(
+  tx: Prisma.TransactionClient,
+  selections: readonly CreateOrderItemDto[],
+) {
+  const lines = await loadCartReviewItems(tx, selections);
+  return lines.map((line): RecoveredCartItemDto | null => {
+    if (!line) return null;
+    const { unitCompareAtPriceToman: _comparison, ...item } = line;
+    return item;
+  });
+}
+
+export async function loadCartReviewItems(
   tx: Prisma.TransactionClient,
   selections: readonly CreateOrderItemDto[],
 ) {
@@ -20,6 +32,7 @@ export async function loadRecoveryItems(
       sku: true,
       name: true,
       salePriceToman: true,
+      compareAtPriceToman: true,
       platingEligible: true,
       weightGrams: true,
       inventoryMode: true,
@@ -31,7 +44,15 @@ export async function loadRecoveryItems(
           group: { select: { isActive: true, deletedAt: true } },
         },
       },
-      product: { select: { name: true, slug: true, salePriceToman: true, sizeMode: true } },
+      product: {
+        select: {
+          name: true,
+          slug: true,
+          salePriceToman: true,
+          compareAtPriceToman: true,
+          sizeMode: true,
+        },
+      },
       platingOptions: {
         where: { isActive: true, platingRate: { isActive: true } },
         select: {
@@ -78,7 +99,7 @@ export async function loadRecoveryItems(
     stock.map(({ variantId, onHand, reserved }) => [variantId, Math.max(0, onHand - reserved)]),
   );
 
-  return selections.map((selection): RecoveredCartItemDto | null => {
+  return selections.map((selection): CartReviewItemDto | null => {
     const variant = byId.get(selection.variantId);
     if (!variant) return null;
     const { product, size } = variant;
@@ -89,6 +110,7 @@ export async function loadRecoveryItems(
       return null;
     const unitSalePriceToman = variant.salePriceToman ?? product.salePriceToman;
     if (unitSalePriceToman === null) return null;
+    const comparison = variant.compareAtPriceToman ?? product.compareAtPriceToman ?? null;
     const platingType = selection.platingType ?? null;
     const rate = variant.platingOptions.find(
       ({ platingRate }) => platingRate.type === platingType,
@@ -133,6 +155,8 @@ export async function loadRecoveryItems(
       productName: product.name,
       platingType,
       unitSalePriceToman,
+      unitCompareAtPriceToman:
+        comparison !== null && comparison > unitSalePriceToman ? comparison : null,
       unitPlatingPriceToman:
         rate && variant.weightGrams
           ? calculatePlatingPriceToman(variant.weightGrams.toString(), rate.pricePerGramToman)

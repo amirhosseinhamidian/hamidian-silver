@@ -45,6 +45,7 @@ describe('OrdersService', () => {
       config as unknown as ConfigService,
     );
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       warehouse: {
         findFirst: jest.fn().mockResolvedValue({ id: warehouseId }),
       },
@@ -52,6 +53,7 @@ describe('OrdersService', () => {
         findMany: jest.fn().mockResolvedValue([
           {
             id: variantId,
+            isActive: true,
             sku: 'RING-52',
             name: 'Size 52',
             weightGrams: {
@@ -203,6 +205,7 @@ describe('OrdersService', () => {
 
   it('rejects an order when inventory is insufficient', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       warehouse: {
         findFirst: jest.fn().mockResolvedValue({ id: warehouseId }),
       },
@@ -210,6 +213,7 @@ describe('OrdersService', () => {
         findMany: jest.fn().mockResolvedValue([
           {
             id: variantId,
+            isActive: true,
             sku: 'PENDANT-1',
             name: null,
             weightGrams: null,
@@ -217,6 +221,7 @@ describe('OrdersService', () => {
             size: null,
             product: {
               name: 'Silver Pendant',
+              status: ProductStatus.ACTIVE,
               salePriceToman: 900_000,
               suppliers: [],
             },
@@ -543,7 +548,10 @@ describe('OrdersService', () => {
     );
   });
 
-  it('adds product presentation data to order items for authorized staff', async () => {
+  it.each([
+    { status: ProductStatus.ACTIVE, expectedSlug: 'angoshtar-azar' },
+    { status: ProductStatus.ARCHIVED, expectedSlug: '' },
+  ])('shows $status order items for staff', async ({ status, expectedSlug }) => {
     const mediaUrl = {
       resolve: jest.fn((storageKey: string) => `https://media.hamidian.shop/media/${storageKey}`),
     };
@@ -558,9 +566,14 @@ describe('OrdersService', () => {
           {
             id: '70000000-0000-4000-8000-000000000001',
             productNameSnapshot: 'انگشتر آذر',
+            skuSnapshot: 'RING-52',
+            unitSalePriceToman: 250_000,
+            lineTotalToman: 500_000,
             variant: {
               product: {
                 slug: 'angoshtar-azar',
+                status,
+                deletedAt: null,
                 media: [
                   {
                     altText: 'تصویر اصلی انگشتر آذر',
@@ -584,7 +597,11 @@ describe('OrdersService', () => {
 
     expect(orders[0]?.items[0]).toEqual(
       expect.objectContaining({
-        productSlug: 'angoshtar-azar',
+        productSlug: expectedSlug,
+        productNameSnapshot: 'انگشتر آذر',
+        skuSnapshot: 'RING-52',
+        unitSalePriceToman: 250_000,
+        lineTotalToman: 500_000,
         primaryMedia: {
           url: 'https://media.hamidian.shop/media/products/angoshtar-azar.webp',
           mimeType: 'image/webp',

@@ -59,8 +59,7 @@ export function KnowledgeHub({
               دانستنی‌ها
             </h1>
             <p className="mt-7 max-w-2xl text-base leading-9 text-white/70 sm:text-xl sm:leading-10">
-              پاسخ پرسش‌ها، راهنمای انتخاب و نکته‌های کاربردی درباره نقره، ساعت و محصولاتی که به
-              مجموعه اضافه می‌شوند.
+              پاسخ پرسش‌ها، راهنمای انتخاب و نکته‌های کاربردی برای مراقبت از زیورآلات نقره.
             </p>
           </div>
           <form action="/guide" role="search" className="border-t border-white/25 pt-7">

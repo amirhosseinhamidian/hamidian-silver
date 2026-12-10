@@ -26,7 +26,7 @@ export async function generateMetadata({ searchParams }: GuidePageProps): Promis
     searchParams: rawSearchParams,
     title: 'دانستنی‌ها؛ پاسخ‌ها و راهنمای انتخاب بهتر',
     description:
-      'پاسخ پرسش‌های رایج و راهنماهای کاربردی برای شناخت، انتخاب، خرید و نگهداری نقره، ساعت و دیگر محصولات.',
+      'پاسخ پرسش‌های رایج و راهنماهای کاربردی برای شناخت، انتخاب، خرید و نگهداری زیورآلات نقره.',
   });
 }
 

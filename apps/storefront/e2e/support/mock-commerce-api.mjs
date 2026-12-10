@@ -1002,6 +1002,44 @@ async function handler(request, response) {
     return json(response, 200, facetedProducts(await body(request)));
   }
 
+  if (request.method === 'POST' && url.pathname === '/api/v1/orders/cart-review') {
+    const { items } = await body(request);
+    return json(response, 200, {
+      lines: items.map(({ variantId, quantity, platingType }) =>
+        variantId === VARIANT_ID
+          ? {
+              variantId,
+              productSlug: product.slug,
+              productName: product.name,
+              variantLabel: 'RING-E2E-001',
+              unitSalePriceToman: product.salePriceToman,
+              unitCompareAtPriceToman: product.compareAtPriceToman,
+              unitPlatingPriceToman: 0,
+              platingLeadTimeDays: 0,
+              platingType: platingType ?? null,
+              quantity: Math.min(quantity, product.availableQuantity),
+              maxQuantity: product.availableQuantity,
+            }
+          : null,
+      ),
+    });
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/v1/catalog/public/wishlist-review') {
+    const { productIds } = await body(request);
+    return json(response, 200, {
+      items: [product, seoProduct, soldOutProduct]
+        .filter(({ id }) => productIds.includes(id))
+        .map(({ id, slug, name, salePriceToman, compareAtPriceToman }) => ({
+          id,
+          slug,
+          name,
+          salePriceToman,
+          compareAtPriceToman,
+        })),
+    });
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/v1/growth-attribution/measurement') {
     const measurement = await body(request);
     if (typeof measurement?.stage !== 'string') {

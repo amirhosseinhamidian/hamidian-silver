@@ -29,6 +29,11 @@ import { UpdateSupplierCrawlScheduleDto } from './dto/update-supplier-crawl-sche
 import { UpdateSupplierCategoryMappingDto } from './dto/update-supplier-category-mapping.dto';
 import { UpdateSupplierImportDraftDto } from './dto/update-supplier-import-draft.dto';
 import type { SupplierCrawlerAdapter } from './supplier-crawler.types';
+import {
+  activeSupplierSourceWhere,
+  isActiveSupplierSource,
+  supplierSourceLifecycleSelect,
+} from './supplier-source-policy';
 
 const HTML_RESPONSE_LIMIT_BYTES = 5 * 1024 * 1024;
 const IMAGE_RESPONSE_LIMIT_BYTES = 10 * 1024 * 1024;
@@ -42,6 +47,7 @@ const BULK_CRAWL_SCOPES = [
   SupplierCrawlScope.SCHEDULED,
 ] as const;
 const SCHEDULE_TIMEZONE = 'Asia/Tehran';
+const operationalRunWhere = { archivedAt: null, supplierSource: activeSupplierSourceWhere };
 
 type ActiveSupplierSource = Readonly<{
   id: string;
@@ -68,6 +74,12 @@ class SupplierHttpStatusException extends BadGatewayException {
   }
 }
 
+class CrawlStoppedException extends ConflictException {
+  constructor() {
+    super('The supplier crawl is no longer running.');
+  }
+}
+
 @Injectable()
 export class SupplierImportsService {
   private readonly logger = new Logger(SupplierImportsService.name);
@@ -86,11 +98,7 @@ export class SupplierImportsService {
 
   listSources() {
     return this.prisma.supplierSource.findMany({
-      where: {
-        isActive: true,
-        deletedAt: null,
-        supplier: { isActive: true, deletedAt: null },
-      },
+      where: activeSupplierSourceWhere,
       orderBy: [{ supplier: { name: 'asc' } }, { name: 'asc' }],
       select: {
         id: true,
@@ -124,6 +132,8 @@ export class SupplierImportsService {
 
   async listDrafts(query: ListSupplierImportDraftsQueryDto) {
     const where: Prisma.SupplierProductImportDraftWhereInput = {
+      supplierSource:
+        query.view === 'HISTORY' ? { NOT: activeSupplierSourceWhere } : activeSupplierSourceWhere,
       ...(query.status ? { status: query.status } : {}),
       ...(query.supplierSourceId ? { supplierSourceId: query.supplierSourceId } : {}),
     };
@@ -168,7 +178,7 @@ export class SupplierImportsService {
 
   async getDraft(draftId: string) {
     const draft = await this.prisma.supplierProductImportDraft.findUnique({
-      where: { id: draftId },
+      where: { id: draftId, supplierSource: activeSupplierSourceWhere },
       include: {
         supplierSource: {
           select: {
@@ -191,7 +201,11 @@ export class SupplierImportsService {
 
   listCategories(query: ListSupplierCategoriesQueryDto) {
     return this.prisma.supplierSourceCategory.findMany({
-      where: { supplierSourceId: query.supplierSourceId, isActive: true },
+      where: {
+        supplierSourceId: query.supplierSourceId,
+        isActive: true,
+        supplierSource: activeSupplierSourceWhere,
+      },
       orderBy: [{ name: 'asc' }, { externalKey: 'asc' }],
       include: { catalogCategory: { select: { id: true, name: true } } },
     });
@@ -199,7 +213,7 @@ export class SupplierImportsService {
 
   async updateCategoryMapping(categoryId: string, dto: UpdateSupplierCategoryMappingDto) {
     const category = await this.prisma.supplierSourceCategory.findUnique({
-      where: { id: categoryId },
+      where: { id: categoryId, supplierSource: activeSupplierSourceWhere },
       select: { id: true },
     });
     if (!category) throw new NotFoundException('Supplier category was not found.');
@@ -212,14 +226,17 @@ export class SupplierImportsService {
       if (!catalogCategory) throw new NotFoundException('Active catalog category was not found.');
     }
     return this.prisma.supplierSourceCategory.update({
-      where: { id: categoryId },
+      where: { id: categoryId, supplierSource: activeSupplierSourceWhere },
       data: { catalogCategoryId },
       include: { catalogCategory: { select: { id: true, name: true } } },
     });
   }
 
   async listSourceChanges(query: ListSupplierSourceChangesQueryDto) {
-    const where: Prisma.SupplierProductSourceChangeWhereInput = { acknowledgedAt: null };
+    const where: Prisma.SupplierProductSourceChangeWhereInput =
+      query.view === 'HISTORY'
+        ? { draft: { supplierSource: { NOT: activeSupplierSourceWhere } } }
+        : { acknowledgedAt: null, draft: { supplierSource: activeSupplierSourceWhere } };
     const [total, items] = await this.prisma.$transaction([
       this.prisma.supplierProductSourceChange.count({ where }),
       this.prisma.supplierProductSourceChange.findMany({
@@ -251,7 +268,11 @@ export class SupplierImportsService {
 
   async acknowledgeSourceChange(changeId: string, actorUserId: string) {
     const result = await this.prisma.supplierProductSourceChange.updateMany({
-      where: { id: changeId, acknowledgedAt: null },
+      where: {
+        id: changeId,
+        acknowledgedAt: null,
+        draft: { supplierSource: activeSupplierSourceWhere },
+      },
       data: { acknowledgedAt: new Date(), acknowledgedByUserId: actorUserId },
     });
     if (!result.count) {
@@ -335,10 +356,15 @@ export class SupplierImportsService {
   }
 
   async listRuns(query: ListSupplierCrawlRunsQueryDto) {
-    const where: Prisma.SupplierCrawlRunWhereInput = {
-      scope: { in: [...BULK_CRAWL_SCOPES] },
-      archivedAt: query.view === 'ARCHIVED' ? { not: null } : null,
-    };
+    const where: Prisma.SupplierCrawlRunWhereInput =
+      query.view === 'ARCHIVED'
+        ? {
+            OR: [
+              { archivedAt: { not: null }, scope: { in: [...BULK_CRAWL_SCOPES] } },
+              { supplierSource: { NOT: activeSupplierSourceWhere } },
+            ],
+          }
+        : { ...operationalRunWhere, scope: { in: [...BULK_CRAWL_SCOPES] } };
     const [total, items] = await this.prisma.$transaction([
       this.prisma.supplierCrawlRun.count({ where }),
       this.prisma.supplierCrawlRun.findMany({
@@ -403,6 +429,7 @@ export class SupplierImportsService {
     );
     const now = new Date();
     await this.prisma.$transaction(async (transaction) => {
+      await this.activeSource(source.id, transaction);
       await transaction.supplierSourceCategory.updateMany({
         where: { supplierSourceId: source.id },
         data: { isActive: false },
@@ -504,7 +531,7 @@ export class SupplierImportsService {
 
   async resumeRun(runId: string) {
     const result = await this.prisma.supplierCrawlRun.updateMany({
-      where: { id: runId, status: SupplierCrawlRunStatus.PAUSED },
+      where: { id: runId, status: SupplierCrawlRunStatus.PAUSED, ...operationalRunWhere },
       data: { status: SupplierCrawlRunStatus.QUEUED, errorMessage: null },
     });
     if (!result.count) throw new ConflictException('Only a paused crawl can be resumed.');
@@ -513,7 +540,7 @@ export class SupplierImportsService {
 
   async retryRun(runId: string) {
     const result = await this.prisma.supplierCrawlRun.updateMany({
-      where: { id: runId, status: SupplierCrawlRunStatus.FAILED },
+      where: { id: runId, status: SupplierCrawlRunStatus.FAILED, ...operationalRunWhere },
       data: {
         status: SupplierCrawlRunStatus.QUEUED,
         retryCount: 0,
@@ -533,6 +560,7 @@ export class SupplierImportsService {
       const staleBefore = new Date(Date.now() - 5 * 60_000);
       await this.prisma.supplierCrawlRun.updateMany({
         where: {
+          ...operationalRunWhere,
           status: SupplierCrawlRunStatus.RUNNING,
           scope: { in: [...BULK_CRAWL_SCOPES] },
           OR: [{ lastHeartbeatAt: null }, { lastHeartbeatAt: { lt: staleBefore } }],
@@ -541,6 +569,7 @@ export class SupplierImportsService {
       });
       const queued = await this.prisma.supplierCrawlRun.findFirst({
         where: {
+          ...operationalRunWhere,
           status: SupplierCrawlRunStatus.QUEUED,
           scope: { in: [...BULK_CRAWL_SCOPES] },
           availableAt: { lte: new Date() },
@@ -550,7 +579,7 @@ export class SupplierImportsService {
       });
       if (!queued) return;
       const claimed = await this.prisma.supplierCrawlRun.updateMany({
-        where: { id: queued.id, status: SupplierCrawlRunStatus.QUEUED },
+        where: { id: queued.id, status: SupplierCrawlRunStatus.QUEUED, ...operationalRunWhere },
         data: {
           status: SupplierCrawlRunStatus.RUNNING,
           ...(queued.startedAt ? {} : { startedAt: new Date() }),
@@ -569,7 +598,11 @@ export class SupplierImportsService {
     const now = new Date();
     try {
       const due = await this.prisma.supplierCrawlSchedule.findMany({
-        where: { isEnabled: true, nextRunAt: { lte: now } },
+        where: {
+          isEnabled: true,
+          nextRunAt: { lte: now },
+          supplierSource: activeSupplierSourceWhere,
+        },
         orderBy: { nextRunAt: 'asc' },
         take: 20,
         include: { supplierSource: true },
@@ -578,7 +611,12 @@ export class SupplierImportsService {
         const nextRunAt = this.nextDailyOccurrence(now, schedule.timeOfDay, schedule.timezone);
         const leaseUntil = new Date(now.getTime() + 15 * 60_000);
         const claimed = await this.prisma.supplierCrawlSchedule.updateMany({
-          where: { id: schedule.id, isEnabled: true, nextRunAt: { lte: now } },
+          where: {
+            id: schedule.id,
+            isEnabled: true,
+            nextRunAt: { lte: now },
+            supplierSource: activeSupplierSourceWhere,
+          },
           data: { nextRunAt: leaseUntil },
         });
         if (!claimed.count) continue;
@@ -655,6 +693,7 @@ export class SupplierImportsService {
       const product = adapter.parseProduct(html, targetUrl.toString());
       const now = new Date();
       const draft = await this.prisma.$transaction(async (transaction) => {
+        await this.requireRunningCrawl(run.id, transaction);
         const existing = await transaction.supplierProductImportDraft.findUnique({
           where: {
             supplierSourceId_sourceProductKey: {
@@ -775,8 +814,8 @@ export class SupplierImportsService {
       return { runId: run.id, draft };
     } catch (error) {
       await this.prisma.supplierCrawlRun
-        .update({
-          where: { id: run.id },
+        .updateMany({
+          where: { id: run.id, status: SupplierCrawlRunStatus.RUNNING, ...operationalRunWhere },
           data: {
             status: SupplierCrawlRunStatus.FAILED,
             discoveredCount: 1,
@@ -786,14 +825,19 @@ export class SupplierImportsService {
           },
         })
         .catch(() => undefined);
-      if (error instanceof BadRequestException || error instanceof BadGatewayException) throw error;
+      if (
+        error instanceof BadRequestException ||
+        error instanceof BadGatewayException ||
+        error instanceof CrawlStoppedException
+      )
+        throw error;
       throw new BadGatewayException('Supplier product crawl failed.');
     }
   }
 
   async updateDraft(draftId: string, dto: UpdateSupplierImportDraftDto, actorUserId: string) {
     const current = await this.prisma.supplierProductImportDraft.findUnique({
-      where: { id: draftId },
+      where: { id: draftId, supplierSource: activeSupplierSourceWhere },
       select: { id: true, status: true, productId: true },
     });
     if (!current) throw new NotFoundException('Supplier product import draft was not found.');
@@ -826,7 +870,12 @@ export class SupplierImportsService {
     const pending = dto.status === SupplierProductImportStatus.PENDING_REVIEW;
 
     return this.prisma.supplierProductImportDraft.update({
-      where: { id: draftId },
+      where: {
+        id: draftId,
+        supplierSource: activeSupplierSourceWhere,
+        AND: { productId: null },
+        status: { not: SupplierProductImportStatus.IMPORTED },
+      },
       data: {
         ...(title !== undefined ? { title } : {}),
         ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
@@ -868,10 +917,13 @@ export class SupplierImportsService {
       select: {
         title: true,
         imageUrls: true,
-        supplierSource: { select: { id: true, hostname: true, adapterKey: true } },
+        supplierSource: { select: { id: true, ...supplierSourceLifecycleSelect } },
       },
     });
     if (!draft) throw new NotFoundException('Supplier product import draft was not found.');
+    if (!isActiveSupplierSource(draft.supplierSource)) {
+      throw new NotFoundException('Active supplier source was not found.');
+    }
     const imageUrl = draft.imageUrls[imageIndex];
     if (!imageUrl) throw new NotFoundException('Supplier product image was not found.');
     const url = this.validateSourceUrl(imageUrl, draft.supplierSource);
@@ -911,20 +963,17 @@ export class SupplierImportsService {
         category: true,
       },
     });
-    if (!run || run.status !== SupplierCrawlRunStatus.RUNNING) return;
     if (
-      !run.supplierSource.isActive ||
-      run.supplierSource.deletedAt ||
-      !run.supplierSource.supplier.isActive ||
-      run.supplierSource.supplier.deletedAt
-    ) {
-      await this.failRun(run.id, 'Supplier source is no longer active.');
+      !run ||
+      run.status !== SupplierCrawlRunStatus.RUNNING ||
+      run.archivedAt ||
+      !isActiveSupplierSource(run.supplierSource)
+    )
       return;
-    }
     const source: ActiveSupplierSource = run.supplierSource;
-    const adapter = this.adapterFor(source);
     let consecutiveKnown = 0;
     try {
+      const adapter = this.adapterFor(source);
       const listingUrl = new URL(adapter.listingUrl(run.targetUrl, run.currentPage));
       const currentCategoryId =
         (await this.resolveCategoryIdFromUrl(source.id, run.targetUrl, adapter)) ?? run.categoryId;
@@ -1004,10 +1053,10 @@ export class SupplierImportsService {
       }
       for (const productUrl of listing.productUrls) {
         const current = await this.prisma.supplierCrawlRun.findUnique({
-          where: { id: run.id },
+          where: { id: run.id, ...operationalRunWhere },
           select: { status: true },
         });
-        if (current?.status === SupplierCrawlRunStatus.PAUSED) return;
+        if (current?.status !== SupplierCrawlRunStatus.RUNNING) return;
         if (
           (run.monitorKnownProducts ? discovered : succeeded + failed) >=
           (run.requestedLimit ?? 100)
@@ -1044,6 +1093,7 @@ export class SupplierImportsService {
                 currentCategoryId,
               );
             } catch (error) {
+              if (error instanceof CrawlStoppedException) return;
               failed += 1;
               await this.recordCrawlIssue(run.id, productUrl, error);
             }
@@ -1063,6 +1113,7 @@ export class SupplierImportsService {
           await this.importBulkProduct(run.id, source, adapter, productUrl, currentCategoryId);
           succeeded += 1;
         } catch (error) {
+          if (error instanceof CrawlStoppedException) return;
           failed += 1;
           await this.recordCrawlIssue(run.id, productUrl, error);
           this.logger.warn(`Supplier product import failed: ${this.errorMessage(error)}`);
@@ -1071,10 +1122,10 @@ export class SupplierImportsService {
         await this.delay(source.crawlDelayMs ?? 2000);
       }
       const latest = await this.prisma.supplierCrawlRun.findUnique({
-        where: { id: run.id },
+        where: { id: run.id, ...operationalRunWhere },
         select: { status: true },
       });
-      if (latest?.status === SupplierCrawlRunStatus.PAUSED) return;
+      if (latest?.status !== SupplierCrawlRunStatus.RUNNING) return;
       if (
         (run.monitorKnownProducts ? discovered : succeeded + failed) >= (run.requestedLimit ?? 100)
       ) {
@@ -1129,26 +1180,29 @@ export class SupplierImportsService {
       product.sourceCategory,
       preferredCategoryId,
     );
-    await this.prisma.supplierProductImportDraft.create({
-      data: {
-        supplierSourceId: source.id,
-        crawlRunId: runId,
-        sourceProductKey: product.sourceProductKey,
-        sourceUrl: product.sourceUrl,
-        sourceSku: product.sourceSku,
-        title: product.title,
-        description: product.description,
-        sourceCategory: product.sourceCategory,
-        sourceCategoryId,
-        supplierRetailPriceToman: product.supplierRetailPriceToman,
-        sourceAvailability: product.availability,
-        weightGrams: product.weightGrams,
-        attributes: this.jsonValue(product.attributes),
-        imageUrls: [...product.imageUrls],
-        rawPayload: this.jsonValue(product.rawPayload),
-        status: SupplierProductImportStatus.PENDING_REVIEW,
-        lastCrawledAt: now,
-      },
+    await this.prisma.$transaction(async (transaction) => {
+      await this.requireRunningCrawl(runId, transaction);
+      await transaction.supplierProductImportDraft.create({
+        data: {
+          supplierSourceId: source.id,
+          crawlRunId: runId,
+          sourceProductKey: product.sourceProductKey,
+          sourceUrl: product.sourceUrl,
+          sourceSku: product.sourceSku,
+          title: product.title,
+          description: product.description,
+          sourceCategory: product.sourceCategory,
+          sourceCategoryId,
+          supplierRetailPriceToman: product.supplierRetailPriceToman,
+          sourceAvailability: product.availability,
+          weightGrams: product.weightGrams,
+          attributes: this.jsonValue(product.attributes),
+          imageUrls: [...product.imageUrls],
+          rawPayload: this.jsonValue(product.rawPayload),
+          status: SupplierProductImportStatus.PENDING_REVIEW,
+          lastCrawledAt: now,
+        },
+      });
     });
   }
 
@@ -1179,6 +1233,7 @@ export class SupplierImportsService {
       product.availability !== SupplierSourceAvailability.UNKNOWN &&
       existing.sourceAvailability !== product.availability;
     await this.prisma.$transaction(async (transaction) => {
+      await this.requireRunningCrawl(runId, transaction);
       await transaction.supplierProductImportDraft.update({
         where: { id: existing.id },
         data: {
@@ -1301,6 +1356,7 @@ export class SupplierImportsService {
     const pendingCategoryUrls = categories.slice(1).map(({ url }) => url);
     const now = new Date();
     return this.prisma.$transaction(async (transaction) => {
+      await this.activeSource(source.id, transaction);
       const run = await transaction.supplierCrawlRun.create({
         data: {
           supplierSourceId: source.id,
@@ -1402,13 +1458,14 @@ export class SupplierImportsService {
     };
   }
 
-  private async activeSource(sourceId: string) {
-    const source = await this.prisma.supplierSource.findFirst({
+  private async activeSource(
+    sourceId: string,
+    db: Pick<PrismaService, 'supplierSource'> = this.prisma,
+  ) {
+    const source = await db.supplierSource.findFirst({
       where: {
         id: sourceId,
-        isActive: true,
-        deletedAt: null,
-        supplier: { isActive: true, deletedAt: null },
+        ...activeSupplierSourceWhere,
       },
       select: {
         id: true,
@@ -1420,6 +1477,14 @@ export class SupplierImportsService {
     });
     if (!source) throw new NotFoundException('Active supplier source was not found.');
     return source;
+  }
+
+  private async requireRunningCrawl(runId: string, transaction: Prisma.TransactionClient) {
+    const running = await transaction.supplierCrawlRun.updateMany({
+      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING, ...operationalRunWhere },
+      data: { lastHeartbeatAt: new Date() },
+    });
+    if (!running.count) throw new CrawlStoppedException();
   }
 
   private adapterFor(source: ActiveSupplierSource) {
@@ -1447,7 +1512,7 @@ export class SupplierImportsService {
   ) {
     const finishedAt = new Date();
     const result = await this.prisma.supplierCrawlRun.updateMany({
-      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING },
+      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING, ...operationalRunWhere },
       data: {
         status: failedCount > 0 ? SupplierCrawlRunStatus.PARTIAL : SupplierCrawlRunStatus.SUCCEEDED,
         discoveredCount,
@@ -1470,7 +1535,7 @@ export class SupplierImportsService {
     const now = new Date();
     if (run.retryCount < run.maxRetries) {
       await this.prisma.supplierCrawlRun.updateMany({
-        where: { id: runId, status: SupplierCrawlRunStatus.RUNNING },
+        where: { id: runId, status: SupplierCrawlRunStatus.RUNNING, ...operationalRunWhere },
         data: {
           status: SupplierCrawlRunStatus.QUEUED,
           retryCount: { increment: 1 },
@@ -1482,7 +1547,7 @@ export class SupplierImportsService {
       return;
     }
     const result = await this.prisma.supplierCrawlRun.updateMany({
-      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING },
+      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING, ...operationalRunWhere },
       data: {
         status: SupplierCrawlRunStatus.FAILED,
         errorMessage,
@@ -1522,7 +1587,7 @@ export class SupplierImportsService {
     }>,
   ) {
     return this.prisma.supplierCrawlRun.updateMany({
-      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING },
+      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING, ...operationalRunWhere },
       data: {
         ...data,
         status: SupplierCrawlRunStatus.QUEUED,
@@ -1540,7 +1605,7 @@ export class SupplierImportsService {
     skippedCount: number,
   ) {
     return this.prisma.supplierCrawlRun.updateMany({
-      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING },
+      where: { id: runId, status: SupplierCrawlRunStatus.RUNNING, ...operationalRunWhere },
       data: {
         discoveredCount,
         succeededCount,

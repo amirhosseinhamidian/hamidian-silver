@@ -28,6 +28,8 @@ import { attributionForOrder } from '@/lib/analytics/session-attribution';
 import { AUTHENTICATION_SUCCEEDED_EVENT, openAuthModal } from '@/lib/auth/events';
 import { formatShippingToman, formatTomanPrice } from '@/lib/catalog/presentation';
 import { useCart } from '@/lib/cart/cart-store';
+import { useCartReview } from '@/lib/cart/use-cart-review';
+import { CartReviewNotice } from '@/components/cart/cart-review-notice';
 import { buildCreateOrderBody } from '@/lib/checkout/checkout-payload';
 import { walletReason } from '@/lib/wallet/wallet-presentation';
 import { cityOptionsFor, PROVINCE_OPTIONS } from '@/lib/checkout/iran-locations';
@@ -177,6 +179,7 @@ export function CheckoutFlow({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
+  const review = useCartReview(items, !pendingOrderId);
   const [pendingOrderTotalToman, setPendingOrderTotalToman] = useState<number | null>(null);
   const [pendingOrderShippingToman, setPendingOrderShippingToman] = useState<number | null>(null);
   const [pendingReferralDiscountToman, setPendingReferralDiscountToman] = useState(0);
@@ -453,6 +456,9 @@ export function CheckoutFlow({
   const canPreviewWallet =
     auth.status === 'authenticated' &&
     !pendingOrderId &&
+    !review.checking &&
+    !review.error &&
+    !review.unavailable &&
     items.length > 0 &&
     availableWalletToman > 0;
   const inlineAddressReady =
@@ -468,13 +474,20 @@ export function CheckoutFlow({
     Boolean(selectedAddress || inlineAddressReady) &&
     Boolean(selectedShippingOption || shippingPricing);
   const maximumDraft = canPreviewWallet ? orderDraft(selectedAddress?.id, 'maximum', false) : null;
+  const pricingKey = JSON.stringify(
+    items.map(({ unitSalePriceToman, unitPlatingPriceToman }) => [
+      unitSalePriceToman,
+      unitPlatingPriceToman,
+    ]),
+  );
   const walletPreview = useCheckoutWalletPreview(
     maximumDraft && canQuoteWallet ? JSON.stringify(maximumDraft) : null,
     maximumDraft && !canQuoteWallet ? JSON.stringify({ items: maximumDraft.items }) : null,
     availableWalletToman,
+    pricingKey,
   );
   const maxWalletQuote = walletPreview.preview?.quote;
-  const draftKey = JSON.stringify(orderDraft(selectedAddress?.id));
+  const draftKey = JSON.stringify([orderDraft(selectedAddress?.id), pricingKey]);
   const currentQuote =
     quote?.key === draftKey ? quote.quote : walletMode === 'maximum' ? maxWalletQuote : undefined;
   const walletMaximumToman =
@@ -512,6 +525,7 @@ export function CheckoutFlow({
       checkoutLoading ||
       uncertainCheckout ||
       quotaUnavailable ||
+      (!pendingOrderId && (review.checking || review.error || review.unavailable)) ||
       staleCart
     )
       return;
@@ -543,7 +557,8 @@ export function CheckoutFlow({
         }
 
         const orderBody = orderDraft(userAddressId);
-        const quoteKey = JSON.stringify(orderBody);
+        const quoteBody = JSON.stringify(orderBody);
+        const quoteKey = JSON.stringify([orderBody, pricingKey]);
         // The signature binds the resolved address fields, including when the same address is saved.
         let agreedQuote = quote?.key === quoteKey ? quote.quote : currentQuote;
         if (
@@ -555,7 +570,7 @@ export function CheckoutFlow({
           const quoteResponse = await fetch('/api/checkout/price-quote', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: quoteKey,
+            body: quoteBody,
           });
           if (!quoteResponse.ok) {
             if (quoteResponse.status === 401) setAuth({ status: 'anonymous', expired: true });
@@ -775,6 +790,7 @@ export function CheckoutFlow({
   if (items.length === 0 && !completedOrderNumber) {
     return (
       <div className="py-10">
+        <CartReviewNotice review={review} />
         <EmptyState
           title="سبد خرید شما خالی است"
           description="برای ثبت سفارش ابتدا محصولی به سبد خرید اضافه کنید."
@@ -1466,10 +1482,10 @@ export function CheckoutFlow({
               {formatTomanPrice(priceChange?.orderTotalToman ?? payableAmount)}
             </strong>
           </div>
-          {uncertainCheckout || staleCart || quotaUnavailable ? (
+          {uncertainCheckout || staleCart || quotaUnavailable || review.unavailable ? (
             <ButtonLink
               href={
-                staleCart
+                staleCart || review.unavailable
                   ? '/cart'
                   : pendingOrderId
                     ? `/account/orders/${pendingOrderId}`
@@ -1477,13 +1493,17 @@ export function CheckoutFlow({
               }
               className="shrink-0 px-5 lg:mt-6 lg:w-full"
             >
-              {staleCart ? 'بازبینی و اصلاح سبد خرید' : 'بررسی وضعیت سفارش'}
+              {staleCart || review.unavailable ? 'بازبینی و اصلاح سبد خرید' : 'بررسی وضعیت سفارش'}
             </ButtonLink>
           ) : (
             <Button
               type="submit"
               loading={checkoutLoading}
-              disabled={walletMode === 'maximum' && canQuoteWallet && !currentQuote}
+              disabled={
+                review.checking ||
+                review.error ||
+                (walletMode === 'maximum' && canQuoteWallet && !currentQuote)
+              }
               className="shrink-0 px-5 lg:mt-6 lg:w-full"
             >
               {priceChange
@@ -1503,6 +1523,7 @@ export function CheckoutFlow({
             </Button>
           )}
         </div>
+        <CartReviewNotice review={review} />
         {checkoutError ? (
           <p role="alert" className="mt-3 text-xs leading-5 text-red-600 lg:mt-5 lg:leading-6">
             {checkoutError}

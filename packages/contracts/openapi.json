@@ -1894,6 +1894,37 @@
         ]
       }
     },
+    "/api/v1/catalog/public/wishlist-review": {
+      "post": {
+        "operationId": "CatalogController_reviewWishlist_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicWishlistReviewRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicWishlistReviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/public/search/facets": {
       "post": {
         "operationId": "CatalogController_searchPublicCatalog_v1",
@@ -9273,6 +9304,37 @@
         ]
       }
     },
+    "/api/v1/orders/cart-review": {
+      "post": {
+        "operationId": "OrdersController_reviewCart_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionEstimateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartReviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/wallet-estimate": {
       "post": {
         "operationId": "OrdersController_estimateWallet_v1",
@@ -14241,6 +14303,18 @@
         "operationId": "SupplierImportsController_listDrafts_v1",
         "parameters": [
           {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "HISTORY"
+              ]
+            }
+          },
+          {
             "name": "page",
             "required": true,
             "in": "query",
@@ -14446,6 +14520,18 @@
       "get": {
         "operationId": "SupplierImportsController_listSourceChanges_v1",
         "parameters": [
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "HISTORY"
+              ]
+            }
+          },
           {
             "name": "page",
             "required": true,
@@ -19704,6 +19790,67 @@
           "slug"
         ]
       },
+      "PublicWishlistReviewRequestDto": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "productIds"
+        ]
+      },
+      "PublicWishlistProductDto": {
+        "type": "object",
+        "properties": {
+          "salePriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "salePriceToman",
+          "compareAtPriceToman",
+          "id",
+          "slug",
+          "name"
+        ]
+      },
+      "PublicWishlistReviewDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicWishlistProductDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "PublicCatalogFacetsQueryDto": {
         "type": "object",
         "properties": {
@@ -21206,6 +21353,15 @@
       "CreateProductDto": {
         "type": "object",
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JEWELRY",
+              "ACCESSORY",
+              "OTHER",
+              "WATCH"
+            ]
+          },
           "supplierImportDraftId": {
             "type": "string",
             "format": "uuid"
@@ -21340,6 +21496,7 @@
           }
         },
         "required": [
+          "kind",
           "name",
           "slug",
           "sizeMode",
@@ -21426,6 +21583,15 @@
       "UpdateProductDto": {
         "type": "object",
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JEWELRY",
+              "ACCESSORY",
+              "OTHER",
+              "WATCH"
+            ]
+          },
           "purchaseMode": {
             "type": "string",
             "enum": [
@@ -29856,6 +30022,89 @@
           "shippingDiscountToman",
           "walletAppliedToman",
           "payableToman"
+        ]
+      },
+      "CartReviewItemDto": {
+        "type": "object",
+        "properties": {
+          "platingType": {
+            "nullable": true,
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "unitCompareAtPriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "productSlug": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "variantLabel": {
+            "type": "string"
+          },
+          "unitSalePriceToman": {
+            "type": "number"
+          },
+          "unitPlatingPriceToman": {
+            "type": "number"
+          },
+          "platingLeadTimeDays": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "maxQuantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "platingType",
+          "unitCompareAtPriceToman",
+          "variantId",
+          "productSlug",
+          "productName",
+          "variantLabel",
+          "unitSalePriceToman",
+          "unitPlatingPriceToman",
+          "platingLeadTimeDays",
+          "quantity",
+          "maxQuantity"
+        ]
+      },
+      "CartReviewDto": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CartReviewItemDto"
+                },
+                {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "lines"
         ]
       },
       "WalletPreviewDto": {

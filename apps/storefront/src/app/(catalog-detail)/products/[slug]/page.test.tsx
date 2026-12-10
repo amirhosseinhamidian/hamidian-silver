@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import ProductDetailPage from '@/app/(shop)/products/[slug]/page';
+import ProductDetailPage from './page';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import type { PublicCatalogProductDetail } from '@/lib/catalog/public-catalog';
 

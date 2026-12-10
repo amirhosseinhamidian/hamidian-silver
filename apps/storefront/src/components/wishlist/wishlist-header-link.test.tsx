@@ -9,6 +9,7 @@ const { wishlistStore } = vi.hoisted(() => ({
 
 vi.mock('@/lib/wishlist/wishlist-store', () => ({
   useWishlist: () => ({
+    status: 'ready',
     items: Array.from({ length: wishlistStore.itemCount }, (_, index) => ({
       productId: `product-${index}`,
     })),

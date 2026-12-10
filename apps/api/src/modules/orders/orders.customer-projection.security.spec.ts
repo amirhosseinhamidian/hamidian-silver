@@ -1,3 +1,4 @@
+import { ProductStatus } from '../../generated/prisma/enums';
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
 import type { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { OrdersService } from './orders.service';
@@ -104,7 +105,12 @@ describe('OrdersService customer projection security', () => {
     );
   });
 
-  it('returns public product media and tracking data with customer orders', async () => {
+  it.each([
+    { status: ProductStatus.ACTIVE, deletedAt: null, expectedSlug: 'silver-ring' },
+    { status: ProductStatus.ARCHIVED, deletedAt: null, expectedSlug: '' },
+    { status: ProductStatus.DRAFT, deletedAt: null, expectedSlug: '' },
+    { status: ProductStatus.ACTIVE, deletedAt: new Date('2026-09-06'), expectedSlug: '' },
+  ])('shows $status/$deletedAt order items', async ({ status, deletedAt, expectedSlug }) => {
     const mediaUrl = {
       resolve: jest.fn().mockReturnValue('https://media.example/products/ring.webp'),
     };
@@ -112,49 +118,55 @@ describe('OrdersService customer projection security', () => {
       prisma as unknown as PrismaService,
       mediaUrl as unknown as PublicMediaUrlService,
     );
-    prisma.order.findMany.mockResolvedValue([
-      {
-        id: orderId,
-        returnAuthorizedAt: new Date('2026-09-06T13:00:00.000Z'),
-        shipment: {
-          provider: 'postex',
-          providerServiceCode: 'IR_POST|EXPRESS',
-          providerServiceName: 'پست پیشتاز',
-          carrierNameSnapshot: 'پست ایران',
-          carrierTrackingUrlSnapshot: 'https://tracking.post.ir/',
-          carrierLogoSnapshot: null,
-          carrierPresentationSnapshottedAt: new Date('2026-09-06T08:00:00.000Z'),
-          trackingCode: 'POST-123',
-        },
-        items: [
-          {
-            id: '30000000-0000-4000-8000-000000000001',
-            productNameSnapshot: 'انگشتر نقره',
-            quantity: 2,
-            returnAllocatedQuantity: 1,
-            variant: {
-              product: {
-                slug: 'silver-ring',
-                media: [
-                  {
-                    altText: 'نمای انگشتر',
-                    media: {
-                      storageKey: 'products/ring.webp',
-                      mimeType: 'image/webp',
-                      altText: null,
-                      width: 800,
-                      height: 800,
-                    },
+    const orderRecord = {
+      id: orderId,
+      returnAuthorizedAt: new Date('2026-09-06T13:00:00.000Z'),
+      shipment: {
+        provider: 'postex',
+        providerServiceCode: 'IR_POST|EXPRESS',
+        providerServiceName: 'پست پیشتاز',
+        carrierNameSnapshot: 'پست ایران',
+        carrierTrackingUrlSnapshot: 'https://tracking.post.ir/',
+        carrierLogoSnapshot: null,
+        carrierPresentationSnapshottedAt: new Date('2026-09-06T08:00:00.000Z'),
+        trackingCode: 'POST-123',
+      },
+      items: [
+        {
+          id: '30000000-0000-4000-8000-000000000001',
+          productNameSnapshot: 'انگشتر نقره',
+          skuSnapshot: 'RING-52',
+          quantity: 2,
+          unitSalePriceToman: 250_000,
+          lineTotalToman: 500_000,
+          returnAllocatedQuantity: 1,
+          variant: {
+            product: {
+              slug: 'silver-ring',
+              status,
+              deletedAt,
+              media: [
+                {
+                  altText: 'نمای انگشتر',
+                  media: {
+                    storageKey: 'products/ring.webp',
+                    mimeType: 'image/webp',
+                    altText: null,
+                    width: 800,
+                    height: 800,
                   },
-                ],
-              },
+                },
+              ],
             },
           },
-        ],
-      },
-    ]);
+        },
+      ],
+    };
+    prisma.order.findMany.mockResolvedValue([orderRecord]);
+    prisma.order.findFirst.mockResolvedValue({ ...orderRecord, statusHistory: [] });
 
     const [order] = await service.listMyOrders(userId, {});
+    const detail = await service.getMyOrder(userId, orderId);
 
     expect(order).toEqual(
       expect.objectContaining({
@@ -165,7 +177,11 @@ describe('OrdersService customer projection security', () => {
         returnAuthorized: true,
         items: [
           expect.objectContaining({
-            productSlug: 'silver-ring',
+            productSlug: expectedSlug,
+            productNameSnapshot: 'انگشتر نقره',
+            skuSnapshot: 'RING-52',
+            unitSalePriceToman: 250_000,
+            lineTotalToman: 500_000,
             returnableQuantity: 1,
             primaryMedia: expect.objectContaining({
               url: 'https://media.example/products/ring.webp',
@@ -175,6 +191,7 @@ describe('OrdersService customer projection security', () => {
         ],
       }),
     );
+    expect(detail.items).toEqual(order.items);
     expect(order.items[0]).not.toHaveProperty('variant');
     expect(order.items[0]).not.toHaveProperty('returnAllocatedQuantity');
     expect(order).not.toHaveProperty('returnAuthorizedAt');

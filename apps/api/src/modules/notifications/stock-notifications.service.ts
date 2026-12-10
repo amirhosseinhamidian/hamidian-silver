@@ -3,6 +3,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
+import type { Prisma } from '../../generated/prisma/client';
 import {
   ProductStatus,
   StockNotificationStatus,
@@ -10,6 +11,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import type { CreateStockNotificationDto } from './dto/create-stock-notification.dto';
+import { lockPublishedStockNoticeProduct } from './stock-notice-target';
 
 @Injectable()
 export class StockNotificationsService {
@@ -27,7 +29,21 @@ export class StockNotificationsService {
       throw new ServiceUnavailableException('Stock notifications are temporarily unavailable.');
     }
 
-    const product = await this.prisma.product.findFirst({
+    return this.prisma.$transaction((tx) => this.subscribeToPublishedProduct(tx, userId, dto));
+  }
+
+  private async subscribeToPublishedProduct(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    dto: CreateStockNotificationDto,
+  ) {
+    if (!(await lockPublishedStockNoticeProduct(tx, dto.productId))) {
+      throw new DomainException(
+        ErrorCode.STOCK_NOTIFICATION_TARGET_NOT_FOUND,
+        'Stock notification target was not found.',
+      );
+    }
+    const product = await tx.product.findFirst({
       where: {
         id: dto.productId,
         status: ProductStatus.ACTIVE,
@@ -77,7 +93,7 @@ export class StockNotificationsService {
       },
     });
 
-    if (!product || (dto.variantId && product.variants.length !== 1)) {
+    if (!product?.variants.length) {
       throw new DomainException(
         ErrorCode.STOCK_NOTIFICATION_TARGET_NOT_FOUND,
         'Stock notification target was not found.',
@@ -116,31 +132,16 @@ export class StockNotificationsService {
     }
 
     const target = dto.variantId ? 'VARIANT' : 'PRODUCT';
-    const existing = await this.findCurrentSubscription(userId, dto);
+    const existing = await this.findCurrentSubscription(tx, userId, dto);
 
     if (existing) {
       return { subscribed: true, target } as const;
     }
 
-    try {
-      await this.prisma.stockNotificationSubscription.create({
-        data: {
-          id: randomUUID(),
-          userId,
-          productId: product.id,
-          variantId: dto.variantId ?? null,
-        },
-      });
-    } catch (error) {
-      if (!this.isUniqueConstraintError(error)) {
-        throw error;
-      }
-
-      const concurrentSubscription = await this.findCurrentSubscription(userId, dto);
-      if (!concurrentSubscription) {
-        throw error;
-      }
-    }
+    await tx.stockNotificationSubscription.createMany({
+      data: { id: randomUUID(), userId, productId: product.id, variantId: dto.variantId ?? null },
+      skipDuplicates: true,
+    });
 
     return { subscribed: true, target } as const;
   }
@@ -234,8 +235,12 @@ export class StockNotificationsService {
     };
   }
 
-  private findCurrentSubscription(userId: string, dto: CreateStockNotificationDto) {
-    return this.prisma.stockNotificationSubscription.findFirst({
+  private findCurrentSubscription(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    dto: CreateStockNotificationDto,
+  ) {
+    return tx.stockNotificationSubscription.findFirst({
       where: {
         userId,
         productId: dto.productId,
@@ -248,10 +253,6 @@ export class StockNotificationsService {
         id: true,
       },
     });
-  }
-
-  private isUniqueConstraintError(error: unknown): boolean {
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
   }
 
   private latestDate(current: Date | null, candidate: Date | null): Date | null {

@@ -129,8 +129,9 @@ export function CatalogCollectionPage({
             aria-label={`زیرمجموعه‌های ${title}`}
             className="flex flex-wrap gap-2 border-b border-[var(--sf-color-border)] py-6"
           >
+            {/* Load the child document so the parent category's canonical is discarded. */}
             {collectionLinks.map((item) => (
-              <Link
+              <a
                 key={item.href}
                 href={item.href}
                 className="border border-[var(--sf-color-border)] px-4 py-2 text-sm text-[var(--sf-color-muted)] transition-colors hover:border-[var(--sf-color-ink)] hover:text-[var(--sf-color-ink)]"
@@ -139,7 +140,7 @@ export function CatalogCollectionPage({
                 {item.activeSubtreeProductCount === undefined
                   ? null
                   : ` · ${persianNumber.format(item.activeSubtreeProductCount)} محصول`}
-              </Link>
+              </a>
             ))}
           </nav>
         ) : null}

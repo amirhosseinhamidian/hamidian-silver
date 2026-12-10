@@ -1,6 +1,7 @@
 import { toAsciiDigits } from '@/lib/presentation/formatters';
 
 export type ProductStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+export type ProductKind = 'JEWELRY' | 'ACCESSORY' | 'OTHER' | 'WATCH';
 export type ProductSizeMode = 'NONE' | 'FREE_SIZE' | 'SIZED';
 export type ProductPlatingType = 'GOLD' | 'ROSE_GOLD' | 'RHODIUM';
 export type ProductPurchaseMode = 'SIMPLE' | 'COMPOSITE';
@@ -150,6 +151,7 @@ export type AdminProduct = Readonly<{
   shortDescription: string | null;
   description: string | null;
   status: ProductStatus;
+  kind?: ProductKind | null;
   purchaseMode: ProductPurchaseMode;
   sizeMode: ProductSizeMode;
   defaultPlatingType?: ProductPlatingType | null;
@@ -336,6 +338,7 @@ export function parseAdminProduct(value: unknown): AdminProduct | null {
   const name = text(item?.name);
   const slug = text(item?.slug);
   const status = text(item?.status) as ProductStatus | null;
+  const kind = item?.kind;
   const sizeMode = text(item?.sizeMode) as ProductSizeMode | null;
   const purchaseMode = (text(item?.purchaseMode) ?? 'SIMPLE') as ProductPurchaseMode;
   const createdAt = text(item?.createdAt);
@@ -382,6 +385,10 @@ export function parseAdminProduct(value: unknown): AdminProduct | null {
     shortDescription: text(item?.shortDescription),
     description: text(item?.description),
     status,
+    kind:
+      kind === 'JEWELRY' || kind === 'ACCESSORY' || kind === 'OTHER' || kind === 'WATCH'
+        ? kind
+        : null,
     purchaseMode,
     sizeMode,
     defaultPlatingType:

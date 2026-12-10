@@ -5,23 +5,27 @@ import type { components } from '@hamidian/contracts';
 import { useEffect, useState } from 'react';
 
 import { CartRecoveryPanel } from '@/components/cart/cart-recovery-panel';
+import { CartReviewNotice } from '@/components/cart/cart-review-notice';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { DiscountBadge } from '@/components/catalog/discount-badge';
 import { ProductRecommendations } from '@/components/catalog/product-recommendations';
 import { PlatingTypeIndicator } from '@/components/plating/plating-type-indicator';
-import { ButtonLink } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { QuantityControl } from '@/components/ui/quantity-control';
 import { CartWalletPreview } from '@/components/wallet/cart-wallet-preview';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import { getDiscountPercent } from '@/lib/catalog/pricing';
 import { useCart } from '@/lib/cart/cart-store';
+import { useCartReview } from '@/lib/cart/use-cart-review';
 import { usePromotions } from '@/lib/promotions/promotion-context';
 
 const persianNumber = new Intl.NumberFormat('fa-IR');
 
 export default function CartPage() {
   const { items, itemCount, subtotalToman, setQuantity, removeItem } = useCart();
+  const review = useCartReview(items);
+  const checkoutBlocked = review.checking || review.error || review.unavailable;
 
   const { items: publicOffers } = usePromotions();
   const [estimate, setEstimate] = useState<{
@@ -35,7 +39,16 @@ export default function CartPage() {
       ...(platingType ? { platingType } : {}),
     })),
   });
-  const request = items.length > 0 && publicOffers.length > 0 ? cartRequest : null;
+  const pricingKey = JSON.stringify(
+    items.map(({ unitSalePriceToman, unitPlatingPriceToman }) => [
+      unitSalePriceToman,
+      unitPlatingPriceToman,
+    ]),
+  );
+  const request =
+    items.length > 0 && publicOffers.length > 0 && !checkoutBlocked
+      ? JSON.stringify([cartRequest, pricingKey])
+      : null;
 
   useEffect(() => {
     if (!request) return;
@@ -43,7 +56,7 @@ export default function CartPage() {
     void fetch('/api/cart/promotion-estimate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: request,
+      body: cartRequest,
       signal: controller.signal,
     })
       .then(async (response) => {
@@ -54,7 +67,7 @@ export default function CartPage() {
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [request]);
+  }, [request, cartRequest]);
   const offer =
     estimate?.request === request && estimate?.value.discountTotalToman ? estimate.value : null;
   const cartTotal = offer?.payableToman ?? subtotalToman;
@@ -63,6 +76,17 @@ export default function CartPage() {
       {offer.campaignName} · {formatTomanPrice(offer.discountTotalToman)} تخفیف
     </p>
   );
+  function checkoutAction(className: string) {
+    return checkoutBlocked ? (
+      <Button disabled variant="solid" className={className}>
+        ثبت سفارش
+      </Button>
+    ) : (
+      <ButtonLink href="/checkout" variant="solid" className={className}>
+        ثبت سفارش
+      </ButtonLink>
+    );
+  }
 
   return (
     <main
@@ -89,8 +113,9 @@ export default function CartPage() {
         </header>
       )}
 
-      <CartRecoveryPanel items={items} />
-      {items.length > 0 && (
+      <CartReviewNotice review={review} />
+      {!review.checking && !review.error && <CartRecoveryPanel items={items} />}
+      {items.length > 0 && !review.checking && !review.error && (
         <div className="grid gap-10 py-8 lg:min-h-[calc(100dvh+6rem)] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-0">
           <ul className="divide-y divide-[var(--sf-color-border)] lg:col-start-1 lg:row-start-1">
             {items.map((item) => {
@@ -196,13 +221,11 @@ export default function CartPage() {
                   <span className="text-xl font-semibold">{formatTomanPrice(cartTotal)}</span>
                 </div>
                 {discount}
-                <div className="mt-6 grid gap-3">
-                  <ButtonLink href="/checkout" variant="solid" className="w-full">
-                    ثبت سفارش
-                  </ButtonLink>
-                </div>
+                <div className="mt-6 grid gap-3">{checkoutAction('w-full')}</div>
               </aside>
-              <CartWalletPreview request={cartRequest} />
+              {!checkoutBlocked && (
+                <CartWalletPreview request={cartRequest} pricingKey={pricingKey} />
+              )}
             </div>
           </div>
           <div
@@ -223,9 +246,7 @@ export default function CartPage() {
                 {discount}
               </div>
 
-              <ButtonLink href="/checkout" variant="solid" className="flex-1">
-                ثبت سفارش
-              </ButtonLink>
+              {checkoutAction('flex-1')}
             </div>
           </div>
           <div className="contents lg:col-start-1 lg:row-start-2 lg:block lg:min-w-0">

@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { FiTrash2 } from 'react-icons/fi';
 
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { DiscountBadge } from '@/components/catalog/discount-badge';
-import { ButtonLink } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { trackWishlistChange } from '@/lib/analytics/commerce-events';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
@@ -13,7 +14,30 @@ import { getDiscountPercent } from '@/lib/catalog/pricing';
 import { useWishlist } from '@/lib/wishlist/wishlist-store';
 
 export default function WishlistPage() {
-  const { items, toggleItem } = useWishlist();
+  const { items, status, retryReview, toggleItem } = useWishlist();
+  useEffect(() => retryReview(), [retryReview]);
+
+  if (status !== 'ready') {
+    return (
+      <main id="main-content" className="sf-container pb-[var(--sf-section-space)] pt-8 sm:pt-10">
+        <h1 className="text-4xl font-normal">علاقه‌مندی‌ها</h1>
+        {status === 'checking' ? (
+          <p role="status" className="mt-4 text-sm">
+            در حال بررسی محصولات ذخیره‌شده…
+          </p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            <p role="alert" className="text-sm">
+              بررسی علاقه‌مندی‌ها در دسترس نیست. انتخاب‌های شما ذخیره شده‌اند.
+            </p>
+            <Button onClick={retryReview} variant="outline">
+              تلاش دوباره
+            </Button>
+          </div>
+        )}
+      </main>
+    );
+  }
 
   if (items.length === 0) {
     return (

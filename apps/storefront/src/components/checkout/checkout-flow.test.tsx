@@ -63,6 +63,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: routerPush }),
 }));
 
+vi.mock('@/lib/cart/use-cart-review', () => ({
+  useCartReview: () => ({ checking: false, unavailable: false, error: false, removed: 0 }),
+}));
+
 vi.mock('@/lib/cart/cart-store', () => ({
   useCart: () => ({
     items: [cartItem],

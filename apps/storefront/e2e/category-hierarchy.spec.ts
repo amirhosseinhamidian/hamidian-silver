@@ -16,10 +16,13 @@ test('links counted subcategories, renders their breadcrumbs and follows a merge
     '/categories/rings',
   );
   await expect(breadcrumbs.locator('[aria-current="page"]')).toHaveText('انگشتر زنانه');
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    'href',
-    'http://localhost:4310/categories/women-rings',
-  );
+  await expect
+    .poll(() =>
+      page
+        .locator('link[rel="canonical"]')
+        .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+    )
+    .toEqual(['http://localhost:4310/categories/women-rings']);
 
   await page.goto('/categories/rings-legacy');
   await expect(page).toHaveURL(/\/categories\/rings$/);
