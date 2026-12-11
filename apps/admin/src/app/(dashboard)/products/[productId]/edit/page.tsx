@@ -8,10 +8,12 @@ import { ProductVariantManager } from '@/components/products/product-variant-man
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
 import {
+  loadAttributeDefinitions,
   loadProductForm,
   loadProductMerchandising,
   loadProductTypedAttributes,
 } from '@/lib/catalog/catalog-data';
+import { isGiftAttribute } from '@/lib/catalog/catalog-attribute-model';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 type EditProductPageProps = Readonly<{ params: Promise<{ productId: string }> }>;
@@ -24,12 +26,16 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
     permissions: ['catalog.write'],
     returnTo: `/products/${productId}/edit`,
   });
-  const [data, attributes, merchandising] = await Promise.all([
+  const [data, attributes, definitions, merchandising] = await Promise.all([
     loadProductForm(productId),
-    loadProductTypedAttributes(productId),
+    loadProductTypedAttributes(productId, true),
+    loadAttributeDefinitions(),
     loadProductMerchandising(productId),
   ]);
   if (!data?.product) notFound();
+  const giftAttributes = (attributes.data ?? []).filter(({ definition }) =>
+    isGiftAttribute(definition.code),
+  );
 
   return (
     <main className="admin-container py-6 sm:py-8 lg:py-10">
@@ -48,17 +54,25 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
         />
       </div>
       <ProductVariantManager product={data.product} sizes={data.sizes} />
-      <ProductForm data={data} mode="edit" />
+      <ProductForm
+        data={data}
+        mode="edit"
+        attributeDefinitions={definitions.data ?? []}
+        initialTypedAttributes={attributes.data ?? []}
+        attributesFailed={definitions.failed || attributes.failed}
+      />
       <ProductMerchandisingForm
         productId={productId}
         settings={merchandising.data}
         published={data.product.status === 'ACTIVE'}
       />
-      <ProductTypedAttributes
-        productId={productId}
-        items={attributes.data ?? []}
-        failed={attributes.failed}
-      />
+      {giftAttributes.length > 0 ? (
+        <ProductTypedAttributes
+          productId={productId}
+          items={giftAttributes}
+          failed={attributes.failed}
+        />
+      ) : null}
     </main>
   );
 }

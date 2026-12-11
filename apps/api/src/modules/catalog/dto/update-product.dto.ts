@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -18,6 +19,7 @@ import {
 } from 'class-validator';
 import { PlatingType, ProductKind, ProductPurchaseMode } from '../../../generated/prisma/enums';
 import { PRODUCT_SEO_CANONICAL_PATH_PATTERN } from '../../seo/seo-validation';
+import { CATALOG_ATTRIBUTE_CODE, ProductTypedAttributeInputDto } from './catalog-attribute.dto';
 import { ProductAttributeInputDto } from './create-product.dto';
 
 export class UpdateProductDto {
@@ -115,4 +117,22 @@ export class UpdateProductDto {
   @ValidateNested({ each: true })
   @Type(() => ProductAttributeInputDto)
   attributes?: ProductAttributeInputDto[];
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique((attribute: ProductTypedAttributeInputDto) => attribute?.code)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => ProductTypedAttributeInputDto)
+  typedAttributes?: ProductTypedAttributeInputDto[];
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @Length(1, 64, { each: true })
+  @Matches(CATALOG_ATTRIBUTE_CODE, { each: true })
+  acknowledgedOutOfScopeAttributeCodes?: string[];
 }

@@ -4,6 +4,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
   Optional,
@@ -47,7 +48,11 @@ import {
 } from './gift-finder-recommendations-query';
 import { readRelatedProductPage } from './catalog-related-products';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
-import { CatalogAttributesService } from './catalog-attributes.service';
+import {
+  CatalogAttributesService,
+  type CatalogAttributeReader,
+} from './catalog-attributes.service';
+import { normalizeLegacyAttributeValue } from './catalog-attribute-values';
 import {
   catalogProductStockSql,
   catalogStockCte,
@@ -144,6 +149,30 @@ function promotionTarget(product: {
 }
 
 type CatalogPrice = { salePriceToman: number | null; compareAtPriceToman: number | null };
+type ProductTextAttribute = { key: string; value: string };
+
+function isProductTextAttribute(value: unknown): value is ProductTextAttribute {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'key' in value &&
+    typeof value.key === 'string' &&
+    'value' in value &&
+    typeof value.value === 'string'
+  );
+}
+
+function newProductTextKeys(
+  submitted: readonly ProductTextAttribute[],
+  historical: readonly ProductTextAttribute[],
+): string[] {
+  const textIdentity = ({ key, value }: ProductTextAttribute) =>
+    JSON.stringify([normalizeLegacyAttributeValue(key), value.trim()]);
+  const existing = new Set(historical.map(textIdentity));
+  return submitted
+    .filter((attribute) => !existing.has(textIdentity(attribute)))
+    .map(({ key }) => key);
+}
 
 function lowestCatalogPrice(product: CatalogPrice & { variants: readonly CatalogPrice[] }) {
   const prices = product.variants
@@ -170,6 +199,13 @@ export class CatalogService {
     @Optional() private readonly catalogAttributes?: CatalogAttributesService,
     @Optional() private readonly promotions?: PromotionsService,
   ) {}
+
+  private requireCatalogAttributes(): CatalogAttributesService {
+    if (!this.catalogAttributes) {
+      throw new InternalServerErrorException('Catalog attributes are unavailable.');
+    }
+    return this.catalogAttributes;
+  }
 
   async createBrand(dto: CreateBrandDto) {
     if (dto.imageId) {
@@ -221,6 +257,7 @@ export class CatalogService {
     const attributes = this.normalizeProductAttributes(dto.attributes);
 
     return catalogHierarchyTransaction(this.prisma, async (transaction) => {
+      let sourceAttributes: ProductTextAttribute[] = [];
       if (dto.supplierImportDraftId) {
         if (!actorUserId) {
           throw new BadRequestException('Import actor is required.');
@@ -230,6 +267,7 @@ export class CatalogService {
           select: {
             status: true,
             productId: true,
+            attributes: true,
             supplierSource: { select: supplierSourceLifecycleSelect },
             sourceCategoryRecord: { select: { catalogCategory: { select: { slug: true } } } },
           },
@@ -237,6 +275,9 @@ export class CatalogService {
         if (!importDraft) {
           throw new NotFoundException('Supplier product import draft was not found.');
         }
+        sourceAttributes = Array.isArray(importDraft.attributes)
+          ? importDraft.attributes.filter(isProductTextAttribute)
+          : [];
         if (importDraft.productId || importDraft.status === SupplierProductImportStatus.IMPORTED) {
           throw new BadRequestException('This supplier product draft was already imported.');
         }
@@ -489,6 +530,15 @@ export class CatalogService {
             ...attribute,
           })),
         });
+      }
+
+      if (dto.typedAttributes !== undefined && (dto.typedAttributes.length || attributes.length)) {
+        await this.requireCatalogAttributes().writeFormValues(
+          transaction,
+          product.id,
+          dto.typedAttributes,
+          newProductTextKeys(attributes, sourceAttributes),
+        );
       }
 
       if (dto.supplierImportDraftId) {
@@ -854,6 +904,14 @@ export class CatalogService {
       }
 
       if (dto.categoryIds) {
+        if (dto.typedAttributes !== undefined) {
+          await this.requireCatalogAttributes().assertFormScopeChange(
+            transaction,
+            productId,
+            dto.categoryIds,
+            dto.acknowledgedOutOfScopeAttributeCodes ?? [],
+          );
+        }
         await transaction.productCategory.deleteMany({
           where: {
             productId,
@@ -866,6 +924,21 @@ export class CatalogService {
             skipDuplicates: true,
           });
         }
+      }
+
+      if (dto.typedAttributes !== undefined && (dto.typedAttributes.length || attributes?.length)) {
+        const historical = attributes?.length
+          ? await transaction.productAttribute.findMany({
+              where: { productId },
+              select: { key: true, value: true },
+            })
+          : [];
+        await this.requireCatalogAttributes().writeFormValues(
+          transaction,
+          productId,
+          dto.typedAttributes,
+          newProductTextKeys(attributes ?? [], historical),
+        );
       }
 
       if (attributes !== undefined) {
@@ -1990,7 +2063,7 @@ export class CatalogService {
   }
 
   private async readPublicProduct(
-    reader: CatalogPricingReader & Pick<PrismaService, '$queryRaw'>,
+    reader: CatalogPricingReader & CatalogAttributeReader & Pick<PrismaService, '$queryRaw'>,
     slug: string,
     checkoutStockOnly: boolean,
   ) {
@@ -2300,7 +2373,11 @@ export class CatalogService {
       ({ category }) =>
         category.id === product.primaryCategoryId && category.isActive && !category.deletedAt,
     )?.category.id;
-    const typedAttributes = await this.catalogAttributes?.listPublicValues(product.id);
+    const typedAttributes = await this.catalogAttributes?.listPublicValues(
+      product.id,
+      product.attributes.map(({ key }) => key),
+      reader,
+    );
     const [promotions, quotas] = this.promotions
       ? await Promise.all([
           availableQuantity > 0 ? this.promotions.catalogPromotions(reader) : undefined,

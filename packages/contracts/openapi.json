@@ -3801,6 +3801,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "includeOutOfScope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -20801,6 +20809,15 @@
           "value": {
             "$ref": "#/components/schemas/CatalogAttributeValueDto"
           },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "replacesTextKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "code": {
             "type": "string"
           },
@@ -21625,6 +21642,40 @@
           "sortOrder"
         ]
       },
+      "ProductTypedAttributeInputDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "definitionVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "value": {
+            "$ref": "#/components/schemas/CatalogAttributeValueDto"
+          },
+          "legacyValue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "clear": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "definitionVersion",
+          "expectedRevision"
+        ]
+      },
       "CreateProductDto": {
         "type": "object",
         "properties": {
@@ -21767,6 +21818,14 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProductAttributeInputDto"
+            }
+          },
+          "typedAttributes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
             }
           }
         },
@@ -21976,6 +22035,24 @@
             "items": {
               "$ref": "#/components/schemas/ProductAttributeInputDto"
             }
+          },
+          "typedAttributes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
+            }
+          },
+          "acknowledgedOutOfScopeAttributeCodes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            }
           }
         }
       },
@@ -22082,6 +22159,22 @@
           },
           "isRequired": {
             "type": "boolean"
+          },
+          "showInProductForm": {
+            "type": "boolean"
+          },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "legacyTextKeys": {
+            "uniqueItems": true,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
           },
           "options": {
             "maxItems": 64,
@@ -22270,6 +22363,22 @@
           "isRequired": {
             "type": "boolean"
           },
+          "showInProductForm": {
+            "type": "boolean"
+          },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "legacyTextKeys": {
+            "uniqueItems": true,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
+          },
           "options": {
             "maxItems": 64,
             "type": "array",
@@ -22370,6 +22479,22 @@
           },
           "isRequired": {
             "type": "boolean"
+          },
+          "showInProductForm": {
+            "type": "boolean"
+          },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "legacyTextKeys": {
+            "uniqueItems": true,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
           },
           "options": {
             "maxItems": 64,

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductForm } from '@/components/products/product-form';
+import type { AttributeDefinition } from '@/lib/catalog/catalog-attribute-model';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
 
@@ -20,6 +21,23 @@ const data: ProductFormData = {
   ],
   sizes: [],
   sizeGroups: [],
+};
+
+const fineness: AttributeDefinition = {
+  code: 'silver-fineness',
+  label: 'عیار نقره',
+  kind: 'NUMBER',
+  unit: 'PER_MILLE',
+  source: 'MANUAL',
+  version: 1,
+  isActive: true,
+  isRequired: true,
+  sortOrder: 1,
+  categoryIds: [data.categories[0]!.id],
+  excludedCategoryIds: [],
+  options: [],
+  legacyMappings: [],
+  legacyTextKeys: ['عیار نقره'],
 };
 
 const importDraft: AdminSupplierImportDraft = {
@@ -100,31 +118,103 @@ describe('ProductForm', () => {
         mode="create"
         attributeDefinitions={[
           {
-            code: 'silver-fineness',
-            label: 'عیار نقره',
-            kind: 'NUMBER',
-            unit: 'PER_MILLE',
-            source: 'MANUAL',
-            version: 1,
-            isActive: true,
-            isRequired: true,
-            sortOrder: 1,
-            categoryIds: [parent.id],
+            ...fineness,
             excludedCategoryIds: [excluded.id],
-            options: [],
-            legacyMappings: [],
           },
         ]}
       />,
     );
 
     fireEvent.click(screen.getByLabelText(child.name));
-    expect(
-      screen.getByText(/ویژگی‌های لازم برای دسته‌های انتخاب‌شده عیار نقره/),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/عیار نقره/)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(child.name));
     fireEvent.click(screen.getByLabelText(excluded.name));
-    expect(screen.queryByText(/ویژگی‌های لازم برای دسته‌های انتخاب‌شده/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/عیار نقره/)).not.toBeInTheDocument();
+  });
+
+  it('keeps entered values during category review and submits one structured value', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 'product-1' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductForm data={data} mode="create" attributeDefinitions={[fineness]} />);
+
+    fireEvent.click(screen.getByLabelText('انگشتر'));
+    fireEvent.change(screen.getByLabelText(/عیار نقره/), { target: { value: '۹۲۵' } });
+    fireEvent.click(screen.getByLabelText('انگشتر'));
+    expect(screen.getByLabelText('انگشتر')).toBeChecked();
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('۹۲۵');
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید تغییر دسته' }));
+    expect(screen.queryByLabelText(/عیار نقره/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('انگشتر'));
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('۹۲۵');
+
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'silver-ring' } });
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
+    fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'RING-001' } });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      attributes: [],
+      typedAttributes: [
+        {
+          code: fineness.code,
+          definitionVersion: 1,
+          expectedRevision: 0,
+          value: { number: 925, unit: 'PER_MILLE' },
+        },
+      ],
+    });
+  });
+
+  it('requires an explicit action to map supplier text and retains its original value', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 'product-1' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const draft = {
+      ...importDraft,
+      catalogCategoryId: data.categories[0]!.id,
+      imageUrls: [],
+      attributes: [{ key: 'عيار نقره', value: 'استرلینگ' }],
+    };
+    render(
+      <ProductForm
+        data={data}
+        mode="create"
+        importDraft={draft}
+        attributeDefinitions={[
+          {
+            ...fineness,
+            legacyMappings: [
+              { legacyValue: 'استرلینگ', value: { number: 925, unit: 'PER_MILLE' } },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'اعمال نگاشت تأییدشدهٔ عیار نقره' }));
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('925');
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      attributes: [{ key: 'عيار نقره', value: 'استرلینگ', sortOrder: 1 }],
+      typedAttributes: [
+        {
+          code: fineness.code,
+          definitionVersion: 1,
+          expectedRevision: 0,
+          legacyValue: 'استرلینگ',
+        },
+      ],
+    });
   });
 
   it('preselects the mapped internal category for a supplier draft', () => {
@@ -400,8 +490,8 @@ describe('ProductForm', () => {
       target: { value: '۴٬۵۰۰٬۰۰۰' },
     });
     fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'RING-001' } });
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی' }));
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی متنی' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی متنی' }));
     fireEvent.change(screen.getByLabelText(/کلید ویژگی ۱/), {
       target: { value: 'جنس نگین' },
     });
@@ -429,7 +519,7 @@ describe('ProductForm', () => {
   it('converts key-value lines into populated attribute rows', () => {
     render(<ProductForm data={data} mode="create" />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی متنی' }));
     fireEvent.change(screen.getByLabelText('افزودن سریع ویژگی‌ها'), {
       target: {
         value: 'جنس نقره: نقره ۹۲۵\nنوع آبکاری: رودیوم\nنحوه نگهداری: دور از رطوبت',
@@ -474,8 +564,8 @@ describe('ProductForm', () => {
     fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
     fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'silver-ring' } });
     fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'RING-001' } });
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی' }));
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی متنی' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی متنی' }));
     for (const input of screen.getAllByLabelText(/کلید ویژگی/)) {
       fireEvent.change(input, { target: { value: 'جنس نگین' } });
     }

@@ -1,5 +1,16 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  DefaultValuePipe,
+  Get,
+  Param,
+  ParseBoolPipe,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CatalogAttributesService } from './catalog-attributes.service';
@@ -52,8 +63,13 @@ export class CatalogAttributesController {
   @Get('products/:productId/typed-attributes')
   @RequirePermissions(PERMISSION_CODES.CATALOG_READ)
   @ApiOkResponse({ type: CatalogProductAttributeDto, isArray: true })
-  listProductValues(@Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string) {
-    return this.attributes.listProductValues(productId);
+  @ApiQuery({ name: 'includeOutOfScope', required: false, type: Boolean })
+  listProductValues(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @Query('includeOutOfScope', new DefaultValuePipe(false), ParseBoolPipe)
+    includeOutOfScope: boolean,
+  ) {
+    return this.attributes.listProductValues(productId, includeOutOfScope);
   }
 
   @Patch('products/:productId/typed-attributes/:code')

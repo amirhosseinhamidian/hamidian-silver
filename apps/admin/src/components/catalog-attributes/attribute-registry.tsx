@@ -33,6 +33,9 @@ function AttributeEditor({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [attributeSource, setAttributeSource] = useState<AttributeConfig['source']>(
+    definition?.source ?? 'MANUAL',
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,6 +60,15 @@ function AttributeEditor({
         source,
         isActive: form.has('isActive'),
         isRequired: form.has('isRequired'),
+        showInProductForm: form.has('showInProductForm'),
+        showOnProductPage: source === 'MANUAL' && form.has('showOnProductPage'),
+        legacyTextKeys:
+          source === 'MANUAL'
+            ? text('legacyTextKeys')
+                .split(/\r?\n/)
+                .map((key) => key.trim())
+                .filter(Boolean)
+            : [],
         sortOrder: Number(toAsciiDigits(text('sortOrder'))),
         categoryIds,
         excludedCategoryIds,
@@ -79,6 +91,7 @@ function AttributeEditor({
           code: text('code').trim(),
         });
         formElement.reset();
+        setAttributeSource('MANUAL');
       }
       router.refresh();
     } catch (caught) {
@@ -141,7 +154,8 @@ function AttributeEditor({
             <Select
               {...props}
               name="source"
-              defaultValue={definition?.source ?? 'MANUAL'}
+              value={attributeSource}
+              onValueChange={(value) => setAttributeSource(value as AttributeConfig['source'])}
               options={asOptions(ATTRIBUTE_SOURCE_LABELS)}
             />
           )}
@@ -171,6 +185,20 @@ function AttributeEditor({
         name="isRequired"
         label="تکمیل این ویژگی برای دسته‌های انتخاب‌شده پیگیری شود"
         defaultChecked={definition?.isRequired ?? false}
+      />
+      <Checkbox
+        id="attribute-in-form"
+        name="showInProductForm"
+        label="در فرم محصولِ دسته‌های مجاز از ابتدا نمایش داده شود"
+        defaultChecked={definition?.showInProductForm ?? true}
+      />
+      <Checkbox
+        id="attribute-on-product-page"
+        name="showOnProductPage"
+        label="مقدار ساختاریافته در مشخصات صفحهٔ محصول نمایش داده شود"
+        description="این گزینه برای ویژگی‌های دستی است. قابلیت فیلتر مستقل از این تنظیم است."
+        defaultChecked={definition?.showOnProductPage ?? false}
+        disabled={attributeSource !== 'MANUAL'}
       />
 
       <fieldset className="grid gap-3 border-t border-[var(--admin-color-border)] pt-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -211,6 +239,21 @@ function AttributeEditor({
             defaultValue={definition?.options
               .map(({ code, label }) => `${code} | ${label}`)
               .join('\n')}
+          />
+        )}
+      </FormField>
+      <FormField
+        id="attribute-text-keys"
+        label="کلیدهای متنی معادل در کاتالوگ"
+        hint="هر کلید تأییدشده در یک سطر. مقدار قدیمی جداگانه طبق نگاشت مقادیر بررسی می‌شود."
+      >
+        {(props) => (
+          <Textarea
+            {...props}
+            name="legacyTextKeys"
+            rows={2}
+            disabled={attributeSource !== 'MANUAL'}
+            defaultValue={definition?.legacyTextKeys?.join('\n')}
           />
         )}
       </FormField>

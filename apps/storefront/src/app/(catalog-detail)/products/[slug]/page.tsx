@@ -15,6 +15,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { StorefrontBreadcrumbs } from '@/components/seo/storefront-breadcrumbs';
 import { WishlistButton } from '@/components/wishlist/wishlist-button';
 import { getCatalogDevProductImageSrc } from '@/lib/catalog/dev-media.server';
+import { productAttributeFeatures } from '@/lib/catalog/product-attribute-presentation';
 import {
   buildCategoryBreadcrumbItems,
   getPublicCatalogCategories,
@@ -44,17 +45,24 @@ type ProductVariant = PublicCatalogProductDetail['variants'][number];
 const weightNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
 const integerNumber = new Intl.NumberFormat('fa-IR');
 
-function variantWeightFeatures(variants: readonly ProductVariant[]): [string, string][] {
+function variantMeasurementFeatures(
+  variants: readonly ProductVariant[],
+  measurement: 'weightGrams' | 'lengthMm',
+  label: string,
+  unit: string,
+  singleLabel = label,
+): [string, string][] {
   return variants.flatMap((variant, index) => {
-    if (variant.weightGrams === null) return [];
+    const value = variant[measurement];
+    if (value == null) return [];
     const variantLabel =
       variant.name?.trim() ||
       variant.size?.label?.trim() ||
       (variants.length > 1 ? `تنوع ${integerNumber.format(index + 1)}` : null);
     return [
       [
-        variantLabel ? `وزن (${variantLabel})` : 'وزن تقریبی',
-        `${weightNumber.format(variant.weightGrams)} گرم`,
+        variantLabel ? `${label} (${variantLabel})` : singleLabel,
+        `${weightNumber.format(value)} ${unit}`,
       ],
     ];
   });
@@ -147,15 +155,30 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
   const publicImages = product.media.filter(
     (media) => media.url && media.mimeType.startsWith('image/'),
   );
-  const weightFeatures = variantWeightFeatures(product.variants);
+  const weightFeatures = variantMeasurementFeatures(
+    product.variants,
+    'weightGrams',
+    'وزن',
+    'گرم',
+    'وزن تقریبی',
+  );
+  const lengthFeatures = variantMeasurementFeatures(
+    product.variants,
+    'lengthMm',
+    'طول',
+    'میلی‌متر',
+  );
   const variantSizes = product.variants
     .map((variant) => variant.size)
     .filter((size) => size !== null);
   const sizeLabels = [...new Set(variantSizes.map(({ label }) => label.trim()).filter(Boolean))];
   const sizeGroup = variantSizes[0]?.group ?? null;
   const sizeFeature =
-    product.variants.length > 1 && sizeLabels.length > 1
-      ? [sizeGroup?.cartLabel?.includes('طول') ? 'طول' : 'سایزبندی', sizeLabels.join(' / ')]
+    sizeLabels.length > 0
+      ? [
+          !lengthFeatures.length && sizeGroup?.cartLabel?.includes('طول') ? 'طول' : 'سایزبندی',
+          sizeLabels.join(' / '),
+        ]
       : null;
   const generatedFeatureKeys = new Set([
     'برند',
@@ -164,10 +187,12 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     'طول',
     'وزن',
     'وزن تقریبی',
+    ...lengthFeatures.map(([key]) => key),
     ...(product.defaultPlatingType ? ['نوع آبکاری'] : []),
   ]);
   const features = [
     ...weightFeatures,
+    ...lengthFeatures,
     product.brand ? ['برند', product.brand.name] : null,
     product.country ? ['کشور سازنده', product.country.name] : null,
     sizeFeature,
@@ -177,9 +202,9 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
   ]
     .filter((feature): feature is [string, string] => feature !== null)
     .concat(
-      product.attributes
-        .filter(({ key }) => !isGeneratedProductFeature(key, generatedFeatureKeys))
-        .map(({ key, value }) => [key, value] as [string, string]),
+      productAttributeFeatures(product.typedAttributes ?? [], product.attributes, (key) =>
+        isGeneratedProductFeature(key, generatedFeatureKeys),
+      ),
     );
 
   return (

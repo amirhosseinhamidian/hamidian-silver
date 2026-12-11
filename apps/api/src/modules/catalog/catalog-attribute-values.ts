@@ -6,6 +6,7 @@ import {
 } from '../../generated/prisma/enums';
 import type {
   CatalogAttributeConfigDto,
+  CatalogAttributeDefinitionDto,
   CatalogAttributeValueDto,
 } from './dto/catalog-attribute.dto';
 
@@ -20,6 +21,19 @@ export function normalizeLegacyAttributeValue(value: string): string {
     .replace(/ك/g, 'ک')
     .replace(/[\s\u200c]+/g, ' ')
     .trim();
+}
+
+export function legacyAttributeOwners(
+  definitions: readonly CatalogAttributeDefinitionDto[],
+): ReadonlyMap<string, string | null> {
+  const owners = new Map<string, string | null>();
+  for (const { code, legacyTextKeys, source } of definitions) {
+    if (source !== Source.MANUAL) continue;
+    for (const key of new Set([code, ...(legacyTextKeys ?? [])])) {
+      owners.set(key, owners.has(key) ? null : code);
+    }
+  }
+  return owners;
 }
 
 export function validateCatalogAttributeValue(
@@ -137,6 +151,17 @@ export function normalizeCatalogAttributeConfig(input: CatalogAttributeConfigDto
       'Legacy attribute mappings must be unique and have a valid target.',
     );
   }
+  const legacyTextKeys = input.legacyTextKeys?.map(normalizeLegacyAttributeValue);
+  if (
+    legacyTextKeys &&
+    (legacyTextKeys.some((key) => !key || key.length > 100) ||
+      new Set(legacyTextKeys).size !== legacyTextKeys.length)
+  ) {
+    throw new BadRequestException('Legacy text keys must be nonempty and unique.');
+  }
+  if (!manual && (input.showOnProductPage || legacyTextKeys?.length)) {
+    throw new BadRequestException('Variant attributes are displayed from the variants.');
+  }
   return {
     label,
     kind: input.kind,
@@ -148,6 +173,7 @@ export function normalizeCatalogAttributeConfig(input: CatalogAttributeConfigDto
     excludedCategoryIds,
     options,
     legacyMappings: mappings,
+    legacyTextKeys,
   };
 }
 

@@ -9,6 +9,10 @@ import {
   SeoEditor,
   seoEditorPayload,
 } from '@/components/seo/seo-editor';
+import {
+  ProductAttributeFields,
+  type TypedFieldInput,
+} from '@/components/catalog-attributes/product-attribute-fields';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
 import { Alert } from '@/components/ui/alert';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -19,7 +23,16 @@ import { FormField } from '@/components/ui/form-field';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Select } from '@/components/ui/select';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
-import type { AttributeDefinition } from '@/lib/catalog/catalog-attribute-model';
+import {
+  attributeValueFromText,
+  attributeValueText,
+  isGiftAttribute,
+  productAttributeApplies,
+  resolveLegacyAttribute,
+  type AttributeDefinition,
+  type FormTypedAttribute,
+  type ProductTypedAttribute,
+} from '@/lib/catalog/catalog-attribute-model';
 import type {
   ProductKind,
   ProductPurchaseMode,
@@ -39,6 +52,8 @@ type ProductFormProps = Readonly<{
   mode: 'create' | 'edit';
   importDraft?: AdminSupplierImportDraft | null;
   attributeDefinitions?: readonly AttributeDefinition[];
+  initialTypedAttributes?: readonly ProductTypedAttribute[];
+  attributesFailed?: boolean;
 }>;
 
 type EditableProductAttribute = Readonly<{
@@ -188,6 +203,8 @@ export function ProductForm({
   mode,
   importDraft = null,
   attributeDefinitions = [],
+  initialTypedAttributes = [],
+  attributesFailed = false,
 }: ProductFormProps) {
   const router = useRouter();
   const productImagesInputId = useId();
@@ -214,26 +231,65 @@ export function ProductForm({
   const activeCategories = new Map(
     data.categories.filter(({ active }) => active).map((category) => [category.id, category]),
   );
-  const requiredFeatures = attributeDefinitions.filter(
-    (definition) =>
-      definition.isActive &&
-      definition.isRequired &&
-      (definition.source !== 'VARIANT_SIZE' || sizeMode === 'SIZED') &&
-      assignedCategoryIds.some((id) => {
-        const visited = new Set<string>();
-        let category = activeCategories.get(id);
-        while (category && !visited.has(category.id)) {
-          if (definition.excludedCategoryIds.includes(category.id)) return false;
-          if (definition.categoryIds.includes(category.id)) return true;
-          visited.add(category.id);
-          category = category.parentId ? activeCategories.get(category.parentId) : undefined;
-        }
-        return false;
-      }),
+  const storedTyped = new Map(initialTypedAttributes.map((item) => [item.definition.code, item]));
+  const [typedInputs, setTypedInputs] = useState<Record<string, TypedFieldInput>>({});
+  const [typedErrors, setTypedErrors] = useState<Record<string, string>>({});
+  const [categoryChange, setCategoryChange] = useState<{
+    memberships: string[];
+    affected: AttributeDefinition[];
+  } | null>(null);
+  const [acknowledged, setAcknowledged] = useState<string[]>([]);
+  const definitionApplies = (definition: AttributeDefinition, memberships: readonly string[]) =>
+    productAttributeApplies(definition, memberships, activeCategories);
+  const applicableDefinitions = attributeDefinitions.filter((definition) =>
+    definitionApplies(definition, assignedCategoryIds),
   );
+  const applicableManualDefinitions = applicableDefinitions.filter(
+    ({ code, source }) => !isGiftAttribute(code) && source === 'MANUAL',
+  );
+  const displayedDefinitions = applicableDefinitions.filter(
+    (definition) =>
+      !isGiftAttribute(definition.code) &&
+      (definition.source !== 'VARIANT_SIZE' || sizeMode === 'SIZED'),
+  );
+
+  function applyCategorySelection(memberships: string[]) {
+    setAssignedCategoryIds(memberships);
+    if (!memberships.includes(preferredCategoryId)) setPreferredCategoryId('auto');
+  }
+
+  function previewCategorySelection(categoryId: string, checked: boolean) {
+    const memberships = checked
+      ? [...assignedCategoryIds, categoryId]
+      : assignedCategoryIds.filter((id) => id !== categoryId);
+    const affected = applicableDefinitions.filter((definition) => {
+      const input = typedInputs[definition.code];
+      return (
+        !definitionApplies(definition, memberships) &&
+        (Boolean(input?.text.trim()) || storedTyped.get(definition.code)?.value != null)
+      );
+    });
+    if (affected.length) setCategoryChange({ memberships, affected });
+    else applyCategorySelection(memberships);
+  }
+
+  function confirmCategorySelection() {
+    if (!categoryChange) return;
+    applyCategorySelection(categoryChange.memberships);
+    setAcknowledged((current) => [
+      ...new Set([...current, ...categoryChange.affected.map(({ code }) => code)]),
+    ]);
+    setCategoryChange(null);
+  }
+
+  function setTypedInput(code: string, input: TypedFieldInput) {
+    setTypedInputs((current) => ({ ...current, [code]: input }));
+    setTypedErrors((current) => ({ ...current, [code]: '' }));
+  }
+
   const [sizeGroupId, setSizeGroupId] = useState(product?.sizeGroup?.id ?? 'none');
   const [seo, setSeo] = useState(() => createSeoEditorValue(product));
-  const [attributes, setAttributes] = useState<EditableProductAttribute[]>(() =>
+  const [initialAttributes] = useState<EditableProductAttribute[]>(() =>
     product
       ? product.attributes.map((attribute) => ({
           id: attribute.id,
@@ -246,6 +302,8 @@ export function ProductForm({
           value: attribute.value,
         })),
   );
+  const [attributes, setAttributes] = useState(initialAttributes);
+  const [legacyOpen, setLegacyOpen] = useState(initialAttributes.length > 0);
   const [attributeQuickInput, setAttributeQuickInput] = useState('');
   const [attributeQuickMessage, setAttributeQuickMessage] = useState<string | null>(null);
   const [attributeQuickError, setAttributeQuickError] = useState<string | null>(null);
@@ -334,6 +392,14 @@ export function ProductForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (categoryChange) {
+      setError('ابتدا تغییر دسته‌بندی را تأیید یا لغو کنید.');
+      return;
+    }
+    if (attributesFailed) {
+      setError('تعریف یا مقدار ویژگی‌ها دریافت نشد. پس از برقراری اتصال صفحه را تازه کنید.');
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     const kind = (formData.get('kind') || null) as ProductKind | null;
     if (kind === 'WATCH' && (mode === 'create' || product?.kind !== kind)) {
@@ -393,6 +459,51 @@ export function ProductForm({
       setError('کلید ویژگی حداکثر ۱۰۰ و مقدار آن حداکثر ۵۰۰ نویسه می‌تواند باشد.');
       return;
     }
+    const newTextWithDefinition = normalizedAttributes.find((attribute) => {
+      const existed = initialAttributes.some(
+        ({ key, value }) =>
+          key.trim().replace(/\s+/g, ' ') === attribute.key && value.trim() === attribute.value,
+      );
+      return !existed && resolveLegacyAttribute(attribute.key, applicableManualDefinitions);
+    });
+    if (newTextWithDefinition) {
+      setError(
+        `«${newTextWithDefinition.key}» ویژگی ساختاریافته دارد. مقدار را همان‌جا وارد کنید.`,
+      );
+      return;
+    }
+
+    const typedAttributes: FormTypedAttribute[] = [];
+    const fieldErrors: Record<string, string> = {};
+    for (const definition of applicableManualDefinitions) {
+      const { code, version } = definition;
+      const input = typedInputs[code];
+      if (!input) continue;
+      const saved = storedTyped.get(code);
+      const change = { code, definitionVersion: version, expectedRevision: saved?.revision ?? 0 };
+      const text = input.text.trim();
+      if (!text) {
+        if (saved?.value != null) typedAttributes.push({ ...change, clear: true });
+        continue;
+      }
+      if (text === attributeValueText(saved?.value ?? null) && saved?.definitionVersion === version)
+        continue;
+      try {
+        typedAttributes.push(
+          input.legacyValue
+            ? { ...change, legacyValue: input.legacyValue }
+            : { ...change, value: attributeValueFromText(text, definition) },
+        );
+      } catch (caught) {
+        fieldErrors[code] = caught instanceof Error ? caught.message : 'مقدار ویژگی معتبر نیست.';
+      }
+    }
+    setTypedErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length) {
+      setError('مقدار ویژگی‌های مشخص‌شده را بررسی کنید.');
+      return;
+    }
+
     const attributeKeys = normalizedAttributes.map((attribute) =>
       attribute.key.toLocaleLowerCase('fa-IR'),
     );
@@ -422,7 +533,13 @@ export function ProductForm({
         : product?.primaryCategoryId
           ? { primaryCategoryId: null }
           : {}),
-      attributes: normalizedAttributes,
+      ...(mode === 'create' || attributes !== initialAttributes
+        ? { attributes: normalizedAttributes }
+        : {}),
+      typedAttributes,
+      ...(mode === 'edit' && acknowledged.length > 0
+        ? { acknowledgedOutOfScopeAttributeCodes: acknowledged }
+        : {}),
       defaultPlatingType: defaultPlatingType === 'none' ? null : defaultPlatingType,
       platingTypes,
       purchaseMode,
@@ -912,16 +1029,10 @@ export function ProductForm({
                   value={category.id}
                   label={category.name}
                   checked={assignedCategoryIds.includes(category.id)}
-                  onChange={(event) => {
-                    const checked = event.currentTarget.checked;
-                    setAssignedCategoryIds((current) =>
-                      checked
-                        ? [...current, category.id]
-                        : current.filter((id) => id !== category.id),
-                    );
-                    if (!checked && preferredCategoryId === category.id)
-                      setPreferredCategoryId('auto');
-                  }}
+                  disabled={pending || categoryChange !== null}
+                  onChange={(event) =>
+                    previewCategorySelection(category.id, event.currentTarget.checked)
+                  }
                 />
               ))}
             </div>
@@ -944,11 +1055,26 @@ export function ProductForm({
                 />
               )}
             </FormField>
-            {requiredFeatures.length > 0 ? (
-              <Alert tone="info">
-                ویژگی‌های لازم برای دسته‌های انتخاب‌شده{' '}
-                {requiredFeatures.map(({ label }) => label).join('، ')}. پس از ذخیره، بخش ویژگی‌های
-                ساختاریافته را در صفحهٔ تنوع‌ها بررسی کنید.
+            {categoryChange ? (
+              <Alert tone="warning" title="بازبینی تغییر دسته‌بندی">
+                <p>
+                  ویژگی‌های «{categoryChange.affected.map(({ label }) => label).join('، ')}» از
+                  دامنهٔ دستهٔ جدید خارج می‌شوند. مقدارها در این فرم و سابقهٔ ثبت حفظ می‌شوند و تا
+                  زمانی که خارج از دامنه‌اند در محصول یا فیلتر نمایش داده نمی‌شوند.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={confirmCategorySelection}>
+                    تأیید تغییر دسته
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCategoryChange(null)}
+                  >
+                    لغو تغییر دسته
+                  </Button>
+                </div>
               </Alert>
             ) : null}
           </div>
@@ -978,192 +1104,211 @@ export function ProductForm({
 
       <Card
         title="ویژگی‌های محصول"
-        description="این ویژگی‌ها بعد از برند، کشور سازنده، سایزبندی و وزن نمایش داده می‌شوند"
+        description="ویژگی‌های دسته و مشخصات متنی محصول در این بخش ثبت می‌شوند."
         action={
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={pending || attributes.length >= 30}
-            onClick={() =>
+            onClick={() => {
+              setLegacyOpen(true);
               setAttributes((current) => [
                 ...current,
                 { id: createAttributeId(), key: '', value: '' },
-              ])
-            }
+              ]);
+            }}
           >
-            افزودن ویژگی
+            افزودن ویژگی متنی
           </Button>
         }
       >
-        <div className="mb-5 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] p-4">
-          <FormField
-            id="product-attributes-quick-input"
-            label="افزودن سریع ویژگی‌ها"
-            hint="هر ویژگی را در یک خط با قالب «کلید: مقدار» وارد کنید؛ ردیف‌های لازم به‌صورت خودکار ساخته می‌شوند."
-          >
-            {(props) => (
-              <Textarea
-                {...props}
-                rows={4}
-                className="min-h-24 bg-[var(--admin-color-surface)]"
-                value={attributeQuickInput}
-                placeholder={'جنس نقره: نقره ۹۲۵\nنوع آبکاری: رودیوم\nنحوه نگهداری: دور از رطوبت'}
-                disabled={pending}
-                invalid={Boolean(attributeQuickError)}
-                onChange={(event) => {
-                  setAttributeQuickInput(event.currentTarget.value);
-                  setAttributeQuickError(null);
-                  setAttributeQuickMessage(null);
-                }}
-              />
-            )}
-          </FormField>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={pending || !attributeQuickInput.trim()}
-              onClick={addAttributesFromQuickInput}
+        {attributesFailed ? (
+          <Alert tone="danger">دریافت ویژگی‌های کاتالوگ انجام نشد. صفحه را تازه کنید.</Alert>
+        ) : (
+          <ProductAttributeFields
+            definitions={displayedDefinitions}
+            stored={storedTyped}
+            inputs={typedInputs}
+            legacy={attributes}
+            errors={typedErrors}
+            disabled={pending}
+            onChange={setTypedInput}
+          />
+        )}
+        <details open={legacyOpen} onToggle={(event) => setLegacyOpen(event.currentTarget.open)}>
+          <summary className="my-3 cursor-pointer text-sm font-semibold">
+            مشخصات متنی و تاریخی
+          </summary>
+          <div className="mb-5 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] p-4">
+            <FormField
+              id="product-attributes-quick-input"
+              label="افزودن سریع ویژگی‌ها"
+              hint="هر ویژگی را در یک خط با قالب «کلید: مقدار» وارد کنید؛ ردیف‌های لازم به‌صورت خودکار ساخته می‌شوند."
             >
-              تبدیل متن به ویژگی‌ها
-            </Button>
-            {attributeQuickError ? (
-              <p role="alert" className="text-xs text-[var(--admin-color-danger)]">
-                {attributeQuickError}
-              </p>
-            ) : null}
-            {attributeQuickMessage ? (
-              <p role="status" className="text-xs text-[var(--admin-color-success)]">
-                {attributeQuickMessage}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        {attributes.length > 0 ? (
-          <div className="space-y-3">
-            {attributes.map((attribute, index) => (
-              <div
-                key={attribute.id}
-                className="rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] p-3"
+              {(props) => (
+                <Textarea
+                  {...props}
+                  rows={4}
+                  className="min-h-24 bg-[var(--admin-color-surface)]"
+                  value={attributeQuickInput}
+                  placeholder={'جنس نقره: نقره ۹۲۵\nنوع آبکاری: رودیوم\nنحوه نگهداری: دور از رطوبت'}
+                  disabled={pending}
+                  invalid={Boolean(attributeQuickError)}
+                  onChange={(event) => {
+                    setAttributeQuickInput(event.currentTarget.value);
+                    setAttributeQuickError(null);
+                    setAttributeQuickMessage(null);
+                  }}
+                />
+              )}
+            </FormField>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pending || !attributeQuickInput.trim()}
+                onClick={addAttributesFromQuickInput}
               >
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[var(--admin-color-muted)]">
-                    ترتیب نمایش: {toPersianDigits(index + 1)}
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={pending || index === 0}
-                      aria-label={`انتقال ویژگی ${toPersianDigits(index + 1)} به بالا`}
-                      onClick={() =>
-                        setAttributes((current) => {
-                          const next = [...current];
-                          const [moved] = next.splice(index, 1);
-                          if (!moved) return current;
-                          next.splice(index - 1, 0, moved);
-                          return next;
-                        })
-                      }
+                تبدیل متن به ویژگی‌ها
+              </Button>
+              {attributeQuickError ? (
+                <p role="alert" className="text-xs text-[var(--admin-color-danger)]">
+                  {attributeQuickError}
+                </p>
+              ) : null}
+              {attributeQuickMessage ? (
+                <p role="status" className="text-xs text-[var(--admin-color-success)]">
+                  {attributeQuickMessage}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {attributes.length > 0 ? (
+            <div className="space-y-3">
+              {attributes.map((attribute, index) => (
+                <div
+                  key={attribute.id}
+                  className="rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] p-3"
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[var(--admin-color-muted)]">
+                      ترتیب نمایش: {toPersianDigits(index + 1)}
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={pending || index === 0}
+                        aria-label={`انتقال ویژگی ${toPersianDigits(index + 1)} به بالا`}
+                        onClick={() =>
+                          setAttributes((current) => {
+                            const next = [...current];
+                            const [moved] = next.splice(index, 1);
+                            if (!moved) return current;
+                            next.splice(index - 1, 0, moved);
+                            return next;
+                          })
+                        }
+                      >
+                        بالا
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={pending || index === attributes.length - 1}
+                        aria-label={`انتقال ویژگی ${toPersianDigits(index + 1)} به پایین`}
+                        onClick={() =>
+                          setAttributes((current) => {
+                            const next = [...current];
+                            const [moved] = next.splice(index, 1);
+                            if (!moved) return current;
+                            next.splice(index + 1, 0, moved);
+                            return next;
+                          })
+                        }
+                      >
+                        پایین
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={pending}
+                        aria-label={`حذف ویژگی ${toPersianDigits(index + 1)}`}
+                        onClick={() =>
+                          setAttributes((current) =>
+                            current.filter((item) => item.id !== attribute.id),
+                          )
+                        }
+                      >
+                        حذف
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <FormField
+                      id={`product-attribute-key-${attribute.id}`}
+                      label={`کلید ویژگی ${toPersianDigits(index + 1)}`}
+                      required
                     >
-                      بالا
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={pending || index === attributes.length - 1}
-                      aria-label={`انتقال ویژگی ${toPersianDigits(index + 1)} به پایین`}
-                      onClick={() =>
-                        setAttributes((current) => {
-                          const next = [...current];
-                          const [moved] = next.splice(index, 1);
-                          if (!moved) return current;
-                          next.splice(index + 1, 0, moved);
-                          return next;
-                        })
-                      }
+                      {(props) => (
+                        <Input
+                          {...props}
+                          value={attribute.key}
+                          maxLength={100}
+                          placeholder="مثلاً جنس نگین"
+                          disabled={pending}
+                          onChange={(event) =>
+                            setAttributes((current) =>
+                              current.map((item) =>
+                                item.id === attribute.id
+                                  ? { ...item, key: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      )}
+                    </FormField>
+                    <FormField
+                      id={`product-attribute-value-${attribute.id}`}
+                      label={`مقدار ویژگی ${toPersianDigits(index + 1)}`}
+                      required
                     >
-                      پایین
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={pending}
-                      aria-label={`حذف ویژگی ${toPersianDigits(index + 1)}`}
-                      onClick={() =>
-                        setAttributes((current) =>
-                          current.filter((item) => item.id !== attribute.id),
-                        )
-                      }
-                    >
-                      حذف
-                    </Button>
+                      {(props) => (
+                        <Input
+                          {...props}
+                          value={attribute.value}
+                          maxLength={500}
+                          placeholder="مثلاً زیرکونیا"
+                          disabled={pending}
+                          onChange={(event) =>
+                            setAttributes((current) =>
+                              current.map((item) =>
+                                item.id === attribute.id
+                                  ? { ...item, value: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      )}
+                    </FormField>
                   </div>
                 </div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <FormField
-                    id={`product-attribute-key-${attribute.id}`}
-                    label={`کلید ویژگی ${toPersianDigits(index + 1)}`}
-                    required
-                  >
-                    {(props) => (
-                      <Input
-                        {...props}
-                        value={attribute.key}
-                        maxLength={100}
-                        placeholder="مثلاً جنس نگین"
-                        disabled={pending}
-                        onChange={(event) =>
-                          setAttributes((current) =>
-                            current.map((item) =>
-                              item.id === attribute.id
-                                ? { ...item, key: event.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                      />
-                    )}
-                  </FormField>
-                  <FormField
-                    id={`product-attribute-value-${attribute.id}`}
-                    label={`مقدار ویژگی ${toPersianDigits(index + 1)}`}
-                    required
-                  >
-                    {(props) => (
-                      <Input
-                        {...props}
-                        value={attribute.value}
-                        maxLength={500}
-                        placeholder="مثلاً زیرکونیا"
-                        disabled={pending}
-                        onChange={(event) =>
-                          setAttributes((current) =>
-                            current.map((item) =>
-                              item.id === attribute.id
-                                ? { ...item, value: event.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                      />
-                    )}
-                  </FormField>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-[var(--admin-color-muted)]">
-            هنوز ویژگی سفارشی برای این محصول ثبت نشده است.
-          </p>
-        )}
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-[var(--admin-color-muted)]">
+              هنوز ویژگی سفارشی برای این محصول ثبت نشده است.
+            </p>
+          )}
+        </details>
       </Card>
 
       {mode === 'create' ? (

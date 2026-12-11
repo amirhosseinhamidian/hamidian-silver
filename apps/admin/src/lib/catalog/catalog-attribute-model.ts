@@ -5,10 +5,63 @@ export type AttributeDefinition = components['schemas']['CatalogAttributeDefinit
 export type AttributeConfig = Omit<AttributeDefinition, 'code' | 'version'>;
 export type AttributeValue = components['schemas']['CatalogAttributeValueDto'];
 export type ProductTypedAttribute = components['schemas']['CatalogProductAttributeDto'];
+export type FormTypedAttribute = components['schemas']['ProductTypedAttributeInputDto'];
 export type ProductAttributeChange = Pick<
   components['schemas']['SetCatalogProductAttributeDto'],
   'value' | 'legacyValue' | 'clear'
 >;
+
+// These fields continue to use the existing editor until the dedicated gift form is added.
+const giftAttributeCodes = new Set([
+  'gift-recipient',
+  'gift-occasion',
+  'gift-style',
+  'intended-for',
+]);
+export const isGiftAttribute = (code: string) => giftAttributeCodes.has(code);
+
+export function normalizeAttributeAlias(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLocaleLowerCase('fa-IR')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\s\u200c]+/g, ' ')
+    .trim();
+}
+
+export function productAttributeApplies(
+  definition: AttributeDefinition,
+  memberships: readonly string[],
+  activeCategories: ReadonlyMap<string, { parentId: string | null }>,
+): boolean {
+  if (!definition.isActive) return false;
+  return memberships.some((id) => {
+    const visited = new Set<string>();
+    let categoryId: string | null = id;
+    while (categoryId && !visited.has(categoryId)) {
+      const category: { parentId: string | null } | undefined = activeCategories.get(categoryId);
+      if (!category || definition.excludedCategoryIds.includes(categoryId)) return false;
+      if (definition.categoryIds.includes(categoryId)) return true;
+      visited.add(categoryId);
+      categoryId = category.parentId;
+    }
+    return false;
+  });
+}
+
+export function resolveLegacyAttribute(
+  key: string,
+  applicable: readonly AttributeDefinition[],
+): AttributeDefinition | undefined {
+  const alias = normalizeAttributeAlias(key);
+  const matches = applicable.filter(
+    (definition) =>
+      definition.source === 'MANUAL' &&
+      (definition.code === alias || definition.legacyTextKeys?.includes(alias)),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 export const ATTRIBUTE_KIND_LABELS: Readonly<Record<AttributeConfig['kind'], string>> = {
   SELECT: 'تک‌انتخابی',

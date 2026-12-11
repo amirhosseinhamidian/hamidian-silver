@@ -263,11 +263,11 @@ export async function loadAttributeDefinitions() {
   );
 }
 
-export async function loadProductTypedAttributes(productId: string) {
+export async function loadProductTypedAttributes(productId: string, includeOutOfScope = false) {
   const token = await accessToken();
   return load(
     requestAdminCatalog(
-      `/api/v1/catalog/products/${encodeURIComponent(productId)}/typed-attributes`,
+      `/api/v1/catalog/products/${encodeURIComponent(productId)}/typed-attributes${includeOutOfScope ? '?includeOutOfScope=true' : ''}`,
       token,
     ),
     (value) => (Array.isArray(value) ? (value as ProductTypedAttribute[]) : null),

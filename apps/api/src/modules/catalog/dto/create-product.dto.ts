@@ -9,6 +9,7 @@ import {
   IsInt,
   Max,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -16,6 +17,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -27,6 +29,7 @@ import {
   VariantInventoryMode,
 } from '../../../generated/prisma/enums';
 import { PRODUCT_SEO_CANONICAL_PATH_PATTERN } from '../../seo/seo-validation';
+import { ProductTypedAttributeInputDto } from './catalog-attribute.dto';
 
 export class ProductVariantComponentInputDto {
   @IsString()
@@ -239,4 +242,13 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => ProductAttributeInputDto)
   attributes?: ProductAttributeInputDto[];
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique((attribute: ProductTypedAttributeInputDto) => attribute?.code)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => ProductTypedAttributeInputDto)
+  typedAttributes?: ProductTypedAttributeInputDto[];
 }

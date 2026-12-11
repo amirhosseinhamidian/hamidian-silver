@@ -230,6 +230,47 @@ describe('ProductDetailPage', () => {
     expect(screen.queryByText('وابسته به سایز یا مدل انتخابی')).not.toBeInTheDocument();
   });
 
+  it('displays opted-in structured values once while retaining unmatched historical text', async () => {
+    getPublicCatalogProduct.mockResolvedValue({
+      ...product,
+      attributes: [
+        { key: 'عيار نقره', value: 'متن قدیمی عیار', sortOrder: 1 },
+        { key: 'سابقهٔ محصول', value: 'متن تاریخی مستقل', sortOrder: 2 },
+      ],
+      typedAttributes: [
+        {
+          code: 'silver-fineness',
+          label: 'عیار نقره',
+          kind: 'NUMBER',
+          unit: 'PER_MILLE',
+          options: [],
+          definitionVersion: 1,
+          value: { number: 925, unit: 'PER_MILLE' },
+          showOnProductPage: true,
+          replacesTextKeys: ['عيار نقره'],
+        },
+        {
+          code: 'gift-recipient',
+          label: 'گیرنده هدیه',
+          kind: 'SELECT',
+          unit: 'NONE',
+          options: [{ code: 'friend', label: 'دوست' }],
+          definitionVersion: 1,
+          value: { optionCode: 'friend' },
+        },
+      ],
+    });
+    render(await ProductDetailPage({ params: Promise.resolve({ slug: product.slug }) }));
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'عیار نقره',
+      'سابقهٔ محصول',
+    ]);
+    expect(screen.getByText('۹۲۵ در هزار')).toBeInTheDocument();
+    expect(screen.getByText('متن تاریخی مستقل')).toBeInTheDocument();
+    expect(screen.queryByText('متن قدیمی عیار')).not.toBeInTheDocument();
+    expect(screen.queryByText('گیرنده هدیه')).not.toBeInTheDocument();
+  });
+
   it('lists multiple necklace lengths and the included default plating as generated features', async () => {
     const lengthGroup = {
       id: 'length-group',

@@ -1093,6 +1093,9 @@ model CatalogAttributeVersion {
   source              CatalogAttributeSource
   isActive            Boolean @default(true)
   isRequired          Boolean @default(false)
+  showInProductForm   Boolean @default(true)
+  showOnProductPage   Boolean @default(false)
+  legacyTextKeys      String[] @default([]) @db.VarChar(100)
   sortOrder           Int @default(0)
   categoryIds         String[] @default([]) @db.Uuid
   excludedCategoryIds String[] @default([]) @db.Uuid

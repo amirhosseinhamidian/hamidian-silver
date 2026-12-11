@@ -10,6 +10,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { completionVariantSelect, readAttributeCompletion } from './catalog-attribute-completion';
 import {
   attributeAppliesToCategories,
+  legacyAttributeOwners,
   normalizeCatalogAttributeConfig,
   normalizeLegacyAttributeValue,
   validateCatalogAttributeValue,
@@ -26,12 +27,13 @@ import type {
   CatalogAttributeValueDto,
   CatalogProductAttributeDto,
   CreateCatalogAttributeDto,
+  ProductTypedAttributeInputDto,
   PublicTypedCatalogAttributeDto,
   SetCatalogProductAttributeDto,
   UpdateCatalogAttributeDto,
 } from './dto/catalog-attribute.dto';
 
-type AttributeReader = Pick<
+export type CatalogAttributeReader = Pick<
   PrismaService,
   'catalogAttributeDefinition' | 'catalogProductAttributeValue' | 'category' | 'product'
 >;
@@ -48,6 +50,9 @@ function projectVersion(row: VersionRow): CatalogAttributeDefinitionDto {
     source: row.source,
     isActive: row.isActive,
     isRequired: row.isRequired,
+    showInProductForm: row.showInProductForm,
+    showOnProductPage: row.showOnProductPage,
+    legacyTextKeys: row.legacyTextKeys,
     sortOrder: row.sortOrder,
     categoryIds: row.categoryIds,
     excludedCategoryIds: row.excludedCategoryIds,
@@ -58,7 +63,7 @@ function projectVersion(row: VersionRow): CatalogAttributeDefinitionDto {
 }
 
 export async function readCurrentCatalogAttributeDefinitions(
-  reader: Pick<AttributeReader, 'catalogAttributeDefinition'>,
+  reader: Pick<CatalogAttributeReader, 'catalogAttributeDefinition'>,
 ) {
   const definitions = await reader.catalogAttributeDefinition.findMany({
     include: latestDefinition,
@@ -125,6 +130,11 @@ async function appendDefinitionVersion(
       version,
       ...versionPayload(config),
       isRequired: config.isRequired ?? current.isRequired ?? false,
+      showInProductForm: config.showInProductForm ?? current.showInProductForm ?? true,
+      showOnProductPage: config.showOnProductPage ?? current.showOnProductPage ?? false,
+      legacyTextKeys: config.legacyTextKeys
+        ? config.legacyTextKeys.map(normalizeLegacyAttributeValue)
+        : (current.legacyTextKeys ?? []),
     },
   });
   return projectVersion(row);
@@ -149,6 +159,8 @@ export class CatalogAttributesService {
             version: 1,
             ...versionPayload(dto),
             isRequired: dto.isRequired ?? false,
+            showInProductForm: dto.showInProductForm ?? true,
+            showOnProductPage: dto.showOnProductPage ?? false,
           },
         });
         return projectVersion(row);
@@ -175,11 +187,23 @@ export class CatalogAttributesService {
         );
       }
       await this.validateCategories(transaction, dto);
-      return appendDefinitionVersion(transaction, current, dto);
+      return appendDefinitionVersion(transaction, current, {
+        ...dto,
+        // Old clients omit these fields. A derived definition cannot own manual display settings.
+        showOnProductPage:
+          dto.showOnProductPage ??
+          (dto.source === CatalogAttributeSource.MANUAL && current.showOnProductPage),
+        legacyTextKeys:
+          dto.legacyTextKeys ??
+          (dto.source === CatalogAttributeSource.MANUAL ? current.legacyTextKeys : []),
+      });
     });
   }
 
-  async listProductValues(productId: string): Promise<CatalogProductAttributeDto[]> {
+  async listProductValues(
+    productId: string,
+    includeOutOfScope = false,
+  ): Promise<CatalogProductAttributeDto[]> {
     const [context, definitions, stored, variants] = await Promise.all([
       this.loadCategoryContext(this.prisma, productId),
       this.listDefinitions(),
@@ -189,44 +213,53 @@ export class CatalogAttributesService {
         select: completionVariantSelect,
       }),
     ]);
-    return definitions
-      .filter((definition) =>
-        attributeAppliesToCategories(definition, context.memberships, context.categories),
-      )
-      .map((definition) => {
-        const item = this.productProjection(definition, stored.get(definition.code));
-        return {
+    return definitions.flatMap((definition) => {
+      const saved = stored.get(definition.code);
+      const applies = attributeAppliesToCategories(
+        definition,
+        context.memberships,
+        context.categories,
+      );
+      if (!applies && !(includeOutOfScope && saved)) return [];
+      const item = this.productProjection(definition, saved);
+      return [
+        {
           ...item,
           needsCompletion:
+            applies &&
             definition.isRequired === true &&
             readAttributeCompletion(
               definition,
               { sizeMode: context.sizeMode, variants },
               item.value,
             ) === 'missing',
-        };
-      });
+        },
+      ];
+    });
   }
 
-  async listPublicValues(productId: string): Promise<PublicTypedCatalogAttributeDto[]> {
-    const stored = await this.latestValues(productId);
+  async listPublicValues(
+    productId: string,
+    textKeys: readonly string[] = [],
+    reader: CatalogAttributeReader = this.prisma,
+  ): Promise<PublicTypedCatalogAttributeDto[]> {
+    const stored = await this.latestValues(productId, reader);
     if (![...stored.values()].some(({ value }) => value !== null)) return [];
     const [context, definitions] = await Promise.all([
-      this.loadCategoryContext(this.prisma, productId),
-      this.listDefinitions(),
+      this.loadCategoryContext(reader, productId),
+      readCurrentCatalogAttributeDefinitions(reader),
     ]);
-    const values = definitions
-      .filter((definition) =>
+    const applicable = definitions.filter(
+      (definition) =>
+        definition.source === CatalogAttributeSource.MANUAL &&
         attributeAppliesToCategories(definition, context.memberships, context.categories),
-      )
-      .map((definition) => this.productProjection(definition, stored.get(definition.code)));
+    );
+    const owners = legacyAttributeOwners(applicable);
+    const values = applicable.map((definition) =>
+      this.productProjection(definition, stored.get(definition.code)),
+    );
     return values.flatMap(({ definition, value, definitionVersion }) => {
-      if (
-        value === null ||
-        definitionVersion === null ||
-        definition.source !== CatalogAttributeSource.MANUAL
-      )
-        return [];
+      if (value === null || definitionVersion === null) return [];
       try {
         return [
           {
@@ -237,6 +270,14 @@ export class CatalogAttributesService {
             options: definition.options,
             definitionVersion,
             value: validateCatalogAttributeValue(definition, value),
+            ...(definition.showOnProductPage
+              ? {
+                  showOnProductPage: true,
+                  replacesTextKeys: textKeys.filter(
+                    (key) => owners.get(normalizeLegacyAttributeValue(key)) === definition.code,
+                  ),
+                }
+              : {}),
           },
         ];
       } catch (error) {
@@ -341,6 +382,87 @@ export class CatalogAttributesService {
         orderBy: { revision: 'desc' },
       }),
     ]);
+    return this.appendProductValue(transaction, productId, definition, context, existing, dto);
+  }
+
+  async writeFormValues(
+    transaction: Prisma.TransactionClient,
+    productId: string,
+    inputs: readonly ProductTypedAttributeInputDto[],
+    newTextKeys: readonly string[],
+  ): Promise<void> {
+    if (inputs.length === 0 && newTextKeys.length === 0) return;
+    if (new Set(inputs.map(({ code }) => code)).size !== inputs.length) {
+      throw new BadRequestException('Attribute codes must be unique within the form.');
+    }
+    const [context, definitions, stored] = await Promise.all([
+      this.loadCategoryContext(transaction, productId),
+      readCurrentCatalogAttributeDefinitions(transaction),
+      this.latestValues(productId, transaction),
+    ]);
+    const byCode = new Map(definitions.map((definition) => [definition.code, definition]));
+    const owners = legacyAttributeOwners(
+      definitions.filter((definition) =>
+        attributeAppliesToCategories(definition, context.memberships, context.categories),
+      ),
+    );
+    const duplicate = newTextKeys.find((key) => owners.get(normalizeLegacyAttributeValue(key)));
+    if (duplicate) {
+      throw new BadRequestException(`«${duplicate}» را در فیلد ساختاریافته ثبت کنید.`);
+    }
+    for (const input of inputs) {
+      const definition = byCode.get(input.code);
+      if (!definition) throw new NotFoundException('Catalog attribute definition was not found.');
+      await this.appendProductValue(
+        transaction,
+        productId,
+        definition,
+        context,
+        stored.get(input.code),
+        input,
+      );
+    }
+  }
+
+  async assertFormScopeChange(
+    transaction: Prisma.TransactionClient,
+    productId: string,
+    nextMemberships: readonly string[],
+    acknowledgements: readonly string[],
+  ): Promise<void> {
+    const context = await this.loadCategoryContext(transaction, productId);
+    const memberships = nextMemberships.map((id) => id.toLowerCase());
+    const next = new Set(memberships);
+    if (next.size === context.memberships.length && context.memberships.every((id) => next.has(id)))
+      return;
+
+    const [definitions, stored] = await Promise.all([
+      readCurrentCatalogAttributeDefinitions(transaction),
+      this.latestValues(productId, transaction),
+    ]);
+    const acknowledged = new Set(acknowledgements);
+    const unconfirmed = definitions.some(
+      (definition) =>
+        stored.get(definition.code)?.value != null &&
+        attributeAppliesToCategories(definition, context.memberships, context.categories) &&
+        !attributeAppliesToCategories(definition, memberships, context.categories) &&
+        !acknowledged.has(definition.code),
+    );
+    if (unconfirmed) {
+      throw new ConflictException(
+        'دامنهٔ ویژگی‌های ثبت‌شده تغییر کرده است. تغییر دسته را دوباره بررسی کنید.',
+      );
+    }
+  }
+
+  private async appendProductValue(
+    transaction: Prisma.TransactionClient,
+    productId: string,
+    definition: CatalogAttributeDefinitionDto,
+    context: Awaited<ReturnType<CatalogAttributesService['loadCategoryContext']>>,
+    existing: Prisma.CatalogProductAttributeValueGetPayload<object> | null | undefined,
+    dto: SetCatalogProductAttributeDto,
+  ) {
     if (
       definition.version !== dto.definitionVersion ||
       (existing?.revision ?? 0) !== dto.expectedRevision
@@ -379,7 +501,7 @@ export class CatalogAttributesService {
       .create({
         data: {
           productId,
-          attributeCode: code,
+          attributeCode: definition.code,
           revision: (existing?.revision ?? 0) + 1,
           definitionVersion: definition.version,
           value,
@@ -401,7 +523,7 @@ export class CatalogAttributesService {
   }
 
   private async requireDefinition(
-    reader: Pick<AttributeReader, 'catalogAttributeDefinition'>,
+    reader: Pick<CatalogAttributeReader, 'catalogAttributeDefinition'>,
     code: string,
   ) {
     const definition = await reader.catalogAttributeDefinition.findUnique({
@@ -414,7 +536,7 @@ export class CatalogAttributesService {
   }
 
   private async validateCategories(
-    reader: Pick<AttributeReader, 'category'>,
+    reader: Pick<CatalogAttributeReader, 'category'>,
     config: Pick<CatalogAttributeConfigDto, 'categoryIds' | 'excludedCategoryIds'>,
   ) {
     const ids = [
@@ -429,7 +551,7 @@ export class CatalogAttributesService {
   }
 
   private async loadCategoryContext(
-    reader: Pick<AttributeReader, 'category' | 'product'>,
+    reader: Pick<CatalogAttributeReader, 'category' | 'product'>,
     productId: string,
   ) {
     const [product, categories] = await Promise.all([
@@ -450,8 +572,8 @@ export class CatalogAttributesService {
     };
   }
 
-  private async latestValues(productId: string) {
-    const rows = await this.prisma.catalogProductAttributeValue.findMany({
+  private async latestValues(productId: string, reader: CatalogAttributeReader = this.prisma) {
+    const rows = await reader.catalogProductAttributeValue.findMany({
       where: { productId },
       orderBy: [{ attributeCode: 'asc' }, { revision: 'desc' }],
       distinct: ['attributeCode'],

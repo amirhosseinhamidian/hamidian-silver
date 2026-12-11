@@ -117,6 +117,27 @@ export class CatalogAttributeConfigDto {
   @IsBoolean()
   isRequired?: boolean;
 
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Type(() => Object)
+  @IsBoolean()
+  showInProductForm?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Type(() => Object)
+  @IsBoolean()
+  showOnProductPage?: boolean;
+
+  @ApiPropertyOptional({ type: String, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @Length(1, 100, { each: true })
+  legacyTextKeys?: string[];
+
   @IsInt()
   @Min(0)
   @Max(10000)
@@ -193,6 +214,13 @@ export class SetCatalogProductAttributeDto {
   clear?: boolean;
 }
 
+export class ProductTypedAttributeInputDto extends SetCatalogProductAttributeDto {
+  @IsString()
+  @Length(1, 64)
+  @Matches(CATALOG_ATTRIBUTE_CODE)
+  code!: string;
+}
+
 export class CatalogProductAttributeDto {
   @ApiProperty({ type: () => CatalogAttributeDefinitionDto })
   definition!: CatalogAttributeDefinitionDto;
@@ -228,4 +256,10 @@ export class PublicTypedCatalogAttributeDto {
 
   @ApiProperty({ type: () => CatalogAttributeValueDto })
   value!: CatalogAttributeValueDto;
+
+  @ApiPropertyOptional({ type: Boolean })
+  showOnProductPage?: boolean;
+
+  @ApiPropertyOptional({ type: String, isArray: true })
+  replacesTextKeys?: string[];
 }

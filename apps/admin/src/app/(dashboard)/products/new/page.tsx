@@ -64,6 +64,7 @@ export default async function NewProductPage({ searchParams }: Props) {
           mode="create"
           importDraft={importDraft}
           attributeDefinitions={definitions.data ?? []}
+          attributesFailed={definitions.failed}
         />
       ) : (
         <p role="alert" className="mt-6 text-sm text-[var(--admin-color-danger)]">

@@ -6871,6 +6871,8 @@ export interface components {
             unit: "NONE" | "GRAM" | "MILLIMETER" | "SIZE" | "PER_MILLE" | "BAR";
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             value: components["schemas"]["CatalogAttributeValueDto"];
+            showOnProductPage?: boolean;
+            replacesTextKeys?: string[];
             code: string;
             label: string;
             definitionVersion: number;
@@ -7080,6 +7082,14 @@ export interface components {
             value: string;
             sortOrder: number;
         };
+        ProductTypedAttributeInputDto: {
+            code: string;
+            definitionVersion: number;
+            expectedRevision: number;
+            value?: components["schemas"]["CatalogAttributeValueDto"];
+            legacyValue?: string;
+            clear?: boolean;
+        };
         CreateProductDto: {
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
@@ -7116,6 +7126,7 @@ export interface components {
             variants: components["schemas"]["CreateProductVariantDto"][];
             media?: components["schemas"]["CreateProductMediaDto"][];
             attributes?: components["schemas"]["ProductAttributeInputDto"][];
+            typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
         };
         UpdateProductRelationsDto: {
             relatedProductIds: string[];
@@ -7162,6 +7173,8 @@ export interface components {
             /** Format: uuid */
             primaryCategoryId?: string | null;
             attributes?: components["schemas"]["ProductAttributeInputDto"][];
+            typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
+            acknowledgedOutOfScopeAttributeCodes?: string[];
         };
         UpdateProductStatusDto: {
             /** @enum {string} */
@@ -7187,6 +7200,9 @@ export interface components {
             /** @enum {string} */
             source: "MANUAL" | "VARIANT_SIZE" | "VARIANT_LENGTH" | "VARIANT_WEIGHT";
             isRequired?: boolean;
+            showInProductForm?: boolean;
+            showOnProductPage?: boolean;
+            legacyTextKeys?: string[];
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             legacyMappings: components["schemas"]["CatalogAttributeLegacyMappingDto"][];
             code: string;
@@ -7224,6 +7240,9 @@ export interface components {
             /** @enum {string} */
             source: "MANUAL" | "VARIANT_SIZE" | "VARIANT_LENGTH" | "VARIANT_WEIGHT";
             isRequired?: boolean;
+            showInProductForm?: boolean;
+            showOnProductPage?: boolean;
+            legacyTextKeys?: string[];
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             legacyMappings: components["schemas"]["CatalogAttributeLegacyMappingDto"][];
             code: string;
@@ -7241,6 +7260,9 @@ export interface components {
             /** @enum {string} */
             source: "MANUAL" | "VARIANT_SIZE" | "VARIANT_LENGTH" | "VARIANT_WEIGHT";
             isRequired?: boolean;
+            showInProductForm?: boolean;
+            showOnProductPage?: boolean;
+            legacyTextKeys?: string[];
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             legacyMappings: components["schemas"]["CatalogAttributeLegacyMappingDto"][];
             expectedVersion: number;
@@ -13515,7 +13537,9 @@ export interface operations {
     };
     CatalogAttributesController_listProductValues_v1: {
         parameters: {
-            query?: never;
+            query?: {
+                includeOutOfScope?: boolean;
+            };
             header?: never;
             path: {
                 productId: string;
