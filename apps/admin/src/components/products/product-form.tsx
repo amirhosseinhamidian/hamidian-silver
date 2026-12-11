@@ -15,6 +15,7 @@ import {
 } from '@/components/catalog-attributes/product-attribute-fields';
 import { ProductAttributeQuickInput } from '@/components/catalog-attributes/product-attribute-quick-input';
 import { ProductGiftFields } from '@/components/catalog-attributes/product-gift-fields';
+import { ProductPaste } from '@/components/products/product-paste';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
 import { Alert } from '@/components/ui/alert';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -48,6 +49,14 @@ import {
   type QuickAttributeVersion,
 } from '@/lib/catalog/product-attribute-preview';
 import { MAX_PRODUCT_TEXT_ATTRIBUTES } from '@/lib/catalog/product-attributes';
+import {
+  previewProductPaste,
+  PRODUCT_KIND_OPTIONS,
+  PRODUCT_PLATING_OPTIONS,
+  type ProductPasteFields,
+  type ProductPastePlan,
+  type ProductPasteVariant,
+} from '@/lib/catalog/product-paste-preview';
 import { toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
 import {
@@ -73,18 +82,11 @@ type EditableProductAttribute = Readonly<{
   value: string;
 }>;
 
-type EditableProductVariant = Readonly<{
-  id: string;
-  sku: string;
-  name: string;
-  sizeId: string;
-  weightGrams: string;
-  lengthMm: string;
-  salePriceToman: string;
-  compareAtPriceToman: string;
-  inventoryMode: VariantInventoryMode;
-  components: readonly Readonly<{ variantId: string; quantity: string }>[];
-}>;
+type EditableProductVariant = Readonly<
+  ProductPasteVariant & {
+    components: readonly Readonly<{ variantId: string; quantity: string }>[];
+  }
+>;
 
 const MAX_PRODUCT_IMAGES = 12;
 const MAX_PRODUCT_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -221,6 +223,21 @@ export function ProductForm({
   const router = useRouter();
   const productImagesInputId = useId();
   const product = data.product;
+  const [mainFields, setMainFields] = useState<ProductPasteFields>(() => ({
+    kind: product?.kind ?? '',
+    name: product?.name ?? importDraft?.title ?? '',
+    slug: product?.slug ?? (importDraft ? importedProductSlug(importDraft) : ''),
+    shortDescription: product?.shortDescription ?? '',
+    description: product?.description ?? importDraft?.description ?? '',
+    salePriceToman: String(product?.salePriceToman ?? ''),
+    compareAtPriceToman: String(product?.compareAtPriceToman ?? ''),
+    brandId: product?.brand?.id ?? 'none',
+    countryId: product?.country?.id ?? 'none',
+    defaultPlatingType: product?.defaultPlatingType ?? 'none',
+  }));
+  function setMainField(key: keyof ProductPasteFields, value: string) {
+    setMainFields((current) => ({ ...current, [key]: value }));
+  }
   const [assignedCategoryIds, setAssignedCategoryIds] = useState(() =>
     data.categories
       .filter(
@@ -401,17 +418,62 @@ export function ProductForm({
     setProductImages(files);
   }
 
-  function previewQuickAttributes(text: string) {
-    return previewProductAttributes(text, {
+  function attributeContext(memberships: readonly string[]) {
+    const applicable = attributeDefinitions.filter((definition) =>
+      definitionApplies(definition, memberships),
+    );
+    return {
       definitions: attributeDefinitions,
-      applicable: applicableDefinitions,
-      gifts: giftFields,
+      applicable,
+      gifts: productGiftFields(giftOptions, applicable, memberships, activeCategories),
       stored: storedTyped,
       typedInputs,
       giftInputs,
       appliedVersions: quickVersions,
       textAttributes: attributes,
+    };
+  }
+
+  function previewQuickAttributes(text: string) {
+    return previewProductAttributes(text, attributeContext(assignedCategoryIds));
+  }
+
+  function previewFullProduct(text: string) {
+    return previewProductPaste(text, {
+      mode,
+      data,
+      fields: mainFields,
+      seo,
+      categories: assignedCategoryIds,
+      primaryCategoryId,
+      sizeGroupId,
+      sizeMode,
+      variants,
+      attributeContext,
+      attributesAvailable: !attributesFailed,
     });
+  }
+
+  function applyFullProduct(plan: ProductPastePlan) {
+    setMainFields((current) => ({ ...current, ...plan.fields }));
+    setSeo((current) => ({ ...current, ...plan.seo }));
+    if (plan.categories) applyCategorySelection(plan.categories);
+    if (plan.primaryCategoryId) setPreferredCategoryId(plan.primaryCategoryId);
+    if (plan.sizeGroupId) {
+      setSizeGroupId(plan.sizeGroupId);
+      setSizeMode('SIZED');
+    }
+    if (plan.variants.length) {
+      setVariants((current) => {
+        const byId = new Map(current.map((variant) => [variant.id, variant]));
+        for (const patch of plan.variants) {
+          const variant = (patch.id ? byId.get(patch.id) : undefined) ?? createVariant();
+          byId.set(variant.id, { ...variant, ...patch.fields, pasteKey: patch.key });
+        }
+        return [...byId.values()];
+      });
+    }
+    if (plan.attributes.length) applyQuickAttributes(plan.attributes);
   }
 
   function applyQuickAttributes(rows: Extract<ProductAttributePreview, { ok: true }>['rows']) {
@@ -893,6 +955,12 @@ export function ProductForm({
         </Alert>
       ) : null}
 
+      <ProductPaste
+        disabled={pending || Boolean(categoryChange)}
+        preview={previewFullProduct}
+        onApply={applyFullProduct}
+      />
+
       <Card title="اطلاعات اصلی" description="نام، آدرس و توضیحاتی که در کاتالوگ استفاده می‌شوند">
         <div className="grid gap-4 md:grid-cols-2">
           <FormField
@@ -905,15 +973,11 @@ export function ProductForm({
               <Select
                 {...props}
                 name="kind"
-                defaultValue={product?.kind ?? ''}
+                value={mainFields.kind}
+                onValueChange={(value) => setMainField('kind', value)}
                 placeholder="انتخاب نوع کالا"
                 required={mode === 'create'}
-                options={[
-                  { value: 'JEWELRY', label: 'زیورآلات' },
-                  { value: 'ACCESSORY', label: 'لوازم جانبی' },
-                  { value: 'OTHER', label: 'سایر کالاها' },
-                  { value: 'WATCH', label: 'ساعت' },
-                ]}
+                options={PRODUCT_KIND_OPTIONS}
               />
             )}
           </FormField>
@@ -922,7 +986,8 @@ export function ProductForm({
               <Input
                 {...props}
                 name="name"
-                defaultValue={product?.name ?? importDraft?.title}
+                value={mainFields.name}
+                onChange={(event) => setMainField('name', event.currentTarget.value)}
                 placeholder="مثلاً انگشتر نقره نگین‌دار"
                 required
               />
@@ -942,9 +1007,8 @@ export function ProductForm({
               <Input
                 {...props}
                 name="slug"
-                defaultValue={
-                  product?.slug ?? (importDraft ? importedProductSlug(importDraft) : '')
-                }
+                value={mainFields.slug}
+                onChange={(event) => setMainField('slug', event.currentTarget.value)}
                 placeholder="silver-stone-ring"
                 dir="ltr"
                 required
@@ -991,7 +1055,8 @@ export function ProductForm({
               <Input
                 {...props}
                 name="shortDescription"
-                defaultValue={product?.shortDescription ?? ''}
+                value={mainFields.shortDescription}
+                onChange={(event) => setMainField('shortDescription', event.currentTarget.value)}
                 placeholder="مثلاً طراحی مینیمال با درخشش ظریف"
                 maxLength={120}
               />
@@ -1007,7 +1072,8 @@ export function ProductForm({
               <Textarea
                 {...props}
                 name="description"
-                defaultValue={product?.description ?? importDraft?.description ?? ''}
+                value={mainFields.description}
+                onChange={(event) => setMainField('description', event.currentTarget.value)}
                 placeholder="ویژگی‌ها، جنس، نحوه نگهداری و اطلاعات تکمیلی محصول"
               />
             )}
@@ -1034,11 +1100,8 @@ export function ProductForm({
                 <MoneyInput
                   {...props}
                   name="salePriceToman"
-                  defaultValue={
-                    product?.salePriceToman === null || product?.salePriceToman === undefined
-                      ? ''
-                      : toPersianDigits(product.salePriceToman)
-                  }
+                  value={mainFields.salePriceToman}
+                  onChange={(event) => setMainField('salePriceToman', event.currentTarget.value)}
                   placeholder="مثلاً ۴٬۵۰۰٬۰۰۰"
                 />
               )}
@@ -1048,11 +1111,9 @@ export function ProductForm({
                 <MoneyInput
                   {...props}
                   name="compareAtPriceToman"
-                  defaultValue={
-                    product?.compareAtPriceToman === null ||
-                    product?.compareAtPriceToman === undefined
-                      ? ''
-                      : toPersianDigits(product.compareAtPriceToman)
+                  value={mainFields.compareAtPriceToman}
+                  onChange={(event) =>
+                    setMainField('compareAtPriceToman', event.currentTarget.value)
                   }
                   placeholder="مثلاً ۵٬۲۰۰٬۰۰۰"
                 />
@@ -1068,7 +1129,8 @@ export function ProductForm({
                 <Select
                   {...props}
                   name="brandId"
-                  defaultValue={product?.brand?.id ?? 'none'}
+                  value={mainFields.brandId}
+                  onValueChange={(value) => setMainField('brandId', value)}
                   options={[
                     { value: 'none', label: 'بدون برند' },
                     ...data.brands.map((item) => ({ value: item.id, label: item.name })),
@@ -1081,7 +1143,8 @@ export function ProductForm({
                 <Select
                   {...props}
                   name="countryId"
-                  defaultValue={product?.country?.id ?? 'none'}
+                  value={mainFields.countryId}
+                  onValueChange={(value) => setMainField('countryId', value)}
                   options={[
                     { value: 'none', label: 'بدون کشور' },
                     ...data.countries.map((item) => ({ value: item.id, label: item.name })),
@@ -1103,13 +1166,9 @@ export function ProductForm({
               <Select
                 {...props}
                 name="defaultPlatingType"
-                defaultValue={product?.defaultPlatingType ?? 'none'}
-                options={[
-                  { value: 'none', label: 'بدون آبکاری پیش‌فرض' },
-                  { value: 'RHODIUM', label: 'آبکاری رودیوم' },
-                  { value: 'GOLD', label: 'آبکاری طلایی' },
-                  { value: 'ROSE_GOLD', label: 'آبکاری رزگلد' },
-                ]}
+                value={mainFields.defaultPlatingType}
+                onValueChange={(value) => setMainField('defaultPlatingType', value)}
+                options={PRODUCT_PLATING_OPTIONS}
               />
             )}
           </FormField>
@@ -1571,8 +1630,8 @@ export function ProductForm({
       <SeoEditor
         value={seo}
         onChange={setSeo}
-        canonicalPlaceholder={`/products/${product?.slug ?? 'product-slug'}`}
-        defaultTitle={product?.name ?? 'نام محصول'}
+        canonicalPlaceholder={`/products/${mainFields.slug || 'product-slug'}`}
+        defaultTitle={mainFields.name || 'نام محصول'}
         uploadUrl="/api/catalog/media"
         idPrefix="product-seo"
         canonicalPrefix="/products/"

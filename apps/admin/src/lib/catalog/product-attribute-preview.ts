@@ -19,7 +19,7 @@ import { formatAdminInteger, toPersianDigits } from '@/lib/presentation/formatte
 type TextAttribute = Readonly<{ id: string; key: string; value: string }>;
 export type QuickAttributeVersion = Readonly<{ version: number; revision: number }>;
 
-type QuickContext = Readonly<{
+export type ProductAttributeContext = Readonly<{
   definitions: readonly AttributeDefinition[];
   applicable: readonly AttributeDefinition[];
   gifts: readonly ProductGiftField[];
@@ -38,7 +38,7 @@ type Change =
       value: AttributeValue;
     });
 
-type Row = ProductAttributeLine & {
+export type ProductAttributePreviewRow = ProductAttributeLine & {
   label?: string;
   status: 'add' | 'replace' | 'same' | 'unknown' | 'invalid' | 'duplicate';
   message?: string;
@@ -48,7 +48,8 @@ type Row = ProductAttributeLine & {
 };
 
 export type ProductAttributePreview =
-  { ok: false; message: string } | { ok: true; rows: readonly Row[]; freeTextSlots: number };
+  | { ok: false; message: string }
+  | { ok: true; rows: readonly ProductAttributePreviewRow[]; freeTextSlots: number };
 
 const separateFormFields = new Set(
   ['برند', 'brand', 'brandId', 'وزن', 'وزن تنوع', 'weight', 'weightGrams'].map(normalize),
@@ -148,8 +149,8 @@ function showValue(value: AttributeValue, definition: AttributeDefinition): stri
 function typedRow(
   row: ProductAttributeLine,
   definition: AttributeDefinition,
-  context: QuickContext,
-): Row {
+  context: ProductAttributeContext,
+): ProductAttributePreviewRow {
   const { code, label, version } = definition;
   const { gifts, stored, typedInputs, giftInputs } = context;
   const gift = gifts.find((item) => item.definition.code === code);
@@ -226,11 +227,16 @@ function typedRow(
 
 export function previewProductAttributes(
   input: string,
-  context: QuickContext,
+  context: ProductAttributeContext,
 ): ProductAttributePreview {
   const parsed = parseProductAttributesText(input);
-  if (!parsed.ok) return parsed;
+  return parsed.ok ? previewProductAttributeRows(parsed.rows, context) : parsed;
+}
 
+export function previewProductAttributeRows(
+  lines: readonly ProductAttributeLine[],
+  context: ProductAttributeContext,
+): Extract<ProductAttributePreview, { ok: true }> {
   const applicable = new Set(context.applicable.map(({ code }) => code));
   const ownerByKey = new Map<string, AttributeDefinition[]>();
   for (const definition of context.definitions) {
@@ -244,7 +250,7 @@ export function previewProductAttributes(
     }
   }
 
-  const candidates = parsed.rows.map((row) => {
+  const candidates = lines.map((row) => {
     const key = normalize(row.key);
     const known = ownerByKey.get(key) ?? [];
     const explicit = known.find(({ code }) => code === key);
@@ -260,7 +266,7 @@ export function previewProductAttributes(
     linesByTarget.set(target, lines);
   }
 
-  const rows = candidates.map(({ row, key, known, inScope, owner }): Row => {
+  const rows = candidates.map(({ row, key, known, inScope, owner }): ProductAttributePreviewRow => {
     const related = linesByTarget.get(owner ? `typed:${owner.code}` : `text:${key}`) ?? [];
     if (related.length > 1) {
       const others = related

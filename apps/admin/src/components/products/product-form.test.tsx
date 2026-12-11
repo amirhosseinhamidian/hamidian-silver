@@ -847,6 +847,121 @@ describe('ProductForm', () => {
     expect(screen.getByText('۱ تغییر در فرم اعمال شد.')).toBeInTheDocument();
   }, 10000);
 
+  it('previews and applies PF/1 on the shared form and submits two sized variants once', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 'full-product' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const group = {
+      id: 'group',
+      name: 'سایز انگشتر',
+      code: 'RING',
+      selectionLabel: 'سایز',
+      cartLabel: 'سایز',
+      sortOrder: 1,
+      active: true,
+    };
+    const sizes = ['52', '54'].map((code) => ({
+      id: 'size-' + code,
+      code,
+      label: code,
+      groupId: group.id,
+      sortOrder: 1,
+      active: true,
+      group,
+    }));
+    render(
+      <ProductForm
+        data={{ ...data, sizeGroups: [group], sizes }}
+        mode="create"
+        attributeDefinitions={[fineness]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'نام فعلی' } });
+    fireEvent.click(screen.getByText('ورود یکجای اطلاعات محصول'));
+    fireEvent.click(screen.getByText('نمونهٔ قابل کپی قالب PF/1'));
+    expect((screen.getByLabelText('نمونهٔ قالب PF/1') as HTMLTextAreaElement).value).toMatch(
+      /^PF\/1/u,
+    );
+    const input = screen.getByLabelText('متن کامل محصول');
+    fireEvent.change(input, {
+      target: {
+        value: [
+          'PF/1',
+          '[محصول]',
+          'نوع کالا: زیورآلات',
+          'نام: انگشتر آذر',
+          'اسلاگ: azar-paste',
+          'قیمت پیش‌فرض: ۱٬۸۰۰٬۰۰۰ تومان',
+          'دسته‌ها: انگشتر',
+          'گروه سایز: RING',
+          '[توضیح کامل]',
+          'خط اول: توضیح',
+          '',
+          'خط دوم',
+          '[ویژگی‌ها]',
+          'عیار نقره: ۹۲۵',
+          'نحوه نگهداری: دور از رطوبت',
+          '[تنوع ۵۲]',
+          'SKU: AZAR-52',
+          'وزن: ۳٫۸۰۰',
+          'طول: ۲۴',
+          'موجودی اولیه: 0',
+          '[تنوع 54]',
+          'SKU: AZAR-54',
+          'قیمت فروش: 1950000',
+          '[سئو]',
+          'عنوان: انگشتر آذر',
+        ].join('\n'),
+      },
+    });
+    const preview = screen.getByRole('button', { name: 'پیش‌نمایش اطلاعات محصول' });
+    fireEvent.click(preview);
+    const result = () => within(screen.getByRole('region', { name: /پیش‌نمایش ورود یکجا/ }));
+    const apply = () => result().getByRole('button', { name: 'اعمال اطلاعات به فرم' });
+    expect(screen.getByLabelText(/نام محصول/)).toHaveValue('نام فعلی');
+    expect(apply()).toBeDisabled();
+    expect(result().getByText(/ثبت موجودی از مسیر دارای مجوز انبار/)).toBeInTheDocument();
+    fireEvent.click(
+      result().getByRole('checkbox', {
+        name: 'جایگزینی مقادیر فعلی را طبق پیش‌نمایش تأیید می‌کنم',
+      }),
+    );
+    fireEvent.click(result().getByRole('checkbox', { name: 'ثبت به‌عنوان مشخصات متنی' }));
+    fireEvent.click(apply());
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/نام محصول/)).toHaveValue('انگشتر آذر');
+    expect(screen.getByLabelText(/اسلاگ محصول/)).toHaveValue('azar-paste');
+    expect(screen.getByLabelText(/توضیحات کامل/)).toHaveValue('خط اول: توضیح\n\nخط دوم');
+    expect(screen.getAllByLabelText(/SKU تنوع/)).toHaveLength(2);
+    expect(screen.getByLabelText(/عنوان SEO/)).toHaveValue('انگشتر آذر');
+    fireEvent.click(preview);
+    expect(apply()).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const payload = JSON.parse(String(init.body));
+    expect(url).toBe('/api/catalog/products');
+    expect(payload).toMatchObject({
+      kind: 'JEWELRY',
+      status: 'DRAFT',
+      slug: 'azar-paste',
+      sizeMode: 'SIZED',
+      salePriceToman: 1800000,
+      seoTitle: 'انگشتر آذر',
+      seoCanonicalPath: null,
+      variants: [
+        { sku: 'AZAR-52', sizeId: 'size-52', weightGrams: 3.8, lengthMm: 24 },
+        { sku: 'AZAR-54', sizeId: 'size-54', salePriceToman: 1950000 },
+      ],
+      typedAttributes: [{ code: 'silver-fineness', value: { number: 925, unit: 'PER_MILLE' } }],
+      attributes: [{ key: 'نحوه نگهداری', value: 'دور از رطوبت' }],
+    });
+    expect(payload.variants[0]).not.toHaveProperty('stock');
+    expect(payload).not.toHaveProperty('media');
+  }, 10000);
+
   it('rejects product short descriptions longer than seven words', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
