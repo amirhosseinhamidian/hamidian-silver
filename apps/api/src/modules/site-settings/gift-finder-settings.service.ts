@@ -13,6 +13,11 @@ import { CatalogService } from '../catalog/catalog.service';
 import type { GiftFinderRecommendationsQueryDto } from '../catalog/dto/gift-finder-recommendations.dto';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import {
+  giftCategoryEnabled,
+  giftOptionKey as optionKey,
+  giftOptionSettings,
+} from './gift-finder-option-policy';
+import {
   GiftOptionGroup,
   GiftRecipientAttribute,
   type AdminGiftFinderSettingsDto,
@@ -20,7 +25,6 @@ import {
   type GiftOccasionPriorityDto,
   type GiftOptionDto,
   type GiftOptionGroupsDto,
-  type GiftOptionSettingDto,
   type GiftPresetDto,
   type PublicGiftPresetDto,
   type PublicGiftFinderSettingsDto,
@@ -61,8 +65,6 @@ const categoriesQuery = {
   select: { id: true, slug: true, name: true, sortOrder: true },
   orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }],
 } satisfies Prisma.CategoryFindManyArgs;
-const optionKey = ({ group, value }: Pick<GiftOptionSettingDto, 'group' | 'value'>) =>
-  group + ':' + value;
 const optionReference = (group: GiftOptionGroup, option: GiftOptionDto) =>
   group === GiftOptionGroup.CATEGORY ? option.categoryId : option.value;
 const priorityKey = ({
@@ -301,7 +303,7 @@ export class GiftFinderSettingsService {
     availableOptions: GiftOptionGroupsDto,
     { includeDisabled = false, includeImages = true } = {},
   ) {
-    const settings = new Map(configuration.options.map((option) => [optionKey(option), option]));
+    const settings = giftOptionSettings(configuration.options);
     const ids = [
       ...new Set(
         configuration.options.flatMap(({ enabled, mediaId }) =>
@@ -319,7 +321,7 @@ export class GiftFinderSettingsService {
     const imagesById = new Map(images.map((image) => [image.id, image]));
     const activeIds = new Set(
       availableOptions.category
-        .filter((option) => settings.get('category:' + option.categoryId)?.enabled !== false)
+        .filter((option) => option.categoryId && giftCategoryEnabled(settings, option.categoryId))
         .map(({ categoryId }) => categoryId),
     );
     const options = { ...availableOptions };

@@ -13,6 +13,7 @@ import {
   ProductAttributeFields,
   type TypedFieldInput,
 } from '@/components/catalog-attributes/product-attribute-fields';
+import { ProductGiftFields } from '@/components/catalog-attributes/product-gift-fields';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
 import { Alert } from '@/components/ui/alert';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -46,6 +47,12 @@ import {
 } from '@/lib/catalog/product-attributes';
 import { toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
+import {
+  giftCodesForSave,
+  giftValueCodes,
+  productGiftFields,
+  type ProductGiftOptions,
+} from '@/lib/catalog/product-gift-options';
 
 type ProductFormProps = Readonly<{
   data: ProductFormData;
@@ -54,6 +61,7 @@ type ProductFormProps = Readonly<{
   attributeDefinitions?: readonly AttributeDefinition[];
   initialTypedAttributes?: readonly ProductTypedAttribute[];
   attributesFailed?: boolean;
+  giftOptions?: ProductGiftOptions | null;
 }>;
 
 type EditableProductAttribute = Readonly<{
@@ -205,6 +213,7 @@ export function ProductForm({
   attributeDefinitions = [],
   initialTypedAttributes = [],
   attributesFailed = false,
+  giftOptions,
 }: ProductFormProps) {
   const router = useRouter();
   const productImagesInputId = useId();
@@ -233,6 +242,7 @@ export function ProductForm({
   );
   const storedTyped = new Map(initialTypedAttributes.map((item) => [item.definition.code, item]));
   const [typedInputs, setTypedInputs] = useState<Record<string, TypedFieldInput>>({});
+  const [giftInputs, setGiftInputs] = useState<Record<string, readonly string[]>>({});
   const [typedErrors, setTypedErrors] = useState<Record<string, string>>({});
   const [categoryChange, setCategoryChange] = useState<{
     memberships: string[];
@@ -252,6 +262,17 @@ export function ProductForm({
       !isGiftAttribute(definition.code) &&
       (definition.source !== 'VARIANT_SIZE' || sizeMode === 'SIZED'),
   );
+  const giftFields = productGiftFields(
+    giftOptions,
+    applicableDefinitions,
+    assignedCategoryIds,
+    activeCategories,
+  );
+  const storedGift = (code: string) => giftValueCodes(storedTyped.get(code)?.value);
+  const giftSelection = (code: string) => giftInputs[code] ?? storedGift(code);
+  const giftSelections = Object.fromEntries(
+    giftFields.map(({ definition }) => [definition.code, giftSelection(definition.code)]),
+  );
 
   function applyCategorySelection(memberships: string[]) {
     setAssignedCategoryIds(memberships);
@@ -262,8 +283,31 @@ export function ProductForm({
     const memberships = checked
       ? [...assignedCategoryIds, categoryId]
       : assignedCategoryIds.filter((id) => id !== categoryId);
+    const nextDefinitions = applicableDefinitions.filter((definition) =>
+      definitionApplies(definition, memberships),
+    );
+    const nextGiftFields = productGiftFields(
+      giftOptions,
+      nextDefinitions,
+      memberships,
+      activeCategories,
+    );
     const affected = applicableDefinitions.filter((definition) => {
       const input = typedInputs[definition.code];
+      if (isGiftAttribute(definition.code)) {
+        const selected = giftSelection(definition.code);
+        if (!selected.length) return false;
+        if (!nextDefinitions.includes(definition)) return true;
+        const previous = giftFields.find((field) => field.definition.code === definition.code);
+        const next = new Set(
+          nextGiftFields
+            .find((field) => field.definition.code === definition.code)
+            ?.choices.map(({ code }) => code),
+        );
+        return (
+          previous?.choices.some(({ code }) => selected.includes(code) && !next.has(code)) ?? false
+        );
+      }
       return (
         !definitionApplies(definition, memberships) &&
         (Boolean(input?.text.trim()) || storedTyped.get(definition.code)?.value != null)
@@ -502,6 +546,30 @@ export function ProductForm({
     if (Object.keys(fieldErrors).length) {
       setError('مقدار ویژگی‌های مشخص‌شده را بررسی کنید.');
       return;
+    }
+
+    if (giftOptions) {
+      for (const field of giftFields) {
+        const { code, version, kind } = field.definition;
+        const input = giftInputs[code];
+        if (!input) continue;
+        const saved = storedTyped.get(code);
+        const previous = storedGift(code);
+        const selected = giftCodesForSave(field, input, previous);
+        if (
+          selected.length === previous.length &&
+          selected.every((option) => previous.includes(option))
+        )
+          continue;
+        const change = { code, definitionVersion: version, expectedRevision: saved?.revision ?? 0 };
+        const first = selected[0];
+        if (first === undefined) typedAttributes.push({ ...change, clear: true });
+        else
+          typedAttributes.push({
+            ...change,
+            value: kind === 'SELECT' ? { optionCode: first } : { optionCodes: selected },
+          });
+      }
     }
 
     const attributeKeys = normalizedAttributes.map((attribute) =>
@@ -1058,9 +1126,9 @@ export function ProductForm({
             {categoryChange ? (
               <Alert tone="warning" title="بازبینی تغییر دسته‌بندی">
                 <p>
-                  ویژگی‌های «{categoryChange.affected.map(({ label }) => label).join('، ')}» از
-                  دامنهٔ دستهٔ جدید خارج می‌شوند. مقدارها در این فرم و سابقهٔ ثبت حفظ می‌شوند و تا
-                  زمانی که خارج از دامنه‌اند در محصول یا فیلتر نمایش داده نمی‌شوند.
+                  دامنهٔ «{categoryChange.affected.map(({ label }) => label).join('، ')}» با این
+                  تغییر محدود می‌شود. انتخاب‌های تازهٔ خارج از دامنه در این ذخیره ارسال نمی‌شوند.
+                  مقدارهای قبلی در سابقه حفظ می‌شوند.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button type="button" size="sm" onClick={confirmCategorySelection}>
@@ -1136,6 +1204,17 @@ export function ProductForm({
             onChange={setTypedInput}
           />
         )}
+        {!attributesFailed && giftOptions !== undefined ? (
+          <ProductGiftFields
+            fields={giftFields}
+            settings={giftOptions}
+            selections={giftSelections}
+            disabled={pending}
+            onChange={(code, selection) =>
+              setGiftInputs((current) => ({ ...current, [code]: selection }))
+            }
+          />
+        ) : null}
         <details open={legacyOpen} onToggle={(event) => setLegacyOpen(event.currentTarget.open)}>
           <summary className="my-3 cursor-pointer text-sm font-semibold">
             مشخصات متنی و تاریخی

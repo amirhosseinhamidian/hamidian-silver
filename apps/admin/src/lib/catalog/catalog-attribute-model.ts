@@ -11,7 +11,6 @@ export type ProductAttributeChange = Pick<
   'value' | 'legacyValue' | 'clear'
 >;
 
-// These fields continue to use the existing editor until the dedicated gift form is added.
 const giftAttributeCodes = new Set([
   'gift-recipient',
   'gift-occasion',

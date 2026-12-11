@@ -2,7 +2,11 @@ import { ProductForm } from '@/components/products/product-form';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
-import { loadAttributeDefinitions, loadProductForm } from '@/lib/catalog/catalog-data';
+import {
+  loadAttributeDefinitions,
+  loadProductForm,
+  loadProductGiftOptions,
+} from '@/lib/catalog/catalog-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { loadSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-data';
 
@@ -16,10 +20,11 @@ export default async function NewProductPage({ searchParams }: Props) {
     ? `/products/new?importDraftId=${encodeURIComponent(importDraftId)}`
     : '/products/new';
   await requireAdminSession({ permissions: ['catalog.write'], returnTo });
-  const [data, importDraft, definitions] = await Promise.all([
+  const [data, importDraft, definitions, gift] = await Promise.all([
     loadProductForm(),
     importDraftId ? loadSupplierImportDraft(importDraftId) : Promise.resolve(null),
     loadAttributeDefinitions(),
+    loadProductGiftOptions(),
   ]);
   const unavailableDraft = Boolean(importDraftId && !importDraft);
   const importedProduct = importDraft?.product;
@@ -64,6 +69,7 @@ export default async function NewProductPage({ searchParams }: Props) {
           mode="create"
           importDraft={importDraft}
           attributeDefinitions={definitions.data ?? []}
+          giftOptions={gift.data}
           attributesFailed={definitions.failed}
         />
       ) : (

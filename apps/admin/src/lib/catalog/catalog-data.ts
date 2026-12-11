@@ -28,6 +28,7 @@ import {
   type ProductListResult,
 } from '@/lib/catalog/catalog-model';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
+import { parseProductGiftOptions } from './product-gift-options';
 
 export type CatalogResource<T> = Readonly<{ data: T | null; failed: boolean }>;
 
@@ -260,6 +261,14 @@ export async function loadAttributeDefinitions() {
   const token = await accessToken();
   return load(requestAdminCatalog('/api/v1/catalog/attribute-definitions', token), (value) =>
     Array.isArray(value) ? (value as AttributeDefinition[]) : null,
+  );
+}
+
+export async function loadProductGiftOptions() {
+  const token = await accessToken();
+  return load(
+    requestAdminCatalog('/api/v1/site-settings/public/gift-finder', token),
+    parseProductGiftOptions,
   );
 }
 

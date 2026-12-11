@@ -7,6 +7,13 @@ import {
 import { Prisma } from '../../generated/prisma/client';
 import { CatalogAttributeSource } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import {
+  giftCategoryEnabled,
+  giftOptionSettings,
+  giftPreferenceSettingKey,
+  isGiftPreferenceAttribute,
+} from '../site-settings/gift-finder-option-policy';
+import type { GiftFinderConfigurationDto } from '../site-settings/dto/gift-finder-settings.dto';
 import { completionVariantSelect, readAttributeCompletion } from './catalog-attribute-completion';
 import {
   attributeAppliesToCategories,
@@ -39,6 +46,46 @@ export type CatalogAttributeReader = Pick<
 >;
 type VersionRow = Prisma.CatalogAttributeVersionGetPayload<object>;
 const latestDefinition = { versions: { orderBy: { version: 'desc' }, take: 1 } } as const;
+
+function validateNewGiftChoices(
+  code: string,
+  value: CatalogAttributeValueDto,
+  previous: CatalogAttributeValueDto | null,
+  context: {
+    memberships: readonly string[];
+    categories: ReadonlyMap<string, { id: string; parentId: string | null }>;
+  },
+  settings: ReturnType<typeof giftOptionSettings>,
+) {
+  const previousCodes = new Set(
+    previous?.optionCodes ?? (previous?.optionCode ? [previous.optionCode] : []),
+  );
+  const values = value.optionCodes ?? (value.optionCode ? [value.optionCode] : []);
+  for (const option of values) {
+    if (previousCodes.has(option)) continue;
+    const key = giftPreferenceSettingKey(code, option);
+    const setting = key ? settings.get(key) : undefined;
+    if (setting?.enabled === false) {
+      throw new BadRequestException('گزینهٔ انتخاب‌شده در تنظیمات هدیه‌یاب غیرفعال است.');
+    }
+    if (setting?.categoryIds?.length) {
+      const activeScope = setting.categoryIds.filter(
+        (id) => context.categories.has(id) && giftCategoryEnabled(settings, id),
+      );
+      if (
+        !attributeAppliesToCategories(
+          { isActive: true, categoryIds: activeScope, excludedCategoryIds: [] },
+          context.memberships,
+          context.categories,
+        )
+      ) {
+        throw new BadRequestException(
+          'گزینهٔ انتخاب‌شدهٔ هدیه‌یاب برای دسته‌های این محصول در دسترس نیست.',
+        );
+      }
+    }
+  }
+}
 
 function projectVersion(row: VersionRow): CatalogAttributeDefinitionDto {
   return {
@@ -410,6 +457,16 @@ export class CatalogAttributesService {
     if (duplicate) {
       throw new BadRequestException(`«${duplicate}» را در فیلد ساختاریافته ثبت کنید.`);
     }
+    const giftSettings = inputs.some(({ code, clear }) => !clear && isGiftPreferenceAttribute(code))
+      ? await transaction.siteSettings.findUnique({
+          where: { id: 'site' },
+          select: { giftFinderConfiguration: true },
+        })
+      : null;
+    const settings = giftOptionSettings(
+      (giftSettings?.giftFinderConfiguration as unknown as GiftFinderConfigurationDto | null)
+        ?.options ?? [],
+    );
     for (const input of inputs) {
       const definition = byCode.get(input.code);
       if (!definition) throw new NotFoundException('Catalog attribute definition was not found.');
@@ -420,6 +477,7 @@ export class CatalogAttributesService {
         context,
         stored.get(input.code),
         input,
+        isGiftPreferenceAttribute(input.code) ? settings : undefined,
       );
     }
   }
@@ -462,6 +520,7 @@ export class CatalogAttributesService {
     context: Awaited<ReturnType<CatalogAttributesService['loadCategoryContext']>>,
     existing: Prisma.CatalogProductAttributeValueGetPayload<object> | null | undefined,
     dto: SetCatalogProductAttributeDto,
+    giftSettings?: ReturnType<typeof giftOptionSettings>,
   ) {
     if (
       definition.version !== dto.definitionVersion ||
@@ -495,8 +554,16 @@ export class CatalogAttributesService {
       : dto.value;
     if (!clear && !mapped)
       throw new BadRequestException('This legacy value has no approved mapping.');
-    const value =
-      clear || !mapped ? Prisma.DbNull : { ...validateCatalogAttributeValue(definition, mapped) };
+    const validated = clear || !mapped ? null : validateCatalogAttributeValue(definition, mapped);
+    if (validated && giftSettings) {
+      validateNewGiftChoices(
+        definition.code,
+        validated,
+        (existing?.value as CatalogAttributeValueDto | null | undefined) ?? null,
+        context,
+        giftSettings,
+      );
+    }
     const saved = await transaction.catalogProductAttributeValue
       .create({
         data: {
@@ -504,7 +571,7 @@ export class CatalogAttributesService {
           attributeCode: definition.code,
           revision: (existing?.revision ?? 0) + 1,
           definitionVersion: definition.version,
-          value,
+          value: validated ? { ...validated } : Prisma.DbNull,
           legacyValue,
         },
       })

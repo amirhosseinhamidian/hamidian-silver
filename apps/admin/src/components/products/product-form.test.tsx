@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductForm } from '@/components/products/product-form';
 import type { AttributeDefinition } from '@/lib/catalog/catalog-attribute-model';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
+import type { ProductGiftOptions } from '@/lib/catalog/product-gift-options';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -78,6 +79,190 @@ function selectProductKind(kind: 'WATCH' | 'JEWELRY') {
 }
 
 describe('ProductForm', () => {
+  it('submits the three gift groups together, preserves unavailable selections, and keeps legacy recipients separate', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 'gift-product' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const categoryId = data.categories[0]!.id;
+    const giftDefinitions = [
+      {
+        code: 'gift-recipient',
+        label: 'گیرنده هدیه',
+        options: [
+          { code: 'mother', label: 'مادر' },
+          { code: 'friend', label: 'دوست' },
+          { code: 'hidden', label: 'گزینهٔ غیرفعال' },
+        ],
+      },
+      {
+        code: 'gift-occasion',
+        label: 'مناسبت هدیه',
+        options: [
+          { code: 'birthday', label: 'تولد' },
+          { code: 'wedding', label: 'ازدواج' },
+        ],
+      },
+      {
+        code: 'gift-style',
+        label: 'سبک هدیه',
+        options: [
+          { code: 'minimal', label: 'مینیمال' },
+          { code: 'classic', label: 'کلاسیک' },
+          { code: 'outside', label: 'سبک خارج دسته' },
+        ],
+      },
+      { code: 'intended-for', label: 'مخاطب قدیمی', options: [{ code: 'women', label: 'بانوان' }] },
+    ].map((item): AttributeDefinition => ({
+      ...fineness,
+      kind: 'MULTI_SELECT',
+      unit: 'NONE',
+      isRequired: false,
+      ...item,
+    }));
+    const settings: ProductGiftOptions = {
+      enabled: true,
+      options: {
+        recipient: [
+          { value: 'recipient:mother', label: 'مادر' },
+          { value: 'recipient:friend', label: 'دوست' },
+          { value: 'women', label: 'بانوان' },
+        ],
+        occasion: [
+          { value: 'birthday', label: 'تولد' },
+          { value: 'wedding', label: 'ازدواج' },
+        ],
+        style: [
+          { value: 'minimal', label: 'مینیمال', categoryIds: [categoryId] },
+          { value: 'classic', label: 'کلاسیک' },
+          { value: 'outside', label: 'سبک خارج دسته', categoryIds: ['another-branch'] },
+        ],
+      },
+    };
+    const draft = { ...importDraft, catalogCategoryId: categoryId, imageUrls: [] };
+    const { unmount } = render(
+      <ProductForm
+        data={data}
+        mode="create"
+        importDraft={draft}
+        attributeDefinitions={giftDefinitions}
+        giftOptions={settings}
+      />,
+    );
+    expect(screen.getByText(/اطلاعات هدیه‌یاب کامل نیست/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'گزینهٔ غیرفعال' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'سبک خارج دسته' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('جست‌وجو در گیرنده هدیه'), {
+      target: { value: 'دوست' },
+    });
+    expect(screen.queryByRole('checkbox', { name: 'مادر' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'دوست' }));
+    fireEvent.change(screen.getByLabelText('جست‌وجو در گیرنده هدیه'), { target: { value: '' } });
+    for (const label of ['مادر', 'تولد', 'ازدواج', 'مینیمال', 'کلاسیک']) {
+      fireEvent.click(screen.getByRole('checkbox', { name: label }));
+    }
+    expect(screen.queryByText(/اطلاعات هدیه‌یاب کامل نیست/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      attributes: [{ key: 'نوع آبکاری', value: 'رودیوم' }],
+      typedAttributes: [
+        {
+          code: 'gift-recipient',
+          expectedRevision: 0,
+          value: { optionCodes: ['friend', 'mother'] },
+        },
+        {
+          code: 'gift-occasion',
+          expectedRevision: 0,
+          value: { optionCodes: ['birthday', 'wedding'] },
+        },
+        { code: 'gift-style', expectedRevision: 0, value: { optionCodes: ['minimal', 'classic'] } },
+      ],
+    });
+
+    unmount();
+    const recipient = giftDefinitions[0]!;
+    const legacy = giftDefinitions[3]!;
+    render(
+      <ProductForm
+        data={{
+          ...data,
+          product: {
+            id: 'gift-product',
+            name: 'انگشتر نقره',
+            slug: 'silver-gift-ring',
+            kind: 'JEWELRY',
+            status: 'DRAFT',
+            purchaseMode: 'SIMPLE',
+            sizeMode: 'NONE',
+            sizeGroup: null,
+            shortDescription: null,
+            description: null,
+            salePriceToman: 1800000,
+            compareAtPriceToman: null,
+            seoTitle: null,
+            seoDescription: null,
+            seoCanonicalPath: null,
+            seoNoIndex: false,
+            seoOgMediaId: null,
+            seoOgMedia: null,
+            createdAt: '',
+            updatedAt: '',
+            brand: null,
+            country: null,
+            categories: [{ id: categoryId, name: 'انگشتر' }],
+            variants: [],
+            media: [],
+            attributes: [],
+            mediaCount: 0,
+          },
+        }}
+        mode="edit"
+        attributeDefinitions={giftDefinitions}
+        giftOptions={settings}
+        initialTypedAttributes={[
+          {
+            definition: recipient,
+            definitionVersion: 1,
+            revision: 1,
+            legacyValue: null,
+            value: { optionCodes: ['mother', 'hidden'] },
+          },
+          {
+            definition: legacy,
+            definitionVersion: 1,
+            revision: 1,
+            legacyValue: null,
+            value: { optionCodes: ['women'] },
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'مادر' })).toBeChecked();
+    expect(screen.getByText(/خارج از دسترس: گزینهٔ غیرفعال/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('اطلاعات قدیمی مخاطب محصول'));
+    expect(screen.getByRole('checkbox', { name: 'بانوان' })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'دوست' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره تغییرات' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const [path, second] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(path).toBe('/api/catalog/products/gift-product');
+    expect(second.method).toBe('PATCH');
+    const updates = JSON.parse(String(second.body)).typedAttributes;
+    expect(updates).toEqual([
+      {
+        code: 'gift-recipient',
+        definitionVersion: 1,
+        expectedRevision: 1,
+        value: { optionCodes: ['mother', 'hidden', 'friend'] },
+      },
+    ]);
+  }, 10000);
+
   it('requires the operator to classify a supplier draft before creating a product', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation';
 
 import { ProductForm } from '@/components/products/product-form';
-import { ProductTypedAttributes } from '@/components/catalog-attributes/product-typed-attributes';
 import { ProductMediaManager } from '@/components/products/product-media-manager';
 import { ProductMerchandisingForm } from '@/components/products/product-merchandising-form';
 import { ProductVariantManager } from '@/components/products/product-variant-manager';
@@ -10,10 +9,10 @@ import { requireAdminSession } from '@/lib/auth/session';
 import {
   loadAttributeDefinitions,
   loadProductForm,
+  loadProductGiftOptions,
   loadProductMerchandising,
   loadProductTypedAttributes,
 } from '@/lib/catalog/catalog-data';
-import { isGiftAttribute } from '@/lib/catalog/catalog-attribute-model';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 type EditProductPageProps = Readonly<{ params: Promise<{ productId: string }> }>;
@@ -26,16 +25,14 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
     permissions: ['catalog.write'],
     returnTo: `/products/${productId}/edit`,
   });
-  const [data, attributes, definitions, merchandising] = await Promise.all([
+  const [data, attributes, definitions, merchandising, gift] = await Promise.all([
     loadProductForm(productId),
     loadProductTypedAttributes(productId, true),
     loadAttributeDefinitions(),
     loadProductMerchandising(productId),
+    loadProductGiftOptions(),
   ]);
   if (!data?.product) notFound();
-  const giftAttributes = (attributes.data ?? []).filter(({ definition }) =>
-    isGiftAttribute(definition.code),
-  );
 
   return (
     <main className="admin-container py-6 sm:py-8 lg:py-10">
@@ -59,6 +56,7 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
         mode="edit"
         attributeDefinitions={definitions.data ?? []}
         initialTypedAttributes={attributes.data ?? []}
+        giftOptions={gift.data}
         attributesFailed={definitions.failed || attributes.failed}
       />
       <ProductMerchandisingForm
@@ -66,13 +64,6 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
         settings={merchandising.data}
         published={data.product.status === 'ACTIVE'}
       />
-      {giftAttributes.length > 0 ? (
-        <ProductTypedAttributes
-          productId={productId}
-          items={giftAttributes}
-          failed={attributes.failed}
-        />
-      ) : null}
     </main>
   );
 }
