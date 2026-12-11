@@ -75,7 +75,7 @@ export function AdminSidebarBrand({ onNavigate }: Readonly<{ onNavigate?: () => 
         <span lang="en" dir="ltr" className="grid gap-1">
           <span className="font-serif text-2xl leading-none text-white">Hamidian Gallery</span>
           <span className="text-[0.6rem] font-semibold tracking-[0.18em] text-amber-100">
-            SILVER JEWELRY &amp; WATCHES
+            SILVER JEWELRY
           </span>
         </span>
       </Link>

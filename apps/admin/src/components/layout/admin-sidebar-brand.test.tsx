@@ -9,6 +9,7 @@ it('updates the Persian date, time and occasion at midnight in Tehran', () => {
   vi.useFakeTimers({ now: new Date('2026-12-20T20:29:59Z') });
 
   const { unmount } = render(<AdminSidebarBrand />);
+  expect(screen.getByText('SILVER JEWELRY')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'داشبورد مدیریت گالری حمیدیان' })).toHaveAttribute(
     'href',
     '/',

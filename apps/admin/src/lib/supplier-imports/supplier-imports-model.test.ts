@@ -16,30 +16,33 @@ import {
 
 describe('supplier imports model', () => {
   it.each([
-    ['bsj-silver', 'بی‌اس‌جی', 'BSJ'],
-    ['saatyek-watch', 'ساعت یک', 'SAATYEK'],
-  ])('marks the %s adapter as supported and parses the latest run', (adapterKey, name, code) => {
-    expect(
-      parseSupplierImportSources([
-        {
-          id: 'source-1',
-          name: 'سایت اصلی',
-          baseUrl:
-            adapterKey === 'saatyek-watch' ? 'https://saatyek.com/' : 'https://bsjsilver.com/',
-          hostname: adapterKey === 'saatyek-watch' ? 'saatyek.com' : 'bsjsilver.com',
-          adapterKey,
-          supplier: { name, code },
-          crawlRuns: [{ status: 'SUCCEEDED', createdAt: '2026-09-27T10:00:00.000Z' }],
-        },
-      ])?.[0],
-    ).toEqual(
-      expect.objectContaining({
-        supported: true,
-        supplierName: name,
-        lastRunStatus: 'SUCCEEDED',
-      }),
-    );
-  });
+    ['bsj-silver', 'بی‌اس‌جی', 'BSJ', true],
+    ['saatyek-watch', 'ساعت یک', 'SAATYEK', false],
+  ] as const)(
+    'checks %s availability and preserves its latest run',
+    (adapterKey, name, code, supported) => {
+      expect(
+        parseSupplierImportSources([
+          {
+            id: 'source-1',
+            name: 'سایت اصلی',
+            baseUrl:
+              adapterKey === 'saatyek-watch' ? 'https://saatyek.com/' : 'https://bsjsilver.com/',
+            hostname: adapterKey === 'saatyek-watch' ? 'saatyek.com' : 'bsjsilver.com',
+            adapterKey,
+            supplier: { name, code },
+            crawlRuns: [{ status: 'SUCCEEDED', createdAt: '2026-09-27T10:00:00.000Z' }],
+          },
+        ])?.[0],
+      ).toEqual(
+        expect.objectContaining({
+          supported,
+          supplierName: name,
+          lastRunStatus: 'SUCCEEDED',
+        }),
+      );
+    },
+  );
 
   it('keeps an unknown adapter out of crawl operations', () => {
     expect(

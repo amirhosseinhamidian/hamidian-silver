@@ -2,7 +2,6 @@ import { BadRequestException } from '@nestjs/common';
 
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
 import { BsjSilverCrawlerAdapter } from './adapters/bsj-silver-crawler.adapter';
-import { SaatYekCrawlerAdapter } from './adapters/saatyek-crawler.adapter';
 import { SupplierImportsService } from './supplier-imports.service';
 
 describe('SupplierImportsService', () => {
@@ -57,7 +56,6 @@ describe('SupplierImportsService', () => {
   const service = new SupplierImportsService(
     prisma as unknown as PrismaService,
     new BsjSilverCrawlerAdapter(),
-    new SaatYekCrawlerAdapter(),
   );
 
   beforeEach(() => {
@@ -624,12 +622,34 @@ describe('SupplierImportsService', () => {
     });
   });
 
-  it('fetches a SaatYek Store API listing directly without requiring an XSRF session', async () => {
+  it('rejects a retired SaatYek product before creating a crawl or fetching a page', async () => {
+    prisma.supplierSource.findFirst.mockResolvedValueOnce({
+      id: sourceId,
+      hostname: 'saatyek.com',
+      adapterKey: 'saatyek-watch',
+    });
+    const fetchSpy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('', { status: 404 }));
+
+    await expect(
+      service.crawlProduct({
+        supplierSourceId: sourceId,
+        targetUrl: 'https://saatyek.com/product/test-watch/',
+      }),
+    ).rejects.toThrow('does not have a supported crawler');
+    expect(prisma.supplierCrawlRun.create).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('blocks a stale SaatYek queue item before contacting the supplier', async () => {
     prisma.supplierCrawlRun.findFirst.mockResolvedValueOnce({ id: runId, startedAt: null });
     prisma.supplierCrawlRun.findUnique.mockResolvedValue({
       id: runId,
       status: 'RUNNING',
       targetUrl: 'https://saatyek.com/shop/',
+      retryCount: 0,
+      maxRetries: 0,
       currentPage: 1,
       pendingCategoryUrls: [],
       requestedLimit: 100,
@@ -660,10 +680,14 @@ describe('SupplierImportsService', () => {
 
     await service.processBulkQueue();
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.mock.calls[0]?.[0].toString()).toContain(
-      '/wp-json/wc/store/v1/products?page=1&per_page=50',
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prisma.supplierCrawlRun.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'FAILED',
+          errorMessage: expect.stringContaining('does not have a supported crawler'),
+        }),
+      }),
     );
-    expect(fetchSpy.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ method: 'GET' }));
   });
 });

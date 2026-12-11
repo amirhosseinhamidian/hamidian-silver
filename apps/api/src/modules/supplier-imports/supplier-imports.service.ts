@@ -17,7 +17,6 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { BsjSilverCrawlerAdapter } from './adapters/bsj-silver-crawler.adapter';
-import { SaatYekCrawlerAdapter } from './adapters/saatyek-crawler.adapter';
 import { ListSupplierImportDraftsQueryDto } from './dto/list-supplier-import-drafts-query.dto';
 import { ListSupplierCrawlRunsQueryDto } from './dto/list-supplier-crawl-runs-query.dto';
 import { ListSupplierSourceChangesQueryDto } from './dto/list-supplier-source-changes-query.dto';
@@ -88,11 +87,9 @@ export class SupplierImportsService {
   constructor(
     private readonly prisma: PrismaService,
     bsjSilverAdapter: BsjSilverCrawlerAdapter,
-    saatYekAdapter: SaatYekCrawlerAdapter,
   ) {
     this.adapters = new Map<string, SupplierCrawlerAdapter>([
       [bsjSilverAdapter.key, bsjSilverAdapter],
-      [saatYekAdapter.key, saatYekAdapter],
     ]);
   }
 
