@@ -13,6 +13,7 @@ import {
   ProductAttributeFields,
   type TypedFieldInput,
 } from '@/components/catalog-attributes/product-attribute-fields';
+import { ProductAttributeQuickInput } from '@/components/catalog-attributes/product-attribute-quick-input';
 import { ProductGiftFields } from '@/components/catalog-attributes/product-gift-fields';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
 import { Alert } from '@/components/ui/alert';
@@ -42,9 +43,11 @@ import type {
   VariantInventoryMode,
 } from '@/lib/catalog/catalog-model';
 import {
-  normalizeProductAttributeKey,
-  parseProductAttributesText,
-} from '@/lib/catalog/product-attributes';
+  previewProductAttributes,
+  type ProductAttributePreview,
+  type QuickAttributeVersion,
+} from '@/lib/catalog/product-attribute-preview';
+import { MAX_PRODUCT_TEXT_ATTRIBUTES } from '@/lib/catalog/product-attributes';
 import { toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
 import {
@@ -243,6 +246,9 @@ export function ProductForm({
   const storedTyped = new Map(initialTypedAttributes.map((item) => [item.definition.code, item]));
   const [typedInputs, setTypedInputs] = useState<Record<string, TypedFieldInput>>({});
   const [giftInputs, setGiftInputs] = useState<Record<string, readonly string[]>>({});
+  const [quickVersions, setQuickVersions] = useState<ReadonlyMap<string, QuickAttributeVersion>>(
+    () => new Map(),
+  );
   const [typedErrors, setTypedErrors] = useState<Record<string, string>>({});
   const [categoryChange, setCategoryChange] = useState<{
     memberships: string[];
@@ -326,7 +332,17 @@ export function ProductForm({
     setCategoryChange(null);
   }
 
+  function clearQuickVersion(code: string) {
+    setQuickVersions((current) => {
+      if (!current.has(code)) return current;
+      const next = new Map(current);
+      next.delete(code);
+      return next;
+    });
+  }
+
   function setTypedInput(code: string, input: TypedFieldInput) {
+    clearQuickVersion(code);
     setTypedInputs((current) => ({ ...current, [code]: input }));
     setTypedErrors((current) => ({ ...current, [code]: '' }));
   }
@@ -348,9 +364,6 @@ export function ProductForm({
   );
   const [attributes, setAttributes] = useState(initialAttributes);
   const [legacyOpen, setLegacyOpen] = useState(initialAttributes.length > 0);
-  const [attributeQuickInput, setAttributeQuickInput] = useState('');
-  const [attributeQuickMessage, setAttributeQuickMessage] = useState<string | null>(null);
-  const [attributeQuickError, setAttributeQuickError] = useState<string | null>(null);
 
   const [variants, setVariants] = useState<EditableProductVariant[]>(() => [
     createVariant(importDraft),
@@ -388,50 +401,61 @@ export function ProductForm({
     setProductImages(files);
   }
 
-  function addAttributesFromQuickInput() {
-    const parsed = parseProductAttributesText(attributeQuickInput);
-    if (!parsed.ok) {
-      setAttributeQuickMessage(null);
-      setAttributeQuickError(parsed.message);
-      return;
+  function previewQuickAttributes(text: string) {
+    return previewProductAttributes(text, {
+      definitions: attributeDefinitions,
+      applicable: applicableDefinitions,
+      gifts: giftFields,
+      stored: storedTyped,
+      typedInputs,
+      giftInputs,
+      appliedVersions: quickVersions,
+      textAttributes: attributes,
+    });
+  }
+
+  function applyQuickAttributes(rows: Extract<ProductAttributePreview, { ok: true }>['rows']) {
+    const nextTyped = { ...typedInputs };
+    const nextGift = { ...giftInputs };
+    const nextVersions = new Map(quickVersions);
+    const nextErrors = { ...typedErrors };
+    const nextText = [...attributes];
+    let textChanged = false;
+
+    for (const { key, value, change } of rows) {
+      if (!change) continue;
+      if (change.kind === 'text') {
+        const index = change.id
+          ? nextText.findIndex(({ id }) => id === change.id)
+          : nextText.findIndex((row) => !row.key.trim() && !row.value.trim());
+        const current = nextText[index];
+        const replacement = {
+          id: current?.id ?? createAttributeId(),
+          key: current?.key || key,
+          value,
+        };
+        if (index >= 0) nextText[index] = replacement;
+        else nextText.push(replacement);
+        textChanged = true;
+        continue;
+      }
+      const { code, version, revision, value: parsed } = change;
+      nextVersions.set(code, { version, revision });
+      if (change.kind === 'gift') nextGift[code] = giftValueCodes(parsed);
+      else {
+        nextTyped[code] = { text: attributeValueText(parsed) };
+        delete nextErrors[code];
+      }
     }
 
-    const retainedAttributes = attributes.filter(
-      (attribute) => attribute.key.trim() || attribute.value.trim(),
-    );
-    if (retainedAttributes.length + parsed.attributes.length > 30) {
-      setAttributeQuickMessage(null);
-      setAttributeQuickError(
-        `با احتساب ویژگی‌های فعلی، حداکثر ${toPersianDigits(30 - retainedAttributes.length)} ویژگی دیگر می‌توانید اضافه کنید.`,
-      );
-      return;
+    setTypedInputs(nextTyped);
+    setGiftInputs(nextGift);
+    setQuickVersions(nextVersions);
+    setTypedErrors(nextErrors);
+    if (textChanged) {
+      setAttributes(nextText);
+      setLegacyOpen(true);
     }
-
-    const existingKeys = new Set(
-      retainedAttributes
-        .map((attribute) => normalizeProductAttributeKey(attribute.key))
-        .filter(Boolean),
-    );
-    const duplicate = parsed.attributes.find((attribute) =>
-      existingKeys.has(normalizeProductAttributeKey(attribute.key)),
-    );
-    if (duplicate) {
-      setAttributeQuickMessage(null);
-      setAttributeQuickError(`کلید «${duplicate.key}» قبلاً در ویژگی‌های محصول وجود دارد.`);
-      return;
-    }
-
-    setAttributes([
-      ...retainedAttributes,
-      ...parsed.attributes.map((attribute) => ({
-        id: createAttributeId(),
-        key: attribute.key,
-        value: attribute.value,
-      })),
-    ]);
-    setAttributeQuickInput('');
-    setAttributeQuickError(null);
-    setAttributeQuickMessage(`${toPersianDigits(parsed.attributes.length)} ویژگی به فرم اضافه شد.`);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -517,6 +541,30 @@ export function ProductForm({
       return;
     }
 
+    const changedDefinition = applicableDefinitions.find(({ code, version }) => {
+      const expected = quickVersions.get(code);
+      return (
+        expected &&
+        (expected.version !== version ||
+          expected.revision !== (storedTyped.get(code)?.revision ?? 0))
+      );
+    });
+    if (changedDefinition) {
+      setError(
+        `تعریف یا مقدار «${changedDefinition.label}» تغییر کرده است. در ورود سریع دوباره پیش‌نمایش بگیرید و مقدار را بازبینی کنید.`,
+      );
+      return;
+    }
+    if (
+      !giftOptions &&
+      applicableDefinitions.some(({ code }) => isGiftAttribute(code) && quickVersions.has(code))
+    ) {
+      setError(
+        'گزینه‌های هدیه‌یاب تغییر کرده‌اند یا در دسترس نیستند. اطلاعات هدیه‌یاب را بازبینی کنید.',
+      );
+      return;
+    }
+
     const typedAttributes: FormTypedAttribute[] = [];
     const fieldErrors: Record<string, string> = {};
     for (const definition of applicableManualDefinitions) {
@@ -556,9 +604,16 @@ export function ProductForm({
         const saved = storedTyped.get(code);
         const previous = storedGift(code);
         const selected = giftCodesForSave(field, input, previous);
+        if (quickVersions.has(code) && selected.length !== input.length) {
+          setError(
+            `گزینه‌های «${field.definition.label}» تغییر کرده‌اند. مقدار را دوباره پیش‌نمایش بگیرید یا در فرم اصلاح کنید.`,
+          );
+          return;
+        }
         if (
           selected.length === previous.length &&
-          selected.every((option) => previous.includes(option))
+          selected.every((option) => previous.includes(option)) &&
+          (!selected.length || !quickVersions.has(code) || saved?.definitionVersion === version)
         )
           continue;
         const change = { code, definitionVersion: version, expectedRevision: saved?.revision ?? 0 };
@@ -1178,7 +1233,7 @@ export function ProductForm({
             type="button"
             variant="outline"
             size="sm"
-            disabled={pending || attributes.length >= 30}
+            disabled={pending || attributes.length >= MAX_PRODUCT_TEXT_ATTRIBUTES}
             onClick={() => {
               setLegacyOpen(true);
               setAttributes((current) => [
@@ -1191,6 +1246,13 @@ export function ProductForm({
           </Button>
         }
       >
+        {!attributesFailed ? (
+          <ProductAttributeQuickInput
+            disabled={pending || Boolean(categoryChange)}
+            preview={previewQuickAttributes}
+            onApply={applyQuickAttributes}
+          />
+        ) : null}
         {attributesFailed ? (
           <Alert tone="danger">دریافت ویژگی‌های کاتالوگ انجام نشد. صفحه را تازه کنید.</Alert>
         ) : (
@@ -1210,61 +1272,16 @@ export function ProductForm({
             settings={giftOptions}
             selections={giftSelections}
             disabled={pending}
-            onChange={(code, selection) =>
-              setGiftInputs((current) => ({ ...current, [code]: selection }))
-            }
+            onChange={(code, selection) => {
+              clearQuickVersion(code);
+              setGiftInputs((current) => ({ ...current, [code]: selection }));
+            }}
           />
         ) : null}
         <details open={legacyOpen} onToggle={(event) => setLegacyOpen(event.currentTarget.open)}>
           <summary className="my-3 cursor-pointer text-sm font-semibold">
             مشخصات متنی و تاریخی
           </summary>
-          <div className="mb-5 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] p-4">
-            <FormField
-              id="product-attributes-quick-input"
-              label="افزودن سریع ویژگی‌ها"
-              hint="هر ویژگی را در یک خط با قالب «کلید: مقدار» وارد کنید؛ ردیف‌های لازم به‌صورت خودکار ساخته می‌شوند."
-            >
-              {(props) => (
-                <Textarea
-                  {...props}
-                  rows={4}
-                  className="min-h-24 bg-[var(--admin-color-surface)]"
-                  value={attributeQuickInput}
-                  placeholder={'جنس نقره: نقره ۹۲۵\nنوع آبکاری: رودیوم\nنحوه نگهداری: دور از رطوبت'}
-                  disabled={pending}
-                  invalid={Boolean(attributeQuickError)}
-                  onChange={(event) => {
-                    setAttributeQuickInput(event.currentTarget.value);
-                    setAttributeQuickError(null);
-                    setAttributeQuickMessage(null);
-                  }}
-                />
-              )}
-            </FormField>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={pending || !attributeQuickInput.trim()}
-                onClick={addAttributesFromQuickInput}
-              >
-                تبدیل متن به ویژگی‌ها
-              </Button>
-              {attributeQuickError ? (
-                <p role="alert" className="text-xs text-[var(--admin-color-danger)]">
-                  {attributeQuickError}
-                </p>
-              ) : null}
-              {attributeQuickMessage ? (
-                <p role="status" className="text-xs text-[var(--admin-color-success)]">
-                  {attributeQuickMessage}
-                </p>
-              ) : null}
-            </div>
-          </div>
-
           {attributes.length > 0 ? (
             <div className="space-y-3">
               {attributes.map((attribute, index) => (

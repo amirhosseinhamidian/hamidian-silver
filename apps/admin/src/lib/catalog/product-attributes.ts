@@ -1,66 +1,51 @@
-export type ParsedProductAttribute = Readonly<{
+import { normalizeAttributeAlias } from '@/lib/catalog/catalog-attribute-model';
+import { toAsciiDigits } from '@/lib/presentation/formatters';
+
+export const MAX_PRODUCT_TEXT_ATTRIBUTES = 30;
+
+const MAX_QUICK_INPUT_LENGTH = 24_000;
+const MAX_QUICK_INPUT_ROWS = 100;
+
+export type ProductAttributeLine = Readonly<{
+  line: number;
   key: string;
   value: string;
+  error?: string;
 }>;
 
 export type ProductAttributeParseResult =
-  | Readonly<{ ok: true; attributes: readonly ParsedProductAttribute[] }>
+  | Readonly<{ ok: true; rows: readonly ProductAttributeLine[] }>
   | Readonly<{ ok: false; message: string }>;
 
-const MAX_ATTRIBUTES = 30;
-const MAX_KEY_LENGTH = 100;
-const MAX_VALUE_LENGTH = 500;
-const persianNumber = new Intl.NumberFormat('fa-IR');
-
 export function normalizeProductAttributeKey(value: string): string {
-  return value.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('fa-IR');
+  return toAsciiDigits(normalizeAttributeAlias(value));
 }
 
 export function parseProductAttributesText(input: string): ProductAttributeParseResult {
-  const lines = input
-    .split(/\r?\n/u)
-    .map((value, index) => ({ value: value.trim(), number: index + 1 }))
-    .filter(({ value }) => value.length > 0);
-
-  if (lines.length === 0) {
-    return { ok: false, message: 'حداقل یک ویژگی با قالب «کلید: مقدار» وارد کنید.' };
-  }
-  if (lines.length > MAX_ATTRIBUTES) {
-    return { ok: false, message: 'در هر بار حداکثر ۳۰ ویژگی قابل تبدیل است.' };
+  if (input.length > MAX_QUICK_INPUT_LENGTH) {
+    return { ok: false, message: 'متن ورود سریع حداکثر ۲۴ هزار نویسه می‌پذیرد.' };
   }
 
-  const attributes: ParsedProductAttribute[] = [];
-  const keys = new Set<string>();
-
-  for (const line of lines) {
-    const separatorIndex = line.value.search(/[:：]/u);
-    const key = separatorIndex < 0 ? '' : line.value.slice(0, separatorIndex).trim();
-    const value = separatorIndex < 0 ? '' : line.value.slice(separatorIndex + 1).trim();
-    const lineNumber = persianNumber.format(line.number);
-
-    if (!key || !value) {
-      return {
-        ok: false,
-        message: `خط ${lineNumber} باید با قالب «کلید: مقدار» و هر دو بخش کامل باشد.`,
-      };
+  const rows: ProductAttributeLine[] = [];
+  for (const [index, raw] of input.split(/\r\n|[\r\n\u2028\u2029]/u).entries()) {
+    const text = raw.trim();
+    if (!text) continue;
+    if (rows.length === MAX_QUICK_INPUT_ROWS) {
+      return { ok: false, message: 'در هر بار حداکثر ۱۰۰ سطر قابل بررسی است.' };
     }
-    if (key.length > MAX_KEY_LENGTH || value.length > MAX_VALUE_LENGTH) {
-      return {
-        ok: false,
-        message: `خط ${lineNumber} از محدودیت ۱۰۰ نویسه برای کلید یا ۵۰۰ نویسه برای مقدار بیشتر است.`,
-      };
+    const separator = text.search(/[:：]/u);
+    const key = (separator < 0 ? text : text.slice(0, separator)).trim().replace(/\s+/gu, ' ');
+    const value = separator < 0 ? '' : text.slice(separator + 1).trim();
+    let error: string | undefined;
+    if (separator < 0 || !key) error = 'سطر باید با قالب «کلید: مقدار» نوشته شود.';
+    else if (!value) error = 'مقدار خالی است. مقدار فعلی حفظ می‌شود.';
+    else if (key.length > 100 || value.length > 500) {
+      error = 'حداکثر ۱۰۰ نویسه برای کلید و ۵۰۰ نویسه برای مقدار مجاز است.';
     }
-
-    const normalizedKey = normalizeProductAttributeKey(key);
-    if (keys.has(normalizedKey)) {
-      return {
-        ok: false,
-        message: `کلید «${key}» در متن ورودی تکرار شده است.`,
-      };
-    }
-    keys.add(normalizedKey);
-    attributes.push({ key: key.replace(/\s+/gu, ' '), value });
+    rows.push({ line: index + 1, key, value, error });
   }
 
-  return { ok: true, attributes };
+  return rows.length
+    ? { ok: true, rows }
+    : { ok: false, message: 'حداقل یک ویژگی با قالب «کلید: مقدار» وارد کنید.' };
 }

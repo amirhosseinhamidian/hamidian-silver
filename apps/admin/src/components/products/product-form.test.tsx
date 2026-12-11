@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductForm } from '@/components/products/product-form';
@@ -701,27 +701,151 @@ describe('ProductForm', () => {
     ]);
   });
 
-  it('converts key-value lines into populated attribute rows', () => {
-    render(<ProductForm data={data} mode="create" />);
-
+  it('previews partial changes, applies confirmed values once and submits through the shared product form', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 'quick-product' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const recipient: AttributeDefinition = {
+      ...fineness,
+      code: 'gift-recipient',
+      label: 'گیرنده هدیه',
+      kind: 'MULTI_SELECT',
+      unit: 'NONE',
+      isRequired: false,
+      legacyTextKeys: [],
+      options: [
+        { code: 'mother', label: 'مادر' },
+        { code: 'friend', label: 'دوست' },
+      ],
+    };
+    render(
+      <ProductForm
+        data={data}
+        mode="create"
+        attributeDefinitions={[fineness, recipient]}
+        giftOptions={{
+          enabled: true,
+          options: {
+            recipient: [
+              { value: 'recipient:mother', label: 'مادر' },
+              { value: 'recipient:friend', label: 'دوست' },
+            ],
+            occasion: [],
+            style: [],
+          },
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'انگشتر' }));
+    fireEvent.change(screen.getByLabelText(/عیار نقره/), { target: { value: '۹۵۰' } });
     fireEvent.click(screen.getByRole('button', { name: 'افزودن ویژگی متنی' }));
-    fireEvent.change(screen.getByLabelText('افزودن سریع ویژگی‌ها'), {
+    fireEvent.change(screen.getByLabelText(/کلید ویژگی ۱/), { target: { value: 'کیفیت ساخت' } });
+    fireEvent.change(screen.getByLabelText(/مقدار ویژگی ۱/), { target: { value: 'دست‌ساز' } });
+    fireEvent.click(screen.getByText('ورود سریع ویژگی‌ها'));
+    const input = screen.getByLabelText('متن ویژگی‌ها');
+    fireEvent.change(input, {
       target: {
-        value: 'جنس نقره: نقره ۹۲۵\nنوع آبکاری: رودیوم\nنحوه نگهداری: دور از رطوبت',
+        value:
+          'عيار نقره： ٩۲5 در هزار\nگیرنده هدیه: دوست؛ مادر\nنحوه نگهداری: دور از رطوبت\nنوشته نامعتبر\nکیفیت ساخت:',
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'تبدیل متن به ویژگی‌ها' }));
+    const preview = screen.getByRole('button', { name: 'پیش‌نمایش تغییرات ویژگی‌ها' });
+    fireEvent.click(preview);
+    const result = () => within(screen.getByRole('region', { name: /پیش‌نمایش ۵ سطر/ }));
+    expect(result().getByText(/سطر ۱.*جایگزینی/)).toBeInTheDocument();
+    expect(result().getByText(/سطر ۳.*ناشناخته/)).toBeInTheDocument();
+    expect(result().getByText(/سطر ۴.*ناسازگار/)).toBeInTheDocument();
+    expect(result().getByText(/سطر ۵.*ناسازگار/)).toBeInTheDocument();
+    expect(result().getByRole('checkbox', { name: 'تأیید جایگزینی' })).not.toBeChecked();
+    expect(result().getByRole('checkbox', { name: 'ثبت به‌عنوان مشخصات متنی' })).not.toBeChecked();
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('۹۵۰');
+    expect(screen.getByRole('checkbox', { name: 'مادر' })).not.toBeChecked();
+    expect(fetchMock).not.toHaveBeenCalled();
 
-    expect(screen.getAllByLabelText(/کلید ویژگی/)).toHaveLength(3);
-    expect(screen.getByLabelText(/کلید ویژگی ۱/)).toHaveValue('جنس نقره');
-    expect(screen.getByLabelText(/مقدار ویژگی ۱/)).toHaveValue('نقره ۹۲۵');
-    expect(screen.getByLabelText(/کلید ویژگی ۲/)).toHaveValue('نوع آبکاری');
-    expect(screen.getByLabelText(/مقدار ویژگی ۲/)).toHaveValue('رودیوم');
-    expect(screen.getByLabelText(/کلید ویژگی ۳/)).toHaveValue('نحوه نگهداری');
-    expect(screen.getByLabelText(/مقدار ویژگی ۳/)).toHaveValue('دور از رطوبت');
-    expect(screen.getByText('۳ ویژگی به فرم اضافه شد.')).toBeInTheDocument();
-    expect(screen.getByLabelText('افزودن سریع ویژگی‌ها')).toHaveValue('');
-  });
+    fireEvent.click(result().getByRole('checkbox', { name: 'تأیید جایگزینی' }));
+    fireEvent.click(result().getByRole('checkbox', { name: 'ثبت به‌عنوان مشخصات متنی' }));
+    fireEvent.click(result().getByRole('button', { name: /اعمال موارد انتخاب‌شده به فرم/ }));
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('925');
+    expect(screen.getByRole('checkbox', { name: 'مادر' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'دوست' })).toBeChecked();
+    expect(screen.getByLabelText(/مقدار ویژگی ۱/)).toHaveValue('دست‌ساز');
+    expect(screen.getByLabelText(/مقدار ویژگی ۲/)).toHaveValue('دور از رطوبت');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(preview);
+    expect(result().getAllByText(/بدون تغییر/)).toHaveLength(3);
+    expect(result().getByRole('button', { name: /اعمال موارد انتخاب‌شده به فرم/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'quick-ring' } });
+    fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'QUICK-001' } });
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const payload = JSON.parse(String(init.body));
+    expect(payload.attributes).toEqual([
+      { key: 'کیفیت ساخت', value: 'دست‌ساز', sortOrder: 1 },
+      { key: 'نحوه نگهداری', value: 'دور از رطوبت', sortOrder: 2 },
+    ]);
+    expect(payload.typedAttributes).toEqual([
+      {
+        code: fineness.code,
+        definitionVersion: 1,
+        expectedRevision: 0,
+        value: { number: 925, unit: 'PER_MILLE' },
+      },
+      {
+        code: recipient.code,
+        definitionVersion: 1,
+        expectedRevision: 0,
+        value: { optionCodes: ['friend', 'mother'] },
+      },
+    ]);
+  }, 10000);
+
+  it('invalidates outdated preview and blocks saving an applied value until the new version is reviewed', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const form = (version: number) => (
+      <ProductForm data={data} mode="create" attributeDefinitions={[{ ...fineness, version }]} />
+    );
+    const { rerender } = render(form(1));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'انگشتر' }));
+    fireEvent.click(screen.getByText('ورود سریع ویژگی‌ها'));
+    fireEvent.change(screen.getByLabelText('متن ویژگی‌ها'), {
+      target: { value: 'عیار نقره: ۹۲۵' },
+    });
+    const preview = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'پیش‌نمایش تغییرات ویژگی‌ها' }));
+    const apply = () =>
+      fireEvent.click(screen.getByRole('button', { name: /اعمال موارد انتخاب‌شده به فرم/ }));
+    preview();
+    rerender(form(2));
+    apply();
+    expect(screen.getByText(/تعریف‌ها تغییر کرده‌اند/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('');
+
+    preview();
+    apply();
+    rerender(form(3));
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'quick-ring' } });
+    fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'QUICK-001' } });
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    expect(screen.getByText(/تعریف یا مقدار «عیار نقره» تغییر کرده است/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    preview();
+    expect(screen.getByRole('checkbox', { name: 'تأیید جایگزینی' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'تأیید جایگزینی' }));
+    apply();
+    expect(screen.getByText('۱ تغییر در فرم اعمال شد.')).toBeInTheDocument();
+  }, 10000);
 
   it('rejects product short descriptions longer than seven words', () => {
     const fetchMock = vi.fn();
