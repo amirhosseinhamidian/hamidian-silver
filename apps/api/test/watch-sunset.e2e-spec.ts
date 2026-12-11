@@ -4,17 +4,12 @@ import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import type { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { BsjSilverCrawlerAdapter } from '../src/modules/supplier-imports/adapters/bsj-silver-crawler.adapter';
-import { SaatYekCrawlerAdapter } from '../src/modules/supplier-imports/adapters/saatyek-crawler.adapter';
 import { SupplierImportsService } from '../src/modules/supplier-imports/supplier-imports.service';
 
 it('blocks retired catalog inputs and preserves supplier history and an eligible BSJ import', async () => {
   const db = new PrismaService(new ConfigService());
   const catalog = new CatalogService(db, {} as PublicMediaUrlService);
-  const imports = new SupplierImportsService(
-    db,
-    new BsjSilverCrawlerAdapter(),
-    new SaatYekCrawlerAdapter(),
-  );
+  const imports = new SupplierImportsService(db, new BsjSilverCrawlerAdapter());
   const key = randomUUID();
   const supplierIds: string[] = [];
   const draftIds: string[] = [];

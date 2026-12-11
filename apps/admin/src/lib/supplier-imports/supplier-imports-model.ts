@@ -177,7 +177,7 @@ const RUN_STATUSES = new Set<AdminSupplierCrawlRunStatus>([
   'FAILED',
   'CANCELLED',
 ]);
-const SUPPORTED_CRAWLER_ADAPTERS = new Set(['bsj-silver', 'saatyek-watch']);
+const SUPPORTED_CRAWLER_ADAPTERS = new Set(['bsj-silver']);
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
