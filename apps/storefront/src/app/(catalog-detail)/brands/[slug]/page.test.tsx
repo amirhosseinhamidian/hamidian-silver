@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import BrandPage from '@/app/(shop)/brands/[slug]/page';
+import BrandPage from './page';
 
 const catalogMocks = vi.hoisted(() => ({
   getPublicCatalogBrands: vi.fn(),

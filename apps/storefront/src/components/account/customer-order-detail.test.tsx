@@ -127,6 +127,27 @@ describe('CustomerOrderDetailView', () => {
             returnableQuantity: 2,
             createdAt: '2026-09-05T12:00:00.000Z',
           },
+          {
+            id: 'item-2',
+            variantId: 'variant-2',
+            quantity: 1,
+            productNameSnapshot: 'ساعت قدیمی',
+            productSlug: '',
+            primaryMedia: {
+              url: 'https://media.example/watch.webp',
+              mimeType: 'image/webp',
+              altText: 'ساعت قدیمی',
+              width: 800,
+              height: 800,
+            },
+            fallbackSrc: null,
+            skuSnapshot: 'WATCH-22',
+            unitSalePriceToman: 1_200_000,
+            unitPlatingPriceToman: 0,
+            lineTotalToman: 1_200_000,
+            returnableQuantity: 1,
+            createdAt: '2026-09-05T12:00:00.000Z',
+          },
         ],
       }),
     );
@@ -143,6 +164,22 @@ describe('CustomerOrderDetailView', () => {
       'src',
       'https://media.example/ring.webp',
     );
+    expect(screen.getByRole('link', { name: 'انگشتر نقره مهتاب' })).toHaveAttribute(
+      'href',
+      '/products/silver-ring',
+    );
+    expect(screen.getByRole('link', { name: 'مشاهده انگشتر نقره مهتاب' })).toHaveAttribute(
+      'href',
+      '/products/silver-ring',
+    );
+    const watchImage = screen.getByRole('img', { name: 'ساعت قدیمی' });
+    expect(watchImage).toHaveAttribute('src', 'https://media.example/watch.webp');
+    expect(watchImage.closest('a')).toBeNull();
+    const watchName = screen.getByText('ساعت قدیمی');
+    expect(watchName.closest('a')).toBeNull();
+    const watchLine = within(watchName.closest('li')!);
+    expect(watchLine.getByText('کد کالا: WATCH-۲۲')).toBeInTheDocument();
+    expect(watchLine.getByText(formatTomanPrice(1_200_000))).toBeInTheDocument();
 
     const timeline = screen.getByRole('heading', { name: 'روند سفارش' }).closest('section');
     expect(timeline).not.toBeNull();

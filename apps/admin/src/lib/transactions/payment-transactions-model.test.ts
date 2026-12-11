@@ -85,4 +85,31 @@ describe('payment transactions model', () => {
       ),
     ).toBe(true);
   });
+
+  it('loads transaction history when it includes a card-to-card receipt awaiting review', () => {
+    const pendingReceipt = {
+      ...attempt,
+      id: 'attempt-2',
+      provider: 'card_to_card',
+      status: 'AWAITING_REVIEW',
+      authority: null,
+      providerReference: null,
+      verifiedAt: null,
+      payment: { ...attempt.payment, status: 'AWAITING_REVIEW', paidAt: null },
+    };
+    const parsed = parsePaymentAttemptPage({
+      items: [attempt, pendingReceipt],
+      page: 1,
+      pageSize: 100,
+      total: 2,
+      pageCount: 1,
+      summary: {
+        totalAmountToman: 2_500_000,
+        byStatus: { VERIFIED: 1, AWAITING_REVIEW: 1 },
+        byProvider: { zarinpal: 1, card_to_card: 1 },
+      },
+    });
+
+    expect(parsed?.items.map(({ status }) => status)).toEqual(['VERIFIED', 'AWAITING_REVIEW']);
+  });
 });

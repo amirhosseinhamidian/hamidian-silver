@@ -86,11 +86,11 @@ const history: AdminPaymentAttempt = {
   updatedAt: '2026-09-08T11:00:00.000Z',
 };
 
-function view(canWrite = true) {
+function view(canWrite = true, activeCandidate = candidate) {
   return (
     <PaymentRecoveryView
       summary={summary}
-      candidates={[candidate]}
+      candidates={[activeCandidate]}
       history={[history]}
       failed={false}
       canWrite={canWrite}
@@ -160,5 +160,37 @@ describe('PaymentRecoveryView', () => {
     expect(screen.queryByRole('button', { name: 'بازیابی هدایت' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'مختومه‌کردن' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'جزئیات' })).toHaveLength(1);
+  });
+
+  it('records provider expiry evidence without offering to restore an expired redirect', async () => {
+    const fetchMock = vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 200 }));
+    render(
+      view(true, {
+        ...candidate,
+        provider: 'irandargah',
+        status: 'REDIRECTED',
+        payment: {
+          ...candidate.payment,
+          status: 'CANCELLED',
+          order: { ...candidate.payment.order, status: 'EXPIRED' },
+        },
+      }),
+    );
+    expect(screen.queryByRole('button', { name: 'بازیابی هدایت' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'جزئیات' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'مختومه‌کردن' }));
+    expect(screen.getByText(/شناسه تراکنش و نتیجه استعلام/)).toBeInTheDocument();
+    const note = 'تراکنش ۱۲۳۴ در ایران‌درگاه منقضی شد و وجه وصول نشد.';
+    fireEvent.change(screen.getByLabelText(/یادداشت بررسی/), { target: { value: note } });
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید نهایی' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/payments/initiation-recovery/attempt-1/resolve',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ resolution: 'ABANDONED', note }),
+      }),
+    );
   });
 });

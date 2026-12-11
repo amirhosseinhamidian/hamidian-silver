@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/public/wishlist-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_reviewWishlist_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/public/search/facets": {
         parameters: {
             query?: never;
@@ -3198,6 +3214,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["OrdersController_estimate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/cart-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_reviewCart_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6681,6 +6713,19 @@ export interface components {
             name: string;
             slug: string;
         };
+        PublicWishlistReviewRequestDto: {
+            productIds: string[];
+        };
+        PublicWishlistProductDto: {
+            salePriceToman: number | null;
+            compareAtPriceToman: number | null;
+            id: string;
+            slug: string;
+            name: string;
+        };
+        PublicWishlistReviewDto: {
+            items: components["schemas"]["PublicWishlistProductDto"][];
+        };
         PublicCatalogFacetsQueryDto: {
             /** @description Use the checkout warehouse and published bundle components. */
             checkoutStockOnly?: boolean;
@@ -7036,6 +7081,8 @@ export interface components {
             sortOrder: number;
         };
         CreateProductDto: {
+            /** @enum {string} */
+            kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** Format: uuid */
             supplierImportDraftId?: string;
             name: string;
@@ -7088,6 +7135,8 @@ export interface components {
             components?: components["schemas"]["ProductVariantComponentInputDto"][];
         };
         UpdateProductDto: {
+            /** @enum {string} */
+            kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** @enum {string} */
             purchaseMode?: "SIMPLE" | "COMPOSITE";
             /** @enum {string|null} */
@@ -9172,6 +9221,23 @@ export interface components {
             shippingDiscountToman: number;
             walletAppliedToman: number;
             payableToman: number;
+        };
+        CartReviewItemDto: {
+            /** @enum {string|null} */
+            platingType: "GOLD" | "ROSE_GOLD" | "RHODIUM" | null;
+            unitCompareAtPriceToman: number | null;
+            variantId: string;
+            productSlug: string;
+            productName: string;
+            variantLabel: string;
+            unitSalePriceToman: number;
+            unitPlatingPriceToman: number;
+            platingLeadTimeDays: number;
+            quantity: number;
+            maxQuantity: number;
+        };
+        CartReviewDto: {
+            lines: (components["schemas"]["CartReviewItemDto"] | (never | null))[];
         };
         WalletPreviewDto: {
             /** @enum {string|null} */
@@ -12147,6 +12213,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicCatalogProductListDto"];
+                };
+            };
+        };
+    };
+    CatalogController_reviewWishlist_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicWishlistReviewRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicWishlistReviewDto"];
                 };
             };
         };
@@ -16856,6 +16945,29 @@ export interface operations {
             };
         };
     };
+    OrdersController_reviewCart_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionEstimateRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartReviewDto"];
+                };
+            };
+        };
+    };
     OrdersController_estimateWallet_v1: {
         parameters: {
             query?: never;
@@ -20122,6 +20234,7 @@ export interface operations {
     SupplierImportsController_listDrafts_v1: {
         parameters: {
             query: {
+                view?: "ACTIVE" | "HISTORY";
                 page: components["schemas"]["Object"];
                 pageSize: components["schemas"]["Object"];
                 status?: "PENDING_REVIEW" | "REVIEWED" | "REJECTED" | "IMPORTED";
@@ -20236,6 +20349,7 @@ export interface operations {
     SupplierImportsController_listSourceChanges_v1: {
         parameters: {
             query: {
+                view?: "ACTIVE" | "HISTORY";
                 page: components["schemas"]["Object"];
                 pageSize: components["schemas"]["Object"];
             };

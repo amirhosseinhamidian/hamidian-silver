@@ -133,6 +133,25 @@ describe('SupplierImportsService', () => {
     );
   });
 
+  it('drops the fetched product when the run stops before the draft transaction', async () => {
+    jest.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
+      prisma.supplierCrawlRun.updateMany.mockResolvedValueOnce({ count: 0 });
+      return new Response(
+        '<script type="application/ld+json">{"@type":"Product","name":"دستبند","sku":"10611820"}</script>',
+        { headers: { 'Content-Type': 'text/html' } },
+      );
+    });
+
+    await expect(
+      service.crawlProduct({
+        supplierSourceId: sourceId,
+        targetUrl: 'https://bsjsilver.com/product/10611820-item',
+      }),
+    ).rejects.toThrow('supplier crawl is no longer running');
+    expect(prisma.supplierProductImportDraft.upsert).not.toHaveBeenCalled();
+    expect(prisma.supplierProductSourceChange.create).not.toHaveBeenCalled();
+  });
+
   it('queues a category crawl with a large product limit', async () => {
     prisma.supplierSource.findFirst.mockResolvedValue({
       id: sourceId,
@@ -332,8 +351,37 @@ describe('SupplierImportsService', () => {
       totalPages: 3,
     });
     expect(prisma.supplierProductImportDraft.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ skip: 12, take: 12 }),
+      expect.objectContaining({
+        where: expect.objectContaining({
+          supplierSource: expect.objectContaining({ isActive: true, deletedAt: null }),
+        }),
+        skip: 12,
+        take: 12,
+      }),
     );
+  });
+
+  it('does not fetch draft images from an inactive supplier source', async () => {
+    prisma.supplierProductImportDraft.findUnique.mockResolvedValue({
+      title: 'Retired draft',
+      imageUrls: ['https://saatyek.com/image.jpg'],
+      supplierSource: {
+        id: sourceId,
+        hostname: 'saatyek.com',
+        adapterKey: 'saatyek-watch',
+        isActive: false,
+        deletedAt: new Date(),
+        supplier: { isActive: true, deletedAt: null },
+      },
+    });
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Uint8Array([0xff, 0xd8, 0xff]), {
+        headers: { 'content-type': 'image/jpeg' },
+      }),
+    );
+
+    await expect(service.downloadDraftImage(draft.id, 0)).rejects.toThrow('Active supplier source');
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('returns server-paginated unacknowledged source changes', async () => {
@@ -349,7 +397,10 @@ describe('SupplierImportsService', () => {
     });
     expect(prisma.supplierProductSourceChange.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { acknowledgedAt: null },
+        where: expect.objectContaining({
+          acknowledgedAt: null,
+          draft: { supplierSource: expect.objectContaining({ isActive: true, deletedAt: null }) },
+        }),
         skip: 20,
         take: 20,
       }),
@@ -427,7 +478,13 @@ describe('SupplierImportsService', () => {
       { id: categoryId, catalogCategoryId },
     );
     expect(prisma.supplierSourceCategory.update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: categoryId }, data: { catalogCategoryId } }),
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: categoryId,
+          supplierSource: expect.objectContaining({ isActive: true }),
+        }),
+        data: { catalogCategoryId },
+      }),
     );
   });
 
@@ -435,7 +492,12 @@ describe('SupplierImportsService', () => {
     await expect(service.retryRun(runId)).resolves.toEqual({ id: runId, status: 'QUEUED' });
     expect(prisma.supplierCrawlRun.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: runId, status: 'FAILED' },
+        where: expect.objectContaining({
+          id: runId,
+          status: 'FAILED',
+          archivedAt: null,
+          supplierSource: expect.objectContaining({ isActive: true }),
+        }),
         data: expect.objectContaining({ status: 'QUEUED', retryCount: 0 }),
       }),
     );
@@ -497,7 +559,11 @@ describe('SupplierImportsService', () => {
       }),
     );
     expect(prisma.supplierCrawlRun.updateMany).toHaveBeenCalledWith({
-      where: { id: runId, status: 'RUNNING' },
+      where: expect.objectContaining({
+        id: runId,
+        status: 'RUNNING',
+        supplierSource: expect.objectContaining({ isActive: true }),
+      }),
       data: expect.objectContaining({
         status: 'QUEUED',
         targetUrl: childUrl,
@@ -541,7 +607,11 @@ describe('SupplierImportsService', () => {
     await service.processBulkQueue();
 
     expect(prisma.supplierCrawlRun.updateMany).toHaveBeenCalledWith({
-      where: { id: runId, status: 'RUNNING' },
+      where: expect.objectContaining({
+        id: runId,
+        status: 'RUNNING',
+        supplierSource: expect.objectContaining({ isActive: true }),
+      }),
       data: expect.objectContaining({
         status: 'QUEUED',
         targetUrl: nextUrl,

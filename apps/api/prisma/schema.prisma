@@ -265,6 +265,13 @@ enum ProductStatus {
   ARCHIVED
 }
 
+enum ProductKind {
+  JEWELRY
+  ACCESSORY
+  OTHER
+  WATCH
+}
+
 enum ProductPurchaseMode {
   SIMPLE
   COMPOSITE
@@ -770,6 +777,7 @@ model Product {
   seoNoIndex       Boolean                @default(false)
   seoOgMediaId     String?               @db.Uuid
   status           ProductStatus         @default(DRAFT)
+  kind             ProductKind?
   purchaseMode     ProductPurchaseMode    @default(SIMPLE)
   sizeMode         SizeMode              @default(NONE)
   defaultPlatingType PlatingType?

@@ -13,11 +13,12 @@ export function useCheckoutWalletPreview(
   quoteRequest: string | null,
   estimateRequest: string | null,
   availableToman: number,
+  pricingKey?: string,
 ) {
   const [revision, setRevision] = useState(0);
   const body = quoteRequest ?? estimateRequest;
   const endpoint = quoteRequest ? '/api/checkout/price-quote' : '/api/cart/wallet-estimate';
-  const key = body ? JSON.stringify([endpoint, body, availableToman, revision]) : null;
+  const key = body ? JSON.stringify([endpoint, body, availableToman, pricingKey, revision]) : null;
   const [result, setResult] = useState<{ key: string; preview: WalletPreview | null }>();
 
   useEffect(() => {

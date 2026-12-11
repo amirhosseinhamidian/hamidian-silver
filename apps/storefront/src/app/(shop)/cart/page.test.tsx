@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CartPage from '@/app/(shop)/cart/page';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 
+vi.mock('@/lib/cart/use-cart-review', () => ({
+  useCartReview: () => ({ checking: false, unavailable: false, error: false, removed: 0 }),
+}));
+
 const { cartItem, removeItem } = vi.hoisted(() => ({
   cartItem: {
     key: 'variant-1:ROSE_GOLD',

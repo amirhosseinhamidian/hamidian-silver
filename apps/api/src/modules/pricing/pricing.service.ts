@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { isSaatYekSource } from '../supplier-imports/supplier-source-policy';
 import { CreateSupplierSourceDto } from './dto/create-supplier-source.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { SetProductSupplierDto } from './dto/set-product-supplier.dto';
@@ -218,6 +219,9 @@ export class PricingService {
     if (!name) throw new BadRequestException('Supplier source name is required.');
     const location = this.normalizeSupplierSourceUrl(dto.baseUrl);
     const adapterKey = dto.adapterKey?.trim() || null;
+    if (isSaatYekSource({ hostname: location.hostname, adapterKey })) {
+      throw new BadRequestException('ایجاد منبع ساعت یک مجاز نیست.');
+    }
     this.assertCrawlerConfiguration(dto.crawlerType, adapterKey);
 
     try {
@@ -248,6 +252,8 @@ export class PricingService {
       where: { id: sourceId, supplierId, deletedAt: null },
       select: {
         id: true,
+        hostname: true,
+        isActive: true,
         crawlerType: true,
         adapterKey: true,
         supplier: { select: { isActive: true, deletedAt: true } },
@@ -263,6 +269,17 @@ export class PricingService {
     const adapterKey = dto.adapterKey === null ? null : dto.adapterKey?.trim();
     const effectiveAdapterKey = adapterKey === undefined ? source.adapterKey : adapterKey || null;
     const effectiveCrawlerType = dto.crawlerType ?? source.crawlerType;
+    const effectiveHostname = location?.hostname ?? source.hostname;
+    const isExistingSaatYek = isSaatYekSource(source);
+    if (
+      isExistingSaatYek
+        ? (dto.isActive === true && !source.isActive) ||
+          effectiveHostname !== source.hostname ||
+          effectiveAdapterKey !== source.adapterKey
+        : isSaatYekSource({ hostname: effectiveHostname, adapterKey: effectiveAdapterKey })
+    ) {
+      throw new BadRequestException('فعال‌سازی یا تغییر هویت منبع ساعت یک مجاز نیست.');
+    }
     this.assertCrawlerConfiguration(effectiveCrawlerType, effectiveAdapterKey);
 
     try {

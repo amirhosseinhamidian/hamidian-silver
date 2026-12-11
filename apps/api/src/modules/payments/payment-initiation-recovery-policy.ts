@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import type { Prisma } from '../../generated/prisma/client';
+import { saatYekSourceIdentity } from '../supplier-imports/supplier-source-policy';
 import {
   PAYMENT_GATEWAY_CODES,
   isPaymentGatewayCode,
@@ -18,6 +19,39 @@ export function expiredWalletRedirect(now: Date): Prisma.PaymentAttemptWhereInpu
         status: 'PENDING_PAYMENT',
         walletAppliedToman: { gt: 0 },
         reservationExpiresAt: { lte: now },
+      },
+    },
+  };
+}
+
+export function expiredSaatYekIranDargahRedirect(now: Date): Prisma.PaymentAttemptWhereInput {
+  return {
+    provider: PAYMENT_GATEWAY_CODES.IRANDARGAH,
+    status: 'REDIRECTED',
+    authority: { not: null },
+    providerReference: null,
+    verifiedAt: null,
+    receiptData: null,
+    reconciliation: null,
+    initiationRecoveryResolution: null,
+    payment: {
+      status: 'CANCELLED',
+      order: {
+        status: 'EXPIRED',
+        walletAppliedToman: 0,
+        reservationExpiresAt: { lte: now },
+        items: {
+          some: {
+            variant: {
+              product: {
+                supplierImportDraft: {
+                  status: 'IMPORTED',
+                  supplierSource: saatYekSourceIdentity,
+                },
+              },
+            },
+          },
+        },
       },
     },
   };

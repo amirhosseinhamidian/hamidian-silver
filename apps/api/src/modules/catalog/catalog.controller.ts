@@ -51,6 +51,10 @@ import {
   PublicFacetedCatalogDto,
 } from './dto/public-catalog-facets.dto';
 import { PublicCatalogSuggestionsQueryDto } from './dto/public-catalog-suggestions-query.dto';
+import {
+  PublicWishlistReviewDto,
+  PublicWishlistReviewRequestDto,
+} from './dto/public-wishlist-review.dto';
 import { ReorderProductMediaDto } from './dto/reorder-product-media.dto';
 import {
   PublicCatalogBrandPageDto,
@@ -103,6 +107,15 @@ export class CatalogController {
   @ApiOkResponse({ type: PublicCatalogProductListDto })
   listPublicProducts(@Query() query: PublicCatalogQueryDto) {
     return this.catalogService.listPublicProducts(query);
+  }
+
+  @Post('public/wishlist-review')
+  @Public()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: PublicWishlistReviewDto })
+  reviewWishlist(@Body() dto: PublicWishlistReviewRequestDto): Promise<PublicWishlistReviewDto> {
+    return this.catalogService.reviewWishlist(dto.productIds);
   }
 
   @Public()

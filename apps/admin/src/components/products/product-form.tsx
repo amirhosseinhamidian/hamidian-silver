@@ -21,6 +21,7 @@ import { Select } from '@/components/ui/select';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
 import type { AttributeDefinition } from '@/lib/catalog/catalog-attribute-model';
 import type {
+  ProductKind,
   ProductPurchaseMode,
   ProductSizeMode,
   ProductStatus,
@@ -334,6 +335,15 @@ export function ProductForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    const kind = (formData.get('kind') || null) as ProductKind | null;
+    if (kind === 'WATCH' && (mode === 'create' || product?.kind !== kind)) {
+      setError('ساعت در کاتالوگ فروشگاه پذیرفته نمی‌شود.');
+      return;
+    }
+    if (mode === 'create' && !kind) {
+      setError('نوع کالا را مشخص کنید.');
+      return;
+    }
     const name = String(formData.get('name') ?? '').trim();
     const slug = String(formData.get('slug') ?? '').trim();
     const salePriceToman = optionalNumber(formData, 'salePriceToman');
@@ -398,6 +408,7 @@ export function ProductForm({
     const relatedProductIds = formData.getAll('relatedProductIds').map(String);
     const payload: Record<string, unknown> = {
       name,
+      ...(kind && kind !== product?.kind ? { kind } : {}),
       slug,
       shortDescription: shortDescription ?? null,
       description: description ?? null,
@@ -644,6 +655,28 @@ export function ProductForm({
 
       <Card title="اطلاعات اصلی" description="نام، آدرس و توضیحاتی که در کاتالوگ استفاده می‌شوند">
         <div className="grid gap-4 md:grid-cols-2">
+          <FormField
+            id="product-kind"
+            label="نوع کالا"
+            hint="آویز با طرح ساعت از نوع زیورآلات است. برای انتشار، نوع کالا باید مشخص باشد."
+            required={mode === 'create'}
+          >
+            {(props) => (
+              <Select
+                {...props}
+                name="kind"
+                defaultValue={product?.kind ?? ''}
+                placeholder="انتخاب نوع کالا"
+                required={mode === 'create'}
+                options={[
+                  { value: 'JEWELRY', label: 'زیورآلات' },
+                  { value: 'ACCESSORY', label: 'لوازم جانبی' },
+                  { value: 'OTHER', label: 'سایر کالاها' },
+                  { value: 'WATCH', label: 'ساعت' },
+                ]}
+              />
+            )}
+          </FormField>
           <FormField id="product-name" label="نام محصول" required>
             {(props) => (
               <Input

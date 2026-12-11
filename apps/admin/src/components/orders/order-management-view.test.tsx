@@ -133,6 +133,22 @@ describe('OrderManagementView', () => {
     expect(within(dialog).getByText('لطفاً پیش از تحویل تماس بگیرید.')).toBeInTheDocument();
   });
 
+  it('shows historical item data when the storefront product is unavailable', async () => {
+    const archivedProductOrder = {
+      ...order,
+      items: order.items.map((item) => ({ ...item, productSlug: null })),
+    };
+    render(<OrderManagementView orders={[archivedProductOrder]} failed={false} />);
+    const mobileCards = screen.getByRole('region', { name: 'کارت‌های سفارش' });
+    fireEvent.click(within(mobileCards).getByRole('button', { name: 'مشاهده جزئیات و عملیات' }));
+    const dialog = await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' });
+    expect(within(dialog).getByText('انگشتر آذر')).toBeInTheDocument();
+    expect(within(dialog).getByRole('img', { name: 'انگشتر آذر' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/RING-۵۲/)).toBeInTheDocument();
+    expect(within(dialog).getByText('۱٬۳۰۰٬۰۰۰ تومان')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('link', { name: 'مشاهده صفحه محصول' })).toBeNull();
+  });
+
   it('presents card-to-card review without an operational mismatch or cancellation action', async () => {
     const awaitingReviewOrder: AdminOrder = {
       ...order,

@@ -8,6 +8,8 @@ describe('StockNotificationsService', () => {
   const productId = '20000000-0000-4000-8000-000000000001';
   const variantId = '30000000-0000-4000-8000-000000000001';
   const prisma = {
+    $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
     product: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -17,7 +19,7 @@ describe('StockNotificationsService', () => {
     },
     stockNotificationSubscription: {
       findFirst: jest.fn(),
-      create: jest.fn(),
+      createMany: jest.fn(),
       groupBy: jest.fn(),
     },
   };
@@ -33,6 +35,8 @@ describe('StockNotificationsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.$transaction.mockImplementation((callback) => callback(prisma));
+    prisma.$queryRaw.mockResolvedValue([{ id: productId }]);
     prisma.product.findFirst.mockResolvedValue({
       id: productId,
       variants: [
@@ -43,7 +47,7 @@ describe('StockNotificationsService', () => {
       ],
     });
     prisma.stockNotificationSubscription.findFirst.mockResolvedValue(null);
-    prisma.stockNotificationSubscription.create.mockResolvedValue({});
+    prisma.stockNotificationSubscription.createMany.mockResolvedValue({});
   });
 
   it('creates a variant-specific subscription for an unavailable variant', async () => {
@@ -52,7 +56,8 @@ describe('StockNotificationsService', () => {
       target: 'VARIANT',
     });
 
-    expect(prisma.stockNotificationSubscription.create).toHaveBeenCalledWith({
+    expect(prisma.stockNotificationSubscription.createMany).toHaveBeenCalledWith({
+      skipDuplicates: true,
       data: expect.objectContaining({
         userId,
         productId,
@@ -85,7 +90,7 @@ describe('StockNotificationsService', () => {
       subscribed: true,
       target: 'PRODUCT',
     });
-    expect(prisma.stockNotificationSubscription.create).not.toHaveBeenCalled();
+    expect(prisma.stockNotificationSubscription.createMany).not.toHaveBeenCalled();
   });
 
   it('rejects a target that is already available', async () => {

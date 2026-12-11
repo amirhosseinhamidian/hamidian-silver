@@ -39,7 +39,7 @@ import { ShippingPricingService } from '../shipping/shipping-pricing.service';
 import { ShippingCarriersService } from '../shipping/shipping-carriers.service';
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import { CartRecoveryService } from './cart-recovery.service';
-import { loadRecoveryItems } from './cart-recovery-pricing';
+import { loadCartReviewItems, loadRecoveryItems } from './cart-recovery-pricing';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { allocateCheckoutDiscount } from '../wallet/wallet-checkout';
 import { quoteReferralCheckout } from '../referrals/referral-checkout';
@@ -103,6 +103,8 @@ function publicShippingMethodName(
 
 const ORDER_ITEM_PRODUCT_PRESENTATION_SELECT = {
   slug: true,
+  status: true,
+  deletedAt: true,
   media: {
     where: {
       media: {
@@ -388,6 +390,10 @@ type CustomerOrderListRecord = Prisma.OrderGetPayload<{
 
 type CustomerOrderDetailRecord = Prisma.OrderGetPayload<{
   select: typeof CUSTOMER_ORDER_DETAIL_SELECT;
+}>;
+
+type OrderItemProductPresentation = Prisma.ProductGetPayload<{
+  select: typeof ORDER_ITEM_PRODUCT_PRESENTATION_SELECT;
 }>;
 
 type AdminOrderListRecord = Prisma.OrderGetPayload<{
@@ -683,6 +689,13 @@ export class OrdersService {
       const promotion = await this.promotions?.apply(tx, lines, 0, new Date(), null);
       return this.promotionTotals(merchandiseTotalToman, platingTotalToman, 0, promotion);
     });
+  }
+
+  async reviewCart(items: CreateOrderItemDto[]) {
+    return this.prisma.$transaction(
+      async (transaction) => ({ lines: await loadCartReviewItems(transaction, items) }),
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   async estimateWallet(userId: string, items: CreateOrderItemDto[]) {
@@ -1179,25 +1192,11 @@ export class OrdersService {
                 : null,
           }
         : null,
-      items: items.map(({ variant, returnAllocatedQuantity, ...item }) => {
-        const product = variant?.product;
-        const primaryMedia = product?.media[0];
-
-        return {
-          ...item,
-          returnableQuantity: Math.max(0, item.quantity - returnAllocatedQuantity),
-          productSlug: product?.slug ?? '',
-          primaryMedia: primaryMedia
-            ? {
-                url: this.publicMediaUrl?.resolve(primaryMedia.media.storageKey) ?? null,
-                mimeType: primaryMedia.media.mimeType,
-                altText: primaryMedia.altText ?? primaryMedia.media.altText,
-                width: primaryMedia.media.width,
-                height: primaryMedia.media.height,
-              }
-            : null,
-        };
-      }),
+      items: items.map(({ variant, returnAllocatedQuantity, ...item }) => ({
+        ...item,
+        returnableQuantity: Math.max(0, item.quantity - returnAllocatedQuantity),
+        ...this.orderItemProductPresentation(variant?.product),
+      })),
       ...(statusHistory
         ? {
             cancellationReason,
@@ -1205,6 +1204,23 @@ export class OrdersService {
             statusHistory: statusHistory.map(({ reason: _reason, ...entry }) => entry),
           }
         : {}),
+    };
+  }
+
+  private orderItemProductPresentation(product: OrderItemProductPresentation | undefined) {
+    const primaryMedia = product?.media[0];
+    return {
+      productSlug:
+        product?.status === ProductStatus.ACTIVE && product.deletedAt === null ? product.slug : '',
+      primaryMedia: primaryMedia
+        ? {
+            url: this.publicMediaUrl?.resolve(primaryMedia.media.storageKey) ?? null,
+            mimeType: primaryMedia.media.mimeType,
+            altText: primaryMedia.altText ?? primaryMedia.media.altText,
+            width: primaryMedia.media.width,
+            height: primaryMedia.media.height,
+          }
+        : null,
     };
   }
 
@@ -1244,24 +1260,10 @@ export class OrdersService {
 
     return orders.map((order) => ({
       ...order,
-      items: order.items.map(({ variant, ...item }) => {
-        const product = variant.product;
-        const primaryMedia = product.media[0];
-
-        return {
-          ...item,
-          productSlug: product.slug,
-          primaryMedia: primaryMedia
-            ? {
-                url: this.publicMediaUrl?.resolve(primaryMedia.media.storageKey) ?? null,
-                mimeType: primaryMedia.media.mimeType,
-                altText: primaryMedia.altText ?? primaryMedia.media.altText,
-                width: primaryMedia.media.width,
-                height: primaryMedia.media.height,
-              }
-            : null,
-        };
-      }),
+      items: order.items.map(({ variant, ...item }) => ({
+        ...item,
+        ...this.orderItemProductPresentation(variant.product),
+      })),
     }));
   }
 
@@ -1746,7 +1748,7 @@ export class OrdersService {
     actorUserId: string,
   ): Promise<void> {
     const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items, {
-      requirePurchasableComponents: true,
+      requirePurchasable: true,
     });
 
     for (const [variantId, quantity] of quantitiesByVariant) {

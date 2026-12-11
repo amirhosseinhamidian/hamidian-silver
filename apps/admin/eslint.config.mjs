@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     '.next/**',
+    // Playwright uses a separate Next.js output directory.
     '.next-e2e/**',
     'out/**',
     'build/**',

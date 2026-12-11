@@ -8,6 +8,7 @@ import {
   paymentMethodLabel,
 } from '@/components/account/account-order-presentation';
 import { CustomerOrderItemDetails } from '@/components/account/customer-order-item-details';
+import { CustomerOrderProductLink } from '@/components/account/customer-order-product-link';
 import type { CustomerOrder } from '@/components/account/account-types';
 import { toPersianDigits } from '@/components/account/account-types';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
@@ -68,9 +69,9 @@ export function AccountOrdersPanel({ orders }: Readonly<{ orders: CustomerOrder[
               <ul className="divide-y divide-[var(--sf-color-border)] px-4">
                 {order.items.map((item) => (
                   <li key={item.id} className="flex gap-4 py-4">
-                    <Link
-                      href={item.productSlug ? `/products/${item.productSlug}` : '/products'}
-                      aria-label={`مشاهده ${toPersianDigits(item.productNameSnapshot)}`}
+                    <CustomerOrderProductLink
+                      slug={item.productSlug}
+                      ariaLabel={`مشاهده ${toPersianDigits(item.productNameSnapshot)}`}
                       className="size-20 shrink-0 overflow-hidden bg-[var(--sf-color-surface)] sm:size-24"
                     >
                       <CatalogMedia
@@ -79,14 +80,11 @@ export function AccountOrdersPanel({ orders }: Readonly<{ orders: CustomerOrder[
                         alt={toPersianDigits(item.productNameSnapshot)}
                         sizes="(min-width: 640px) 96px, 80px"
                       />
-                    </Link>
+                    </CustomerOrderProductLink>
                     <div className="min-w-0 flex-1 py-1">
-                      <Link
-                        href={item.productSlug ? `/products/${item.productSlug}` : '/products'}
-                        className="font-medium"
-                      >
+                      <CustomerOrderProductLink slug={item.productSlug} className="font-medium">
                         {toPersianDigits(item.productNameSnapshot)}
-                      </Link>
+                      </CustomerOrderProductLink>
                       <CustomerOrderItemDetails
                         item={item}
                         className="mt-2 text-xs leading-6 text-[var(--sf-color-muted)]"

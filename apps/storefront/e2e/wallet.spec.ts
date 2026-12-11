@@ -26,6 +26,7 @@ test('keeps the cart checkout action in view without covering wallet credit', as
   await page.addInitScript((cart) => {
     localStorage.setItem('hamidian-storefront-cart-v1', cart);
   }, serializeCart(items));
+  await page.route('**/api/cart/review', (route) => route.fulfill({ json: { lines: items } }));
   await page.route('**/api/wallet', (route) =>
     route.fulfill({
       json: { availableToman: 500_000, pendingToman: 0, reservedToman: 0 },

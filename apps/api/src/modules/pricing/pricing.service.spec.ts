@@ -187,6 +187,19 @@ describe('PricingService', () => {
     });
   });
 
+  it('rejects recreating the retired supplier under another hostname alias', async () => {
+    prisma.supplier.findFirst.mockResolvedValue({ id: supplierId, isActive: true });
+
+    await expect(
+      service.createSupplierSource(supplierId, {
+        name: 'Retired supplier',
+        baseUrl: 'https://shop.SaatYek.com./',
+        crawlerType: 'GENERIC_HTML',
+      } as Parameters<PricingService['createSupplierSource']>[1]),
+    ).rejects.toThrow('ساعت یک');
+    expect(prisma.supplierSource.create).not.toHaveBeenCalled();
+  });
+
   it('requires an adapter key for custom supplier crawlers', async () => {
     prisma.supplier.findFirst.mockResolvedValue({ id: supplierId, isActive: true });
 

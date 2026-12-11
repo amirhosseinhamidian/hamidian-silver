@@ -6,8 +6,8 @@ import { WishlistHeartIcon } from '@/components/wishlist/wishlist-heart-icon';
 import { useWishlist } from '@/lib/wishlist/wishlist-store';
 
 export function WishlistHeaderLink() {
-  const { items } = useWishlist();
-  const itemCount = items.length;
+  const { items, status } = useWishlist();
+  const itemCount = status === 'ready' ? items.length : 0;
   const badgeLabel = itemCount > 9 ? '+۹' : itemCount.toLocaleString('fa-IR');
 
   return (

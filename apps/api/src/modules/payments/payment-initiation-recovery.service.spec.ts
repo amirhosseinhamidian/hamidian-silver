@@ -5,7 +5,10 @@ import {
   PaymentInitiationRecoveryResolution,
   type ResolvePaymentInitiationRecoveryDto,
 } from './dto/resolve-payment-initiation-recovery.dto';
-import type { PaymentInitiationRecoveryPolicy } from './payment-initiation-recovery-policy';
+import {
+  expiredSaatYekIranDargahRedirect,
+  type PaymentInitiationRecoveryPolicy,
+} from './payment-initiation-recovery-policy';
 import { PaymentInitiationRecoveryService } from './payment-initiation-recovery.service';
 
 describe('PaymentInitiationRecoveryService', () => {
@@ -57,6 +60,7 @@ describe('PaymentInitiationRecoveryService', () => {
             },
           })
           .mockResolvedValueOnce(currentAttempt),
+        findFirst: jest.fn().mockResolvedValue(null),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUniqueOrThrow: jest.fn().mockResolvedValue({
           ...currentAttempt,
@@ -83,7 +87,7 @@ describe('PaymentInitiationRecoveryService', () => {
     return { service, prisma, transaction, recoveryPolicy };
   }
 
-  it('lists only aged created attempts as recovery candidates', async () => {
+  it('lists aged created attempts and eligible expired Saat Yek attempts', async () => {
     const { service, prisma } = harness();
 
     prisma.paymentAttempt.findMany.mockResolvedValue([]);
@@ -92,7 +96,7 @@ describe('PaymentInitiationRecoveryService', () => {
 
     expect(prisma.paymentAttempt.findMany).toHaveBeenCalledWith({
       where: {
-        status: PaymentAttemptStatus.CREATED,
+        OR: [{ status: PaymentAttemptStatus.CREATED }, expiredSaatYekIranDargahRedirect(now)],
         createdAt: {
           lte: new Date(now.getTime() - 2 * 60 * 1000),
         },
@@ -103,6 +107,53 @@ describe('PaymentInitiationRecoveryService', () => {
       },
       select: expect.any(Object),
     });
+  });
+
+  it('requires documented gateway expiry before resolving a scoped redirected attempt', async () => {
+    const base = attempt();
+    const { service, transaction } = harness(
+      attempt({
+        status: PaymentAttemptStatus.REDIRECTED,
+        provider: 'irandargah',
+        payment: {
+          ...base.payment,
+          status: PaymentStatus.CANCELLED,
+          order: { ...base.payment.order, status: OrderStatus.EXPIRED, walletAppliedToman: 0 },
+        },
+      }),
+    );
+    transaction.paymentAttempt.findFirst.mockResolvedValue({ id: attemptId });
+
+    await expect(
+      service.resolve(
+        attemptId,
+        actorUserId,
+        { resolution: PaymentInitiationRecoveryResolution.ABANDONED, note: '   ' },
+        now,
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.PAYMENT_FAILED });
+    expect(transaction.paymentAttempt.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('returns the original expiry audit record on retry', async () => {
+    const resolved = attempt({
+      status: PaymentAttemptStatus.FAILED,
+      failureCode: 'IRANDARGAH_EXPIRY_RECORDED',
+      initiationRecoveryResolution: 'GATEWAY_EXPIRED',
+      initiationRecoveryNote: 'نتیجه مستند درگاه',
+      initiationRecoveryResolvedByUserId: actorUserId,
+      initiationRecoveryResolvedAt: now,
+    });
+    const { service, transaction } = harness(resolved);
+    await expect(
+      service.resolve(
+        attemptId,
+        actorUserId,
+        { resolution: PaymentInitiationRecoveryResolution.ABANDONED, note: 'یادداشت تکرار' },
+        now,
+      ),
+    ).resolves.toBe(resolved);
+    expect(transaction.paymentAttempt.updateMany).not.toHaveBeenCalled();
   });
 
   it('abandons an aged unknown attempt with a CAS transition to FAILED', async () => {

@@ -116,8 +116,19 @@ test('keeps published out-of-stock products and clean collections discoverable',
   );
   expect(locations.every(({ search }) => search === '')).toBe(true);
   expect(locations.some(({ pathname }) => pathname === '/products/silver-ring')).toBe(false);
+  expect(locations.some(({ pathname }) => pathname.includes('retired-watch'))).toBe(false);
 
   const robots = await request.get('/robots.txt');
   expect(robots.status()).toBe(200);
   expect(await robots.text()).toContain(`Sitemap: ${sitemap.url()}`);
+});
+
+test('serves a legacy category redirect in one HTTP hop', async ({ request }) => {
+  const legacy = await request.get('/categories/rings-legacy', { maxRedirects: 0 });
+  expect(legacy.status()).toBe(308);
+  expect(legacy.headers()['location']).toBe('/categories/rings');
+
+  const destination = await request.get('/categories/rings', { maxRedirects: 0 });
+  expect(destination.status()).toBe(200);
+  expect(await destination.text()).toContain(`<link rel="canonical" href="${destination.url()}"`);
 });

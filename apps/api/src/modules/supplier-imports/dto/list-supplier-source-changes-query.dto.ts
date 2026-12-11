@@ -1,7 +1,11 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 export class ListSupplierSourceChangesQueryDto {
+  @IsOptional()
+  @IsIn(['ACTIVE', 'HISTORY'])
+  view?: 'ACTIVE' | 'HISTORY';
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

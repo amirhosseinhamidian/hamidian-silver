@@ -23,7 +23,7 @@ test('links counted subcategories, renders their breadcrumbs and follows a merge
         .locator('link[rel="canonical"]')
         .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
     )
-    .toContain('http://localhost:4310/categories/women-rings');
+    .toEqual(['http://localhost:4310/categories/women-rings']);
 
   const source = await request.get('/categories/women-rings', {
     headers: { 'user-agent': 'Twitterbot/1.0' },
