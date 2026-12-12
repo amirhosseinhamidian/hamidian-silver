@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { ADMIN_MEDIA_UPLOAD_LIMIT_BYTES, validateMediaUploadRequest } from './media-upload';
+import {
+  ADMIN_MEDIA_UPLOAD_LIMIT_BYTES,
+  validateMediaUploadRequest,
+  validateProductImageCount,
+} from './media-upload';
 
 function uploadRequest(formData: FormData, headers: HeadersInit = {}) {
   const requestHeaders = new Headers(headers);
@@ -15,6 +19,15 @@ function uploadRequest(formData: FormData, headers: HeadersInit = {}) {
 }
 
 describe('admin media upload boundary', () => {
+  it('rejects a product payload above the image limit at the BFF boundary', () => {
+    expect(
+      validateProductImageCount(JSON.stringify({ media: Array.from({ length: 12 }, () => ({})) })),
+    ).toBeNull();
+    expect(
+      validateProductImageCount(JSON.stringify({ media: Array.from({ length: 13 }, () => ({})) }))
+        ?.status,
+    ).toBe(400);
+  });
   it('accepts one supported image and safe metadata', async () => {
     const formData = new FormData();
     formData.set('file', new File([new Uint8Array([1, 2, 3])], 'ring.png', { type: 'image/png' }));

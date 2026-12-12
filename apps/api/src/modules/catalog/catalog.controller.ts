@@ -629,6 +629,31 @@ export class CatalogController {
     return this.catalogMediaService.uploadForProduct(productId, file, dto);
   }
 
+  @Post('products/:productId/media/:mediaId')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MEDIA_UPLOAD_LIMIT_BYTES, files: 1 } }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary' },
+        altText: { type: 'string', minLength: 1, maxLength: 255 },
+      },
+    },
+  })
+  replaceProductMedia(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @Param('mediaId', new ParseUUIDPipe({ version: '4' })) mediaId: string,
+    @UploadedFile() file: CatalogUploadFile | undefined,
+    @Body() dto: UploadMediaDto,
+  ) {
+    return this.catalogMediaService.replaceProductMedia(productId, mediaId, file, dto);
+  }
+
   @Get('products')
   @RequirePermissions(PERMISSION_CODES.CATALOG_READ)
   listProducts(@Query() query: AdminCatalogProductsQueryDto) {

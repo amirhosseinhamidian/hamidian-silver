@@ -108,7 +108,9 @@ describe('CatalogMediaService', () => {
       sizeBytes: 11,
     });
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: productId }]),
       productMedia: {
+        count: jest.fn().mockResolvedValue(0),
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({
           mediaId,

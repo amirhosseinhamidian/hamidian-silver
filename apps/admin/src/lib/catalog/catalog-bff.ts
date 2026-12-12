@@ -15,12 +15,15 @@ export async function forwardCatalogMutation(
   request: Request,
   apiPath: string,
   method: 'POST' | 'PATCH' | 'DELETE',
+  validateBody?: (body: string) => Response | null,
 ): Promise<Response> {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) return Response.json({ message: 'Authentication required.' }, { status: 401 });
 
   try {
     const body = method === 'DELETE' ? undefined : await request.text();
+    const invalid = body === undefined ? null : validateBody?.(body);
+    if (invalid) return invalid;
     const response = await requestAdminCatalog(apiPath, token, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },

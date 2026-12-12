@@ -1,7 +1,9 @@
 export const ADMIN_MEDIA_UPLOAD_LIMIT_BYTES = 10 * 1024 * 1024;
+export const ADMIN_PRODUCT_IMAGE_LIMIT = 12;
 const CAMPAIGN_GIF_LIMIT_BYTES = 4 * 1024 * 1024;
 const MULTIPART_OVERHEAD_LIMIT_BYTES = 64 * 1024;
-const ALLOWED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+export const ADMIN_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const;
+const ALLOWED_MEDIA_TYPES = new Set<string>(ADMIN_IMAGE_TYPES);
 const ALLOWED_FIELDS = new Set(['file', 'altText']);
 
 type ValidatedMediaUpload =
@@ -9,6 +11,18 @@ type ValidatedMediaUpload =
 
 function errorResponse(message: string, status: number): ValidatedMediaUpload {
   return { ok: false, response: Response.json({ message }, { status }) };
+}
+
+export function validateProductImageCount(body: string): Response | null {
+  try {
+    const data = JSON.parse(body) as { media?: unknown } | null;
+    if (Array.isArray(data?.media) && data.media.length > ADMIN_PRODUCT_IMAGE_LIMIT) {
+      return Response.json({ message: 'حداکثر ۱۲ تصویر برای هر محصول مجاز است.' }, { status: 400 });
+    }
+  } catch {
+    // Leave malformed JSON validation to the catalog API.
+  }
+  return null;
 }
 
 export async function validateMediaUploadRequest(

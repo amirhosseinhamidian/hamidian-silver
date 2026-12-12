@@ -510,7 +510,7 @@ describe('ProductForm', () => {
     });
   }, 10000);
 
-  it('uploads selected product images and includes them when creating the product', async () => {
+  it('retains the selection and reuses a completed upload when another image fails', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
@@ -518,6 +518,9 @@ describe('ProductForm', () => {
           status: 201,
           headers: { 'Content-Type': 'application/json' },
         }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ message: 'خطای بارگذاری تصویر کناری' }, { status: 400 }),
       )
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ id: '10000000-0000-4000-8000-000000000011' }), {
@@ -548,10 +551,18 @@ describe('ProductForm', () => {
     selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText('خطای بارگذاری تصویر کناری')).toBeVisible();
+    expect(screen.getByText('۲ از ۱۲ تصویر')).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/catalog/media');
     expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/catalog/media');
-    const [path, init] = fetchMock.mock.calls[2] as [string, RequestInit];
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/catalog/media');
+    expect((fetchMock.mock.calls[2]![1].body as FormData).get('file')).toMatchObject({
+      name: 'side.png',
+    });
+    const [path, init] = fetchMock.mock.calls[3] as [string, RequestInit];
     expect(path).toBe('/api/catalog/products');
     expect(JSON.parse(String(init.body))).toMatchObject({
       media: [

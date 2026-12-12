@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type ChangeEvent, type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 
 import {
   createSeoEditorValue,
@@ -20,6 +20,7 @@ import {
   ProductInitialStockFields,
 } from '@/components/products/product-initial-stock-fields';
 import { ProductPriceCalculator } from '@/components/products/product-price-calculator';
+import { ProductImageGallery } from '@/components/products/product-image-gallery';
 import { ProductPaste } from '@/components/products/product-paste';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
 import { VariantBatchControls } from '@/components/products/variant-batch-controls';
@@ -61,6 +62,15 @@ import {
   type QuickAttributeVersion,
 } from '@/lib/catalog/product-attribute-preview';
 import { MAX_PRODUCT_TEXT_ATTRIBUTES } from '@/lib/catalog/product-attributes';
+import {
+  draftProductImageFile,
+  localProductImage,
+  PRODUCT_IMAGE_LIMIT,
+  productImageError,
+  supplierProductImagePath,
+  uploadCatalogImage,
+  type DraftProductImage,
+} from '@/lib/catalog/product-image-selection';
 import {
   previewProductPaste,
   PRODUCT_KIND_OPTIONS,
@@ -121,15 +131,6 @@ type EditableProductVariant = Readonly<
   }
 >;
 
-const MAX_PRODUCT_IMAGES = 12;
-const MAX_PRODUCT_IMAGE_BYTES = 10 * 1024 * 1024;
-const ACCEPTED_PRODUCT_IMAGE_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/avif',
-]);
-
 function createAttributeId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `attribute-${Date.now()}-${Math.random()}`;
 }
@@ -160,27 +161,6 @@ function importedProductSlug(draft: AdminSupplierImportDraft): string {
     .replace(/^-+|-+$/g, '');
 }
 
-async function loadSupplierImage(draftId: string, imageIndex: number): Promise<File> {
-  const response = await fetch(
-    `/api/supplier-imports/drafts/${encodeURIComponent(draftId)}/images/${imageIndex}/download`,
-  );
-  if (!response.ok) throw new Error(apiError(await response.json().catch(() => null)));
-  const blob = await response.blob();
-  if (!ACCEPTED_PRODUCT_IMAGE_TYPES.has(blob.type) || blob.size > MAX_PRODUCT_IMAGE_BYTES) {
-    throw new Error('یکی از تصاویر تأمین‌کننده فرمت معتبر ندارد یا بزرگ‌تر از ۱۰ مگابایت است.');
-  }
-  const extension =
-    (
-      {
-        'image/jpeg': 'jpg',
-        'image/png': 'png',
-        'image/webp': 'webp',
-        'image/avif': 'avif',
-      } as Record<string, string>
-    )[blob.type] ?? 'jpg';
-  return new File([blob], `supplier-image-${imageIndex + 1}.${extension}`, { type: blob.type });
-}
-
 function optionalText(formData: FormData, name: string): string | undefined {
   const value = String(formData.get(name) ?? '').trim();
   return value || undefined;
@@ -201,34 +181,6 @@ function apiError(payload: unknown): string {
   return 'ذخیره محصول انجام نشد. اطلاعات را بررسی و دوباره تلاش کنید.';
 }
 
-async function uploadProductImages(files: readonly File[], altText: string) {
-  const uploaded: Array<{
-    mediaId: string;
-    sortOrder: number;
-    isPrimary: boolean;
-    altText: string;
-  }> = [];
-
-  for (const [index, file] of files.entries()) {
-    const body = new FormData();
-    body.set('file', file);
-    body.set('altText', altText);
-    const response = await fetch('/api/catalog/media', { method: 'POST', body });
-    const payload = (await response.json().catch(() => null)) as unknown;
-    if (!response.ok) throw new Error(apiError(payload));
-    const mediaId =
-      typeof payload === 'object' &&
-      payload !== null &&
-      typeof (payload as { id?: unknown }).id === 'string'
-        ? (payload as { id: string }).id
-        : null;
-    if (!mediaId) throw new Error('شناسه تصویر بارگذاری‌شده دریافت نشد. دوباره تلاش کنید.');
-    uploaded.push({ mediaId, sortOrder: index, isPrimary: index === 0, altText });
-  }
-
-  return uploaded;
-}
-
 export function ProductForm({
   data,
   mode,
@@ -240,7 +192,6 @@ export function ProductForm({
   initialStockWarehouses,
 }: ProductFormProps) {
   const router = useRouter();
-  const productImagesInputId = useId();
   const initialVariantId = useId();
   const product = data.product;
   const activeWarehouses = initialStockWarehouses?.filter(({ isActive }) => isActive) ?? [];
@@ -582,13 +533,19 @@ export function ProductForm({
     );
   }
 
-  const [productImages, setProductImages] = useState<readonly File[]>([]);
-  const [supplierImages, setSupplierImages] = useState(() =>
-    (importDraft?.imageUrls ?? []).slice(0, MAX_PRODUCT_IMAGES).map((url, index) => ({
-      index,
-      url,
-    })),
+  const [images, setImages] = useState<readonly DraftProductImage[]>(() =>
+    importDraft
+      ? importDraft.imageUrls.slice(0, PRODUCT_IMAGE_LIMIT).map((url, index) => ({
+          id: `supplier-${index}`,
+          kind: 'supplier',
+          url,
+          draftId: importDraft.id,
+          index,
+        }))
+      : [],
   );
+  const [imageErrors, setImageErrors] = useState<Record<string, string>>({});
+  const uploadedImages = useRef(new Map<string, string>());
   const [skuSuggestions, setSkuSuggestions] = useState<Record<string, string>>({});
   const [suggestingSku, setSuggestingSku] = useState(false);
   const [skuPreviewError, setSkuPreviewError] = useState('');
@@ -597,29 +554,6 @@ export function ProductForm({
   const [retryCreation, setRetryCreation] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  function selectProductImages(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.currentTarget.files ?? []);
-    if (files.length + supplierImages.length > MAX_PRODUCT_IMAGES) {
-      event.currentTarget.value = '';
-      setProductImages([]);
-      setError('حداکثر ۱۲ تصویر برای هر محصول مجاز است.');
-      return;
-    }
-    if (
-      files.some(
-        (file) =>
-          !ACCEPTED_PRODUCT_IMAGE_TYPES.has(file.type) || file.size > MAX_PRODUCT_IMAGE_BYTES,
-      )
-    ) {
-      event.currentTarget.value = '';
-      setProductImages([]);
-      setError('هر تصویر باید JPEG، PNG، WebP یا AVIF و حداکثر ۱۰ مگابایت باشد.');
-      return;
-    }
-    setError(null);
-    setProductImages(files);
-  }
 
   function attributeContext(memberships: readonly string[]) {
     const applicable = attributeDefinitions.filter((definition) =>
@@ -1203,13 +1137,29 @@ export function ProductForm({
     setPending(true);
     setError(null);
     try {
-      if (mode === 'create' && (supplierImages.length > 0 || productImages.length > 0)) {
-        const importedImages = importDraft
-          ? await Promise.all(
-              supplierImages.map((image) => loadSupplierImage(importDraft.id, image.index)),
-            )
-          : [];
-        payload.media = await uploadProductImages([...importedImages, ...productImages], name);
+      if (mode === 'create' && images.length > 0) {
+        const failures: Record<string, string> = {};
+        const media = [];
+        for (const [index, image] of images.entries()) {
+          try {
+            let mediaId = uploadedImages.current.get(image.id);
+            if (!mediaId) {
+              const file = await draftProductImageFile(image);
+              const result = await uploadCatalogImage('/api/catalog/media', file, name);
+              const id = (result as { id?: unknown } | null)?.id;
+              if (typeof id !== 'string') throw new Error('شناسهٔ تصویر بارگذاری‌شده دریافت نشد.');
+              uploadedImages.current.set(image.id, id);
+              mediaId = id;
+            }
+            media.push({ mediaId, sortOrder: index, isPrimary: index === 0, altText: name });
+          } catch (caught) {
+            failures[image.id] = caught instanceof Error ? caught.message : productImageError(null);
+          }
+        }
+        setImageErrors(failures);
+        if (media.length !== images.length)
+          throw new Error('خطای تصاویر مشخص‌شده در گالری را بررسی کنید.');
+        payload.media = media;
       }
 
       const body = mode === 'create' ? catalogCreationBody(payload) : JSON.stringify(payload);
@@ -1848,164 +1798,99 @@ export function ProductForm({
       </Card>
 
       {mode === 'create' ? (
-        <Card
-          title="تصاویر محصول"
-          description="تصاویر منبع و فایل‌های دستگاه به‌ترتیب نمایش، هنگام ساخت محصول بارگذاری می‌شوند."
-        >
-          {importDraft && supplierImages.length > 0 ? (
-            <div className="mb-5">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold">تصاویر انتخاب‌شده از تأمین‌کننده</h3>
-                  <p className="mt-1 text-xs text-[var(--admin-color-muted)]">
-                    تصویر اول به‌عنوان تصویر اصلی محصول ثبت می‌شود.
-                  </p>
-                </div>
+        <ProductImageGallery
+          description="تصاویر این گالری هنگام ساخت محصول ذخیره می‌شوند."
+          disabled={pending || retryCreation}
+          entries={images.map((image, index) => ({
+            id: image.id,
+            name:
+              image.kind === 'local'
+                ? image.file.name
+                : `تصویر تأمین‌کننده ${toPersianDigits(image.index + 1)}`,
+            ...(image.kind === 'local' ? { file: image.file } : { url: image.url }),
+            primary: index === 0,
+            error: imageErrors[image.id],
+          }))}
+          onAdd={(files) => {
+            const added = files.map(localProductImage);
+            setImages((current) => [...current, ...added].slice(0, PRODUCT_IMAGE_LIMIT));
+          }}
+          onReplace={(id, file) => {
+            const replacement = localProductImage(file);
+            uploadedImages.current.delete(id);
+            setImages((current) => current.map((image) => (image.id === id ? replacement : image)));
+          }}
+          actions={(entry, index) => {
+            const image = images[index];
+            return (
+              <>
+                {image?.kind === 'supplier' ? (
+                  <>
+                    {([-1, 1] as const).map((offset) => (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        key={offset}
+                        disabled={
+                          pending || retryCreation || images[index + offset]?.kind !== 'supplier'
+                        }
+                        onClick={() =>
+                          setImages((current) => {
+                            const next = [...current];
+                            [next[index], next[index + offset]] = [
+                              next[index + offset]!,
+                              next[index]!,
+                            ];
+                            return next;
+                          })
+                        }
+                      >
+                        {offset < 0 ? 'قبلی' : 'بعدی'}
+                      </Button>
+                    ))}
+                    <a
+                      href={supplierProductImagePath(image.draftId, image.index)}
+                      className="inline-flex min-h-8 items-center px-2 text-xs font-bold underline"
+                    >
+                      دانلود
+                    </a>
+                  </>
+                ) : null}
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  disabled={pending}
-                  onClick={() => setSupplierImages([])}
+                  disabled={pending || retryCreation}
+                  aria-label={`حذف ${entry.name}`}
+                  onClick={() => {
+                    uploadedImages.current.delete(entry.id);
+                    setImages((current) => current.filter(({ id }) => id !== entry.id));
+                  }}
                 >
-                  حذف همه
+                  حذف
                 </Button>
-              </div>
-              <ol
-                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-                aria-label="تصاویر انتخاب‌شده تأمین‌کننده"
-              >
-                {supplierImages.map((image, index) => (
-                  <li
-                    key={image.index}
-                    className="overflow-hidden rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)]"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={image.url}
-                      alt={`${importDraft.title}، تصویر ${index + 1}`}
-                      className="aspect-square w-full bg-[var(--admin-color-surface-subtle)] object-contain"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="flex flex-wrap items-center gap-1 p-2">
-                      <span className="me-auto text-xs font-bold">
-                        ترتیب {toPersianDigits(index + 1)}
-                      </span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={pending || index === 0}
-                        onClick={() =>
-                          setSupplierImages((current) => {
-                            const next = [...current];
-                            [next[index - 1], next[index]] = [next[index]!, next[index - 1]!];
-                            return next;
-                          })
-                        }
-                      >
-                        قبلی
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={pending || index === supplierImages.length - 1}
-                        onClick={() =>
-                          setSupplierImages((current) => {
-                            const next = [...current];
-                            [next[index], next[index + 1]] = [next[index + 1]!, next[index]!];
-                            return next;
-                          })
-                        }
-                      >
-                        بعدی
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={pending}
-                        onClick={() =>
-                          setSupplierImages((current) =>
-                            current.filter((item) => item.index !== image.index),
-                          )
-                        }
-                      >
-                        حذف
-                      </Button>
-                      <a
-                        href={`/api/supplier-imports/drafts/${importDraft.id}/images/${image.index}/download`}
-                        className="inline-flex min-h-8 items-center px-2 text-xs font-bold underline"
-                      >
-                        دانلود
-                      </a>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : importDraft ? (
-            <Alert tone="warning" className="mb-5">
-              هیچ تصویر تأمین‌کننده‌ای انتخاب نشده است؛ می‌توانید تصاویر ویرایش‌شده را از دستگاه
-              بارگذاری کنید.
-            </Alert>
+              </>
+            );
+          }}
+        >
+          {images.some(({ kind }) => kind === 'supplier') ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="mt-3"
+              disabled={pending || retryCreation}
+              onClick={() => {
+                for (const image of images)
+                  if (image.kind === 'supplier') uploadedImages.current.delete(image.id);
+                setImages((current) => current.filter(({ kind }) => kind !== 'supplier'));
+              }}
+            >
+              حذف همهٔ تصاویر تأمین‌کننده
+            </Button>
           ) : null}
-          <label
-            htmlFor={productImagesInputId}
-            className="grid min-h-36 cursor-pointer place-items-center rounded-[var(--admin-radius-lg)] border border-dashed border-[var(--admin-color-border-strong)] bg-[var(--admin-color-surface-subtle)] p-5 text-center outline-none focus-within:shadow-[var(--admin-focus-ring)]"
-          >
-            <span>
-              <strong className="block text-sm">افزودن تصاویر محصول</strong>
-              <span className="mt-2 block text-xs leading-5 text-[var(--admin-color-muted)]">
-                JPEG، PNG، WebP یا AVIF؛ حداکثر ۱۲ تصویر و هر فایل حداکثر ۱۰ مگابایت
-              </span>
-              {productImages.length > 0 ? (
-                <span className="mt-3 block text-sm font-bold text-[var(--admin-color-success)]">
-                  {toPersianDigits(productImages.length)} تصویر انتخاب شد
-                </span>
-              ) : null}
-            </span>
-            <input
-              id={productImagesInputId}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif"
-              multiple
-              className="sr-only"
-              disabled={pending}
-              aria-label="انتخاب تصاویر محصول از دستگاه"
-              onChange={selectProductImages}
-            />
-          </label>
-
-          {productImages.length > 0 ? (
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="تصاویر انتخاب‌شده محصول">
-              {productImages.map((file, index) => (
-                <li
-                  key={`${file.name}-${file.lastModified}-${index}`}
-                  className="flex items-center justify-between gap-3 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] px-3 py-2"
-                >
-                  <span className="min-w-0 truncate text-xs" dir="auto">
-                    {toPersianDigits(index + 1)}. {file.name}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending}
-                    onClick={() =>
-                      setProductImages((current) =>
-                        current.filter((_, currentIndex) => currentIndex !== index),
-                      )
-                    }
-                  >
-                    حذف
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Card>
+        </ProductImageGallery>
       ) : null}
 
       <SeoEditor

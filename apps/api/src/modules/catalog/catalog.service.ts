@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { isNonNegativeInt32 } from '../../common/int32';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
+import { PRODUCT_MEDIA_LIMIT } from '../../config/media-storage';
 import { Prisma } from '../../generated/prisma/client';
 import {
   ProductKind,
@@ -3152,7 +3153,11 @@ export class CatalogService {
       throw new BadRequestException('Only sized products can assign sizes to variants.');
     }
 
-    const primaryMediaCount = (dto.media ?? []).filter(({ isPrimary }) => isPrimary).length;
+    const images = dto.media ?? [];
+    if (images.length > PRODUCT_MEDIA_LIMIT) {
+      throw new BadRequestException(`A product can have at most ${PRODUCT_MEDIA_LIMIT} images.`);
+    }
+    const primaryMediaCount = images.filter(({ isPrimary }) => isPrimary).length;
 
     if (primaryMediaCount > 1) {
       throw new BadRequestException('A product can have only one primary media item.');

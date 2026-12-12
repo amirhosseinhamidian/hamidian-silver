@@ -293,7 +293,7 @@ function parseSizeGroup(value: unknown): CatalogSizeGroup | null {
   };
 }
 
-function parseProductMedia(value: unknown): AdminProductMedia | null {
+export function parseProductMedia(value: unknown): AdminProductMedia | null {
   const item = record(value);
   const media = record(item?.media);
   const id = text(item?.mediaId) ?? text(item?.id) ?? text(media?.id);

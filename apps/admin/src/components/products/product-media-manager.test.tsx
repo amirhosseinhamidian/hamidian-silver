@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductMediaManager } from '@/components/products/product-media-manager';
@@ -45,7 +45,7 @@ function jsonResponse(body: unknown = { success: true }): Response {
 }
 
 describe('ProductMediaManager', () => {
-  it('shows gallery details in a bottom sheet and can select the primary image', async () => {
+  it('opens gallery details and can select the primary image', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
     vi.stubGlobal('fetch', fetchMock);
     render(<ProductMediaManager productId="product-1" productName="انگشتر نقره" media={media} />);
@@ -54,7 +54,7 @@ describe('ProductMediaManager', () => {
     expect(screen.getByAltText('نمای روبه‌رو')).toBeInTheDocument();
     expect(screen.getByText('تصویر اصلی')).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'جزئیات و ویرایش' })[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'جزئیات و ویرایش side.webp' }));
     expect(await screen.findByRole('dialog', { name: 'تصویر ۲' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'انتخاب به‌عنوان اصلی' }));
 
@@ -78,24 +78,25 @@ describe('ProductMediaManager', () => {
     );
 
     expect(screen.getByText(/۱ تصویر متن جایگزین اختصاصی ندارد/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'جزئیات و ویرایش' }));
+    fireEvent.click(screen.getByRole('button', { name: 'جزئیات و ویرایش front.webp' }));
     const altInput = await screen.findByLabelText('متن جایگزین');
     fireEvent.change(altInput, { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره متن جایگزین' }));
 
     expect(
-      screen.getByText('برای تصاویر محصول متن جایگزین توصیفی الزامی است.'),
+      within(screen.getByRole('dialog')).getByText(
+        'برای تصاویر محصول متن جایگزین توصیفی الزامی است.',
+      ),
     ).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('uploads selected local files through the same-origin admin BFF', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 'media-1' }));
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(media[0]));
     vi.stubGlobal('fetch', fetchMock);
     render(<ProductMediaManager productId="product-1" productName="انگشتر نقره" media={[]} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن تصویر' }));
-    const input = await screen.findByLabelText(/انتخاب تصویر از دستگاه/);
+    const input = screen.getByLabelText('انتخاب تصاویر محصول از دستگاه');
     const file = new File(['image'], 'ring.webp', { type: 'image/webp' });
     fireEvent.change(input, { target: { files: [file] } });
     fireEvent.click(screen.getByRole('button', { name: /بارگذاری ۱ تصویر/ }));
@@ -106,5 +107,49 @@ describe('ProductMediaManager', () => {
     expect(init.method).toBe('POST');
     expect(init.body).toBeInstanceOf(FormData);
     expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it('keeps only the unsuccessful photo queued and supports replacement when the gallery is full', async () => {
+    const saved = Array.from({ length: 10 }, (_, index) => ({
+      ...media[1],
+      id: `saved-${index}`,
+      originalName: `saved-${index}.webp`,
+      sortOrder: index,
+    }));
+    const added = { ...media[0], id: 'added-0', originalName: 'one.png', sortOrder: 10 };
+    const another = { ...media[1], id: 'added-1', originalName: 'two.png', sortOrder: 11 };
+    const replacement = { ...saved[0]!, id: 'replacement', originalName: 'replacement.png' };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(added))
+      .mockResolvedValueOnce(Response.json({ message: 'خطای تصویر آزمایشی' }, { status: 400 }))
+      .mockResolvedValueOnce(jsonResponse(another))
+      .mockResolvedValueOnce(jsonResponse(replacement));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductMediaManager productId="product-1" productName="انگشتر" media={saved} />);
+
+    const picker = screen.getByLabelText('انتخاب تصاویر محصول از دستگاه');
+    const one = new File(['one'], 'one.png', { type: 'image/png' });
+    const two = new File(['two'], 'two.png', { type: 'image/png' });
+    fireEvent.change(picker, { target: { files: [one] } });
+    fireEvent.change(picker, { target: { files: [two] } });
+    fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۲ تصویر' }));
+    expect(await screen.findByText('خطای تصویر آزمایشی')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۱ تصویر' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'جزئیات و ویرایش two.png' })).toBeVisible(),
+    );
+    expect((fetchMock.mock.calls[2]![1].body as FormData).get('file')).toMatchObject({
+      name: 'two.png',
+    });
+    expect(picker).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('جایگزینی saved-0.webp'), {
+      target: { files: [new File(['new'], 'replacement.png', { type: 'image/png' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۱ تصویر' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(fetchMock.mock.calls[3]![0]).toBe('/api/catalog/products/product-1/media/saved-0');
+    expect(await screen.findByText('۱۲ از ۱۲ تصویر')).toBeVisible();
   });
 });

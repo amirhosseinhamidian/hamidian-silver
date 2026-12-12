@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PRODUCT_MEDIA_LIMIT } from '../../config/media-storage';
+import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { UploadMediaDto } from './dto/upload-media.dto';
 import { UpdateProductMediaDto } from './dto/update-product-media.dto';
@@ -76,6 +77,14 @@ export class CatalogMediaService {
 
     try {
       const productMedia = await this.prisma.$transaction(async (transaction) => {
+        await this.lockProductGallery(transaction, productId);
+        if (
+          (await transaction.productMedia.count({ where: { productId } })) >= PRODUCT_MEDIA_LIMIT
+        ) {
+          throw new BadRequestException(
+            `A product can have at most ${PRODUCT_MEDIA_LIMIT} images.`,
+          );
+        }
         const [lastMedia, primaryMedia] = await Promise.all([
           transaction.productMedia.findFirst({
             where: { productId },
@@ -114,6 +123,71 @@ export class CatalogMediaService {
       await this.localMediaStorage.delete(stored.storageKey).catch(() => undefined);
       throw error;
     }
+  }
+
+  async replaceProductMedia(
+    productId: string,
+    mediaId: string,
+    file: CatalogUploadFile | undefined,
+    dto: UploadMediaDto,
+  ) {
+    if (!file) throw new BadRequestException('Image file is required.');
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null, media: { some: { mediaId } } },
+      select: { name: true },
+    });
+    if (!product) throw new NotFoundException('Product image was not found.');
+
+    const altText = normalizeOptionalText(dto.altText, 255);
+    const stored = await this.localMediaStorage.storeImage(
+      file,
+      [product.name, altText].filter(Boolean).join(' - '),
+    );
+    let replaced;
+    try {
+      replaced = await this.prisma.$transaction(async (transaction) => {
+        await this.lockProductGallery(transaction, productId);
+        const where = { productId_mediaId: { productId, mediaId } };
+        const current = await transaction.productMedia.findUnique({
+          where,
+          select: { altText: true, media: { select: { altText: true } } },
+        });
+        if (!current) throw new NotFoundException('Product image was not found.');
+
+        const media = await transaction.media.create({
+          data: {
+            storageKey: stored.storageKey,
+            originalName: normalizeOptionalText(file.originalname, 255),
+            mimeType: stored.mimeType,
+            sizeBytes: stored.sizeBytes,
+            altText: altText ?? current.altText ?? current.media.altText,
+          },
+        });
+        const item = await transaction.productMedia.update({
+          where,
+          data: { mediaId: media.id, altText },
+          include: { media: true },
+        });
+        return {
+          item,
+          orphanedStorageKey: await this.markMediaDeletedWhenOrphaned(transaction, mediaId),
+        };
+      });
+    } catch (error) {
+      await this.localMediaStorage.delete(stored.storageKey).catch(() => undefined);
+      throw error;
+    }
+    if (replaced.orphanedStorageKey) {
+      await this.localMediaStorage.delete(replaced.orphanedStorageKey).catch(() => undefined);
+    }
+    return this.projectProductMedia(replaced.item);
+  }
+
+  private async lockProductGallery(transaction: Prisma.TransactionClient, productId: string) {
+    const rows = await transaction.$queryRaw<{ id: string }[]>`
+      SELECT id FROM products WHERE id = ${productId}::uuid AND "deletedAt" IS NULL FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException('Product was not found.');
   }
 
   async uploadForCategory(
@@ -792,29 +866,7 @@ export class CatalogMediaService {
       where: { id: mediaId },
       select: {
         storageKey: true,
-        _count: {
-          select: {
-            productMedia: true,
-            categoryImages: true,
-            categoryFeaturedImages: true,
-            categoryHeroMobileImages: true,
-            brandImages: true,
-            brandHeroImages: true,
-            brandHeroMobileImages: true,
-            countryImages: true,
-            siteSettingsCatalogHero: true,
-            siteSettingsCatalogHeroMobile: true,
-            homepageHeroSlides: true,
-            homepageHeroMobileSlides: true,
-            storefrontContentHeroes: true,
-            storefrontContentMobileHeroes: true,
-            campaignBanners: true,
-            campaignPlacementImages: true,
-            campaignPlacementMobileImages: true,
-            campaignPlacementStillImages: true,
-            festivalDesignAssets: true,
-          },
-        },
+        _count: true,
       },
     });
     if (!media || Object.values(media._count).some((count) => count > 0)) return null;

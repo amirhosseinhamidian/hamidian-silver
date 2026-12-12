@@ -22,6 +22,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { INT32_MAX } from '../../../common/int32';
+import { PRODUCT_MEDIA_LIMIT } from '../../../config/media-storage';
 import {
   PlatingType,
   ProductKind,
@@ -323,8 +324,11 @@ export class CreateProductDto {
   variants!: CreateProductFormVariantDto[];
 
   @IsOptional()
+  @ApiPropertyOptional({ type: () => [CreateProductMediaDto], maxItems: PRODUCT_MEDIA_LIMIT })
   @IsArray()
-  @ArrayUnique((item: CreateProductMediaDto) => item.mediaId)
+  @ArrayMaxSize(PRODUCT_MEDIA_LIMIT)
+  @ArrayUnique((item: CreateProductMediaDto) => item?.mediaId)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => CreateProductMediaDto)
   media?: CreateProductMediaDto[];
