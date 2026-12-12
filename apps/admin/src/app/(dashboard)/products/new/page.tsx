@@ -18,15 +18,28 @@ import { prepareProductDuplicate } from '@/lib/catalog/product-duplicate';
 export const dynamic = 'force-dynamic';
 
 type Props = Readonly<{
-  searchParams: Promise<{ importDraftId?: string; template?: string; duplicateFrom?: string }>;
+  searchParams: Promise<{
+    importDraftId?: string;
+    template?: string;
+    duplicateFrom?: string;
+    after?: string;
+  }>;
 }>;
 
+const productIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+
 export default async function NewProductPage({ searchParams }: Props) {
-  const { importDraftId, template, duplicateFrom } = await searchParams;
+  const { importDraftId, template, duplicateFrom, after } = await searchParams;
   const sourceId =
-    typeof duplicateFrom === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(duplicateFrom)
+    typeof duplicateFrom === 'string' && productIdPattern.test(duplicateFrom)
       ? duplicateFrom.toLowerCase()
+      : undefined;
+  const previousProductId =
+    !importDraftId &&
+    duplicateFrom === undefined &&
+    typeof after === 'string' &&
+    productIdPattern.test(after)
+      ? after.toLowerCase()
       : undefined;
   const invalidSource = duplicateFrom !== undefined && (!sourceId || Boolean(importDraftId));
   const carriedTemplate =
@@ -35,6 +48,7 @@ export default async function NewProductPage({ searchParams }: Props) {
   if (importDraftId) query.set('importDraftId', importDraftId);
   if (sourceId) query.set('duplicateFrom', sourceId);
   if (carriedTemplate) query.set('template', carriedTemplate);
+  if (previousProductId) query.set('after', previousProductId);
   const returnTo = query.size ? `/products/new?${query}` : '/products/new';
   const user = await requireAdminSession({ permissions: ['catalog.write'], returnTo });
   if (invalidSource) {
@@ -86,6 +100,16 @@ export default async function NewProductPage({ searchParams }: Props) {
             : 'اطلاعات پایه، تصاویر و همه تنوع‌های فعلی محصول را در یک مرحله ثبت کنید.'}
         </p>
       </header>
+      {previousProductId && data ? (
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p role="status" className="text-sm">
+            فرم محصول بعدی آماده است.
+          </p>
+          <ButtonLink href={`/products/${previousProductId}/edit`} variant="outline" size="sm">
+            مشاهدهٔ محصول قبلی
+          </ButtonLink>
+        </div>
+      ) : null}
       {sourceId && !duplicate ? (
         <p role="alert" className="mt-6 text-sm text-[var(--admin-color-danger)]">
           دادهٔ معتبر محصول مبدأ برای تکثیر در دسترس نیست.

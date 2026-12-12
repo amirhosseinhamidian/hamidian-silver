@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 
 import {
   createSeoEditorValue,
@@ -102,7 +102,7 @@ import {
   type ProductPastePlan,
   type ProductPasteVariant,
 } from '@/lib/catalog/product-paste-preview';
-import { toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
+import { formatAdminInteger, toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
 import type { AdminWarehouse } from '@/lib/inventory/inventory-model';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
 import {
@@ -128,6 +128,8 @@ type DraftVariantErrors = VariantNumericErrors & {
   stockQuantity?: string;
   stockWarehouse?: string;
 };
+
+type ProductCreationAction = 'create' | 'details' | 'next' | 'draft';
 
 type ProductFormProps = Readonly<{
   data: ProductFormData;
@@ -876,15 +878,27 @@ export function ProductForm({
   const [skuSuggestions, setSkuSuggestions] = useState<Record<string, string>>({});
   const [suggestingSku, setSuggestingSku] = useState(false);
   const [skuPreviewError, setSkuPreviewError] = useState('');
-  const createAttempt = useRef<string | null>(null);
+  const createAttempt = useRef<{ body: string; action: ProductCreationAction } | null>(null);
+  const creationSucceeded = useRef(false);
   const saveInProgress = useRef(false);
+  const saveDraftButton = useRef<HTMLButtonElement>(null);
+  const creationPreview = useRef<HTMLDetailsElement>(null);
+  const previewSummary = useRef<HTMLElement>(null);
+  const creationError = useRef<HTMLDivElement>(null);
+  const showCreationActions = mode === 'create' && !duplicate;
   const [retryCreation, setRetryCreation] = useState(false);
   const [pending, setPending] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<ProductCreationAction>();
+  const saveDisabled = pending || uploadingImage || retryCreation;
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (showCreationActions && error) creationError.current?.focus();
+  }, [showCreationActions, error]);
   const [slugError, setSlugError] = useState('');
   const [identityReview, setIdentityReview] = useState<{
     key: string;
     result: ProductIdentityResult | null;
+    action?: ProductCreationAction;
   }>();
   const identityApproval = useRef<string>(null);
   const identityReviewRegion = useRef<HTMLDivElement>(null);
@@ -1104,7 +1118,11 @@ export function ProductForm({
     }
   }
 
-  async function persistProduct(body: string, relatedIds: readonly string[]) {
+  async function persistProduct(
+    body: string,
+    relatedIds: readonly string[],
+    action: ProductCreationAction,
+  ) {
     const endpoint = duplicate
       ? `/api/catalog/products/${duplicate.sourceId}/duplicates`
       : mode === 'create'
@@ -1150,15 +1168,37 @@ export function ProductForm({
     }
     createAttempt.current = null;
     setRetryCreation(false);
+    if (!createdProductId) {
+      router.push('/products');
+      router.refresh();
+      return;
+    }
+
+    creationSucceeded.current = true;
     const nextTemplate = templates !== undefined ? (activeTemplate?.id ?? 'raw') : undefined;
-    router.push(
-      createdProductId && duplicate
-        ? `/products/${createdProductId}/edit`
-        : createdProductId
-          ? `/variants/${createdProductId}${nextTemplate ? `?template=${nextTemplate}` : ''}`
-          : '/products',
-    );
+    if (action === 'next') {
+      const query = new URLSearchParams({
+        template: nextTemplate ?? 'raw',
+        after: createdProductId,
+      });
+      router.push(`/products/new?${query}`);
+      return;
+    }
+    if (duplicate || action === 'details' || action === 'draft') {
+      router.push(`/products/${createdProductId}/edit`);
+    } else {
+      router.push(
+        `/variants/${createdProductId}${nextTemplate ? `?template=${nextTemplate}` : ''}`,
+      );
+    }
     router.refresh();
+  }
+
+  function finishSave() {
+    if (creationSucceeded.current) return;
+    saveInProgress.current = false;
+    setSubmittingAction(undefined);
+    setPending(false);
   }
 
   async function retryProductCreation() {
@@ -1168,13 +1208,37 @@ export function ProductForm({
     setPending(true);
     setError(null);
     try {
-      await persistProduct(attempt, []);
+      await persistProduct(attempt.body, [], attempt.action);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : apiError(null));
       setRetryCreation(Boolean(createAttempt.current));
     } finally {
-      saveInProgress.current = false;
-      setPending(false);
+      finishSave();
+    }
+  }
+
+  function handleCreationShortcut(event: KeyboardEvent<HTMLFormElement>) {
+    if (
+      event.defaultPrevented ||
+      event.key !== 'Enter' ||
+      event.ctrlKey === event.metaKey ||
+      event.altKey ||
+      event.repeat ||
+      event.nativeEvent.isComposing ||
+      !(event.target instanceof HTMLElement) ||
+      !event.currentTarget.contains(event.target) ||
+      event.target.closest('textarea, [contenteditable], [role="combobox"], [role="listbox"]')
+    )
+      return;
+
+    if (event.shiftKey) {
+      if (!creationPreview.current) return;
+      event.preventDefault();
+      creationPreview.current.open = true;
+      previewSummary.current?.focus();
+    } else if (saveDraftButton.current && !saveDraftButton.current.disabled) {
+      event.preventDefault();
+      event.currentTarget.requestSubmit(saveDraftButton.current);
     }
   }
 
@@ -1194,6 +1258,17 @@ export function ProductForm({
       return;
     }
     const formData = new FormData(event.currentTarget);
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const submittedAction =
+      showCreationActions &&
+      submitter instanceof HTMLButtonElement &&
+      submitter.name === 'productAction'
+        ? submitter.value
+        : undefined;
+    const action =
+      submittedAction === 'details' || submittedAction === 'next' || submittedAction === 'draft'
+        ? submittedAction
+        : 'create';
     const kind = (formData.get('kind') || null) as ProductKind | null;
     if (kind === 'WATCH' && (mode === 'create' || product?.kind !== kind)) {
       setError('ساعت در کاتالوگ فروشگاه پذیرفته نمی‌شود.');
@@ -1442,7 +1517,7 @@ export function ProductForm({
 
     if (mode === 'create') {
       const status = (
-        duplicate ? 'DRAFT' : String(formData.get('status') ?? 'DRAFT')
+        duplicate || action === 'draft' ? 'DRAFT' : String(formData.get('status') ?? 'DRAFT')
       ) as ProductStatus;
       const activeSizeIds = new Set(
         data.sizes
@@ -1591,6 +1666,7 @@ export function ProductForm({
     }
 
     saveInProgress.current = true;
+    setSubmittingAction(action);
     setPending(true);
     setError(null);
     setSlugError('');
@@ -1608,7 +1684,7 @@ export function ProductForm({
           result.supplierConflict ||
           result.conflictingSkus.length
         ) {
-          setIdentityReview({ key: identityKey, result });
+          setIdentityReview({ key: identityKey, result, action });
         }
         if (result?.slugConflict) setSlugError(PRODUCT_SLUG_CONFLICT);
         if (result?.conflictingSkus.length) {
@@ -1651,23 +1727,28 @@ export function ProductForm({
       }
 
       const body = mode === 'create' ? catalogCreationBody(payload) : JSON.stringify(payload);
-      if (mode === 'create') createAttempt.current = body;
-      await persistProduct(body, relatedProductIds);
+      if (mode === 'create') createAttempt.current = { body, action };
+      await persistProduct(body, relatedProductIds, action);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : apiError(null));
       setRetryCreation(Boolean(createAttempt.current));
     } finally {
-      saveInProgress.current = false;
-      setPending(false);
+      finishSave();
     }
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-4">
+    <form
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={showCreationActions ? handleCreationShortcut : undefined}
+      className="mt-6 space-y-4"
+    >
       {error ? (
-        <Alert tone="danger" title="ذخیره محصول ناموفق بود">
-          {error}
-        </Alert>
+        <div ref={creationError} tabIndex={showCreationActions ? -1 : undefined}>
+          <Alert tone="danger" title="ذخیره محصول ناموفق بود">
+            {error}
+          </Alert>
+        </div>
       ) : null}
 
       {retryCreation ? (
@@ -1832,6 +1913,7 @@ export function ProductForm({
               <ProductIdentityReview
                 result={visibleIdentityReview.result}
                 reviewRequired={reviewNameBeforeSave && !pending && !retryCreation}
+                submitAction={visibleIdentityReview.action}
                 onApprove={() => {
                   identityApproval.current = identityKey;
                 }}
@@ -3087,18 +3169,108 @@ export function ProductForm({
         </Card>
       )}
 
-      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 flex gap-2 rounded-[var(--admin-radius-lg)] border border-[var(--admin-color-border)] bg-white/95 p-3 shadow-[var(--admin-shadow-md)] backdrop-blur md:static md:justify-end md:border-0 md:bg-transparent md:p-0 md:shadow-none">
-        <ButtonLink href="/products" variant="outline" className="flex-1 md:flex-none">
-          انصراف
-        </ButtonLink>
+      {showCreationActions ? (
+        <Card>
+          <details ref={creationPreview}>
+            <summary
+              ref={previewSummary}
+              className="cursor-pointer rounded-sm text-sm font-semibold focus-visible:outline focus-visible:outline-2"
+              aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
+            >
+              پیش‌نمایش ثبت
+            </summary>
+            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt>نام محصول</dt>
+                <dd className="break-words">{mainFields.name.trim() || 'وارد نشده'}</dd>
+              </div>
+              <div>
+                <dt>اسلاگ محصول</dt>
+                <dd>
+                  <bdi dir="ltr" className="break-all">
+                    {typedSlug || '—'}
+                  </bdi>
+                </dd>
+              </div>
+              <div>
+                <dt>قیمت کارت محصول</dt>
+                <dd>{describePrices(defaultPrices)}</dd>
+              </div>
+              <div>
+                <dt>تنوع و تصاویر</dt>
+                <dd>
+                  {formatAdminInteger(variants.length)} تنوع و {formatAdminInteger(images.length)}{' '}
+                  تصویر
+                </dd>
+              </div>
+            </dl>
+          </details>
+        </Card>
+      ) : null}
+      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap gap-2 rounded-[var(--admin-radius-lg)] border border-[var(--admin-color-border)] bg-white/95 p-3 shadow-[var(--admin-shadow-md)] backdrop-blur md:static md:justify-end md:border-0 md:bg-transparent md:p-0 md:shadow-none">
+        {!showCreationActions ? (
+          <ButtonLink href="/products" variant="outline" className="flex-1 md:flex-none">
+            انصراف
+          </ButtonLink>
+        ) : null}
         <Button
           type="submit"
-          loading={pending}
-          disabled={uploadingImage}
-          className="flex-1 md:flex-none"
+          loading={submittingAction === 'create'}
+          disabled={saveDisabled}
+          className="flex-1 basis-[45%] md:flex-none"
         >
           {duplicate ? 'ساخت پیش‌نویس مشابه' : mode === 'create' ? 'ساخت محصول' : 'ذخیره تغییرات'}
         </Button>
+        {showCreationActions ? (
+          <>
+            <Button
+              type="submit"
+              name="productAction"
+              value="next"
+              variant="secondary"
+              loading={submittingAction === 'next'}
+              disabled={saveDisabled}
+              className="flex-1 basis-[45%] md:flex-none"
+            >
+              ساخت و افزودن محصول بعدی
+            </Button>
+            <Button
+              type="submit"
+              name="productAction"
+              value="details"
+              variant="outline"
+              loading={submittingAction === 'details'}
+              disabled={saveDisabled}
+              className="flex-1 basis-[45%] md:flex-none"
+            >
+              ساخت و مشاهدهٔ جزئیات
+            </Button>
+            <Button
+              ref={saveDraftButton}
+              type="submit"
+              name="productAction"
+              value="draft"
+              variant="outline"
+              loading={submittingAction === 'draft'}
+              disabled={saveDisabled}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              className="flex-1 basis-[45%] md:flex-none"
+            >
+              ذخیرهٔ پیش‌نویس
+            </Button>
+          </>
+        ) : null}
+        {showCreationActions ? (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:contents">
+            <ButtonLink href="/products" variant="ghost" size="sm">
+              انصراف
+            </ButtonLink>
+            <p className="hidden text-xs text-[var(--admin-color-muted)] sm:block md:w-full md:text-end">
+              پیش‌نویس با <kbd dir="ltr">Ctrl+Enter</kbd> یا <kbd dir="ltr">⌘+Enter</kbd> ·
+              پیش‌نمایش با افزودن <kbd dir="ltr">Shift</kbd>
+            </p>
+          </div>
+        ) : null}
       </div>
     </form>
   );

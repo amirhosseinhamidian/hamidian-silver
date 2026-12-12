@@ -366,6 +366,121 @@ describe('ProductForm', () => {
     fireEvent.click(screen.getByText('تأیید تغییر', { exact: true }));
   }
 
+  it('retains the next-product action through identity review and retries the same creation', async () => {
+    const savedId = '10000000-0000-4000-8000-000000000101';
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(stagedImageResponse)
+      .mockRejectedValueOnce(new TypeError('response lost'))
+      .mockResolvedValueOnce(Response.json({ id: savedId }, { status: 201 }));
+    identity.load.mockResolvedValue({
+      ...clearIdentity,
+      similarProducts: [
+        {
+          id: 'existing',
+          name: 'انگشتر مشابه',
+          slug: 'similar',
+          status: 'DRAFT',
+          exact: false,
+          score: 75,
+        },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <ProductForm
+        data={data}
+        mode="create"
+        templates={[standardTemplate]}
+        carriedTemplate={standardTemplate.id}
+        attributeDefinitions={[texture]}
+      />,
+    );
+    fillIdentity();
+    fireEvent.change(screen.getByLabelText('انتخاب تصاویر محصول از دستگاه'), {
+      target: { files: [new File(['front'], 'front.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت و افزودن محصول بعدی' }));
+    const approve = await screen.findByRole('button', { name: 'ذخیره با همین نام' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(approve);
+
+    const retry = await screen.findByRole('button', { name: 'پیگیری همان ثبت' });
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/اسلاگ محصول/)).toHaveValue('kian-silver-ring');
+    expect(screen.getByText('۱ از ۱۲ تصویر')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'ساخت و افزودن محصول بعدی' })).toBeDisabled();
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith(
+        `/products/new?template=${standardTemplate.id}&after=${savedId}`,
+      ),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      expect.stringMatching(/^\/api\/catalog\/image-uploads\//u),
+      '/api/catalog/products',
+      '/api/catalog/products',
+    ]);
+    expect(fetchMock.mock.calls[2]![1].body).toBe(fetchMock.mock.calls[1]![1].body);
+  }, 30_000);
+
+  it('opens the details of the newly created product and locks saves during navigation', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ id: 'new-details' }, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductForm data={data} mode="create" />);
+    fillIdentity();
+    const details = screen.getByRole('button', { name: 'ساخت و مشاهدهٔ جزئیات' });
+    const next = screen.getByRole('button', { name: 'ساخت و افزودن محصول بعدی' });
+    fireEvent.click(details);
+    expect(next).toBeDisabled();
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/products/new-details/edit'));
+    fireEvent.click(next);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it('previews locally and saves a draft by keyboard even when published status is selected', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ id: 'new-draft' }, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(
+      <ProductForm
+        data={data}
+        mode="create"
+        initialStockWarehouses={[
+          {
+            id: '10000000-0000-4000-8000-000000000240',
+            code: 'MAIN',
+            name: 'انبار فروشگاه',
+            isDefault: true,
+            isActive: true,
+            createdAt: '',
+            updatedAt: '',
+          },
+        ]}
+      />,
+    );
+    fillIdentity();
+    const status = container.querySelector<HTMLSelectElement>('select[name="status"]')!;
+    fireEvent.change(status, { target: { value: 'ACTIVE' } });
+    expect(status.value).toBe('ACTIVE');
+    const name = screen.getByLabelText(/نام محصول/);
+    fireEvent.keyDown(name, { key: 'Enter', ctrlKey: true, isComposing: true });
+    fireEvent.keyDown(name, { key: 'Enter', ctrlKey: true, repeat: true });
+    fireEvent.keyDown(screen.getByLabelText('توضیحات کامل'), { key: 'Enter', ctrlKey: true });
+    expect(identity.load).not.toHaveBeenCalled();
+    fireEvent.keyDown(name, { key: 'Enter', metaKey: true, shiftKey: true });
+    const preview = screen.getByText('پیش‌نمایش ثبت', { selector: 'summary' });
+    expect(preview.closest('details')?.open).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.keyDown(name, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/products/new-draft/edit'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toMatchObject({ status: 'DRAFT' });
+  }, 30_000);
+
   it('applies the category default without a template choice and retains only the template for the next product', async () => {
     const fetchMock = vi
       .fn()
@@ -858,9 +973,12 @@ describe('ProductForm', () => {
       target: { value: '۳۰٬۰۰۰٬۰۰۰' },
     });
     selectProductKind('JEWELRY');
-    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت و افزودن محصول بعدی' }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/products/new?template=raw&after=product-1'),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const [stagePath, supplier] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(stagePath).toMatch(/^\/api\/catalog\/image-uploads\//u);
     expect(JSON.parse(String(supplier.body))).toEqual({ draftId: importDraft.id, index: 0 });

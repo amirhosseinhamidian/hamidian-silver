@@ -13,10 +13,12 @@ import { toPersianDigits } from '@/lib/presentation/formatters';
 export function ProductIdentityReview({
   result,
   reviewRequired,
+  submitAction,
   onApprove,
 }: {
   result: ProductIdentityResult | null;
   reviewRequired: boolean;
+  submitAction?: string;
   onApprove: () => void;
 }) {
   if (!result) {
@@ -68,7 +70,13 @@ export function ProductIdentityReview({
               ))}
             </ul>
             {reviewRequired && !blocked ? (
-              <Button type="submit" size="sm" onClick={onApprove}>
+              <Button
+                type="submit"
+                size="sm"
+                name="productAction"
+                value={submitAction}
+                onClick={onApprove}
+              >
                 ذخیره با همین نام
               </Button>
             ) : null}
