@@ -7,34 +7,68 @@ import {
   loadProductForm,
   loadProductFormTemplateChoices,
   loadProductGiftOptions,
+  loadProductTypedAttributes,
 } from '@/lib/catalog/catalog-data';
 import { loadInventoryWarehouses } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { loadSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-data';
 import { parseProductTemplateChoice } from '@/lib/catalog/product-form-templates';
+import { prepareProductDuplicate } from '@/lib/catalog/product-duplicate';
 
 export const dynamic = 'force-dynamic';
 
-type Props = Readonly<{ searchParams: Promise<{ importDraftId?: string; template?: string }> }>;
+type Props = Readonly<{
+  searchParams: Promise<{ importDraftId?: string; template?: string; duplicateFrom?: string }>;
+}>;
 
 export default async function NewProductPage({ searchParams }: Props) {
-  const { importDraftId, template } = await searchParams;
-  const carriedTemplate = importDraftId ? undefined : parseProductTemplateChoice(template);
+  const { importDraftId, template, duplicateFrom } = await searchParams;
+  const sourceId =
+    typeof duplicateFrom === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(duplicateFrom)
+      ? duplicateFrom.toLowerCase()
+      : undefined;
+  const invalidSource = duplicateFrom !== undefined && (!sourceId || Boolean(importDraftId));
+  const carriedTemplate =
+    importDraftId || duplicateFrom ? undefined : parseProductTemplateChoice(template);
   const query = new URLSearchParams();
   if (importDraftId) query.set('importDraftId', importDraftId);
+  if (sourceId) query.set('duplicateFrom', sourceId);
   if (carriedTemplate) query.set('template', carriedTemplate);
   const returnTo = query.size ? `/products/new?${query}` : '/products/new';
   const user = await requireAdminSession({ permissions: ['catalog.write'], returnTo });
+  if (invalidSource) {
+    return (
+      <main className="admin-container py-6">
+        <p role="alert">محصول مبدأ تکثیر معتبر نیست.</p>
+        <ButtonLink href="/products" variant="outline" className="mt-4">
+          بازگشت به محصولات
+        </ButtonLink>
+      </main>
+    );
+  }
   const canLoadWarehouses =
     user.permissions.includes('inventory.read') && user.permissions.includes('inventory.write');
-  const [data, importDraft, definitions, gift, warehouses, templates] = await Promise.all([
-    loadProductForm(),
-    importDraftId ? loadSupplierImportDraft(importDraftId) : Promise.resolve(null),
-    loadAttributeDefinitions(),
-    loadProductGiftOptions(),
-    canLoadWarehouses ? loadInventoryWarehouses() : undefined,
-    loadProductFormTemplateChoices(),
-  ]);
+  const [data, importDraft, definitions, gift, warehouses, templates, sourceAttributes] =
+    await Promise.all([
+      loadProductForm(sourceId, Boolean(sourceId)),
+      importDraftId ? loadSupplierImportDraft(importDraftId) : Promise.resolve(null),
+      loadAttributeDefinitions(),
+      loadProductGiftOptions(),
+      canLoadWarehouses && !sourceId ? loadInventoryWarehouses() : undefined,
+      loadProductFormTemplateChoices(),
+      sourceId ? loadProductTypedAttributes(sourceId, true) : null,
+    ]);
+  const source = sourceId ? data?.product : null;
+  const duplicate =
+    source &&
+    source.kind !== 'WATCH' &&
+    data &&
+    sourceAttributes?.data &&
+    definitions.data &&
+    !gift.failed
+      ? prepareProductDuplicate(source, data, sourceAttributes.data, definitions.data, gift.data)
+      : undefined;
   const unavailableDraft = Boolean(importDraftId && !importDraft);
   const importedProduct = importDraft?.product;
   const rejectedDraft = importDraft?.status === 'REJECTED';
@@ -42,15 +76,21 @@ export default async function NewProductPage({ searchParams }: Props) {
   return (
     <main className="admin-container py-6 sm:py-8 lg:py-10">
       <header>
-        <Badge tone="info">مرحله {formatAdminInteger(5)}</Badge>
+        {sourceId ? null : <Badge tone="info">مرحله {formatAdminInteger(5)}</Badge>}
         <h1 className="mt-3 text-2xl font-black sm:text-3xl">
-          {importDraft ? 'تکمیل و ساخت محصول دریافتی' : 'افزودن محصول'}
+          {sourceId ? 'تکثیر محصول' : importDraft ? 'تکمیل و ساخت محصول دریافتی' : 'افزودن محصول'}
         </h1>
         <p className="mt-2 text-sm leading-6 text-[var(--admin-color-muted)]">
-          اطلاعات پایه، تصاویر و همه تنوع‌های فعلی محصول را در یک مرحله ثبت کنید.
+          {sourceId
+            ? 'اطلاعات منتقل‌شده را بازبینی و پیش‌نویس محصول مشابه را ذخیره کنید.'
+            : 'اطلاعات پایه، تصاویر و همه تنوع‌های فعلی محصول را در یک مرحله ثبت کنید.'}
         </p>
       </header>
-      {unavailableDraft ? (
+      {sourceId && !duplicate ? (
+        <p role="alert" className="mt-6 text-sm text-[var(--admin-color-danger)]">
+          دادهٔ معتبر محصول مبدأ برای تکثیر در دسترس نیست.
+        </p>
+      ) : unavailableDraft ? (
         <p role="alert" className="mt-6 text-sm text-[var(--admin-color-danger)]">
           پیش‌نویس انتخاب‌شده دریافت نشد یا دیگر در دسترس نیست.
         </p>
@@ -75,8 +115,19 @@ export default async function NewProductPage({ searchParams }: Props) {
       ) : data ? (
         <ProductForm
           key={returnTo}
-          data={data}
+          data={
+            sourceId
+              ? {
+                  ...data,
+                  product: null,
+                  relatedProductIds: (data.relatedProductIds ?? []).filter((id) =>
+                    data.products?.some((candidate) => candidate.id === id),
+                  ),
+                }
+              : data
+          }
           mode="create"
+          duplicate={duplicate}
           importDraft={importDraft}
           attributeDefinitions={definitions.data ?? []}
           giftOptions={gift.data}

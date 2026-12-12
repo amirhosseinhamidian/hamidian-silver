@@ -67,6 +67,7 @@ export function SeoEditor({
   onChange,
   canonicalPlaceholder,
   canonicalDefaultPath,
+  textOnly = false,
   defaultTitle,
   uploadUrl,
   idPrefix = 'seo',
@@ -77,6 +78,7 @@ export function SeoEditor({
   onChange: (value: SeoEditorValue) => void;
   canonicalPlaceholder: string;
   canonicalDefaultPath?: string;
+  textOnly?: boolean;
   defaultTitle: string;
   uploadUrl: string;
   idPrefix?: string;
@@ -88,7 +90,13 @@ export function SeoEditor({
       title="تنظیمات SEO"
       description="مقادیر خالی از سیاست پیش‌فرض سایت و محتوای همین صفحه تکمیل می‌شوند."
     >
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]">
+      <div
+        className={
+          textOnly
+            ? 'grid gap-5'
+            : 'grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(16rem,0.65fr)]'
+        }
+      >
         <div className="grid gap-4">
           <FormField
             id={`${idPrefix}-title`}
@@ -122,30 +130,34 @@ export function SeoEditor({
               />
             )}
           </FormField>
-          <FormField
-            id={`${idPrefix}-canonical-path`}
-            label="مسیر canonical"
-            hint={
-              canonicalPrefix
-                ? `اختیاری؛ فقط مسیر داخلی زیر ${canonicalPrefix} و بدون query یا fragment`
-                : 'اختیاری؛ فقط مسیر داخلی عمومی، بدون دامنه، query یا fragment'
-            }
-          >
-            {(props) => (
-              <Input
-                {...props}
-                dir="ltr"
-                value={value.canonicalPath}
-                maxLength={1000}
-                aria-invalid={!isValidSeoCanonicalPath(value.canonicalPath.trim(), canonicalPrefix)}
-                placeholder={canonicalPlaceholder}
-                disabled={disabled}
-                onChange={(event) =>
-                  onChange({ ...value, canonicalPath: event.currentTarget.value })
-                }
-              />
-            )}
-          </FormField>
+          {!textOnly ? (
+            <FormField
+              id={`${idPrefix}-canonical-path`}
+              label="مسیر canonical"
+              hint={
+                canonicalPrefix
+                  ? `اختیاری؛ فقط مسیر داخلی زیر ${canonicalPrefix} و بدون query یا fragment`
+                  : 'اختیاری؛ فقط مسیر داخلی عمومی، بدون دامنه، query یا fragment'
+              }
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  dir="ltr"
+                  value={value.canonicalPath}
+                  maxLength={1000}
+                  aria-invalid={
+                    !isValidSeoCanonicalPath(value.canonicalPath.trim(), canonicalPrefix)
+                  }
+                  placeholder={canonicalPlaceholder}
+                  disabled={disabled}
+                  onChange={(event) =>
+                    onChange({ ...value, canonicalPath: event.currentTarget.value })
+                  }
+                />
+              )}
+            </FormField>
+          ) : null}
           {canonicalDefaultPath ? (
             <p className="text-xs text-[var(--admin-color-muted)]">
               مسیر پیش‌فرض Canonical{' '}
@@ -154,25 +166,29 @@ export function SeoEditor({
               </bdi>
             </p>
           ) : null}
-          <Checkbox
-            id={`${idPrefix}-no-index`}
-            label="جلوگیری از ایندکس این صفحه"
-            description="فقط برای محتوای موقت، تکراری یا غیرفعال استفاده شود."
-            checked={value.noIndex}
-            disabled={disabled}
-            onChange={(event) => onChange({ ...value, noIndex: event.currentTarget.checked })}
-          />
+          {!textOnly ? (
+            <Checkbox
+              id={`${idPrefix}-no-index`}
+              label="جلوگیری از ایندکس این صفحه"
+              description="فقط برای محتوای موقت، تکراری یا غیرفعال استفاده شود."
+              checked={value.noIndex}
+              disabled={disabled}
+              onChange={(event) => onChange({ ...value, noIndex: event.currentTarget.checked })}
+            />
+          ) : null}
         </div>
-        <SiteMediaField
-          label="تصویر Open Graph"
-          hint="برای نمایش بهتر در اشتراک‌گذاری و نتایج تصویری، تصویر باکیفیت و ترجیحاً افقی انتخاب کنید (مثلاً ۱۲۰۰×۶۳۰)."
-          media={value.ogMedia}
-          altText={value.title.trim() || defaultTitle}
-          uploadUrl={uploadUrl}
-          disabled={disabled}
-          onUploaded={(media) => onChange({ ...value, ogMediaId: media.id, ogMedia: media })}
-          onClear={() => onChange({ ...value, ogMediaId: null, ogMedia: null })}
-        />
+        {!textOnly ? (
+          <SiteMediaField
+            label="تصویر Open Graph"
+            hint="برای نمایش بهتر در اشتراک‌گذاری و نتایج تصویری، تصویر باکیفیت و ترجیحاً افقی انتخاب کنید (مثلاً ۱۲۰۰×۶۳۰)."
+            media={value.ogMedia}
+            altText={value.title.trim() || defaultTitle}
+            uploadUrl={uploadUrl}
+            disabled={disabled}
+            onUploaded={(media) => onChange({ ...value, ogMediaId: media.id, ogMedia: media })}
+            onClear={() => onChange({ ...value, ogMediaId: null, ogMedia: null })}
+          />
+        ) : null}
       </div>
     </Card>
   );

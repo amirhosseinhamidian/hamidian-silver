@@ -964,6 +964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/{productId}/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_duplicateProduct_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products/{productId}/media": {
         parameters: {
             query?: never;
@@ -7289,6 +7305,54 @@ export interface components {
             slugConflict: boolean;
             supplierConflict: boolean;
         };
+        DuplicateProductVariantDto: {
+            sku?: string;
+            skuSuggestion?: string;
+            name?: string;
+            /** Format: uuid */
+            sizeId?: string;
+            weightGrams?: number;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            isActive?: boolean;
+            /** @enum {string} */
+            inventoryMode?: "OWN" | "COMPONENTS";
+            draftRowId?: string;
+            components?: components["schemas"]["CreateProductFormComponentDto"][];
+        };
+        DuplicateProductDto: {
+            /** @enum {string} */
+            kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
+            relatedProductIds?: string[];
+            name: string;
+            slug: string;
+            shortDescription?: string;
+            description?: string;
+            seoTitle?: string;
+            seoDescription?: string;
+            /** @enum {string} */
+            purchaseMode?: "SIMPLE" | "COMPOSITE";
+            /** @enum {string} */
+            sizeMode: "NONE" | "FREE_SIZE" | "SIZED";
+            /** @enum {string} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM";
+            platingTypes?: ("GOLD" | "ROSE_GOLD" | "RHODIUM")[];
+            /** Format: uuid */
+            brandId?: string;
+            /** Format: uuid */
+            countryId?: string;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            categoryIds?: string[];
+            /** Format: uuid */
+            primaryCategoryId?: string;
+            attributes?: components["schemas"]["ProductAttributeInputDto"][];
+            typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
+            /** Format: uuid */
+            idempotencyKey: string;
+            variants: components["schemas"]["DuplicateProductVariantDto"][];
+        };
         UpdateProductRelationsDto: {
             relatedProductIds: string[];
         };
@@ -13547,6 +13611,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductIdentityCheckResultDto"];
+                };
+            };
+        };
+    };
+    CatalogController_duplicateProduct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateProductDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

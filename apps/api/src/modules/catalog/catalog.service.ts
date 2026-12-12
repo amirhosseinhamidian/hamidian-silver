@@ -271,9 +271,29 @@ export class CatalogService {
     });
   }
 
-  async createProduct(input: CreateProductDto, actorUserId?: string, canWriteInventory = false) {
+  async createProduct(
+    input: CreateProductDto,
+    actorUserId?: string,
+    canWriteInventory = false,
+    duplicateSourceId?: string,
+  ) {
     validateProductSlug(input.slug);
     const { idempotencyKey, ...request } = input;
+    if (
+      duplicateSourceId &&
+      (!idempotencyKey ||
+        input.status !== undefined ||
+        input.media !== undefined ||
+        input.mediaSessionId !== undefined ||
+        input.supplierImportDraftId !== undefined ||
+        input.seoCanonicalPath !== undefined ||
+        input.seoOgMediaId !== undefined ||
+        input.seoNoIndex !== undefined ||
+        input.variants.some(({ initialInventory }) => initialInventory !== undefined) ||
+        input.relatedProductIds?.some((id) => id.toLowerCase() === duplicateSourceId))
+    ) {
+      throw new BadRequestException('تکثیر باید پیش‌نویس مستقل با کلید ثبت معتبر بسازد.');
+    }
     const initial = prepareProductSkus(input, 0);
     this.validateProductShape(initial);
     assertEligibleProductKind(input.kind);
@@ -304,7 +324,7 @@ export class CatalogService {
 
     const options = {
       actorId: actorUserId,
-      scope: 'product',
+      scope: duplicateSourceId ? `product-duplicate:${duplicateSourceId}` : 'product',
       key: idempotencyKey,
       input: {
         ...request,
@@ -336,6 +356,24 @@ export class CatalogService {
         );
       }
       let sourceAttributes: ProductTextAttribute[] = [];
+      if (duplicateSourceId) {
+        const source = await transaction.product.findFirst({
+          where: { id: duplicateSourceId, deletedAt: null },
+          select: {
+            kind: true,
+            categories: productCategorySlugsSelect,
+            supplierImportDraft: productProvenanceSelect,
+            attributes: { select: { key: true, value: true } },
+          },
+        });
+        if (!source) throw new NotFoundException('محصول مبدأ تکثیر در دسترس نیست.');
+        if (source.kind === ProductKind.WATCH) assertEligibleProductKind(source.kind);
+        assertEligibleProductProvenance(
+          source.supplierImportDraft,
+          source.categories.map(({ category }) => category),
+        );
+        sourceAttributes = source.attributes;
+      }
       if (dto.supplierImportDraftId) {
         if (!actorUserId) {
           throw new BadRequestException('Import actor is required.');

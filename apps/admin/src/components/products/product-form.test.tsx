@@ -7,6 +7,8 @@ import type { ProductFormData } from '@/lib/catalog/catalog-data';
 import type { ProductGiftOptions } from '@/lib/catalog/product-gift-options';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
 import type { ProductFormTemplate } from '@/lib/catalog/product-form-templates';
+import { prepareProductDuplicate } from '@/lib/catalog/product-duplicate';
+import type { AdminProduct } from '@/lib/catalog/catalog-model';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 const identity = vi.hoisted(() => ({ load: vi.fn() }));
@@ -103,6 +105,146 @@ function selectProductKind(kind: 'WATCH' | 'JEWELRY') {
 }
 
 describe('ProductForm', () => {
+  it('reviews a duplicated product, saves to its own draft endpoint and retries the same body', async () => {
+    const lookup = { id: '10000000-0000-4000-8000-000000000075', name: 'برند مبدأ' };
+    const source: AdminProduct = {
+      id: '10000000-0000-4000-8000-000000000076',
+      name: 'انگشتر مبدأ',
+      slug: 'origin-ring',
+      kind: 'JEWELRY',
+      status: 'ACTIVE',
+      sizeMode: 'NONE',
+      purchaseMode: 'COMPOSITE',
+      createdAt: '',
+      updatedAt: '',
+      brand: lookup,
+      country: null,
+      shortDescription: 'متن کوتاه',
+      description: 'توضیحات مبدأ',
+      categories: [data.categories[0]!],
+      primaryCategoryId: data.categories[0]!.id,
+      sizeGroup: null,
+      salePriceToman: 200_000,
+      compareAtPriceToman: null,
+      seoTitle: 'عنوان مبدأ',
+      seoDescription: 'توضیح سئو',
+      seoCanonicalPath: '/products/origin-ring',
+      seoNoIndex: true,
+      seoOgMediaId: 'old-og',
+      seoOgMedia: null,
+      media: [],
+      mediaCount: 7,
+      attributes: [{ id: 'old-attribute', key: 'مدل', value: 'نمونه', sortOrder: 1 }],
+      defaultPlatingType: 'RHODIUM',
+      platingTypes: ['GOLD'],
+      variants: [
+        {
+          id: 'old-part',
+          name: 'جزء',
+          sku: 'OLD-PART',
+          salePriceToman: null,
+          compareAtPriceToman: null,
+          weightGrams: 2.125,
+          lengthMm: 15,
+          active: true,
+          inventoryMode: 'OWN',
+          components: [],
+          size: null,
+        },
+        {
+          id: 'old-bundle',
+          name: 'بسته',
+          sku: 'OLD-BUNDLE',
+          salePriceToman: 250_000,
+          compareAtPriceToman: null,
+          weightGrams: null,
+          active: false,
+          inventoryMode: 'COMPONENTS',
+          components: [{ variantId: 'old-part', quantity: 2, sku: 'OLD-PART', name: 'جزء' }],
+          size: null,
+        },
+      ],
+    };
+    const formData = { ...data, brands: [lookup] };
+    const duplicate = prepareProductDuplicate(
+      source,
+      formData,
+      [
+        {
+          definition: fineness,
+          definitionVersion: fineness.version,
+          revision: 5,
+          legacyValue: null,
+          value: { number: 925, unit: 'PER_MILLE' },
+        },
+      ],
+      [fineness],
+      null,
+    );
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValueOnce(Response.json({ id: 'new-draft' }, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(
+      <ProductForm
+        data={formData}
+        mode="create"
+        duplicate={duplicate}
+        attributeDefinitions={[fineness]}
+      />,
+    );
+    const form = container.querySelector('form')!;
+    expect(container.querySelector('#product-name')).toHaveValue(source.name);
+    expect(container.querySelector('#product-slug')).toHaveValue('');
+    expect(container.querySelector('#product-seo-title')).toHaveValue(source.seoTitle);
+    expect(container.querySelector('#product-seo-canonical-path')).toBeNull();
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    expect(container.querySelector('#product-typed-silver-fineness')).toHaveValue('925');
+    fireEvent.change(container.querySelector('#product-slug')!, {
+      target: { value: 'similar-ring' },
+    });
+    fireEvent.submit(form);
+    expect(screen.getByText('برند و کشور را در فرم بازبینی و تأیید کنید.')).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(container.querySelector('#duplicate-review-references')!);
+    fireEvent.submit(form);
+    const retry = await screen.findByText('پیگیری همان ثبت', { exact: true });
+    fireEvent.click(retry);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/products/new-draft/edit'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, first] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`/api/catalog/products/${source.id}/duplicates`);
+    const body = JSON.parse(String(first.body));
+    expect(fetchMock.mock.calls[1]![1].body).toBe(first.body);
+    expect(body).toMatchObject({
+      slug: 'similar-ring',
+      brandId: lookup.id,
+      defaultPlatingType: 'RHODIUM',
+      platingTypes: ['GOLD'],
+      seoTitle: source.seoTitle,
+      typedAttributes: [{ code: fineness.code, expectedRevision: 0, value: { number: 925 } }],
+      variants: [
+        { draftRowId: 'duplicate-variant-1', weightGrams: 2.125, lengthMm: 15 },
+        {
+          draftRowId: 'duplicate-variant-2',
+          isActive: false,
+          components: [{ componentDraftRowId: 'duplicate-variant-1', quantity: 2 }],
+        },
+      ],
+    });
+    for (const field of [
+      'status',
+      'media',
+      'supplierImportDraftId',
+      'seoOgMediaId',
+      'seoCanonicalPath',
+    ])
+      expect(body).not.toHaveProperty(field);
+    expect(String(first.body)).not.toContain('OLD-');
+    expect(body.variants[0]).not.toHaveProperty('initialInventory');
+  }, 30_000);
+
   function fillIdentity() {
     fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره کیان' } });
     fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), {

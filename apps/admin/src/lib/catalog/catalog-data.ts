@@ -189,7 +189,10 @@ export async function loadVariantManagement(
   return { products, sizes, sizeGroups };
 }
 
-export async function loadProductForm(productId?: string): Promise<ProductFormData | null> {
+export async function loadProductForm(
+  productId?: string,
+  activeReferences = false,
+): Promise<ProductFormData | null> {
   const token = await accessToken();
   const productRequest = productId
     ? load(
@@ -200,8 +203,16 @@ export async function loadProductForm(productId?: string): Promise<ProductFormDa
   const [product, brands, countries, categories, sizes, sizeGroups, products, relations] =
     await Promise.all([
       productRequest,
-      load(requestAdminCatalog('/api/v1/catalog/brands', token), parseCatalogLookups),
-      load(requestAdminCatalog('/api/v1/catalog/countries', token), parseCatalogLookups),
+      load(requestAdminCatalog('/api/v1/catalog/brands', token), (value) =>
+        activeReferences
+          ? (parseAdminBrands(value)?.filter(({ active }) => active) ?? null)
+          : parseCatalogLookups(value),
+      ),
+      load(requestAdminCatalog('/api/v1/catalog/countries', token), (value) =>
+        activeReferences
+          ? (parseAdminCountries(value)?.filter(({ active }) => active) ?? null)
+          : parseCatalogLookups(value),
+      ),
       load(requestAdminCatalog('/api/v1/catalog/categories', token), parseAdminCategories),
       load(requestAdminCatalog('/api/v1/catalog/sizes', token), parseCatalogSizes),
       load(requestAdminCatalog('/api/v1/catalog/size-groups', token), parseCatalogSizeGroups),

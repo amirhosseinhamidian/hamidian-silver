@@ -223,6 +223,20 @@ it('assigns unique automatic SKUs, replays a committed operation, and keeps supp
     });
     expect((await product(supplierBody).expect(201)).body).toEqual(imported);
 
+    const similar = (
+      await api
+        .post(`${catalog}/products/${imported.id}/duplicates`)
+        .set('x-test-role', 'writer')
+        .send(starts('supplier-related-draft'))
+        .expect(201)
+    ).body;
+    expect(similar.status).toBe('DRAFT');
+    expect(similar.variants[0].sku).not.toBe(imported.variants[0].sku);
+    expect(await db.supplierProductImportDraft.findUnique({ where: { id: draft.id } })).toEqual(
+      linked,
+    );
+    expect(await db.supplierProductImportDraft.count({ where: { productId: similar.id } })).toBe(0);
+
     const expired = { actorId: actor.id, scope: 'product', key: supplierBody.idempotencyKey };
     await db.catalogCreationReceipt.update({
       where: { actorId_scope_key: expired },

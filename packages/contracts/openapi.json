@@ -3329,6 +3329,46 @@
         ]
       }
     },
+    "/api/v1/catalog/products/{productId}/duplicates": {
+      "post": {
+        "operationId": "CatalogController_duplicateProduct_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateProductDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/products/{productId}/media": {
       "post": {
         "operationId": "CatalogController_uploadProductMedia_v1",
@@ -22498,6 +22538,212 @@
           "conflictingSkus",
           "slugConflict",
           "supplierConflict"
+        ]
+      },
+      "DuplicateProductVariantDto": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "skuSuggestion": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "sizeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "weightGrams": {
+            "type": "number",
+            "minimum": 0
+          },
+          "lengthMm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "salePriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "inventoryMode": {
+            "enum": [
+              "OWN",
+              "COMPONENTS"
+            ],
+            "type": "string"
+          },
+          "draftRowId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "components": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateProductFormComponentDto"
+            }
+          }
+        }
+      },
+      "DuplicateProductDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "JEWELRY",
+              "ACCESSORY",
+              "OTHER",
+              "WATCH"
+            ],
+            "type": "string"
+          },
+          "relatedProductIds": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 220
+          },
+          "shortDescription": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "seoTitle": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "seoDescription": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "purchaseMode": {
+            "enum": [
+              "SIMPLE",
+              "COMPOSITE"
+            ],
+            "type": "string"
+          },
+          "sizeMode": {
+            "enum": [
+              "NONE",
+              "FREE_SIZE",
+              "SIZED"
+            ],
+            "type": "string"
+          },
+          "defaultPlatingType": {
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "platingTypes": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "GOLD",
+                "ROSE_GOLD",
+                "RHODIUM"
+              ]
+            }
+          },
+          "brandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "salePriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "categoryIds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "primaryCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attributes": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductAttributeInputDto"
+            }
+          },
+          "typedAttributes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variants": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateProductVariantDto"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "slug",
+          "sizeMode",
+          "idempotencyKey",
+          "variants"
         ]
       },
       "UpdateProductRelationsDto": {

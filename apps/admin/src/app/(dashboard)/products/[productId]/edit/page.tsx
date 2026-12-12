@@ -5,6 +5,7 @@ import { ProductMediaManager } from '@/components/products/product-media-manager
 import { ProductMerchandisingForm } from '@/components/products/product-merchandising-form';
 import { ProductVariantManager } from '@/components/products/product-variant-manager';
 import { Badge } from '@/components/ui/badge';
+import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
 import {
   loadAttributeDefinitions,
@@ -44,6 +45,15 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
         <p className="mt-2 text-sm leading-6 text-[var(--admin-color-muted)]">
           اطلاعات کاتالوگ و قیمت محصول را به‌روزرسانی کنید.
         </p>
+        {data.product.kind !== 'WATCH' ? (
+          <ButtonLink
+            href={`/products/new?duplicateFrom=${data.product.id}`}
+            variant="outline"
+            className="mt-4"
+          >
+            تکثیر محصول
+          </ButtonLink>
+        ) : null}
       </header>
       <div className="mt-6">
         <ProductMediaManager

@@ -46,6 +46,7 @@ import {
   needsCatalogCreationRetry,
 } from '@/lib/catalog/catalog-creation-request';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
+import type { ProductDuplicate } from '@/lib/catalog/product-duplicate';
 import {
   attributeValueFromText,
   attributeValueText,
@@ -131,6 +132,7 @@ type DraftVariantErrors = VariantNumericErrors & {
 type ProductFormProps = Readonly<{
   data: ProductFormData;
   mode: 'create' | 'edit';
+  duplicate?: ProductDuplicate;
   importDraft?: AdminSupplierImportDraft | null;
   attributeDefinitions?: readonly AttributeDefinition[];
   initialTypedAttributes?: readonly ProductTypedAttribute[];
@@ -161,6 +163,7 @@ type EditableProductVariant = Readonly<
     components: readonly Readonly<{ variantId: string; quantity: string }>[];
     stockWarehouseId?: string;
     stockQuantity?: string;
+    active?: boolean;
   }
 >;
 
@@ -229,6 +232,7 @@ function apiError(payload: unknown): string {
 export function ProductForm({
   data,
   mode,
+  duplicate,
   importDraft = null,
   attributeDefinitions = [],
   initialTypedAttributes = [],
@@ -259,15 +263,17 @@ export function ProductForm({
     importDraft?.catalogCategoryId && activeCategories.has(importDraft.catalogCategoryId)
       ? importDraft.catalogCategoryId
       : undefined;
-  const initialTemplateChoice = importDraft
-    ? importedCategory
-      ? 'auto'
-      : 'raw'
-    : carried
-      ? carried.id
-      : carriedTemplate
-        ? 'raw'
-        : 'auto';
+  const initialTemplateChoice = duplicate
+    ? 'raw'
+    : importDraft
+      ? importedCategory
+        ? 'auto'
+        : 'raw'
+      : carried
+        ? carried.id
+        : carriedTemplate
+          ? 'raw'
+          : 'auto';
   const initialCategory = importedCategory ?? (carried ? carried.categoryId : undefined);
   const initialTemplate =
     mode === 'create'
@@ -282,29 +288,36 @@ export function ProductForm({
   const [templateSelection, setTemplateSelection] = useState(initialTemplateChoice);
   const [appliedTemplateId, setAppliedTemplateId] = useState(initialTemplate?.id);
   const [templateChange, setTemplateChange] = useState<PendingTemplateChange | null>(null);
-  const [platingEdited, setPlatingEdited] = useState(false);
-  const [sizeEdited, setSizeEdited] = useState(false);
+  const [platingEdited, setPlatingEdited] = useState(Boolean(duplicate));
+  const [sizeEdited, setSizeEdited] = useState(Boolean(duplicate));
+  const [referencesReviewed, setReferencesReviewed] = useState(false);
   const activeTemplate = availableTemplates.find(({ id }) => id === appliedTemplateId);
-  const activeWarehouses = initialStockWarehouses?.filter(({ isActive }) => isActive) ?? [];
+  const activeWarehouses = duplicate
+    ? []
+    : (initialStockWarehouses?.filter(({ isActive }) => isActive) ?? []);
   const defaultWarehouse = activeWarehouses.find(({ isDefault }) => isDefault);
   const selectedStockWarehouse = (id?: string) =>
     id ? activeWarehouses.find((warehouse) => warehouse.id === id) : defaultWarehouse;
-  const [mainFields, setMainFields] = useState<ProductPasteFields>(() => ({
-    kind: product?.kind ?? '',
-    name: product?.name ?? importDraft?.title ?? '',
-    slug: product?.slug ?? (importDraft ? importedProductSlug(importDraft) : ''),
-    shortDescription: product?.shortDescription ?? '',
-    description: product?.description ?? importDraft?.description ?? '',
-    salePriceToman: String(product?.salePriceToman ?? ''),
-    compareAtPriceToman: String(product?.compareAtPriceToman ?? ''),
-    brandId: product?.brand?.id ?? 'none',
-    countryId: product?.country?.id ?? 'none',
-    defaultPlatingType:
-      product?.defaultPlatingType ?? initialTemplate?.defaultPlatingType ?? 'none',
-  }));
+  const [mainFields, setMainFields] = useState<ProductPasteFields>(
+    () =>
+      duplicate?.fields ?? {
+        kind: product?.kind ?? '',
+        name: product?.name ?? importDraft?.title ?? '',
+        slug: product?.slug ?? (importDraft ? importedProductSlug(importDraft) : ''),
+        shortDescription: product?.shortDescription ?? '',
+        description: product?.description ?? importDraft?.description ?? '',
+        salePriceToman: String(product?.salePriceToman ?? ''),
+        compareAtPriceToman: String(product?.compareAtPriceToman ?? ''),
+        brandId: product?.brand?.id ?? 'none',
+        countryId: product?.country?.id ?? 'none',
+        defaultPlatingType:
+          product?.defaultPlatingType ?? initialTemplate?.defaultPlatingType ?? 'none',
+      },
+  );
   function setMainField(key: keyof ProductPasteFields, value: string) {
     if (key === 'defaultPlatingType') setPlatingEdited(true);
     if (key === 'slug') setSlugError('');
+    if (duplicate && (key === 'brandId' || key === 'countryId')) setReferencesReviewed(false);
     setMainFields((current) => ({ ...current, [key]: value }));
   }
   const [assignedCategoryIds, setAssignedCategoryIds] = useState(() =>
@@ -312,25 +325,30 @@ export function ProductForm({
       .filter(
         (category) =>
           product?.categories.some(({ id }) => id === category.id) ||
+          duplicate?.categoryIds.includes(category.id) ||
           (mode === 'create' && initialCategory === category.id),
       )
       .map(({ id }) => id),
   );
   const [preferredCategoryId, setPreferredCategoryId] = useState(
-    product?.primaryCategoryId ?? 'auto',
+    product?.primaryCategoryId ?? duplicate?.primaryCategoryId ?? 'auto',
   );
   const primaryCategoryId = assignedCategoryIds.includes(preferredCategoryId)
     ? preferredCategoryId
     : 'auto';
   const [purchaseMode, setPurchaseMode] = useState<ProductPurchaseMode>(
-    product?.purchaseMode ?? 'SIMPLE',
+    product?.purchaseMode ?? duplicate?.purchaseMode ?? 'SIMPLE',
   );
   const [sizeMode, setSizeMode] = useState<ProductSizeMode>(
-    product?.sizeMode ?? (initialTemplate?.sizeGroupId ? 'SIZED' : 'NONE'),
+    product?.sizeMode ?? duplicate?.sizeMode ?? (initialTemplate?.sizeGroupId ? 'SIZED' : 'NONE'),
   );
   const storedTyped = new Map(initialTypedAttributes.map((item) => [item.definition.code, item]));
-  const [typedOverrides, setTypedInputs] = useState<Record<string, TypedFieldInput>>({});
-  const [giftOverrides, setGiftInputs] = useState<Record<string, readonly string[]>>({});
+  const [typedOverrides, setTypedInputs] = useState<Record<string, TypedFieldInput>>(
+    () => duplicate?.typedInputs ?? {},
+  );
+  const [giftOverrides, setGiftInputs] = useState<Record<string, readonly string[]>>(
+    () => duplicate?.giftInputs ?? {},
+  );
   const [quickVersions, setQuickVersions] = useState<ReadonlyMap<string, QuickAttributeVersion>>(
     () => new Map(),
   );
@@ -341,20 +359,22 @@ export function ProductForm({
   } | null>(null);
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const [sizeGroupId, setSizeGroupId] = useState(
-    product?.sizeGroup?.id ?? initialTemplate?.sizeGroupId ?? 'none',
+    product?.sizeGroup?.id ?? duplicate?.sizeGroupId ?? initialTemplate?.sizeGroupId ?? 'none',
   );
   const [initialAttributes] = useState<EditableProductAttribute[]>(() =>
-    product
-      ? product.attributes.map((attribute) => ({
-          id: attribute.id,
-          key: attribute.key,
-          value: attribute.value,
-        }))
-      : (importDraft?.attributes ?? []).map((attribute) => ({
-          id: createAttributeId(),
-          key: attribute.key,
-          value: attribute.value,
-        })),
+    duplicate
+      ? duplicate.attributes
+      : product
+        ? product.attributes.map((attribute) => ({
+            id: attribute.id,
+            key: attribute.key,
+            value: attribute.value,
+          }))
+        : (importDraft?.attributes ?? []).map((attribute) => ({
+            id: createAttributeId(),
+            key: attribute.key,
+            value: attribute.value,
+          })),
   );
   const [attributes, setAttributes] = useState(initialAttributes);
   const [legacyOpen, setLegacyOpen] = useState(initialAttributes.length > 0);
@@ -657,11 +677,13 @@ export function ProductForm({
     setTypedErrors((current) => ({ ...current, [code]: '' }));
   }
 
-  const [seo, setSeo] = useState(() => createSeoEditorValue(product));
+  const [seo, setSeo] = useState(() => createSeoEditorValue(duplicate ?? product));
 
-  const [variants, setVariants] = useState<EditableProductVariant[]>(() => [
-    createVariant(importDraft, `initial-${initialVariantId}`),
-  ]);
+  const [variants, setVariants] = useState<EditableProductVariant[]>(() =>
+    duplicate?.variants.length
+      ? duplicate.variants
+      : [createVariant(importDraft, `initial-${initialVariantId}`)],
+  );
   const [selectedVariants, setSelectedVariants] = useState<readonly string[]>([]);
   const [variantErrors, setVariantErrors] = useState<Record<string, DraftVariantErrors>>({});
   const [removedVariant, setRemovedVariant] = useState<string | null>(null);
@@ -945,6 +967,9 @@ export function ProductForm({
     setMainFields((current) => ({ ...current, ...plan.fields }));
     if (plan.fields.defaultPlatingType !== undefined) setPlatingEdited(true);
     if (plan.fields.slug !== undefined) setSlugError('');
+    if (duplicate && (plan.fields.brandId !== undefined || plan.fields.countryId !== undefined)) {
+      setReferencesReviewed(false);
+    }
     setSeo((current) => ({ ...current, ...plan.seo }));
     if (plan.categories) applyCategorySelection(plan.categories);
     if (plan.primaryCategoryId) setPreferredCategoryId(plan.primaryCategoryId);
@@ -1080,8 +1105,11 @@ export function ProductForm({
   }
 
   async function persistProduct(body: string, relatedIds: readonly string[]) {
-    const endpoint =
-      mode === 'create' ? '/api/catalog/products' : `/api/catalog/products/${product?.id}`;
+    const endpoint = duplicate
+      ? `/api/catalog/products/${duplicate.sourceId}/duplicates`
+      : mode === 'create'
+        ? '/api/catalog/products'
+        : `/api/catalog/products/${product?.id}`;
     const response = await fetch(endpoint, {
       method: mode === 'create' ? 'POST' : 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1124,9 +1152,11 @@ export function ProductForm({
     setRetryCreation(false);
     const nextTemplate = templates !== undefined ? (activeTemplate?.id ?? 'raw') : undefined;
     router.push(
-      createdProductId
-        ? `/variants/${createdProductId}${nextTemplate ? `?template=${nextTemplate}` : ''}`
-        : '/products',
+      createdProductId && duplicate
+        ? `/products/${createdProductId}/edit`
+        : createdProductId
+          ? `/variants/${createdProductId}${nextTemplate ? `?template=${nextTemplate}` : ''}`
+          : '/products',
     );
     router.refresh();
   }
@@ -1352,6 +1382,11 @@ export function ProductForm({
 
     const brandId = String(formData.get('brandId') ?? 'none');
     const countryId = String(formData.get('countryId') ?? 'none');
+    if (duplicate && !referencesReviewed && (brandId !== 'none' || countryId !== 'none')) {
+      setError('برند و کشور را در فرم بازبینی و تأیید کنید.');
+      document.getElementById('duplicate-review-references')?.focus();
+      return;
+    }
     const defaultPlatingType = String(formData.get('defaultPlatingType') ?? 'none');
     const platingTypes = formData.getAll('platingTypes').map(String);
     const relatedProductIds = formData.getAll('relatedProductIds').map(String);
@@ -1406,7 +1441,9 @@ export function ProductForm({
     };
 
     if (mode === 'create') {
-      const status = String(formData.get('status') ?? 'DRAFT') as ProductStatus;
+      const status = (
+        duplicate ? 'DRAFT' : String(formData.get('status') ?? 'DRAFT')
+      ) as ProductStatus;
       const activeSizeIds = new Set(
         data.sizes
           .filter((size) => size.active && size.groupId === sizeGroupId)
@@ -1502,7 +1539,13 @@ export function ProductForm({
       const finalSalePrice = salePriceToman ?? single?.salePriceToman;
       const finalComparePrice = compareAtPriceToman ?? single?.compareAtPriceToman;
 
-      payload.status = status;
+      if (!duplicate) payload.status = status;
+      else {
+        delete payload.seoCanonicalPath;
+        delete payload.seoOgMediaId;
+        delete payload.seoNoIndex;
+        delete payload.priceReview;
+      }
       if (relatedProductIds.length > 0) payload.relatedProductIds = relatedProductIds;
       if (importDraft) payload.supplierImportDraftId = importDraft.id;
       payload.sizeMode = sizeMode;
@@ -1533,7 +1576,7 @@ export function ProductForm({
               })),
             }
           : {}),
-        isActive: true,
+        isActive: variant.active ?? true,
       }));
       delete payload.brandId;
       delete payload.countryId;
@@ -1662,6 +1705,21 @@ export function ProductForm({
         </Alert>
       ) : null}
 
+      {duplicate ? (
+        <Alert tone="info" title="بازبینی پیش‌نویس مشابه">
+          <p>
+            اسلاگ تازه را وارد کنید. پس از ساخت پیش‌نویس می‌توانید در صفحهٔ ویرایش عکس و موجودی
+            اضافه کنید.
+          </p>
+          {duplicate.notices.length ? (
+            <ul className="mt-2 list-disc ps-4">
+              {duplicate.notices.map((notice, index) => (
+                <li key={index}>{notice}</li>
+              ))}
+            </ul>
+          ) : null}
+        </Alert>
+      ) : null}
       {mode === 'create' && templates !== undefined ? (
         <ProductFormTemplatePicker
           templates={availableTemplates}
@@ -1986,6 +2044,15 @@ export function ProductForm({
                 />
               )}
             </FormField>
+            {duplicate && (mainFields.brandId !== 'none' || mainFields.countryId !== 'none') ? (
+              <Checkbox
+                id="duplicate-review-references"
+                label="برند و کشور این پیش‌نویس را بازبینی کردم"
+                checked={referencesReviewed}
+                disabled={pending}
+                onChange={(event) => setReferencesReviewed(event.currentTarget.checked)}
+              />
+            ) : null}
           </div>
         </Card>
       </div>
@@ -2023,7 +2090,7 @@ export function ProductForm({
                   name="platingTypes"
                   value={value}
                   label={label}
-                  defaultChecked={product?.platingTypes?.includes(
+                  defaultChecked={(product?.platingTypes ?? duplicate?.platingTypes)?.includes(
                     value as 'GOLD' | 'ROSE_GOLD' | 'RHODIUM',
                   )}
                 />
@@ -2322,7 +2389,7 @@ export function ProductForm({
         </details>
       </Card>
 
-      {mode === 'create' ? (
+      {mode === 'create' && !duplicate ? (
         <ProductImageGallery
           description="تصاویر این گالری هنگام ساخت محصول ذخیره می‌شوند."
           disabled={pending || retryCreation}
@@ -2437,6 +2504,7 @@ export function ProductForm({
         uploadUrl="/api/catalog/media"
         idPrefix="product-seo"
         canonicalPrefix="/products/"
+        textOnly={Boolean(duplicate)}
         disabled={pending}
       />
 
@@ -2457,20 +2525,24 @@ export function ProductForm({
           }
         >
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            <FormField id="product-status" label="وضعیت اولیه" required>
-              {(props) => (
-                <Select
-                  {...props}
-                  name="status"
-                  defaultValue="DRAFT"
-                  required
-                  options={[
-                    { value: 'DRAFT', label: 'پیش‌نویس' },
-                    { value: 'ACTIVE', label: 'منتشرشده', disabled: !activeWarehouses.length },
-                  ]}
-                />
-              )}
-            </FormField>
+            {duplicate ? (
+              <p className="text-sm">وضعیت اولیه · پیش‌نویس</p>
+            ) : (
+              <FormField id="product-status" label="وضعیت اولیه" required>
+                {(props) => (
+                  <Select
+                    {...props}
+                    name="status"
+                    defaultValue="DRAFT"
+                    required
+                    options={[
+                      { value: 'DRAFT', label: 'پیش‌نویس' },
+                      { value: 'ACTIVE', label: 'منتشرشده', disabled: !activeWarehouses.length },
+                    ]}
+                  />
+                )}
+              </FormField>
+            )}
             <FormField
               id="product-size-mode"
               label="نوع سایزبندی محصول"
@@ -2523,7 +2595,7 @@ export function ProductForm({
             ) : null}
           </div>
 
-          {!activeWarehouses.length ? (
+          {!duplicate && !activeWarehouses.length ? (
             <p className="mt-3 text-sm text-[var(--admin-color-muted)]">
               {initialStockWarehouses === null
                 ? 'انبارها دریافت نشدند. برای ثبت موجودی و انتشار، پس از برقراری اتصال صفحه را تازه کنید.'
@@ -2714,6 +2786,15 @@ export function ProductForm({
                     </Button>
                   </div>
                   <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {duplicate ? (
+                      <Checkbox
+                        id={`duplicate-variant-active-${variant.id}`}
+                        label={`تنوع ${number} فعال باشد`}
+                        checked={variant.active !== false}
+                        disabled={pending}
+                        onChange={(event) => updateVariant({ active: event.currentTarget.checked })}
+                      />
+                    ) : null}
                     {purchaseMode === 'COMPOSITE' ? (
                       <FormField
                         id={`product-variant-${variant.id}-inventory-mode`}
@@ -3016,7 +3097,7 @@ export function ProductForm({
           disabled={uploadingImage}
           className="flex-1 md:flex-none"
         >
-          {mode === 'create' ? 'ساخت محصول' : 'ذخیره تغییرات'}
+          {duplicate ? 'ساخت پیش‌نویس مشابه' : mode === 'create' ? 'ساخت محصول' : 'ذخیره تغییرات'}
         </Button>
       </div>
     </form>

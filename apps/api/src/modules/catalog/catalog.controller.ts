@@ -75,6 +75,7 @@ import {
   PublicCatalogProductSuggestionsDto,
 } from './dto/public-catalog-response.dto';
 import { UploadMediaDto } from './dto/upload-media.dto';
+import { DuplicateProductDto } from './dto/duplicate-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { UpdateProductMediaDto } from './dto/update-product-media.dto';
 import { UpdateProductStatusDto } from './dto/update-product-status.dto';
@@ -610,6 +611,16 @@ export class CatalogController {
   @ApiOkResponse({ type: ProductIdentityCheckResultDto })
   checkProductIdentity(@Body() dto: ProductIdentityCheckDto) {
     return this.catalogService.checkProductIdentity(dto);
+  }
+
+  @Post('products/:productId/duplicates')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  duplicateProduct(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() dto: DuplicateProductDto,
+  ) {
+    return this.catalogService.createProduct(dto, principal.userId, false, productId.toLowerCase());
   }
 
   @Post('products/:productId/media')
