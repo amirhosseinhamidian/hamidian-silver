@@ -66,6 +66,7 @@ export function SeoEditor({
   value,
   onChange,
   canonicalPlaceholder,
+  canonicalDefaultPath,
   defaultTitle,
   uploadUrl,
   idPrefix = 'seo',
@@ -75,6 +76,7 @@ export function SeoEditor({
   value: SeoEditorValue;
   onChange: (value: SeoEditorValue) => void;
   canonicalPlaceholder: string;
+  canonicalDefaultPath?: string;
   defaultTitle: string;
   uploadUrl: string;
   idPrefix?: string;
@@ -144,6 +146,14 @@ export function SeoEditor({
               />
             )}
           </FormField>
+          {canonicalDefaultPath ? (
+            <p className="text-xs text-[var(--admin-color-muted)]">
+              مسیر پیش‌فرض Canonical{' '}
+              <bdi dir="ltr" className="break-all">
+                {canonicalDefaultPath}
+              </bdi>
+            </p>
+          ) : null}
           <Checkbox
             id={`${idPrefix}-no-index`}
             label="جلوگیری از ایندکس این صفحه"

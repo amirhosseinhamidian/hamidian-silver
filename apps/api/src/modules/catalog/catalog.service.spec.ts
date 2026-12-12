@@ -233,11 +233,13 @@ describe('CatalogService', () => {
       },
       product: {
         create: jest.fn().mockResolvedValue({ id: productId }),
+        findUnique: jest.fn().mockResolvedValue(null),
         findUniqueOrThrow: jest.fn().mockResolvedValue({
           id: productId,
           name: 'Silver Ring',
         }),
       },
+      seoRedirect: { findUnique: jest.fn().mockResolvedValue(null) },
       productCategory: {
         createMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -355,8 +357,10 @@ describe('CatalogService', () => {
       },
       product: {
         create: jest.fn().mockResolvedValue({ id: productId }),
+        findUnique: jest.fn().mockResolvedValue(null),
         findUniqueOrThrow: jest.fn().mockResolvedValue({ id: productId, name: 'Silver Bracelet' }),
       },
+      seoRedirect: { findUnique: jest.fn().mockResolvedValue(null) },
       productVariant: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
       productCategory: { createMany: jest.fn() },
       productMedia: { createMany: jest.fn() },
@@ -578,13 +582,18 @@ describe('CatalogService', () => {
           id: productId,
           categories: [],
           slug: 'old-ring',
+          seoCanonicalPath: '/products/old-ring',
           salePriceToman: 4_000_000,
           compareAtPriceToman: null,
         }),
         update: jest.fn(),
+        updateMany: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue(null),
         findUniqueOrThrow: jest.fn().mockResolvedValue({ id: productId, media: [] }),
       },
       seoRedirect: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([{ sourcePath: '/products/old-ring' }]),
         deleteMany: jest.fn(),
         updateMany: jest.fn(),
         upsert: jest.fn(),
@@ -596,6 +605,17 @@ describe('CatalogService', () => {
 
     await service.updateProduct(productId, { slug: 'new-ring' });
 
+    expect(transaction.product.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ seoCanonicalPath: null }) }),
+    );
+    expect(transaction.product.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: { not: productId },
+        deletedAt: null,
+        seoCanonicalPath: { in: ['/products/old-ring', '/products/old-ring/'] },
+      },
+      data: { seoCanonicalPath: '/products/new-ring' },
+    });
     expect(transaction.seoRedirect.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { sourcePath: '/products/old-ring' },

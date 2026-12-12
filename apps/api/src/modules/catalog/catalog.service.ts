@@ -52,8 +52,18 @@ import {
 } from './gift-finder-recommendations-query';
 import { readRelatedProductPage } from './catalog-related-products';
 import { applyReviewedProductPrice } from './catalog-product-price-review';
-import { catalogCreation } from './catalog-creation';
+import { catalogCreation, isCatalogUniqueConflict } from './catalog-creation';
 import { productGalleryOrder } from './product-gallery-order';
+import {
+  assertProductSlugDoesNotUseAnotherRedirect,
+  checkProductIdentity,
+  PRODUCT_DUPLICATE_SLUG_MESSAGE,
+  resolveProductCanonicalOnSave,
+  retargetProductCanonicalReferences,
+  SUPPLIER_DRAFT_IMPORTED_MESSAGE,
+  validateProductSlug,
+} from './product-identity';
+import type { ProductIdentityCheckDto } from './dto/product-identity-check.dto';
 import { prepareProductSkus, type PreparedProduct } from './catalog-variant-sku';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
 import {
@@ -262,6 +272,7 @@ export class CatalogService {
   }
 
   async createProduct(input: CreateProductDto, actorUserId?: string, canWriteInventory = false) {
+    validateProductSlug(input.slug);
     const { idempotencyKey, ...request } = input;
     const initial = prepareProductSkus(input, 0);
     this.validateProductShape(initial);
@@ -346,7 +357,7 @@ export class CatalogService {
           ? importDraft.attributes.filter(isProductTextAttribute)
           : [];
         if (importDraft.productId || importDraft.status === SupplierProductImportStatus.IMPORTED) {
-          throw new BadRequestException('This supplier product draft was already imported.');
+          throw new BadRequestException(SUPPLIER_DRAFT_IMPORTED_MESSAGE);
         }
         if (importDraft.status === SupplierProductImportStatus.REJECTED) {
           throw new BadRequestException('A rejected supplier product draft cannot be imported.');
@@ -493,6 +504,12 @@ export class CatalogService {
         throw new BadRequestException('Compare price must be greater than sale price.');
       }
 
+      await assertProductSlugDoesNotUseAnotherRedirect(transaction, dto.slug);
+      const seoCanonicalPath = await resolveProductCanonicalOnSave(
+        transaction,
+        dto.seoCanonicalPath,
+        dto.slug,
+      );
       const product = await transaction.product.create({
         data: {
           name: dto.name,
@@ -503,7 +520,7 @@ export class CatalogService {
           description: dto.description,
           seoTitle: dto.seoTitle?.trim() || null,
           seoDescription: dto.seoDescription?.trim() || null,
-          seoCanonicalPath: dto.seoCanonicalPath?.trim() || null,
+          seoCanonicalPath: seoCanonicalPath ?? null,
           seoNoIndex: dto.seoNoIndex ?? false,
           seoOgMediaId: dto.seoOgMediaId,
           status: publish ? ProductStatus.DRAFT : (dto.status ?? ProductStatus.DRAFT),
@@ -749,6 +766,10 @@ export class CatalogService {
     });
   }
 
+  checkProductIdentity(dto: ProductIdentityCheckDto) {
+    return checkProductIdentity(this.prisma, dto);
+  }
+
   listCountries() {
     return this.prisma.country.findMany({
       where: {
@@ -881,6 +902,7 @@ export class CatalogService {
         select: {
           id: true,
           slug: true,
+          seoCanonicalPath: true,
           kind: true,
           categories: productCategorySlugsSelect,
           supplierImportDraft: productProvenanceSelect,
@@ -986,7 +1008,20 @@ export class CatalogService {
         );
       }
 
-      const nextSlug = dto.slug?.trim();
+      const nextSlug = dto.slug === current.slug ? current.slug : dto.slug?.trim();
+      const slugChanged = nextSlug !== undefined && nextSlug !== current.slug;
+      if (slugChanged) {
+        validateProductSlug(nextSlug);
+        await assertProductSlugDoesNotUseAnotherRedirect(transaction, nextSlug, productId);
+      }
+      const seoCanonicalPath = await resolveProductCanonicalOnSave(
+        transaction,
+        dto.seoCanonicalPath === undefined && slugChanged
+          ? current.seoCanonicalPath
+          : dto.seoCanonicalPath,
+        nextSlug ?? current.slug,
+        current.slug,
+      );
 
       if (
         dto.purchaseMode === ProductPurchaseMode.SIMPLE &&
@@ -1013,8 +1048,7 @@ export class CatalogService {
           seoTitle: dto.seoTitle === undefined ? undefined : dto.seoTitle?.trim() || null,
           seoDescription:
             dto.seoDescription === undefined ? undefined : dto.seoDescription?.trim() || null,
-          seoCanonicalPath:
-            dto.seoCanonicalPath === undefined ? undefined : dto.seoCanonicalPath?.trim() || null,
+          seoCanonicalPath,
           seoNoIndex: dto.seoNoIndex,
           seoOgMediaId: dto.seoOgMediaId,
           brandId: dto.brandId,
@@ -1027,7 +1061,7 @@ export class CatalogService {
         },
       });
 
-      if (nextSlug && nextSlug !== current.slug) {
+      if (slugChanged) {
         await recordSeoSlugChange(
           transaction,
           SeoRedirectEntityType.PRODUCT,
@@ -1035,6 +1069,7 @@ export class CatalogService {
           current.slug,
           nextSlug,
         );
+        await retargetProductCanonicalReferences(transaction, productId, nextSlug);
       }
 
       if (dto.categoryIds) {
@@ -1107,6 +1142,11 @@ export class CatalogService {
           seoOgMedia: true,
         },
       });
+    }).catch((error: unknown) => {
+      if (isCatalogUniqueConflict(error, 'slug')) {
+        throw new ConflictException(PRODUCT_DUPLICATE_SLUG_MESSAGE);
+      }
+      throw error;
     });
 
     return this.withAdminMediaUrls(updated);

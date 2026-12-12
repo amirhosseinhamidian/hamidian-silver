@@ -1178,6 +1178,13 @@ async function handler(request, response) {
     if (url.searchParams.get('path') === '/categories/rings-legacy') {
       return json(response, 200, { destinationPath: '/categories/rings', permanent: true });
     }
+    if (
+      ['/products/sold-out-ring-legacy', '/products/sold-out-ring-revised'].includes(
+        url.searchParams.get('path'),
+      )
+    ) {
+      return json(response, 200, { destinationPath: '/products/sold-out-ring', permanent: true });
+    }
     return json(response, 404, { message: 'SEO redirect was not found.' });
   }
 

@@ -6,6 +6,7 @@ import {
 import { createHash } from 'node:crypto';
 import type { Prisma } from '../../generated/prisma/client';
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
+import { PRODUCT_DUPLICATE_SLUG_MESSAGE } from './product-identity';
 
 const receiptDays = 30;
 const retryLimit = 4;
@@ -137,7 +138,7 @@ export async function catalogCreation<T>(
         throw new ConflictException('SKU قبلاً ثبت شده است.');
       }
       if (isCatalogUniqueConflict(error, 'slug'))
-        throw new ConflictException('اسلاگ محصول قبلاً ثبت شده است.');
+        throw new ConflictException(PRODUCT_DUPLICATE_SLUG_MESSAGE);
       if (code === 'P2034' && (where || automatic)) continue;
       if (code === 'P2034')
         throw new ConflictException('داده‌های کاتالوگ هم‌زمان تغییر کردند. دوباره تلاش کنید.');

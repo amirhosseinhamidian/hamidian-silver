@@ -948,6 +948,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/identity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_checkProductIdentity_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products/{productId}/media": {
         parameters: {
             query?: never;
@@ -7248,6 +7264,31 @@ export interface components {
             attributes?: components["schemas"]["ProductAttributeInputDto"][];
             typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
         };
+        ProductIdentityCheckDto: {
+            /** Format: uuid */
+            productId?: string;
+            /** Format: uuid */
+            supplierImportDraftId?: string;
+            name: string;
+            slug: string;
+            skus?: string[];
+        };
+        SimilarProductDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+            score: number;
+            name: string;
+            slug: string;
+            exact: boolean;
+        };
+        ProductIdentityCheckResultDto: {
+            similarProducts: components["schemas"]["SimilarProductDto"][];
+            conflictingSkus: string[];
+            slugConflict: boolean;
+            supplierConflict: boolean;
+        };
         UpdateProductRelationsDto: {
             relatedProductIds: string[];
         };
@@ -13483,6 +13524,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    CatalogController_checkProductIdentity_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductIdentityCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductIdentityCheckResultDto"];
                 };
             };
         };

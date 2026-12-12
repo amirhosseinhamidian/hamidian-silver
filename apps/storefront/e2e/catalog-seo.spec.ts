@@ -132,3 +132,22 @@ test('serves a legacy category redirect in one HTTP hop', async ({ request }) =>
   expect(destination.status()).toBe(200);
   expect(await destination.text()).toContain(`<link rel="canonical" href="${destination.url()}"`);
 });
+
+test('resolves previous product URLs to one live canonical with matching JSON-LD and sitemap', async ({
+  request,
+}) => {
+  for (const previous of ['sold-out-ring-legacy', 'sold-out-ring-revised']) {
+    const alias = await request.get(`/products/${previous}`, { maxRedirects: 0 });
+    expect(alias.status()).toBe(308);
+    expect(alias.headers()['location']).toBe('/products/sold-out-ring');
+  }
+  const destination = await request.get('/products/sold-out-ring', { maxRedirects: 0 });
+  expect(destination.status()).toBe(200);
+  const body = await destination.text();
+  expect(body).toContain(`<link rel="canonical" href="${destination.url()}"`);
+  expect(body).toContain(`"url":"${destination.url()}"`);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain(`<loc>${destination.url()}</loc>`);
+  expect(sitemap).not.toContain('sold-out-ring-legacy');
+  expect(sitemap).not.toContain('sold-out-ring-revised');
+});

@@ -33,6 +33,7 @@ import {
 } from '../../../generated/prisma/enums';
 import { SKU_SUGGESTION_PATTERN } from '../catalog-variant-sku';
 import { PRODUCT_SEO_CANONICAL_PATH_PATTERN } from '../../seo/seo-validation';
+import { PRODUCT_SLUG_PATTERN, PRODUCT_SLUG_PATTERN_MESSAGE } from '../product-identity';
 import { ProductTypedAttributeInputDto } from './catalog-attribute.dto';
 
 export class ProductVariantComponentInputDto {
@@ -243,6 +244,7 @@ export class CreateProductDto {
 
   @IsString()
   @Length(1, 220)
+  @Matches(PRODUCT_SLUG_PATTERN, { message: PRODUCT_SLUG_PATTERN_MESSAGE })
   slug!: string;
 
   @IsOptional()

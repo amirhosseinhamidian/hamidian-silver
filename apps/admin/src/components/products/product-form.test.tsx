@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductForm } from '@/components/products/product-form';
 import type { AttributeDefinition } from '@/lib/catalog/catalog-attribute-model';
@@ -9,8 +9,21 @@ import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-i
 import type { ProductFormTemplate } from '@/lib/catalog/product-form-templates';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const identity = vi.hoisted(() => ({ load: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/lib/catalog/product-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/catalog/product-identity')>()),
+  loadProductIdentity: identity.load,
+}));
+
+const clearIdentity = {
+  similarProducts: [],
+  slugConflict: false,
+  supplierConflict: false,
+  conflictingSkus: [],
+};
+beforeEach(() => identity.load.mockReset().mockResolvedValue(clearIdentity));
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -90,6 +103,71 @@ function selectProductKind(kind: 'WATCH' | 'JEWELRY') {
 }
 
 describe('ProductForm', () => {
+  function fillIdentity() {
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره کیان' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), {
+      target: { value: 'kian-silver-ring' },
+    });
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '150000' } });
+    fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'KIAN-1' } });
+    selectProductKind('JEWELRY');
+  }
+
+  it('previews the automatic canonical and explicitly confirms a similar name before saving', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: 'identity-product' }));
+    identity.load.mockResolvedValue({
+      ...clearIdentity,
+      similarProducts: [
+        {
+          id: 'product-other',
+          name: 'انگشتر نقره کیان سبک',
+          slug: 'other-ring',
+          status: 'ACTIVE',
+          exact: false,
+          score: 76,
+        },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(<ProductForm data={data} mode="create" />);
+    fillIdentity();
+    expect(screen.getByText('/products/kian-silver-ring', { selector: 'bdi' })).toBeVisible();
+    fireEvent.submit(container.querySelector('form')!);
+    expect(await screen.findByText('شباهت نوشتاری ۷۶٪', { exact: false })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره با همین نام' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const payload = JSON.parse(String(fetchMock.mock.calls[0]![1].body));
+    expect(payload).toMatchObject({ name: 'انگشتر نقره کیان', slug: 'kian-silver-ring' });
+    expect(payload.seoCanonicalPath).toBeNull();
+  }, 30_000);
+
+  it('blocks reserved slugs and existing SKUs and reruns the check after an identity change', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ id: 'corrected-product' }));
+    identity.load.mockResolvedValueOnce({
+      ...clearIdentity,
+      slugConflict: true,
+      conflictingSkus: ['KIAN-1'],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(<ProductForm data={data} mode="create" />);
+    fillIdentity();
+    fireEvent.submit(container.querySelector('form')!);
+    expect(await screen.findByText('این SKU قبلاً ثبت شده است.')).toBeVisible();
+    expect(screen.getByLabelText(/اسلاگ محصول/)).toHaveAttribute('aria-invalid', 'true');
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'available-ring' } });
+    fireEvent.change(screen.getByLabelText(/SKU تنوع ۱/), { target: { value: 'KIAN-2' } });
+    fireEvent.submit(container.querySelector('form')!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(identity.load).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        slug: 'available-ring',
+        skus: ['KIAN-2'],
+      }),
+    );
+  }, 30_000);
+
   const templateCategory = data.categories[0]!.id;
   const texture: AttributeDefinition = {
     ...fineness,

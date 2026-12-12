@@ -64,6 +64,10 @@ import {
 } from './dto/public-wishlist-review.dto';
 import { ReorderProductMediaDto } from './dto/reorder-product-media.dto';
 import {
+  ProductIdentityCheckDto,
+  ProductIdentityCheckResultDto,
+} from './dto/product-identity-check.dto';
+import {
   PublicCatalogBrandPageDto,
   PublicCatalogCategoryPageDto,
   PublicCatalogProductDetailDto,
@@ -598,6 +602,14 @@ export class CatalogController {
       principal.userId,
       principal.permissionCodes.includes(PERMISSION_CODES.INVENTORY_WRITE),
     );
+  }
+
+  @Post('products/identity-check')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: ProductIdentityCheckResultDto })
+  checkProductIdentity(@Body() dto: ProductIdentityCheckDto) {
+    return this.catalogService.checkProductIdentity(dto);
   }
 
   @Post('products/:productId/media')

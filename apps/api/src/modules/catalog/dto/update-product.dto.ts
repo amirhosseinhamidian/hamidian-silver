@@ -85,7 +85,7 @@ export class UpdateProductDto {
   @Length(1, 200)
   name?: string;
 
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @Length(1, 220)
   slug?: string;

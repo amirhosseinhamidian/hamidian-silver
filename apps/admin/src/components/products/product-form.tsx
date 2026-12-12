@@ -22,6 +22,7 @@ import {
 import { ProductPriceCalculator } from '@/components/products/product-price-calculator';
 import { ProductImageGallery } from '@/components/products/product-image-gallery';
 import { ProductPaste } from '@/components/products/product-paste';
+import { ProductIdentityReview } from './product-identity-review';
 import {
   ProductFormTemplatePicker,
   ProductTemplatePreview,
@@ -76,6 +77,16 @@ import {
   type DraftProductImage,
 } from '@/lib/catalog/product-image-selection';
 import { useProductImageUploads } from './use-product-image-uploads';
+import {
+  INVALID_PRODUCT_SLUG,
+  isValidProductSlug,
+  loadProductIdentity,
+  productIdentityKey,
+  PRODUCT_SLUG_CONFLICT,
+  PRODUCT_SOURCE_CONFLICT,
+  type ProductIdentityRequest,
+  type ProductIdentityResult,
+} from '@/lib/catalog/product-identity';
 import {
   orderProductTemplateDefinitions,
   productTemplateDefaults,
@@ -293,6 +304,7 @@ export function ProductForm({
   }));
   function setMainField(key: keyof ProductPasteFields, value: string) {
     if (key === 'defaultPlatingType') setPlatingEdited(true);
+    if (key === 'slug') setSlugError('');
     setMainFields((current) => ({ ...current, [key]: value }));
   }
   const [assignedCategoryIds, setAssignedCategoryIds] = useState(() =>
@@ -847,6 +859,48 @@ export function ProductForm({
   const [retryCreation, setRetryCreation] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [slugError, setSlugError] = useState('');
+  const [identityReview, setIdentityReview] = useState<{
+    key: string;
+    result: ProductIdentityResult | null;
+  }>();
+  const identityApproval = useRef<string>(null);
+  const identityReviewRegion = useRef<HTMLDivElement>(null);
+  const normalizedSlug = (slug: string) => (slug === product?.slug ? slug : slug.trim());
+  const typedSlug = normalizedSlug(mainFields.slug);
+  const validSlug =
+    typedSlug !== '' && (typedSlug === product?.slug || isValidProductSlug(typedSlug));
+  const canonicalDefaultPath = validSlug ? `/products/${typedSlug}` : undefined;
+  const previousSelfCanonical = product ? `/products/${product.slug}` : undefined;
+  const canonicalPath =
+    product &&
+    typedSlug !== product.slug &&
+    (seo.canonicalPath.trim() === previousSelfCanonical ||
+      seo.canonicalPath.trim() === `${previousSelfCanonical}/`)
+      ? ''
+      : seo.canonicalPath;
+  const identityInput: ProductIdentityRequest = {
+    name: mainFields.name.trim(),
+    slug: typedSlug,
+    productId: product?.id,
+    supplierImportDraftId: importDraft?.id,
+    skus: mode === 'create' ? variants.map(({ sku }) => sku.trim()).filter(Boolean) : [],
+  };
+  const identityKey = productIdentityKey(identityInput);
+  const visibleIdentityReview = identityReview?.key === identityKey ? identityReview : undefined;
+  const reviewNameBeforeSave = mode === 'create' || identityInput.name !== product?.name;
+
+  async function checkCurrentIdentity() {
+    if (saveInProgress.current || !identityInput.name || !validSlug) return;
+    saveInProgress.current = true;
+    setPending(true);
+    try {
+      setIdentityReview({ key: identityKey, result: await loadProductIdentity(identityInput) });
+    } finally {
+      saveInProgress.current = false;
+      setPending(false);
+    }
+  }
 
   function attributeContext(memberships: readonly string[]) {
     const applicable = attributeDefinitions.filter((definition) =>
@@ -890,6 +944,7 @@ export function ProductForm({
       setConfirmedPriceReview('');
     setMainFields((current) => ({ ...current, ...plan.fields }));
     if (plan.fields.defaultPlatingType !== undefined) setPlatingEdited(true);
+    if (plan.fields.slug !== undefined) setSlugError('');
     setSeo((current) => ({ ...current, ...plan.seo }));
     if (plan.categories) applyCategorySelection(plan.categories);
     if (plan.primaryCategoryId) setPreferredCategoryId(plan.primaryCategoryId);
@@ -1041,6 +1096,14 @@ export function ProductForm({
         ({ sku }) => message === `SKU «${sku.trim()}» قبلاً ثبت شده است.`,
       );
       if (duplicate) setVariantErrors({ [duplicate.id]: { sku: message } });
+      if (
+        message === 'اسلاگ محصول قبلاً ثبت شده است.' ||
+        message === 'این اسلاگ به آدرس قبلی محصول دیگری تعلق دارد.'
+      )
+        setSlugError(message);
+      if (message === 'This supplier product draft was already imported.') {
+        throw new Error(PRODUCT_SOURCE_CONFLICT);
+      }
       throw new Error(message);
     }
     const createdProductId = mode === 'create' && typeof data?.id === 'string' ? data.id : null;
@@ -1111,7 +1174,7 @@ export function ProductForm({
       return;
     }
     const name = String(formData.get('name') ?? '').trim();
-    const slug = String(formData.get('slug') ?? '').trim();
+    const slug = normalizedSlug(String(formData.get('slug') ?? ''));
     const { values: priceValues, errors: priceErrors } = parseVariantNumbers({
       salePriceToman: String(formData.get('salePriceToman') ?? ''),
       compareAtPriceToman: String(formData.get('compareAtPriceToman') ?? ''),
@@ -1122,6 +1185,11 @@ export function ProductForm({
 
     if (!name || !slug) {
       setError('نام و اسلاگ محصول الزامی هستند.');
+      return;
+    }
+    if (slug !== product?.slug && !isValidProductSlug(slug)) {
+      setSlugError(INVALID_PRODUCT_SLUG);
+      setError('اسلاگ محصول را بررسی کنید.');
       return;
     }
     if (shortDescription && wordCount(shortDescription) > 7) {
@@ -1152,7 +1220,7 @@ export function ProductForm({
       );
       return;
     }
-    if (!isValidSeoCanonicalPath(seo.canonicalPath.trim(), '/products/')) {
+    if (!isValidSeoCanonicalPath(canonicalPath.trim(), '/products/')) {
       setError('canonical محصول باید یک مسیر امن زیر /products/ و بدون query یا fragment باشد.');
       return;
     }
@@ -1334,7 +1402,7 @@ export function ProductForm({
       defaultPlatingType: defaultPlatingType === 'none' ? null : defaultPlatingType,
       platingTypes,
       purchaseMode,
-      ...seoEditorPayload(seo),
+      ...seoEditorPayload({ ...seo, canonicalPath }),
     };
 
     if (mode === 'create') {
@@ -1482,7 +1550,44 @@ export function ProductForm({
     saveInProgress.current = true;
     setPending(true);
     setError(null);
+    setSlugError('');
     try {
+      if (reviewNameBeforeSave || slug !== product?.slug) {
+        const result = await loadProductIdentity(identityInput);
+        const similarUnreviewed =
+          reviewNameBeforeSave &&
+          Boolean(result?.similarProducts.length) &&
+          identityApproval.current !== identityKey;
+        if (
+          !result ||
+          similarUnreviewed ||
+          result.slugConflict ||
+          result.supplierConflict ||
+          result.conflictingSkus.length
+        ) {
+          setIdentityReview({ key: identityKey, result });
+        }
+        if (result?.slugConflict) setSlugError(PRODUCT_SLUG_CONFLICT);
+        if (result?.conflictingSkus.length) {
+          const taken = new Set(result.conflictingSkus);
+          setVariantErrors(
+            Object.fromEntries(
+              variants
+                .filter(({ sku }) => taken.has(sku.trim()))
+                .map(({ id }) => [id, { sku: 'این SKU قبلاً ثبت شده است.' }]),
+            ),
+          );
+        }
+        if (
+          similarUnreviewed ||
+          result?.slugConflict ||
+          result?.supplierConflict ||
+          result?.conflictingSkus.length
+        ) {
+          identityReviewRegion.current?.focus();
+          return;
+        }
+      }
       if (mode === 'create' && images.length > 0) {
         const media = [];
         for (const [index, image] of images.entries()) {
@@ -1616,6 +1721,7 @@ export function ProductForm({
                 value={mainFields.name}
                 onChange={(event) => setMainField('name', event.currentTarget.value)}
                 placeholder="مثلاً انگشتر نقره نگین‌دار"
+                disabled={pending}
                 required
               />
             )}
@@ -1623,6 +1729,10 @@ export function ProductForm({
           <FormField
             id="product-slug"
             label="اسلاگ محصول"
+            error={
+              slugError ||
+              (visibleIdentityReview?.result?.slugConflict ? PRODUCT_SLUG_CONFLICT : '')
+            }
             hint={
               mode === 'edit'
                 ? 'با تغییر اسلاگ، آدرس قبلی به‌صورت دائمی به آدرس جدید منتقل می‌شود.'
@@ -1638,10 +1748,38 @@ export function ProductForm({
                 onChange={(event) => setMainField('slug', event.currentTarget.value)}
                 placeholder="silver-stone-ring"
                 dir="ltr"
+                maxLength={220}
+                disabled={pending}
                 required
               />
             )}
           </FormField>
+          <div
+            className="space-y-2 md:col-span-2"
+            role="region"
+            aria-label="بررسی هویت محصول"
+            ref={identityReviewRegion}
+            tabIndex={-1}
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void checkCurrentIdentity()}
+              disabled={pending || retryCreation || !validSlug || !identityInput.name}
+            >
+              بررسی نام و شناسه‌ها
+            </Button>
+            {visibleIdentityReview ? (
+              <ProductIdentityReview
+                result={visibleIdentityReview.result}
+                reviewRequired={reviewNameBeforeSave && !pending && !retryCreation}
+                onApprove={() => {
+                  identityApproval.current = identityKey;
+                }}
+              />
+            ) : null}
+          </div>
           <FormField
             id="product-purchase-mode"
             label="مدل فروش محصول"
@@ -2291,9 +2429,10 @@ export function ProductForm({
       ) : null}
 
       <SeoEditor
-        value={seo}
+        value={{ ...seo, canonicalPath }}
         onChange={setSeo}
-        canonicalPlaceholder={`/products/${mainFields.slug || 'product-slug'}`}
+        canonicalPlaceholder={canonicalDefaultPath ?? '/products/product-slug'}
+        canonicalDefaultPath={canonicalDefaultPath}
         defaultTitle={mainFields.name || 'نام محصول'}
         uploadUrl="/api/catalog/media"
         idPrefix="product-seo"

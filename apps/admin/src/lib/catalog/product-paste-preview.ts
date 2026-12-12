@@ -10,6 +10,7 @@ import {
   type ProductAttributeLine,
 } from './product-attributes';
 import { parseProductPaste, type ParsedProductPaste } from './product-paste-template';
+import { INVALID_PRODUCT_SLUG, isValidProductSlug } from './product-identity';
 import { formatAdminInteger, toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
 
 export const PRODUCT_PLATING_OPTIONS = [
@@ -310,8 +311,7 @@ function productValue(key: keyof ProductPasteFields, text: string, context: Past
     case 'name':
       return checkLength(text, 200);
     case 'slug':
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(text))
-        throw new Error('اسلاگ انگلیسی با حروف کوچک، رقم و خط تیره وارد کنید.');
+      if (!isValidProductSlug(text)) throw new Error(INVALID_PRODUCT_SLUG);
       return checkLength(text, 220);
     case 'shortDescription':
       if (text.split(/\s+/u).length > 7) throw new Error('توضیح کوتاه حداکثر ۷ واژه می‌پذیرد.');
