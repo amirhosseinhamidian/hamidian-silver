@@ -15,6 +15,7 @@ import {
 } from '@/components/catalog-attributes/product-attribute-fields';
 import { ProductAttributeQuickInput } from '@/components/catalog-attributes/product-attribute-quick-input';
 import { ProductGiftFields } from '@/components/catalog-attributes/product-gift-fields';
+import { ProductPriceCalculator } from '@/components/products/product-price-calculator';
 import { ProductPaste } from '@/components/products/product-paste';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
 import { VariantBatchControls } from '@/components/products/variant-batch-controls';
@@ -403,6 +404,56 @@ export function ProductForm({
     salePriceToman: mainFields.salePriceToman,
     compareAtPriceToman: mainFields.compareAtPriceToman,
   };
+  const [appliedCalculatorPrice, setAppliedCalculatorPrice] = useState<number>();
+  const [confirmedPriceReview, setConfirmedPriceReview] = useState('');
+  const storedSingle =
+    mode === 'edit' && product?.variants.length === 1 ? product.variants[0] : undefined;
+  const { values: formPrice, errors: formPriceErrors } = parseVariantNumbers(defaultPrices);
+  const proposedSalePrice = formPrice.salePriceToman ?? null;
+  const proposedComparePrice = formPrice.compareAtPriceToman ?? null;
+  const saleChanged = Boolean(product && proposedSalePrice !== product.salePriceToman);
+  const compareChanged = Boolean(product && proposedComparePrice !== product.compareAtPriceToman);
+  const synchronizeSale = Boolean(
+    storedSingle &&
+    appliedCalculatorPrice !== undefined &&
+    appliedCalculatorPrice === proposedSalePrice &&
+    storedSingle.salePriceToman != null &&
+    storedSingle.salePriceToman !== proposedSalePrice,
+  );
+  const reviewPrices = Boolean(
+    mode === 'edit' &&
+    product &&
+    !Object.keys(formPriceErrors).length &&
+    (saleChanged || compareChanged || synchronizeSale),
+  );
+  const priceReviewKey = JSON.stringify([
+    proposedSalePrice,
+    proposedComparePrice,
+    synchronizeSale,
+    product?.salePriceToman,
+    product?.compareAtPriceToman,
+    storedSingle?.id,
+    storedSingle?.updatedAt,
+  ]);
+  const priceSources = (mode === 'create' ? variants : (product?.variants ?? [])).map(
+    (variant, index) => ({
+      id: variant.id,
+      label: [`تنوع ${toPersianDigits(index + 1)}`, variant.name?.trim() || variant.sku.trim()]
+        .filter(Boolean)
+        .join(' · '),
+      weight: String(variant.weightGrams ?? ''),
+    }),
+  );
+
+  function applyCalculatedPrice(amount: number) {
+    setMainField('salePriceToman', String(amount));
+    setAppliedCalculatorPrice(amount);
+    setConfirmedPriceReview('');
+    if (mode === 'create' && variants.length === 1) {
+      setVariants((current) => current.map((variant) => ({ ...variant, salePriceToman: '' })));
+    }
+  }
+
   const effectivePrices = (item: EditableProductVariant) => ({
     salePriceToman: item.salePriceToman || defaultPrices.salePriceToman,
     compareAtPriceToman: item.compareAtPriceToman || defaultPrices.compareAtPriceToman,
@@ -592,6 +643,9 @@ export function ProductForm({
   }
 
   function applyFullProduct(plan: ProductPastePlan) {
+    if (plan.fields.salePriceToman !== undefined) setAppliedCalculatorPrice(undefined);
+    if (plan.fields.salePriceToman !== undefined || plan.fields.compareAtPriceToman !== undefined)
+      setConfirmedPriceReview('');
     setMainFields((current) => ({ ...current, ...plan.fields }));
     setSeo((current) => ({ ...current, ...plan.seo }));
     if (plan.categories) applyCategorySelection(plan.categories);
@@ -791,6 +845,18 @@ export function ProductForm({
       setError('قیمت قبل از تخفیف باید بیشتر از قیمت فروش باشد.');
       return;
     }
+    if (
+      reviewPrices &&
+      storedSingle &&
+      (confirmedPriceReview !== priceReviewKey || !storedSingle.updatedAt)
+    ) {
+      setError(
+        storedSingle.updatedAt
+          ? 'اثر قیمت روی تک‌تنوع را در بخش قیمت‌گذاری بازبینی و تأیید کنید.'
+          : 'نسخهٔ فعلی تنوع خوانده نشد. صفحه را تازه کنید.',
+      );
+      return;
+    }
     if (!isValidSeoCanonicalPath(seo.canonicalPath.trim(), '/products/')) {
       setError('canonical محصول باید یک مسیر امن زیر /products/ و بدون query یا fragment باشد.');
       return;
@@ -934,8 +1000,29 @@ export function ProductForm({
       description: description ?? null,
       brandId: brandId === 'none' ? null : brandId,
       countryId: countryId === 'none' ? null : countryId,
-      salePriceToman: salePriceToman ?? null,
-      compareAtPriceToman: compareAtPriceToman ?? null,
+      ...(mode === 'create' || saleChanged || synchronizeSale
+        ? { salePriceToman: salePriceToman ?? null }
+        : {}),
+      ...(mode === 'create' || compareChanged
+        ? { compareAtPriceToman: compareAtPriceToman ?? null }
+        : {}),
+      ...(reviewPrices && product
+        ? {
+            priceReview: {
+              expectedSalePriceToman: product.salePriceToman,
+              expectedCompareAtPriceToman: product.compareAtPriceToman,
+              ...(storedSingle
+                ? {
+                    singleVariant: {
+                      id: storedSingle.id,
+                      expectedUpdatedAt: storedSingle.updatedAt,
+                    },
+                  }
+                : {}),
+              ...(synchronizeSale ? { synchronizeSale: true } : {}),
+            },
+          }
+        : {}),
       categoryIds: formData.getAll('categoryIds').map(String),
       ...(primaryCategoryId !== 'auto'
         ? { primaryCategoryId }
@@ -1288,31 +1375,100 @@ export function ProductForm({
             </Alert>
           ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="product-sale-price" label="قیمت فروش پیش‌فرض">
+            <FormField
+              id="product-sale-price"
+              label="قیمت فروش پیش‌فرض"
+              error={formPriceErrors.salePriceToman}
+            >
               {(props) => (
                 <MoneyInput
                   {...props}
                   name="salePriceToman"
                   value={mainFields.salePriceToman}
-                  onChange={(event) => setMainField('salePriceToman', event.currentTarget.value)}
+                  wholeToman
+                  onChange={(event) => {
+                    setMainField('salePriceToman', event.currentTarget.value);
+                    setAppliedCalculatorPrice(undefined);
+                    setConfirmedPriceReview('');
+                  }}
                   placeholder="مثلاً ۴٬۵۰۰٬۰۰۰"
                 />
               )}
             </FormField>
-            <FormField id="product-compare-price" label="قیمت قبل از تخفیف پیش‌فرض">
+            <FormField
+              id="product-compare-price"
+              label="قیمت قبل از تخفیف پیش‌فرض"
+              error={formPriceErrors.compareAtPriceToman}
+            >
               {(props) => (
                 <MoneyInput
                   {...props}
                   name="compareAtPriceToman"
                   value={mainFields.compareAtPriceToman}
-                  onChange={(event) =>
-                    setMainField('compareAtPriceToman', event.currentTarget.value)
-                  }
+                  wholeToman
+                  onChange={(event) => {
+                    setMainField('compareAtPriceToman', event.currentTarget.value);
+                    setConfirmedPriceReview('');
+                  }}
                   placeholder="مثلاً ۵٬۲۰۰٬۰۰۰"
                 />
               )}
             </FormField>
           </div>
+          <ProductPriceCalculator
+            sources={priceSources}
+            disabled={pending || retryCreation}
+            onApply={applyCalculatedPrice}
+          />
+          {reviewPrices && storedSingle && product ? (
+            <div className="mt-4">
+              <Alert tone="warning" title="بازبینی قیمت تک‌تنوع">
+                <p>
+                  کارت محصول از{' '}
+                  {describePrices({
+                    salePriceToman: String(product.salePriceToman ?? ''),
+                    compareAtPriceToman: String(product.compareAtPriceToman ?? ''),
+                  })}{' '}
+                  به {describePrices(defaultPrices)}
+                </p>
+                <p>
+                  تنوع <bdi dir="ltr">{storedSingle.sku}</bdi> از{' '}
+                  {describePrices({
+                    salePriceToman: String(
+                      storedSingle.salePriceToman ?? product.salePriceToman ?? '',
+                    ),
+                    compareAtPriceToman: String(
+                      storedSingle.compareAtPriceToman ?? product.compareAtPriceToman ?? '',
+                    ),
+                  })}{' '}
+                  به{' '}
+                  {describePrices({
+                    salePriceToman: String(
+                      (saleChanged || synchronizeSale ? proposedSalePrice : null) ??
+                        storedSingle.salePriceToman ??
+                        proposedSalePrice ??
+                        '',
+                    ),
+                    compareAtPriceToman: String(
+                      compareChanged
+                        ? (proposedComparePrice ?? '')
+                        : (storedSingle.compareAtPriceToman ?? proposedComparePrice ?? ''),
+                    ),
+                  })}
+                </p>
+                <div className="mt-2">
+                  <Checkbox
+                    label="اثر قیمت روی تک‌تنوع را تأیید می‌کنم"
+                    checked={confirmedPriceReview === priceReviewKey}
+                    disabled={pending}
+                    onChange={(event) =>
+                      setConfirmedPriceReview(event.currentTarget.checked ? priceReviewKey : '')
+                    }
+                  />
+                </div>
+              </Alert>
+            </div>
+          ) : null}
         </Card>
 
         <Card title="طبقه‌بندی" description="برند و کشور سازنده محصول">

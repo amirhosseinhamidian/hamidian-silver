@@ -691,8 +691,9 @@ export class CatalogController {
   updateProduct(
     @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
     @Body() dto: UpdateProductDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return this.catalogService.updateProduct(productId, dto);
+    return this.catalogService.updateProduct(productId, dto, principal.userId);
   }
 
   @Patch('products/:productId/status')

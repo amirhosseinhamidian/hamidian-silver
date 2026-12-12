@@ -7209,6 +7209,17 @@ export interface components {
             inventoryMode?: "OWN" | "COMPONENTS";
             components?: components["schemas"]["ProductVariantComponentInputDto"][];
         };
+        CatalogSingleVariantPriceReviewDto: {
+            /** Format: uuid */
+            id: string;
+            expectedUpdatedAt: string;
+        };
+        CatalogProductPriceReviewDto: {
+            expectedSalePriceToman: number | null;
+            expectedCompareAtPriceToman: number | null;
+            singleVariant?: components["schemas"]["CatalogSingleVariantPriceReviewDto"];
+            synchronizeSale?: boolean;
+        };
         UpdateProductDto: {
             /** @enum {string} */
             kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
@@ -7233,6 +7244,7 @@ export interface components {
             countryId?: string | null;
             salePriceToman?: number | null;
             compareAtPriceToman?: number | null;
+            priceReview?: components["schemas"]["CatalogProductPriceReviewDto"];
             categoryIds?: string[];
             /** Format: uuid */
             primaryCategoryId?: string | null;

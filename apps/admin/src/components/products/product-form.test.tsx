@@ -1073,6 +1073,68 @@ describe('ProductForm', () => {
     expect(payload).not.toHaveProperty('media');
   }, 10000);
 
+  it('applies the calculated default price only explicitly and saves a single inherited price', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 'price-product' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductForm data={data} mode="create" />);
+    const base = screen.getByLabelText('قیمت فروش پیش‌فرض');
+    fireEvent.change(base, { target: { value: '۳۰۰۰۰۰۰' } });
+    fireEvent.click(screen.getByText('ماشین‌حساب قیمت'));
+    const weight = screen.getByLabelText('وزن مبنای قیمت به گرم');
+    const rate = screen.getByLabelText('نرخ دستی هر گرم به تومان');
+    const apply = screen.getByRole('button', { name: 'اعمال به قیمت پیش‌فرض' });
+    fireEvent.change(weight, { target: { value: '۲۴٫۶۳۱۸' } });
+    fireEvent.change(rate, { target: { value: '۱۹۰۰۰۰۰' } });
+    expect(apply).toBeDisabled();
+    fireEvent.change(weight, { target: { value: '۲۴٫۶۳' } });
+    expect(screen.getByText(/نتیجهٔ محاسبه ۴۶٬۷۹۷٬۰۰۰ تومان/)).toBeVisible();
+    expect(base).toHaveValue('۳٬۰۰۰٬۰۰۰');
+    fireEvent.click(apply);
+    expect(base).toHaveValue('۴۶٬۷۹۷٬۰۰۰');
+    fireEvent.change(rate, { target: { value: '۲۰۰۰۰۰۰' } });
+    expect(screen.getByText(/نتیجهٔ محاسبه ۴۹٬۲۶۰٬۰۰۰ تومان/)).toBeVisible();
+    expect(base).toHaveValue('۴۶٬۷۹۷٬۰۰۰');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), {
+      target: { value: 'calculated-ring' },
+    });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const payload = JSON.parse(String(fetchMock.mock.calls[0]![1].body));
+    expect(payload.salePriceToman).toBe(46_797_000);
+    expect(payload.variants[0]).not.toHaveProperty('salePriceToman');
+    expect(payload).not.toHaveProperty('rate');
+  }, 10000);
+
+  it('requires a weight source on a multiple variant creation and leaves independent prices intact', () => {
+    render(<ProductForm data={data} mode="create" />);
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن تنوع' }));
+    const first = screen.getByLabelText('قیمت فروش تنوع ۱');
+    const second = screen.getByLabelText('قیمت فروش تنوع ۲');
+    fireEvent.change(second, { target: { value: '۲۲۰۰۰۰۰' } });
+    fireEvent.click(screen.getByText('ماشین‌حساب قیمت'));
+    const apply = screen.getByRole('button', { name: 'اعمال به قیمت پیش‌فرض' });
+    fireEvent.change(screen.getByLabelText('نرخ دستی هر گرم به تومان'), {
+      target: { value: '۱۹۰۰۰۰۰' },
+    });
+    expect(apply).toBeDisabled();
+    fireEvent.keyDown(screen.getByLabelText('مبنای وزن'), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: 'وزن دستی' }));
+    fireEvent.change(screen.getByLabelText('وزن مبنای قیمت به گرم'), {
+      target: { value: '۲۴٫۶۳' },
+    });
+    fireEvent.click(apply);
+    expect(screen.getByLabelText('قیمت فروش پیش‌فرض')).toHaveValue('۴۶٬۷۹۷٬۰۰۰');
+    expect(first).toHaveValue('۱٬۸۰۰٬۰۰۰');
+    expect(second).toHaveValue('۲٬۲۰۰٬۰۰۰');
+  });
+
   it('rejects product short descriptions longer than seven words', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

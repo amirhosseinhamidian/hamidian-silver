@@ -47,6 +47,7 @@ import {
   type GiftFinderPageRow,
 } from './gift-finder-recommendations-query';
 import { readRelatedProductPage } from './catalog-related-products';
+import { applyReviewedProductPrice } from './catalog-product-price-review';
 import { catalogCreation } from './catalog-creation';
 import { prepareProductSkus, type PreparedProduct } from './catalog-variant-sku';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
@@ -762,7 +763,7 @@ export class CatalogService {
     return this.withAdminMediaUrls(product);
   }
 
-  async updateProduct(productId: string, dto: UpdateProductDto) {
+  async updateProduct(productId: string, dto: UpdateProductDto, actorUserId?: string) {
     const attributes =
       dto.attributes === undefined ? undefined : this.normalizeProductAttributes(dto.attributes);
     const updated = await catalogHierarchyTransaction(this.prisma, async (transaction) => {
@@ -862,6 +863,18 @@ export class CatalogService {
         compareAtPriceToman <= salePriceToman
       ) {
         throw new BadRequestException('Compare price must be greater than sale price.');
+      }
+
+      if (dto.priceReview) {
+        if (!actorUserId) throw new BadRequestException('ثبت‌کنندهٔ قیمت مشخص نیست.');
+        await applyReviewedProductPrice(
+          transaction,
+          productId,
+          current,
+          { salePriceToman, compareAtPriceToman },
+          dto.priceReview,
+          actorUserId,
+        );
       }
 
       const nextSlug = dto.slug?.trim();

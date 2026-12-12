@@ -22182,6 +22182,49 @@
           }
         }
       },
+      "CatalogSingleVariantPriceReviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedUpdatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "expectedUpdatedAt"
+        ]
+      },
+      "CatalogProductPriceReviewDto": {
+        "type": "object",
+        "properties": {
+          "expectedSalePriceToman": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "expectedCompareAtPriceToman": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "singleVariant": {
+            "$ref": "#/components/schemas/CatalogSingleVariantPriceReviewDto"
+          },
+          "synchronizeSale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedSalePriceToman",
+          "expectedCompareAtPriceToman"
+        ]
+      },
       "UpdateProductDto": {
         "type": "object",
         "properties": {
@@ -22283,6 +22326,9 @@
             "type": "number",
             "nullable": true,
             "minimum": 0
+          },
+          "priceReview": {
+            "$ref": "#/components/schemas/CatalogProductPriceReviewDto"
           },
           "categoryIds": {
             "uniqueItems": true,
