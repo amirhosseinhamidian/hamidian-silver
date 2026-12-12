@@ -548,6 +548,14 @@ describe('ProductForm', () => {
     fireEvent.change(screen.getByLabelText('انتخاب تصاویر محصول از دستگاه'), {
       target: { files: [front, side] },
     });
+    fireEvent.click(screen.getByRole('button', { name: 'نمایش بزرگ front.webp' }));
+    fireEvent.change(screen.getByLabelText('متن جایگزین'), {
+      target: { value: 'نمای روبه‌روی انگشتر' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'بستن پیش‌نمایش' }));
+    fireEvent.change(screen.getByLabelText(/نام محصول/), {
+      target: { value: 'انگشتر نقرهٔ تازه' },
+    });
     selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
@@ -570,13 +578,13 @@ describe('ProductForm', () => {
           mediaId: '10000000-0000-4000-8000-000000000010',
           sortOrder: 0,
           isPrimary: true,
-          altText: 'انگشتر نقره',
+          altText: 'نمای روبه‌روی انگشتر',
         },
         {
           mediaId: '10000000-0000-4000-8000-000000000011',
           sortOrder: 1,
           isPrimary: false,
-          altText: 'انگشتر نقره',
+          altText: 'انگشتر نقرهٔ تازه',
         },
       ],
     });

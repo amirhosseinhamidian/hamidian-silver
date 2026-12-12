@@ -745,7 +745,11 @@ export class CatalogController {
     @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
     @Body() dto: ReorderProductMediaDto,
   ) {
-    return this.catalogMediaService.reorderProductMedia(productId, dto.mediaIds);
+    return this.catalogMediaService.reorderProductMedia(
+      productId,
+      dto.mediaIds,
+      dto.expectedMediaIds,
+    );
   }
 
   @Patch('products/:productId/media/:mediaId')

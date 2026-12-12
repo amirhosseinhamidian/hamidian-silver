@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { ProductImageGallery } from '@/components/products/product-image-gallery';
 import { Alert } from '@/components/ui/alert';
@@ -11,6 +11,7 @@ import { FormField } from '@/components/ui/form-field';
 import { parseProductMedia, type AdminProductMedia } from '@/lib/catalog/catalog-model';
 import {
   localProductImage,
+  moveProductImage,
   productImageError,
   PRODUCT_IMAGE_LIMIT,
   uploadCatalogImage,
@@ -24,11 +25,8 @@ type ProductMediaManagerProps = Readonly<{
   media: readonly AdminProductMedia[];
 }>;
 
-type MediaMutation = Readonly<{ altText: string } | { isPrimary: true }>;
-
 export function ProductMediaManager({ productId, productName, media }: ProductMediaManagerProps) {
   const router = useRouter();
-  const uploadAltId = useId();
   const [view, setView] = useState<{
     base: readonly AdminProductMedia[];
     items: readonly AdminProductMedia[];
@@ -36,7 +34,6 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
   const saved = view?.base === media ? view.items : media;
   const [files, setFiles] = useState<readonly LocalProductImage[]>([]);
   const [replacements, setReplacements] = useState<Record<string, File>>({});
-  const [uploadAlt, setUploadAlt] = useState('');
   const [fileErrors, setFileErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState('');
@@ -79,7 +76,10 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(productImageError(result));
+    if (!response.ok) {
+      if (response.status === 409) router.refresh();
+      throw new Error(productImageError(result));
+    }
     return result;
   }
 
@@ -90,16 +90,18 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
       const next = [...saved];
       const jobs = [
         ...saved.flatMap(({ id }) =>
-          replacements[id] ? [{ id, file: replacements[id], replace: true }] : [],
+          replacements[id]
+            ? [{ id, file: replacements[id], altText: undefined, replace: true as const }]
+            : [],
         ),
-        ...files.map(({ id, file }) => ({ id, file, replace: false })),
+        ...files.map(({ id, file, altText }) => ({ id, file, altText, replace: false as const })),
       ];
-      for (const { id, file, replace } of jobs) {
+      for (const { id, file, replace, altText } of jobs) {
         try {
           const result = await uploadCatalogImage(
             replace ? `${endpoint}/${id}` : endpoint,
             file,
-            replace ? undefined : uploadAlt.trim() || productName,
+            replace ? undefined : altText?.trim() || productName,
           );
           const image = parseProductMedia(result);
           if (!image)
@@ -126,42 +128,35 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
     });
   }
 
-  function updateMedia(id: string, change: MediaMutation) {
-    return mutate(`edit-${id}`, async () => {
-      const result = await request(`${endpoint}/${id}`, 'PATCH', change);
-      const updated = parseProductMedia(result);
-      if (updated)
-        setSaved(
-          saved.map((image) =>
-            image.id === id
-              ? updated
-              : 'isPrimary' in change
-                ? { ...image, isPrimary: false }
-                : image,
-          ),
-        );
-      return true;
-    });
-  }
-
-  function saveAltText(event: FormEvent<HTMLFormElement>, id: string) {
+  function saveAltText(event: FormEvent<HTMLFormElement>, image: AdminProductMedia) {
     event.preventDefault();
     const altText = String(new FormData(event.currentTarget).get('altText') ?? '').trim();
     if (!altText) {
       setError('برای تصاویر محصول متن جایگزین توصیفی الزامی است.');
       return;
     }
-    void updateMedia(id, { altText });
+    void mutate(`edit-${image.id}`, async () => {
+      const result = await request(`${endpoint}/${image.id}`, 'PATCH', {
+        altText,
+        expectedAltText: image.altText,
+      });
+      const updated = parseProductMedia(result);
+      if (updated) setSaved(saved.map((item) => (item.id === image.id ? updated : item)));
+      return true;
+    });
   }
 
-  function move(index: number, offset: -1 | 1) {
-    const target = index + offset;
-    if (target < 0 || target >= saved.length) return;
-    const next = [...saved];
-    [next[index], next[target]] = [next[target]!, next[index]!];
+  function reorder(id: string, position: number) {
+    const next = moveProductImage(saved, id, position);
+    if (next === saved) return;
     void mutate('order', async () => {
-      await request(endpoint, 'PATCH', { mediaIds: next.map(({ id }) => id) });
-      setSaved(next);
+      const result = await request(endpoint, 'PATCH', {
+        mediaIds: next.map(({ id }) => id),
+        expectedMediaIds: saved.map(({ id }) => id),
+      });
+      const updated = Array.isArray(result) ? result.map(parseProductMedia) : [];
+      if (updated.length === next.length && updated.every((item) => item !== null))
+        setSaved(updated);
       return true;
     });
   }
@@ -200,9 +195,17 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
           replacing: Boolean(replacements[image.id]),
           primary: image.isPrimary,
           saved: true,
+          orderGroup: 'saved' as const,
           error: fileErrors[image.id],
         })),
-        ...files.map(({ id, file }) => ({ id, name: file.name, file, error: fileErrors[id] })),
+        ...files.map(({ id, file, altText }) => ({
+          id,
+          name: file.name,
+          file,
+          altText: altText?.trim() || productName,
+          orderGroup: 'pending' as const,
+          error: fileErrors[id],
+        })),
       ]}
       onAdd={(selected) => {
         const added = selected.map(localProductImage);
@@ -219,33 +222,32 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
             current.map((image) => (image.id === id ? { ...image, file } : image)),
           );
       }}
-      actions={(entry, index) =>
+      onMove={(id, targetId) => {
+        const savedIndex = saved.findIndex((image) => image.id === targetId);
+        if (savedIndex >= 0) reorder(id, savedIndex);
+        else
+          setFiles((current) =>
+            moveProductImage(
+              current,
+              id,
+              current.findIndex((image) => image.id === targetId),
+            ),
+          );
+      }}
+      onMakePrimary={(id) => reorder(id, 0)}
+      actions={(entry) =>
         entry.saved ? (
-          <>
-            {([-1, 1] as const).map((offset) => (
-              <Button
-                key={offset}
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={Boolean(pending) || index + offset < 0 || index + offset >= saved.length}
-                onClick={() => move(index, offset)}
-              >
-                {offset < 0 ? 'قبلی' : 'بعدی'}
-              </Button>
-            ))}
-            {entry.replacing ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={Boolean(pending)}
-                onClick={() => clearFileState(entry.id)}
-              >
-                لغو جایگزینی
-              </Button>
-            ) : null}
-          </>
+          entry.replacing ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={Boolean(pending)}
+              onClick={() => clearFileState(entry.id)}
+            >
+              لغو جایگزینی
+            </Button>
+          ) : null
         ) : (
           <Button
             type="button"
@@ -264,7 +266,26 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
       }
       details={(entry) => {
         const image = saved.find(({ id }) => id === entry.id);
-        if (!image) return null;
+        if (!image)
+          return (
+            <FormField id={`new-alt-${entry.id}`} label="متن جایگزین" className="mt-4">
+              {(props) => (
+                <Input
+                  {...props}
+                  placeholder={productName}
+                  maxLength={255}
+                  disabled={Boolean(pending)}
+                  value={files.find(({ id }) => id === entry.id)?.altText ?? ''}
+                  onChange={(event) => {
+                    const altText = event.currentTarget.value;
+                    setFiles((current) =>
+                      current.map((item) => (item.id === entry.id ? { ...item, altText } : item)),
+                    );
+                  }}
+                />
+              )}
+            </FormField>
+          );
         return (
           <div className="mt-4 space-y-3">
             {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -285,7 +306,7 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
             </dl>
             <form
               key={`${image.id}-${image.altText}`}
-              onSubmit={(event) => saveAltText(event, entry.id)}
+              onSubmit={(event) => saveAltText(event, image)}
               className="space-y-3"
             >
               <FormField
@@ -312,7 +333,7 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
                 type="button"
                 variant="secondary"
                 disabled={image.isPrimary || Boolean(pending)}
-                onClick={() => void updateMedia(image.id, { isPrimary: true })}
+                onClick={() => reorder(image.id, 0)}
               >
                 انتخاب به‌عنوان اصلی
               </Button>
@@ -341,20 +362,6 @@ export function ProductMediaManager({ productId, productName, media }: ProductMe
       ) : null}
       {unsavedCount ? (
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          {files.length ? (
-            <FormField id={uploadAltId} label="متن جایگزین اولیه">
-              {(props) => (
-                <Input
-                  {...props}
-                  maxLength={255}
-                  placeholder={productName}
-                  value={uploadAlt}
-                  disabled={Boolean(pending)}
-                  onChange={(event) => setUploadAlt(event.currentTarget.value)}
-                />
-              )}
-            </FormField>
-          ) : null}
           <Button
             type="button"
             loading={pending === 'upload'}

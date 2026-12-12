@@ -65,6 +65,7 @@ import { MAX_PRODUCT_TEXT_ATTRIBUTES } from '@/lib/catalog/product-attributes';
 import {
   draftProductImageFile,
   localProductImage,
+  moveProductImage,
   PRODUCT_IMAGE_LIMIT,
   productImageError,
   supplierProductImagePath,
@@ -1142,16 +1143,17 @@ export function ProductForm({
         const media = [];
         for (const [index, image] of images.entries()) {
           try {
+            const altText = image.altText?.trim() || name;
             let mediaId = uploadedImages.current.get(image.id);
             if (!mediaId) {
               const file = await draftProductImageFile(image);
-              const result = await uploadCatalogImage('/api/catalog/media', file, name);
+              const result = await uploadCatalogImage('/api/catalog/media', file, altText);
               const id = (result as { id?: unknown } | null)?.id;
               if (typeof id !== 'string') throw new Error('شناسهٔ تصویر بارگذاری‌شده دریافت نشد.');
               uploadedImages.current.set(image.id, id);
               mediaId = id;
             }
-            media.push({ mediaId, sortOrder: index, isPrimary: index === 0, altText: name });
+            media.push({ mediaId, sortOrder: index, isPrimary: index === 0, altText });
           } catch (caught) {
             failures[image.id] = caught instanceof Error ? caught.message : productImageError(null);
           }
@@ -1809,6 +1811,7 @@ export function ProductForm({
                 : `تصویر تأمین‌کننده ${toPersianDigits(image.index + 1)}`,
             ...(image.kind === 'local' ? { file: image.file } : { url: image.url }),
             primary: index === 0,
+            altText: image.altText?.trim() || mainFields.name.trim() || undefined,
             error: imageErrors[image.id],
           }))}
           onAdd={(files) => {
@@ -1816,63 +1819,67 @@ export function ProductForm({
             setImages((current) => [...current, ...added].slice(0, PRODUCT_IMAGE_LIMIT));
           }}
           onReplace={(id, file) => {
-            const replacement = localProductImage(file);
             uploadedImages.current.delete(id);
-            setImages((current) => current.map((image) => (image.id === id ? replacement : image)));
-          }}
-          actions={(entry, index) => {
-            const image = images[index];
-            return (
-              <>
-                {image?.kind === 'supplier' ? (
-                  <>
-                    {([-1, 1] as const).map((offset) => (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        key={offset}
-                        disabled={
-                          pending || retryCreation || images[index + offset]?.kind !== 'supplier'
-                        }
-                        onClick={() =>
-                          setImages((current) => {
-                            const next = [...current];
-                            [next[index], next[index + offset]] = [
-                              next[index + offset]!,
-                              next[index]!,
-                            ];
-                            return next;
-                          })
-                        }
-                      >
-                        {offset < 0 ? 'قبلی' : 'بعدی'}
-                      </Button>
-                    ))}
-                    <a
-                      href={supplierProductImagePath(image.draftId, image.index)}
-                      className="inline-flex min-h-8 items-center px-2 text-xs font-bold underline"
-                    >
-                      دانلود
-                    </a>
-                  </>
-                ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={pending || retryCreation}
-                  aria-label={`حذف ${entry.name}`}
-                  onClick={() => {
-                    uploadedImages.current.delete(entry.id);
-                    setImages((current) => current.filter(({ id }) => id !== entry.id));
-                  }}
-                >
-                  حذف
-                </Button>
-              </>
+            setImages((current) =>
+              current.map((image) =>
+                image.id === id ? { id, kind: 'local', file, altText: image.altText } : image,
+              ),
             );
           }}
+          onMove={(id, targetId) =>
+            setImages((current) =>
+              moveProductImage(
+                current,
+                id,
+                current.findIndex((image) => image.id === targetId),
+              ),
+            )
+          }
+          onMakePrimary={(id) => setImages((current) => moveProductImage(current, id, 0))}
+          onRemove={(id) => {
+            uploadedImages.current.delete(id);
+            setImages((current) => current.filter((image) => image.id !== id));
+          }}
+          actions={(_entry, index) => {
+            const image = images[index];
+            return image?.kind === 'supplier' ? (
+              <a
+                href={supplierProductImagePath(image.draftId, image.index)}
+                className="inline-flex min-h-8 items-center px-2 text-xs font-bold underline"
+              >
+                دانلود
+              </a>
+            ) : null;
+          }}
+          details={(entry) => (
+            <FormField
+              id={`draft-alt-${entry.id}`}
+              label="متن جایگزین"
+              hint="اگر خالی بماند، نام محصول ثبت می‌شود."
+              className="mt-4"
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  placeholder={mainFields.name.trim() || 'نام محصول'}
+                  value={images.find(({ id }) => id === entry.id)?.altText ?? ''}
+                  maxLength={255}
+                  disabled={pending || retryCreation}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.preventDefault();
+                  }}
+                  onChange={(event) => {
+                    const altText = event.currentTarget.value;
+                    setImages((current) =>
+                      current.map((image) =>
+                        image.id === entry.id ? { ...image, altText } : image,
+                      ),
+                    );
+                  }}
+                />
+              )}
+            </FormField>
+          )}
         >
           {images.some(({ kind }) => kind === 'supplier') ? (
             <Button

@@ -60,8 +60,14 @@ describe('ProductMediaManager', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/catalog/products/product-1/media/10000000-0000-4000-8000-000000000002',
-      expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ isPrimary: true }) }),
+      '/api/catalog/products/product-1/media',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({
+          mediaIds: [media[1]!.id, media[0]!.id],
+          expectedMediaIds: media.map(({ id }) => id),
+        }),
+      }),
     );
     expect(router.refresh).toHaveBeenCalled();
   });

@@ -23,7 +23,10 @@ export type ProductImageEntry = Readonly<{
   replacing?: boolean;
   saved?: boolean;
   error?: string;
+  orderGroup?: 'saved' | 'pending';
 }>;
+
+const imageDragType = 'application/x-hamidian-gallery-image';
 
 function useLocalPreview(file: File | undefined) {
   const [preview, setPreview] = useState<{ file: File; url: string }>();
@@ -75,6 +78,9 @@ function GalleryImage({
   onReplace,
   actions,
   details,
+  positionActions,
+  drag,
+  onRemove,
 }: Readonly<{
   entry: ProductImageEntry;
   index: number;
@@ -82,6 +88,14 @@ function GalleryImage({
   onReplace: (file: File) => void;
   actions?: ReactNode;
   details?: ReactNode;
+  positionActions?: ReactNode;
+  drag?: Readonly<{
+    onStart: (event: DragEvent) => void;
+    onEnd: () => void;
+    onOver: (event: DragEvent) => void;
+    onDrop: (event: DragEvent) => void;
+  }>;
+  onRemove?: () => void;
 }>) {
   const replaceId = useId();
   const preview = useLocalPreview(entry.file);
@@ -99,7 +113,11 @@ function GalleryImage({
   };
 
   return (
-    <li className="min-w-0 overflow-hidden rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)]">
+    <li
+      onDragOver={drag?.onOver}
+      onDrop={drag?.onDrop}
+      className="min-w-0 overflow-hidden rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)]"
+    >
       <Dialog>
         <DialogTrigger asChild>
           <button
@@ -108,6 +126,12 @@ function GalleryImage({
             className="relative block aspect-square w-full bg-[var(--admin-color-surface-subtle)] focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-[var(--admin-color-primary)]"
           >
             <ImagePreview src={src} alt={alt} />
+            <span
+              aria-label={`ترتیب ${formatAdminInteger(index + 1)}`}
+              className="absolute start-2 top-2 rounded bg-white px-2 py-1 text-[11px] font-bold text-slate-800 shadow"
+            >
+              {formatAdminInteger(index + 1)}
+            </span>
             {entry.primary ? (
               <span className="absolute end-2 top-2 rounded bg-white px-2 py-1 text-[11px] font-bold text-slate-800 shadow">
                 تصویر اصلی
@@ -143,6 +167,21 @@ function GalleryImage({
         {entry.replacing ? (
           <p className="text-xs text-[var(--admin-color-muted)]">جایگزین انتخاب شده است.</p>
         ) : null}
+        {positionActions ? (
+          <div className="flex flex-wrap items-center gap-1">
+            {drag ? (
+              <span
+                draggable
+                onDragStart={drag.onStart}
+                onDragEnd={drag.onEnd}
+                className="cursor-grab rounded px-2 py-1 text-xs text-[var(--admin-color-muted)]"
+              >
+                ⠿ بکشید
+              </span>
+            ) : null}
+            {positionActions}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-1">
           <label
             htmlFor={replaceId}
@@ -169,6 +208,18 @@ function GalleryImage({
             />
           </label>
           {actions}
+          {onRemove ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              aria-label={`حذف ${entry.name}`}
+              onClick={onRemove}
+            >
+              حذف
+            </Button>
+          ) : null}
         </div>
         {replacementError || entry.error ? (
           <p role="alert" className="break-words text-xs text-[var(--admin-color-danger)]">
@@ -184,6 +235,9 @@ export function ProductImageGallery({
   entries,
   onAdd,
   onReplace,
+  onMove,
+  onMakePrimary,
+  onRemove,
   actions,
   details,
   children,
@@ -193,6 +247,9 @@ export function ProductImageGallery({
   entries: readonly ProductImageEntry[];
   onAdd: (files: readonly File[]) => void;
   onReplace: (id: string, file: File) => void;
+  onMove?: (id: string, targetId: string) => void;
+  onMakePrimary?: (id: string) => void;
+  onRemove?: (id: string) => void;
   actions?: (entry: ProductImageEntry, index: number) => ReactNode;
   details?: (entry: ProductImageEntry) => ReactNode;
   children?: ReactNode;
@@ -201,6 +258,7 @@ export function ProductImageGallery({
 }>) {
   const inputId = useId();
   const [dragging, setDragging] = useState(false);
+  const [draggedId, setDraggedId] = useState('');
   const [rejected, setRejected] = useState<{ name: string; error: string }[]>([]);
   const remaining = Math.max(0, PRODUCT_IMAGE_LIMIT - entries.length);
 
@@ -280,17 +338,97 @@ export function ProductImageGallery({
           aria-label="گالری تصاویر محصول"
           className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4"
         >
-          {entries.map((entry, index) => (
-            <GalleryImage
-              key={entry.id}
-              entry={entry}
-              index={index}
-              disabled={disabled}
-              onReplace={(file) => onReplace(entry.id, file)}
-              actions={actions?.(entry, index)}
-              details={details?.(entry)}
-            />
-          ))}
+          {entries.map((entry, index) => {
+            const dragged = entries.find(({ id }) => id === draggedId);
+            const sortable = Boolean(
+              onMove &&
+              entries.some((item) => item.id !== entry.id && item.orderGroup === entry.orderGroup),
+            );
+            const acceptsDrag = (event: DragEvent) =>
+              !disabled &&
+              dragged &&
+              dragged.id !== entry.id &&
+              dragged.orderGroup === entry.orderGroup &&
+              event.dataTransfer.types.includes(imageDragType);
+            return (
+              <GalleryImage
+                key={entry.id}
+                entry={entry}
+                index={index}
+                disabled={disabled}
+                onReplace={(file) => onReplace(entry.id, file)}
+                actions={actions?.(entry, index)}
+                details={details?.(entry)}
+                onRemove={onRemove ? () => onRemove(entry.id) : undefined}
+                positionActions={
+                  onMove || onMakePrimary ? (
+                    <>
+                      {onMove
+                        ? ([-1, 1] as const).map((step) => {
+                            const target = entries[index + step];
+                            const label = step < 0 ? 'قبلی' : 'بعدی';
+                            return (
+                              <Button
+                                key={step}
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`جابه‌جایی ${entry.name} به جایگاه ${label}`}
+                                disabled={
+                                  disabled || !target || target.orderGroup !== entry.orderGroup
+                                }
+                                onClick={() => target && onMove(entry.id, target.id)}
+                              >
+                                {label}
+                              </Button>
+                            );
+                          })
+                        : null}
+                      {onMakePrimary && entry.orderGroup !== 'pending' && !entry.primary ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={disabled}
+                          aria-label={`اصلی کردن ${entry.name}`}
+                          onClick={() => onMakePrimary(entry.id)}
+                        >
+                          اصلی
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : undefined
+                }
+                drag={
+                  sortable && !disabled
+                    ? {
+                        onStart: (event) => {
+                          event.dataTransfer.setData(imageDragType, entry.id);
+                          event.dataTransfer.effectAllowed = 'move';
+                          setDraggedId(entry.id);
+                        },
+                        onEnd: () => setDraggedId(''),
+                        onOver: (event) => {
+                          if (!acceptsDrag(event)) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                        },
+                        onDrop: (event) => {
+                          if (
+                            !acceptsDrag(event) ||
+                            event.dataTransfer.getData(imageDragType) !== draggedId
+                          )
+                            return;
+                          event.preventDefault();
+                          onMove?.(draggedId, entry.id);
+                          setDraggedId('');
+                        },
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
         </ol>
       ) : (
         <p className="mt-4 text-sm text-[var(--admin-color-muted)]">هنوز تصویری انتخاب نشده است.</p>

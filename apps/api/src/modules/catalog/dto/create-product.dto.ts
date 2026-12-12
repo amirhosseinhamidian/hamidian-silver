@@ -180,7 +180,9 @@ export class CreateProductMediaDto {
   mediaId!: string;
 
   @IsOptional()
+  @IsInt()
   @Min(0)
+  @Max(INT32_MAX)
   sortOrder?: number;
 
   @IsOptional()

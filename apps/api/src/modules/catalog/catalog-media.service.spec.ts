@@ -111,7 +111,7 @@ describe('CatalogMediaService', () => {
       $queryRaw: jest.fn().mockResolvedValue([{ id: productId }]),
       productMedia: {
         count: jest.fn().mockResolvedValue(0),
-        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue({
           mediaId,
           altText: 'نمای روبه‌رو',
@@ -382,15 +382,19 @@ describe('CatalogMediaService', () => {
   it('sets one product image as primary and clears the previous primary atomically', async () => {
     const productId = '10000000-0000-4000-8000-000000000001';
     const mediaId = '10000000-0000-4000-8000-000000000002';
+    const previousId = '10000000-0000-4000-8000-000000000003';
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: productId }]),
       productMedia: {
-        findUnique: jest.fn().mockResolvedValue({ mediaId }),
-        updateMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([
+          { mediaId: previousId, isPrimary: true, sortOrder: 0 },
+          { mediaId, isPrimary: false, sortOrder: 1 },
+        ]),
         update: jest.fn().mockResolvedValue({
           mediaId,
           altText: 'نمای جدید',
           isPrimary: true,
-          sortOrder: 1,
+          sortOrder: 0,
           media: {
             storageKey: 'catalog/2026/09/product.webp',
             altText: null,
@@ -413,9 +417,9 @@ describe('CatalogMediaService', () => {
         altText: ' نمای جدید ',
       }),
     ).resolves.toMatchObject({ id: mediaId, isPrimary: true, altText: 'نمای جدید' });
-    expect(transaction.productMedia.updateMany).toHaveBeenCalledWith({
-      where: { productId, mediaId: { not: mediaId } },
-      data: { isPrimary: false },
+    expect(transaction.productMedia.update).toHaveBeenCalledWith({
+      where: { productId_mediaId: { productId, mediaId: previousId } },
+      data: { isPrimary: false, sortOrder: 1 },
     });
   });
 
@@ -426,15 +430,14 @@ describe('CatalogMediaService', () => {
       const mediaId = '10000000-0000-4000-8000-000000000002';
       const nextMediaId = '10000000-0000-4000-8000-000000000003';
       const transaction = {
-        $queryRaw: jest.fn(),
+        $queryRaw: jest.fn().mockResolvedValue([{ id: productId }]),
         siteSettings: { count: jest.fn().mockResolvedValue(references) },
         productMedia: {
-          findUnique: jest.fn().mockResolvedValue({
-            isPrimary: true,
-            media: { storageKey: 'catalog/2026/09/product.webp' },
-          }),
+          findMany: jest.fn().mockResolvedValue([
+            { mediaId, isPrimary: true, sortOrder: 0 },
+            { mediaId: nextMediaId, isPrimary: false, sortOrder: 1 },
+          ]),
           delete: jest.fn(),
-          findFirst: jest.fn().mockResolvedValue({ mediaId: nextMediaId }),
           update: jest.fn(),
         },
         media: {
@@ -463,7 +466,7 @@ describe('CatalogMediaService', () => {
       });
       expect(transaction.productMedia.update).toHaveBeenCalledWith({
         where: { productId_mediaId: { productId, mediaId: nextMediaId } },
-        data: { isPrimary: true },
+        data: { isPrimary: true, sortOrder: 0 },
       });
       if (references) {
         expect(transaction.media.update).not.toHaveBeenCalled();

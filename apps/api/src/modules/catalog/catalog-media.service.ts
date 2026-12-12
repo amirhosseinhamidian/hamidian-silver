@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PRODUCT_MEDIA_LIMIT } from '../../config/media-storage';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
@@ -6,6 +11,7 @@ import { UploadMediaDto } from './dto/upload-media.dto';
 import { UpdateProductMediaDto } from './dto/update-product-media.dto';
 import { type CatalogUploadFile, LocalMediaStorageService } from './local-media-storage.service';
 import { PublicMediaUrlService } from './public-media-url.service';
+import { productGalleryOrder } from './product-gallery-order';
 
 function normalizeOptionalText(
   value: string | null | undefined,
@@ -68,6 +74,7 @@ export class CatalogMediaService {
     if (mediaCount >= PRODUCT_MEDIA_LIMIT) {
       throw new BadRequestException(`A product can have at most ${PRODUCT_MEDIA_LIMIT} images.`);
     }
+    const altText = normalizeOptionalText(dto.altText, 255) ?? product.name;
 
     const productStorageName = [product.name, dto.altText]
       .map((value) => value?.trim())
@@ -85,24 +92,20 @@ export class CatalogMediaService {
             `A product can have at most ${PRODUCT_MEDIA_LIMIT} images.`,
           );
         }
-        const [lastMedia, primaryMedia] = await Promise.all([
-          transaction.productMedia.findFirst({
-            where: { productId },
-            orderBy: { sortOrder: 'desc' },
-            select: { sortOrder: true },
-          }),
-          transaction.productMedia.findFirst({
-            where: { productId, isPrimary: true },
-            select: { mediaId: true },
-          }),
-        ]);
+        const gallery = await this.readProductGallery(transaction, productId);
+        await this.saveProductGalleryOrder(
+          transaction,
+          productId,
+          gallery,
+          gallery.map(({ mediaId }) => mediaId),
+        );
         const media = await transaction.media.create({
           data: {
             storageKey: stored.storageKey,
             originalName: normalizeOptionalText(file.originalname, 255),
             mimeType: stored.mimeType,
             sizeBytes: stored.sizeBytes,
-            altText: normalizeOptionalText(dto.altText, 255),
+            altText,
           },
         });
 
@@ -110,9 +113,9 @@ export class CatalogMediaService {
           data: {
             productId,
             mediaId: media.id,
-            altText: normalizeOptionalText(dto.altText, 255),
-            sortOrder: (lastMedia?.sortOrder ?? -1) + 1,
-            isPrimary: primaryMedia === null,
+            altText,
+            sortOrder: gallery.length,
+            isPrimary: gallery.length === 0,
           },
           include: { media: true },
         });
@@ -147,6 +150,13 @@ export class CatalogMediaService {
     try {
       replaced = await this.prisma.$transaction(async (transaction) => {
         await this.lockProductGallery(transaction, productId);
+        const gallery = await this.readProductGallery(transaction, productId);
+        await this.saveProductGalleryOrder(
+          transaction,
+          productId,
+          gallery,
+          gallery.map(({ mediaId }) => mediaId),
+        );
         const where = { productId_mediaId: { productId, mediaId } };
         const current = await transaction.productMedia.findUnique({
           where,
@@ -732,97 +742,118 @@ export class CatalogMediaService {
     return { removed: true };
   }
 
-  async updateProductMedia(productId: string, mediaId: string, dto: UpdateProductMediaDto) {
-    const productMedia = await this.prisma.$transaction(async (transaction) => {
-      const existing = await transaction.productMedia.findUnique({
+  private readProductGallery(transaction: Prisma.TransactionClient, productId: string) {
+    return transaction.productMedia.findMany({
+      where: { productId },
+      orderBy: productGalleryOrder,
+      include: { media: true },
+    });
+  }
+
+  private async saveProductGalleryOrder(
+    transaction: Prisma.TransactionClient,
+    productId: string,
+    current: readonly { mediaId: string; sortOrder: number; isPrimary: boolean }[],
+    orderedIds: readonly string[],
+  ) {
+    const byId = new Map(current.map((item) => [item.mediaId, item]));
+    for (const [sortOrder, mediaId] of orderedIds.entries()) {
+      const existing = byId.get(mediaId);
+      const isPrimary = sortOrder === 0;
+      if (existing?.sortOrder === sortOrder && existing.isPrimary === isPrimary) continue;
+      await transaction.productMedia.update({
         where: { productId_mediaId: { productId, mediaId } },
-        select: { mediaId: true },
+        data: { sortOrder, isPrimary },
       });
+    }
+  }
+
+  async updateProductMedia(productId: string, mediaId: string, dto: UpdateProductMediaDto) {
+    const id = mediaId.toLowerCase();
+    const productMedia = await this.prisma.$transaction(async (transaction) => {
+      await this.lockProductGallery(transaction, productId);
+      const gallery = await this.readProductGallery(transaction, productId);
+      const existing = gallery.find((item) => item.mediaId === id);
       if (!existing) throw new NotFoundException('Product image was not found.');
-
-      if (dto.isPrimary === true) {
-        await transaction.productMedia.updateMany({
-          where: { productId, mediaId: { not: mediaId } },
-          data: { isPrimary: false },
-        });
+      if (
+        dto.expectedAltText !== undefined &&
+        dto.expectedAltText !== (existing.altText ?? existing.media.altText)
+      ) {
+        throw new ConflictException('متن جایگزین تصویر تغییر کرده است. گالری را تازه کنید.');
       }
-
+      if (dto.isPrimary === false && gallery[0]?.mediaId === id) {
+        throw new BadRequestException('برای تغییر تصویر اصلی، تصویر دیگری را انتخاب کنید.');
+      }
+      const order = gallery.map(({ mediaId }) => mediaId);
+      const target = dto.isPrimary === true ? 0 : dto.sortOrder;
+      if (target != null) {
+        if (!Number.isInteger(target) || target < 0 || target >= order.length) {
+          throw new BadRequestException('جایگاه تصویر خارج از محدودهٔ گالری است.');
+        }
+        order.splice(order.indexOf(id), 1);
+        order.splice(target, 0, id);
+      }
+      await this.saveProductGalleryOrder(transaction, productId, gallery, order);
       return transaction.productMedia.update({
-        where: { productId_mediaId: { productId, mediaId } },
-        data: {
-          altText: normalizeOptionalText(dto.altText, 255),
-          isPrimary: dto.isPrimary,
-          sortOrder: dto.sortOrder,
-        },
+        where: { productId_mediaId: { productId, mediaId: id } },
+        data: { altText: normalizeOptionalText(dto.altText, 255) },
         include: { media: true },
       });
     });
-
     return this.projectProductMedia(productMedia);
   }
 
-  async reorderProductMedia(productId: string, mediaIds: string[]) {
-    const current = await this.prisma.productMedia.findMany({
-      where: { productId },
-      select: { mediaId: true },
+  async reorderProductMedia(productId: string, mediaIds: string[], expectedMediaIds?: string[]) {
+    return this.prisma.$transaction(async (transaction) => {
+      await this.lockProductGallery(transaction, productId);
+      const gallery = await this.readProductGallery(transaction, productId);
+      const currentIds = gallery.map(({ mediaId }) => mediaId);
+      const next = mediaIds.map((id) => id.toLowerCase());
+      if (
+        expectedMediaIds &&
+        (expectedMediaIds.length !== currentIds.length ||
+          expectedMediaIds.some((id, index) => id.toLowerCase() !== currentIds[index]))
+      ) {
+        throw new ConflictException('ترتیب یا تصاویر گالری تغییر کرده‌اند. گالری را تازه کنید.');
+      }
+      const supplied = new Set(next);
+      if (
+        !next.length ||
+        next.length !== currentIds.length ||
+        supplied.size !== next.length ||
+        currentIds.some((id) => !supplied.has(id))
+      ) {
+        throw new BadRequestException(
+          'ترتیب باید همهٔ تصاویر فعلی محصول را دقیقاً یک‌بار شامل شود.',
+        );
+      }
+      await this.saveProductGalleryOrder(transaction, productId, gallery, next);
+      return (await this.readProductGallery(transaction, productId)).map((item) =>
+        this.projectProductMedia(item),
+      );
     });
-    const currentIds = new Set(current.map(({ mediaId }) => mediaId));
-    if (
-      current.length !== mediaIds.length ||
-      mediaIds.some((mediaId) => !currentIds.has(mediaId))
-    ) {
-      throw new BadRequestException('Image order must include every current product image once.');
-    }
-
-    await this.prisma.$transaction(
-      mediaIds.map((mediaId, sortOrder) =>
-        this.prisma.productMedia.update({
-          where: { productId_mediaId: { productId, mediaId } },
-          data: { sortOrder },
-        }),
-      ),
-    );
-
-    const ordered = await this.prisma.productMedia.findMany({
-      where: { productId },
-      orderBy: { sortOrder: 'asc' },
-      include: { media: true },
-    });
-    return ordered.map((item) => this.projectProductMedia(item));
   }
 
   async removeProductMedia(productId: string, mediaId: string) {
+    const id = mediaId.toLowerCase();
     const orphanedStorageKey = await this.prisma.$transaction(async (transaction) => {
-      const existing = await transaction.productMedia.findUnique({
-        where: { productId_mediaId: { productId, mediaId } },
-        include: { media: true },
-      });
-      if (!existing) throw new NotFoundException('Product image was not found.');
-
+      await this.lockProductGallery(transaction, productId);
+      const gallery = await this.readProductGallery(transaction, productId);
+      if (!gallery.some((item) => item.mediaId === id))
+        throw new NotFoundException('Product image was not found.');
       await transaction.productMedia.delete({
-        where: { productId_mediaId: { productId, mediaId } },
+        where: { productId_mediaId: { productId, mediaId: id } },
       });
-
-      if (existing.isPrimary) {
-        const nextPrimary = await transaction.productMedia.findFirst({
-          where: { productId },
-          orderBy: { sortOrder: 'asc' },
-          select: { mediaId: true },
-        });
-        if (nextPrimary) {
-          await transaction.productMedia.update({
-            where: { productId_mediaId: { productId, mediaId: nextPrimary.mediaId } },
-            data: { isPrimary: true },
-          });
-        }
-      }
-
-      return this.markMediaDeletedWhenOrphaned(transaction, mediaId);
+      await this.saveProductGalleryOrder(
+        transaction,
+        productId,
+        gallery,
+        gallery.filter((item) => item.mediaId !== id).map((item) => item.mediaId),
+      );
+      return this.markMediaDeletedWhenOrphaned(transaction, id);
     });
-
-    if (orphanedStorageKey) {
+    if (orphanedStorageKey)
       await this.localMediaStorage.delete(orphanedStorageKey).catch(() => undefined);
-    }
     return { removed: true };
   }
 

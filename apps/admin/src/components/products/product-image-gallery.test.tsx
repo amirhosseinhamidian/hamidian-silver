@@ -6,10 +6,59 @@ import {
   ProductImageGallery,
   type ProductImageEntry,
 } from '@/components/products/product-image-gallery';
-import { selectProductImageFiles } from '@/lib/catalog/product-image-selection';
+import { moveProductImage, selectProductImageFiles } from '@/lib/catalog/product-image-selection';
 import { ADMIN_MEDIA_UPLOAD_LIMIT_BYTES } from '@/lib/security/media-upload';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('reorders with drag and with focusable buttons, and places the selected primary first', () => {
+  const entries = [
+    { id: 'one', name: 'one.png', url: '/test/one.png' },
+    { id: 'two', name: 'two.png', url: '/test/two.png' },
+    { id: 'three', name: 'three.png', url: '/test/three.png' },
+  ];
+  function Gallery() {
+    const [images, setImages] = useState<readonly ProductImageEntry[]>(entries);
+    return (
+      <ProductImageGallery
+        entries={images.map((image, index) => ({ ...image, primary: index === 0 }))}
+        onAdd={() => {}}
+        onReplace={() => {}}
+        onMove={(id, targetId) =>
+          setImages((current) =>
+            moveProductImage(
+              current,
+              id,
+              current.findIndex((image) => image.id === targetId),
+            ),
+          )
+        }
+        onMakePrimary={(id) => setImages((current) => moveProductImage(current, id, 0))}
+      />
+    );
+  }
+  render(<Gallery />);
+  const list = screen.getByRole('list', { name: 'گالری تصاویر محصول' });
+  const items = () => within(list).getAllByRole('listitem');
+  const data = new Map<string, string>();
+  const transfer = {
+    setData: (key: string, value: string) => data.set(key, value),
+    getData: (key: string) => data.get(key),
+    get types() {
+      return [...data.keys()];
+    },
+  };
+  fireEvent.dragStart(within(items()[2]!).getByText(/بکشید/), { dataTransfer: transfer });
+  fireEvent.dragOver(items()[1]!, { dataTransfer: transfer });
+  fireEvent.drop(items()[1]!, { dataTransfer: transfer });
+  expect(within(items()[1]!).getByRole('button', { name: 'نمایش بزرگ three.png' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'جابه‌جایی one.png به جایگاه بعدی' }));
+  expect(within(items()[0]!).getByText('تصویر اصلی')).toBeVisible();
+  expect(within(items()[0]!).getByRole('button', { name: 'نمایش بزرگ three.png' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'اصلی کردن two.png' }));
+  expect(within(items()[0]!).getByRole('button', { name: 'نمایش بزرگ two.png' })).toBeVisible();
+  expect(within(items()[0]!).getByLabelText('ترتیب ۱')).toBeVisible();
+});
 
 it('accepts 10 MiB and rejects a file one byte larger without discarding the other selection', () => {
   const atLimit = new File(['a'], 'valid.png', { type: 'image/png' });

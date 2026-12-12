@@ -53,6 +53,7 @@ import {
 import { readRelatedProductPage } from './catalog-related-products';
 import { applyReviewedProductPrice } from './catalog-product-price-review';
 import { catalogCreation } from './catalog-creation';
+import { productGalleryOrder } from './product-gallery-order';
 import { prepareProductSkus, type PreparedProduct } from './catalog-variant-sku';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
 import {
@@ -434,7 +435,12 @@ export class CatalogService {
         }
       }
 
-      const productMedia = dto.media ?? [];
+      const productMedia = (dto.media ?? [])
+        .map((image, index) => ({ ...image, position: image.sortOrder ?? index }))
+        .sort(
+          (a, b) =>
+            Number(b.isPrimary === true) - Number(a.isPrimary === true) || a.position - b.position,
+        );
       const mediaIds = productMedia.map(({ mediaId }) => mediaId);
 
       if (mediaIds.length > 0) {
@@ -577,12 +583,12 @@ export class CatalogService {
 
       if (productMedia.length > 0) {
         await transaction.productMedia.createMany({
-          data: productMedia.map((item) => ({
+          data: productMedia.map((item, index) => ({
             productId: product.id,
             mediaId: item.mediaId,
-            sortOrder: item.sortOrder ?? 0,
-            isPrimary: item.isPrimary ?? false,
-            altText: item.altText,
+            sortOrder: index,
+            isPrimary: index === 0,
+            altText: item.altText?.trim() || dto.name,
           })),
         });
       }
@@ -831,7 +837,7 @@ export class CatalogService {
           },
         },
         media: {
-          orderBy: { sortOrder: 'asc' },
+          orderBy: productGalleryOrder,
           include: { media: true },
         },
         attributes: {
@@ -1822,9 +1828,7 @@ export class CatalogService {
                 },
               },
               media: {
-                orderBy: {
-                  sortOrder: 'asc',
-                },
+                orderBy: productGalleryOrder,
                 select: {
                   isPrimary: true,
                   altText: true,
@@ -2055,7 +2059,7 @@ export class CatalogService {
                 select: { category: { select: { id: true, isActive: true, deletedAt: true } } },
               },
               media: {
-                orderBy: { sortOrder: 'asc' },
+                orderBy: productGalleryOrder,
                 select: {
                   isPrimary: true,
                   altText: true,
@@ -2372,9 +2376,7 @@ export class CatalogService {
           },
         },
         media: {
-          orderBy: {
-            sortOrder: 'asc',
-          },
+          orderBy: productGalleryOrder,
           select: {
             isPrimary: true,
             altText: true,
@@ -2763,7 +2765,7 @@ export class CatalogService {
           },
         },
         media: {
-          orderBy: { sortOrder: 'asc' },
+          orderBy: productGalleryOrder,
           select: {
             isPrimary: true,
             altText: true,
@@ -3156,6 +3158,14 @@ export class CatalogService {
     const images = dto.media ?? [];
     if (images.length > PRODUCT_MEDIA_LIMIT) {
       throw new BadRequestException(`A product can have at most ${PRODUCT_MEDIA_LIMIT} images.`);
+    }
+    const positions = images.flatMap(({ sortOrder }) => (sortOrder == null ? [] : [sortOrder]));
+    if (
+      positions.some((position) => !isNonNegativeInt32(position)) ||
+      new Set(positions).size !== positions.length ||
+      new Set(images.map(({ mediaId }) => mediaId.toLowerCase())).size !== images.length
+    ) {
+      throw new BadRequestException('شناسه و جایگاه تصاویر باید معتبر و یکتا باشند.');
     }
     const primaryMediaCount = images.filter(({ isPrimary }) => isPrimary).length;
 

@@ -7269,8 +7269,10 @@ export interface components {
         };
         ReorderProductMediaDto: {
             mediaIds: string[];
+            expectedMediaIds?: string[];
         };
         UpdateProductMediaDto: {
+            expectedAltText?: string | null;
             altText?: string | null;
             isPrimary?: boolean;
             sortOrder?: number;

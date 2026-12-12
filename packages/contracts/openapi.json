@@ -21698,7 +21698,8 @@
           },
           "sortOrder": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "isPrimary": {
             "type": "boolean"
@@ -22503,6 +22504,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "expectedMediaIds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -22512,6 +22521,11 @@
       "UpdateProductMediaDto": {
         "type": "object",
         "properties": {
+          "expectedAltText": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
           "altText": {
             "type": "string",
             "nullable": true,

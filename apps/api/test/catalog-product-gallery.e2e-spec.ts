@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { NextFunction, Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +22,7 @@ import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { CatalogVariantsService } from '../src/modules/catalog/catalog-variants.service';
 import { LocalMediaStorageService } from '../src/modules/catalog/local-media-storage.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { SeoSitemapService } from '../src/modules/seo/seo-sitemap.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 const png = Buffer.from(
@@ -66,11 +68,14 @@ it('enforces gallery capacity and replaces only the selected product attachment,
         phone: actor.phone,
         sessionId: actor.id,
         roleCodes: [],
-        permissionCodes: [
+        permissionCodes:
           req.header('x-test-role') === 'reader'
-            ? PERMISSION_CODES.CATALOG_READ
-            : PERMISSION_CODES.CATALOG_WRITE,
-        ],
+            ? [PERMISSION_CODES.CATALOG_READ]
+            : [
+                PERMISSION_CODES.CATALOG_READ,
+                PERMISSION_CODES.CATALOG_WRITE,
+                PERMISSION_CODES.INVENTORY_WRITE,
+              ],
       };
       next();
     });
@@ -168,6 +173,87 @@ it('enforces gallery capacity and replaces only the selected product attachment,
     await expect(readFile(join(root, replacement.storageKey))).rejects.toMatchObject({
       code: 'ENOENT',
     });
+
+    await db.warehouse.create({ data: { code: 'PF13-MAIN', name: 'Checkout', isDefault: true } });
+    const category = await db.category.create({
+      data: { slug: 'pf13-published', name: 'Silver gallery' },
+    });
+    const [a, b, c] = additional.map(({ id }) => id);
+    const plans = {
+      name: 'Gallery display',
+      slug: 'pf13-display',
+      kind: 'JEWELRY',
+      sizeMode: 'NONE',
+      salePriceToman: 10_000,
+      status: 'ACTIVE',
+      idempotencyKey: randomUUID(),
+      categoryIds: [category.id],
+      variants: [{ initialInventory: { quantity: 3 } }],
+    };
+    const createGallery = (media: object[]) =>
+      api.post('/api/v1/catalog/products').send({ ...plans, media });
+    await createGallery([{ mediaId: a, sortOrder: 1.5 }]).expect(400);
+    await createGallery([
+      { mediaId: a, sortOrder: 0 },
+      { mediaId: b, sortOrder: 0 },
+    ]).expect(400);
+    await createGallery([
+      { mediaId: a, isPrimary: true },
+      { mediaId: b, isPrimary: true },
+    ]).expect(400);
+    const published = (
+      await createGallery([
+        { mediaId: a },
+        { mediaId: b, isPrimary: true, altText: 'نمای کنار' },
+        { mediaId: c },
+      ]).expect(201)
+    ).body;
+    const adminPath = `/api/v1/catalog/products/${published.id}`;
+    const sortGallery = (mediaIds: string[], expectedMediaIds: string[]) =>
+      api.patch(`${adminPath}/media/order`).send({ mediaIds, expectedMediaIds });
+    const initialOrder = [b!, a!, c!];
+    expect(published.media.map((item: { mediaId: string }) => item.mediaId)).toEqual(initialOrder);
+    await sortGallery([a!, a!, c!], initialOrder).expect(400);
+    const [left, right] = await Promise.all([
+      sortGallery([c!, b!, a!], initialOrder),
+      sortGallery([a!, c!, b!], initialOrder),
+    ]);
+    expect([left.status, right.status].sort()).toEqual([200, 409]);
+    const currentIds = (left.ok ? left : right).body.map((item: { id: string }) => item.id);
+    const next = [b!, c!, a!];
+    await sortGallery(next, currentIds).expect(200);
+    await api.patch(`${adminPath}/media/${b}`).send({ isPrimary: false }).expect(400);
+    await api
+      .patch(`${adminPath}/media/${b}`)
+      .send({ altText: 'نمای ویژه', expectedAltText: 'نمای کنار' })
+      .expect(200);
+    await api
+      .patch(`${adminPath}/media/${b}`)
+      .send({ altText: 'متن قدیمی', expectedAltText: 'نمای کنار' })
+      .expect(409);
+    await api.patch(adminPath).send({ name: 'Gallery renamed' }).expect(200);
+    const publicCatalog = new CatalogService(db, publicMedia);
+    const activeDetail = await publicCatalog.getPublicProduct(plans.slug);
+    const card = (await publicCatalog.listPublicProducts({ category: category.slug })).items.find(
+      ({ id }) => id === published.id,
+    );
+    expect(activeDetail.media.map(({ altText }) => altText)).toEqual([
+      'نمای ویژه',
+      plans.name,
+      plans.name,
+    ]);
+    expect(activeDetail.primaryMedia).toEqual(activeDetail.media[0]);
+    expect(card?.primaryMedia?.url).toBe(activeDetail.primaryMedia?.url);
+    expect(card?.primaryMedia?.altText).toBe('نمای ویژه');
+    const sitemap = new SeoSitemapService(db, publicMedia);
+    expect(
+      (await sitemap.getPublicSitemap()).products.find(({ slug }) => slug === plans.slug)?.imageUrl,
+    ).toBe(activeDetail.primaryMedia?.url);
+    await api.delete(`${adminPath}/media/${b}`).expect(200);
+    expect((await api.get(adminPath).expect(200)).body.media).toMatchObject([
+      { mediaId: c, sortOrder: 0, isPrimary: true },
+      { mediaId: a, sortOrder: 1, isPrimary: false },
+    ]);
 
     const createPayload = {
       name: 'Too many images',

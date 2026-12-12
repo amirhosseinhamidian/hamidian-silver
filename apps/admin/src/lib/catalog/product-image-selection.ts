@@ -2,7 +2,12 @@ import { ADMIN_IMAGE_TYPES, ADMIN_MEDIA_UPLOAD_LIMIT_BYTES } from '@/lib/securit
 
 export { ADMIN_PRODUCT_IMAGE_LIMIT as PRODUCT_IMAGE_LIMIT } from '@/lib/security/media-upload';
 
-export type LocalProductImage = Readonly<{ id: string; kind: 'local'; file: File }>;
+export type LocalProductImage = Readonly<{
+  id: string;
+  kind: 'local';
+  file: File;
+  altText?: string;
+}>;
 export type DraftProductImage =
   | LocalProductImage
   | Readonly<{
@@ -11,10 +16,24 @@ export type DraftProductImage =
       url: string;
       draftId: string;
       index: number;
+      altText?: string;
     }>;
 
 export function localProductImage(file: File): LocalProductImage {
   return { id: crypto.randomUUID(), kind: 'local', file };
+}
+
+export function moveProductImage<T extends { id: string }>(
+  images: readonly T[],
+  id: string,
+  position: number,
+): readonly T[] {
+  const index = images.findIndex((image) => image.id === id);
+  if (index < 0 || index === position || position < 0 || position >= images.length) return images;
+  const next = [...images];
+  const [image] = next.splice(index, 1);
+  next.splice(position, 0, image!);
+  return next;
 }
 
 export function selectProductImageFiles(files: readonly File[], slots: number) {
