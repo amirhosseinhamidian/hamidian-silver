@@ -38,6 +38,10 @@ import { CatalogCategoriesService } from './catalog-categories.service';
 import { CatalogReferencesService } from './catalog-references.service';
 import { CatalogService } from './catalog.service';
 import { CatalogVariantsService } from './catalog-variants.service';
+import {
+  PreviewProductPublicationDto,
+  ProductPublicationQualityDto,
+} from './dto/product-publication.dto';
 import { AdminCatalogProductsQueryDto } from './dto/admin-catalog-products-query.dto';
 import { AdminCatalogMediaDto } from './dto/admin-catalog-media.dto';
 import { CreateBrandDto } from './dto/create-brand.dto';
@@ -613,6 +617,21 @@ export class CatalogController {
     return this.catalogService.checkProductIdentity(dto);
   }
 
+  @Post('products/publication-quality')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: ProductPublicationQualityDto })
+  previewPublication(
+    @Body() dto: PreviewProductPublicationDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogService.previewPublication(
+      dto,
+      principal.permissionCodes.includes(PERMISSION_CODES.INVENTORY_WRITE),
+    );
+  }
+
   @Post('products/:productId/duplicates')
   @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
   duplicateProduct(
@@ -693,6 +712,16 @@ export class CatalogController {
   @RequirePermissions(PERMISSION_CODES.CATALOG_READ)
   listProductRelations(@Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string) {
     return this.catalogService.listProductRelations(productId);
+  }
+
+  @Get('products/:productId/publication-quality')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: ProductPublicationQualityDto })
+  getPublicationQuality(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+  ) {
+    return this.catalogService.getPublicationQuality(productId);
   }
 
   @Patch('products/:productId/relations')

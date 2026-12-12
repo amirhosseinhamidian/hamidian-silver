@@ -1208,9 +1208,31 @@ describe('ProductForm', () => {
   });
 
   it('distinguishes blank stock from zero and blocks invalid quantities before publishing', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'with-stock' }), { status: 201 }));
+    const fetchMock = vi.fn(async (path: string, init: RequestInit) => {
+      if (path === '/api/catalog/products/publication-quality') {
+        const { variants } = JSON.parse(String(init.body));
+        const stock = variants[0].stockQuantity;
+        const blockers =
+          stock === undefined
+            ? [
+                {
+                  code: 'stock',
+                  target: 'stock',
+                  variantId: variants[0].id,
+                  message: 'موجودی این تنوع برای انتشار لازم است.',
+                },
+              ]
+            : [];
+        return Response.json({
+          completed: stock === undefined ? 9 : 10,
+          total: 10,
+          percent: stock === undefined ? 90 : 100,
+          blockers,
+          warnings: [],
+        });
+      }
+      return Response.json({ id: 'with-stock' }, { status: 201 });
+    });
     vi.stubGlobal('fetch', fetchMock);
     const warehouse = {
       id: '10000000-0000-4000-8000-000000000240',
@@ -1238,19 +1260,28 @@ describe('ProductForm', () => {
 
     expect(quantity).toHaveValue('');
     fireEvent.click(submit);
-    expect(
-      screen.getByText('برای انتشار، تعداد موجودی اولیه را وارد کنید. صفر مجاز است.'),
-    ).toBeVisible();
+    const stockIssue = await screen.findByRole('link', {
+      name: 'موجودی این تنوع برای انتشار لازم است.',
+    });
+    fireEvent.click(stockIssue);
+    expect(quantity).toHaveFocus();
     fireEvent.change(quantity, { target: { value: '۱٫۵' } });
     fireEvent.click(submit);
-    expect(screen.getByText('تعداد باید عدد صحیح از ۰ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ باشد.')).toBeVisible();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole('link', { name: 'موجودی این تنوع برای انتشار لازم است.' }),
+    ).toBeVisible();
+    expect(
+      fetchMock.mock.calls.every(([path]) => path === '/api/catalog/products/publication-quality'),
+    ).toBe(true);
 
     fireEvent.change(quantity, { target: { value: '۰' } });
     fireEvent.click(submit);
+    fireEvent.click(await screen.findByRole('button', { name: 'تأیید و انتشار' }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith('/variants/with-stock'));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(fetchMock.mock.calls.filter(([path]) => path === '/api/catalog/products')).toHaveLength(
+      1,
+    );
+    const [, init] = fetchMock.mock.calls.at(-1)!;
     expect(JSON.parse(String(init.body))).toMatchObject({
       status: 'ACTIVE',
       idempotencyKey: expect.any(String),

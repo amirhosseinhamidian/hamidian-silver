@@ -23,6 +23,7 @@ import {
   validateCatalogAttributeValue,
 } from './catalog-attribute-values';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
+import { activePublicationBaseline, preventPublicationRegression } from './catalog-publication';
 import {
   GiftAssignmentStatus,
   type GiftAttributeAssignmentDto,
@@ -335,9 +336,15 @@ export class CatalogAttributesService {
   }
 
   setProductValue(productId: string, code: string, dto: SetCatalogProductAttributeDto) {
-    return catalogHierarchyTransaction(this.prisma, (transaction) =>
-      this.writeProductValue(transaction, productId, code, dto),
-    );
+    return catalogHierarchyTransaction(this.prisma, async (transaction) => {
+      const baseline =
+        dto.clear && !isGiftPreferenceAttribute(code)
+          ? await activePublicationBaseline(transaction, productId)
+          : null;
+      const saved = await this.writeProductValue(transaction, productId, code, dto);
+      await preventPublicationRegression(transaction, productId, baseline);
+      return saved;
+    });
   }
 
   async assignGiftOption(

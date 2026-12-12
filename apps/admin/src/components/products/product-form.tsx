@@ -31,6 +31,13 @@ import { ProductPriceCalculator } from '@/components/products/product-price-calc
 import { ProductImageGallery } from '@/components/products/product-image-gallery';
 import { ProductPaste } from '@/components/products/product-paste';
 import { ProductIdentityReview } from './product-identity-review';
+import { ProductPublicationReport } from './product-publication-report';
+import {
+  fetchPublicationQuality,
+  publicationError,
+  type PublicationPreview,
+  type PublicationQuality,
+} from '@/lib/catalog/product-publication';
 import {
   ProductFormTemplatePicker,
   ProductTemplatePreview,
@@ -976,7 +983,15 @@ export function ProductForm({
   const [retryCreation, setRetryCreation] = useState(Boolean(draftEditor?.attempt));
   const [pending, setPending] = useState(false);
   const [submittingAction, setSubmittingAction] = useState<DraftCreationAction>();
-  const saveDisabled = pending || uploadingImage || retryCreation;
+  const [publicationReview, setPublicationReview] = useState<{
+    key: string;
+    quality: PublicationQuality;
+    action?: DraftCreationAction;
+  }>();
+  const [publicationPending, setPublicationPending] = useState(false);
+  const publicationApproval = useRef<string>(null);
+  const publicationRegion = useRef<HTMLDivElement>(null);
+  const saveDisabled = pending || publicationPending || uploadingImage || retryCreation;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (showCreationActions && error) creationError.current?.focus();
@@ -989,6 +1004,107 @@ export function ProductForm({
   }>();
   const identityApproval = useRef<string>(null);
   const identityReviewRegion = useRef<HTMLDivElement>(null);
+  function getPublicationPreview(): PublicationPreview {
+    const typedAttributes: PublicationPreview['typedAttributes'] = [];
+    for (const { code, version, ...definition } of applicableManualDefinitions) {
+      const input = typedInputs[code];
+      if (!input?.text.trim()) continue;
+      try {
+        typedAttributes.push({
+          code,
+          definitionVersion: version,
+          expectedRevision: 0,
+          ...(input.legacyValue
+            ? { legacyValue: input.legacyValue }
+            : { value: attributeValueFromText(input.text, definition) }),
+        });
+      } catch {
+        // A value that cannot be parsed leaves the corresponding requirement incomplete.
+      }
+    }
+    for (const field of giftFields) {
+      const { code, version, kind } = field.definition;
+      const selected = giftCodesForSave(field, giftInputs[code] ?? [], []);
+      if (!selected.length) continue;
+      typedAttributes.push({
+        code,
+        definitionVersion: version,
+        expectedRevision: 0,
+        value: kind === 'SELECT' ? { optionCode: selected[0] } : { optionCodes: selected },
+      });
+    }
+    const parsedPrice = parseVariantNumbers(defaultPrices).values;
+    const single = variants.length === 1 ? parseVariantNumbers(variants[0]!).values : undefined;
+    const primaryImage = images[0];
+    const canUsePrimary =
+      primaryImage &&
+      imageUploads.statuses[primaryImage.id]?.state !== 'failed' &&
+      (primaryImage.kind !== 'saved' || Boolean(primaryImage.entry.uploadId));
+    return {
+      name: mainFields.name.trim(),
+      slug: mainFields.slug.trim(),
+      kind: (mainFields.kind || undefined) as ProductKind | undefined,
+      sizeMode,
+      purchaseMode,
+      categoryIds: assignedCategoryIds,
+      primaryCategoryId: primaryCategoryId === 'auto' ? undefined : primaryCategoryId,
+      supplierImportDraftId: importDraft?.id,
+      salePriceToman: parsedPrice.salePriceToman ?? single?.salePriceToman,
+      compareAtPriceToman: parsedPrice.compareAtPriceToman ?? single?.compareAtPriceToman,
+      primaryImageCount: canUsePrimary ? 1 : 0,
+      variants: variants.map((variant) => {
+        const values = parseVariantNumbers(variant).values;
+        const stockQuantity = parseInitialStockQuantity(variant.stockQuantity ?? '') ?? undefined;
+        return {
+          ...values,
+          id: variant.id,
+          sku: variant.sku.trim(),
+          active: variant.active ?? true,
+          inventoryMode: variant.inventoryMode,
+          sizeId: variant.sizeId === 'none' ? undefined : variant.sizeId,
+          stockWarehouseId: variant.stockWarehouseId || defaultWarehouse?.id,
+          stockQuantity,
+          components: variant.components.flatMap(({ variantId, quantity }) => {
+            const count = Number(toAsciiDigits(quantity));
+            return Number.isSafeInteger(count) && count > 0 && count <= 2_147_483_647
+              ? [{ variantId, quantity: count }]
+              : [];
+          }),
+        };
+      }),
+      typedAttributes,
+    };
+  }
+  const publicationPreview =
+    showCreationActions && publicationReview ? getPublicationPreview() : undefined;
+  const currentPublication =
+    publicationReview &&
+    publicationPreview &&
+    publicationReview.key === JSON.stringify(publicationPreview)
+      ? publicationReview
+      : undefined;
+
+  async function reviewPublication(action?: DraftCreationAction) {
+    if (saveInProgress.current || retryCreation || uploadingImage) return;
+    const input = getPublicationPreview();
+    saveInProgress.current = true;
+    setPublicationPending(true);
+    setError(null);
+    publicationApproval.current = null;
+    try {
+      const quality = await fetchPublicationQuality(
+        '/api/catalog/products/publication-quality',
+        input,
+      );
+      setPublicationReview({ key: JSON.stringify(input), quality, action });
+      publicationRegion.current?.focus();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'بررسی شرایط انتشار در دسترس نیست.');
+    } finally {
+      saveInProgress.current = false;
+      setPublicationPending(false);
+    }
+  }
   function getDraftSnapshot(): DraftSnapshot {
     const { title, description, canonicalPath, noIndex, ogMediaId } = seo;
     return {
@@ -1272,6 +1388,12 @@ export function ProductForm({
     const data = (await response.json().catch(() => null)) as { id?: unknown } | null;
     if (!response.ok) {
       const message = apiError(data);
+      const quality = publicationError(data);
+      if (quality) {
+        publicationApproval.current = null;
+        setPublicationReview({ key: JSON.stringify(getPublicationPreview()), quality, action });
+        publicationRegion.current?.focus();
+      }
       if (mode === 'create' && !needsCatalogCreationRetry(response.status)) {
         createAttempt.current = null;
         await draftEditor?.recordAttempt();
@@ -1408,6 +1530,17 @@ export function ProductForm({
       submittedAction === 'details' || submittedAction === 'next' || submittedAction === 'draft'
         ? submittedAction
         : 'create';
+    const publish =
+      showCreationActions && action !== 'draft' && formData.get('status') === 'ACTIVE';
+    if (
+      publish &&
+      (!currentPublication ||
+        currentPublication.quality.blockers.length ||
+        publicationApproval.current !== currentPublication.key)
+    ) {
+      await reviewPublication(action);
+      return;
+    }
     const kind = (formData.get('kind') || null) as ProductKind | null;
     if (kind === 'WATCH' && (mode === 'create' || product?.kind !== kind)) {
       setError('ساعت در کاتالوگ فروشگاه پذیرفته نمی‌شود.');
@@ -1687,7 +1820,7 @@ export function ProductForm({
         if (variant.inventoryMode === 'OWN') {
           const quantity = parseInitialStockQuantity(variant.stockQuantity ?? '');
           const warehouse = selectedStockWarehouse(variant.stockWarehouseId);
-          if (quantity === undefined && status === 'ACTIVE') {
+          if (quantity === undefined && status === 'ACTIVE' && variant.active !== false) {
             row.stockQuantity = 'برای انتشار، تعداد موجودی اولیه را وارد کنید. صفر مجاز است.';
           } else if (quantity === null) {
             row.stockQuantity = 'تعداد باید عدد صحیح از ۰ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ باشد.';
@@ -1895,6 +2028,9 @@ export function ProductForm({
             {error}
           </Alert>
         </div>
+      ) : null}
+      {mode === 'edit' && publicationReview ? (
+        <ProductPublicationReport quality={publicationReview.quality} existing />
       ) : null}
 
       {retryCreation ? (
@@ -2333,7 +2469,11 @@ export function ProductForm({
         </div>
       </Card>
 
-      <Card title="دسته‌بندی‌ها" description="محصول می‌تواند در چند دسته نمایش داده شود">
+      <Card
+        id="product-publication-categories"
+        title="دسته‌بندی‌ها"
+        description="محصول می‌تواند در چند دسته نمایش داده شود"
+      >
         {data.categories.length ? (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -2437,6 +2577,7 @@ export function ProductForm({
       </Card>
 
       <Card
+        id="product-publication-attributes"
         title="ویژگی‌های محصول"
         description="ویژگی‌های دسته و مشخصات متنی محصول در این بخش ثبت می‌شوند."
         action={
@@ -2478,21 +2619,23 @@ export function ProductForm({
           />
         )}
         {!attributesFailed && giftOptions !== undefined ? (
-          <ProductGiftFields
-            fields={giftFields}
-            settings={giftOptions}
-            selections={giftSelections}
-            disabled={pending}
-            featuredCodes={
-              useTemplateLayout
-                ? (activeTemplate?.attributes ?? []).map(({ code }) => code)
-                : undefined
-            }
-            onChange={(code, selection) => {
-              clearQuickVersion(code);
-              setGiftInputs((current) => ({ ...current, [code]: selection }));
-            }}
-          />
+          <div id="product-publication-gift" tabIndex={-1}>
+            <ProductGiftFields
+              fields={giftFields}
+              settings={giftOptions}
+              selections={giftSelections}
+              disabled={pending}
+              featuredCodes={
+                useTemplateLayout
+                  ? (activeTemplate?.attributes ?? []).map(({ code }) => code)
+                  : undefined
+              }
+              onChange={(code, selection) => {
+                clearQuickVersion(code);
+                setGiftInputs((current) => ({ ...current, [code]: selection }));
+              }}
+            />
+          </div>
         ) : null}
         <details open={legacyOpen} onToggle={(event) => setLegacyOpen(event.currentTarget.open)}>
           <summary className="my-3 cursor-pointer text-sm font-semibold">
@@ -2625,6 +2768,7 @@ export function ProductForm({
 
       {mode === 'create' && !duplicate ? (
         <ProductImageGallery
+          id="product-publication-gallery"
           description="تصاویر این گالری هنگام ساخت محصول ذخیره می‌شوند."
           disabled={pending || retryCreation}
           entries={images.map((image, index) => ({
@@ -2759,6 +2903,7 @@ export function ProductForm({
 
       {mode === 'create' ? (
         <Card
+          id="product-publication-variants"
           title="تنوع‌ها و سایزبندی محصول"
           description="هر ردیف یک کالای قابل فروش با SKU مستقل است؛ همه تنوع‌های فعلی محصول را همین‌جا اضافه کنید."
           action={
@@ -3338,6 +3483,52 @@ export function ProductForm({
         </Card>
       )}
 
+      {showCreationActions ? (
+        <Card
+          title="آمادگی انتشار"
+          action={
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              loading={publicationPending}
+              disabled={saveDisabled}
+              onClick={() =>
+                void reviewPublication(draftStatus === 'ACTIVE' ? 'create' : undefined)
+              }
+            >
+              بازبینی انتشار
+            </Button>
+          }
+        >
+          <div ref={publicationRegion} tabIndex={-1} className="space-y-3">
+            {currentPublication ? (
+              <>
+                <ProductPublicationReport quality={currentPublication.quality} />
+                {currentPublication.action && !currentPublication.quality.blockers.length ? (
+                  <Button
+                    type="submit"
+                    name="productAction"
+                    value={currentPublication.action}
+                    disabled={saveDisabled || publicationPending}
+                    onClick={() => {
+                      publicationApproval.current = currentPublication.key;
+                    }}
+                  >
+                    تأیید و انتشار
+                  </Button>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-sm">
+                {publicationReview
+                  ? 'اطلاعات فرم تغییر کرده‌اند. برای دیدن نتیجهٔ تازه دوباره بازبینی کنید.'
+                  : 'شرایط انتشار را با اطلاعات فعلی فرم بررسی کنید.'}
+              </p>
+            )}
+          </div>
+        </Card>
+      ) : null}
       {showCreationActions ? (
         <Card>
           <details ref={creationPreview}>

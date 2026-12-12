@@ -16,6 +16,8 @@ import { productGalleryOrder } from './product-gallery-order';
 import { catalogCreation } from './catalog-creation';
 import type { AttachProductImageUploadsDto } from './dto/product-image-upload.dto';
 import { ProductImageUploadsService } from './product-image-uploads.service';
+import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
+import { activePublicationBaseline, preventPublicationRegression } from './catalog-publication';
 
 function normalizeOptionalText(
   value: string | null | undefined,
@@ -929,22 +931,27 @@ export class CatalogMediaService {
 
   async removeProductMedia(productId: string, mediaId: string) {
     const id = mediaId.toLowerCase();
-    const orphanedStorageKey = await this.prisma.$transaction(async (transaction) => {
-      await this.lockProductGallery(transaction, productId);
-      const gallery = await this.readProductGallery(transaction, productId);
-      if (!gallery.some((item) => item.mediaId === id))
-        throw new NotFoundException('Product image was not found.');
-      await transaction.productMedia.delete({
-        where: { productId_mediaId: { productId, mediaId: id } },
-      });
-      await this.saveProductGalleryOrder(
-        transaction,
-        productId,
-        gallery,
-        gallery.filter((item) => item.mediaId !== id).map((item) => item.mediaId),
-      );
-      return this.markMediaDeletedWhenOrphaned(transaction, id);
-    });
+    const orphanedStorageKey = await catalogHierarchyTransaction(
+      this.prisma,
+      async (transaction) => {
+        await this.lockProductGallery(transaction, productId);
+        const gallery = await this.readProductGallery(transaction, productId);
+        if (!gallery.some((item) => item.mediaId === id))
+          throw new NotFoundException('Product image was not found.');
+        const baseline = await activePublicationBaseline(transaction, productId);
+        await transaction.productMedia.delete({
+          where: { productId_mediaId: { productId, mediaId: id } },
+        });
+        await this.saveProductGalleryOrder(
+          transaction,
+          productId,
+          gallery,
+          gallery.filter((item) => item.mediaId !== id).map((item) => item.mediaId),
+        );
+        await preventPublicationRegression(transaction, productId, baseline);
+        return this.markMediaDeletedWhenOrphaned(transaction, id);
+      },
+    );
     if (orphanedStorageKey)
       await this.localMediaStorage.delete(orphanedStorageKey).catch(() => undefined);
     return { removed: true };

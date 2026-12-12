@@ -44,6 +44,9 @@ it('receives initial stock atomically, enforces publication and RBAC, and keeps 
       data: { code: 'PF10-OFF', name: 'Inactive', isActive: false },
     });
     const category = await db.category.create({ data: { slug: 'pf10-stock', name: 'Silver' } });
+    const galleryImage = await db.media.create({
+      data: { storageKey: 'fixture/pf10-stock.png', mimeType: 'image/png', sizeBytes: 240 },
+    });
     const related = await db.product.create({ data: { slug: 'pf10-related', name: 'Related' } });
     const module = await Test.createTestingModule({
       controllers: [CatalogController],
@@ -95,6 +98,7 @@ it('receives initial stock atomically, enforces publication and RBAC, and keeps 
       sizeMode: 'NONE',
       salePriceToman: 10_000,
       categoryIds: [category.id],
+      media: [{ mediaId: galleryImage.id }],
       idempotencyKey: randomUUID(),
     });
     const postWithStock = (slug: string, initialInventory: unknown) =>

@@ -29,6 +29,7 @@ import {
 } from '@/lib/catalog/catalog-model';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { parseProductGiftOptions } from './product-gift-options';
+import { readPublicationQuality } from './product-publication';
 import type { ProductFormTemplatePage } from './product-form-templates';
 
 export type CatalogResource<T> = Readonly<{ data: T | null; failed: boolean }>;
@@ -91,6 +92,17 @@ async function accessToken(): Promise<string> {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) throw new Error('Authenticated admin session is required.');
   return token;
+}
+
+export async function loadProductPublicationQuality(productId: string) {
+  const token = await accessToken();
+  return load(
+    requestAdminCatalog(
+      `/api/v1/catalog/products/${encodeURIComponent(productId)}/publication-quality`,
+      token,
+    ),
+    readPublicationQuality,
+  );
 }
 
 async function loadProductRelationCandidates(

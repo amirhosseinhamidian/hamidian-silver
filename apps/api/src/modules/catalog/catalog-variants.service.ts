@@ -16,6 +16,7 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { receiveInitialProductStock } from '../inventory/initial-product-stock';
 import { catalogCreation, isCatalogUniqueConflict } from './catalog-creation';
+import { activePublicationBaseline, preventPublicationRegression } from './catalog-publication';
 import { assignCatalogSkus, generateCatalogSku } from './catalog-variant-sku';
 import {
   BulkUpdateProductVariantsDto,
@@ -240,6 +241,7 @@ export class CatalogVariantsService {
         this.validateInventoryMode(product.purchaseMode, inventoryMode, dto.components);
         if (
           product.status === ProductStatus.ACTIVE &&
+          dto.isActive !== false &&
           inventoryMode === VariantInventoryMode.OWN &&
           !stock
         ) {
@@ -258,6 +260,10 @@ export class CatalogVariantsService {
           dto.salePriceToman ?? product.salePriceToman,
           dto.compareAtPriceToman ?? product.compareAtPriceToman,
         );
+        const baseline =
+          product.status === ProductStatus.ACTIVE && dto.isActive !== false
+            ? await activePublicationBaseline(transaction, productId, product.status)
+            : null;
 
         const variant = await transaction.productVariant.create({
           data: {
@@ -284,6 +290,7 @@ export class CatalogVariantsService {
               [{ ...stock, variantId: variant.id }],
             );
           }
+          await preventPublicationRegression(transaction, productId, baseline);
           return { ...variant, bundleComponents: [] };
         }
 
@@ -301,6 +308,7 @@ export class CatalogVariantsService {
           })),
         });
 
+        await preventPublicationRegression(transaction, productId, baseline);
         return transaction.productVariant.findUniqueOrThrow({
           where: { id: variant.id },
           include: {
@@ -326,7 +334,7 @@ export class CatalogVariantsService {
     return this.variantWrite(async (transaction) => {
       const product = await transaction.product.findFirst({
         where: { id: productId, deletedAt: null },
-        select: { salePriceToman: true, compareAtPriceToman: true },
+        select: { salePriceToman: true, compareAtPriceToman: true, status: true },
       });
       if (!product) throw new NotFoundException('محصول پیدا نشد.');
 
@@ -375,6 +383,11 @@ export class CatalogVariantsService {
         return { variant, data };
       });
 
+      const baseline =
+        product.status === ProductStatus.ACTIVE &&
+        changes.some(({ data }) => Object.keys(data).length > 0)
+          ? await activePublicationBaseline(transaction, productId, product.status)
+          : null;
       const updatedVariantIds: string[] = [];
       for (const { variant, data } of changes) {
         if (!Object.keys(data).length) continue;
@@ -390,6 +403,7 @@ export class CatalogVariantsService {
         }
         updatedVariantIds.push(variant.id);
       }
+      await preventPublicationRegression(transaction, productId, baseline);
       return { updatedVariantIds };
     });
   }
@@ -554,6 +568,11 @@ export class CatalogVariantsService {
           if (reservation) throw new ConflictException('تنوعِ دارای رزرو را نمی‌توان غیرفعال کرد.');
         }
 
+        const affectsPublication = Object.keys(dto).some((key) => key !== 'name');
+        const baseline =
+          affectsPublication && variant.product.status === ProductStatus.ACTIVE
+            ? await activePublicationBaseline(transaction, productId, variant.product.status)
+            : null;
         const updated = await transaction.productVariant.update({
           where: { id: variantId },
           data: {
@@ -571,6 +590,7 @@ export class CatalogVariantsService {
         });
 
         if (!recipeChanged) {
+          await preventPublicationRegression(transaction, productId, baseline);
           return { ...updated, bundleComponents: currentComponents };
         }
 
@@ -591,6 +611,7 @@ export class CatalogVariantsService {
           });
         }
 
+        await preventPublicationRegression(transaction, productId, baseline);
         return transaction.productVariant.findUniqueOrThrow({
           where: { id: variantId },
           include: {

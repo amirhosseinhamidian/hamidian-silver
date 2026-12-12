@@ -67,6 +67,14 @@ import type { ProductIdentityCheckDto } from './dto/product-identity-check.dto';
 import { prepareProductSkus, type PreparedProduct } from './catalog-variant-sku';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
 import {
+  activePublicationBaseline,
+  preventPublicationRegression,
+  previewProductPublication,
+  readProductPublication,
+  requirePublication,
+} from './catalog-publication';
+import type { PreviewProductPublicationDto } from './dto/product-publication.dto';
+import {
   CatalogAttributesService,
   type CatalogAttributeReader,
 } from './catalog-attributes.service';
@@ -366,17 +374,6 @@ export class CatalogService {
           dto.supplierImportDraftId?.toLowerCase() ?? null,
           duplicateSourceId ?? null,
           (dto.media ?? []).map(({ mediaId, staged }) => (staged ? mediaId.toLowerCase() : '')),
-        );
-      }
-      if (
-        publish &&
-        dto.variants.some(
-          ({ inventoryMode, initialInventory }) =>
-            inventoryMode !== VariantInventoryMode.COMPONENTS && initialInventory?.quantity == null,
-        )
-      ) {
-        throw new BadRequestException(
-          'برای انتشار، تعداد موجودی اولیهٔ هر تنوع مستقل را مشخص کنید. صفر مجاز است.',
         );
       }
       let sourceAttributes: ProductTextAttribute[] = [];
@@ -765,6 +762,7 @@ export class CatalogService {
         await this.writeProductRelations(transaction, product.id, dto.relatedProductIds, false);
       }
       if (publish) {
+        requirePublication(await readProductPublication(transaction, product.id));
         await transaction.product.update({
           where: { id: product.id },
           data: { status: ProductStatus.ACTIVE },
@@ -973,6 +971,7 @@ export class CatalogService {
           slug: true,
           seoCanonicalPath: true,
           kind: true,
+          status: true,
           categories: productCategorySlugsSelect,
           supplierImportDraft: productProvenanceSelect,
           purchaseMode: true,
@@ -984,6 +983,20 @@ export class CatalogService {
 
       if (!current) throw new NotFoundException('Product was not found.');
 
+      const affectsPublication =
+        dto.name !== undefined ||
+        dto.kind !== undefined ||
+        dto.slug !== undefined ||
+        dto.categoryIds !== undefined ||
+        dto.primaryCategoryId !== undefined ||
+        dto.salePriceToman !== undefined ||
+        dto.compareAtPriceToman !== undefined ||
+        dto.typedAttributes?.length ||
+        dto.purchaseMode !== undefined;
+      const baseline =
+        affectsPublication && current.status === ProductStatus.ACTIVE
+          ? await activePublicationBaseline(transaction, productId, current.status)
+          : null;
       if (dto.brandId) {
         const brand = await transaction.brand.findFirst({
           where: { id: dto.brandId, isActive: true, deletedAt: null },
@@ -1192,6 +1205,7 @@ export class CatalogService {
         await this.syncProductPlatingOptions(transaction, productId, dto.platingTypes);
       }
 
+      await preventPublicationRegression(transaction, productId, baseline);
       return transaction.product.findUniqueOrThrow({
         where: { id: productId },
         include: {
@@ -1221,6 +1235,16 @@ export class CatalogService {
     return this.withAdminMediaUrls(updated);
   }
 
+  getPublicationQuality(productId: string) {
+    return catalogHierarchyTransaction(this.prisma, (reader) =>
+      readProductPublication(reader, productId),
+    );
+  }
+
+  previewPublication(dto: PreviewProductPublicationDto, canWriteInventory: boolean) {
+    return previewProductPublication(this.prisma, dto, canWriteInventory);
+  }
+
   async updateProductStatus(productId: string, status: ProductStatus) {
     if (status === ProductStatus.ACTIVE) {
       return catalogHierarchyTransaction(this.prisma, async (transaction) => {
@@ -1229,6 +1253,7 @@ export class CatalogService {
           select: {
             id: true,
             kind: true,
+            status: true,
             categories: productCategorySlugsSelect,
             supplierImportDraft: productProvenanceSelect,
           },
@@ -1239,6 +1264,9 @@ export class CatalogService {
           product.categories.map(({ category }) => category),
         );
         assertEligibleProductKind(product.kind);
+        if (product.status !== ProductStatus.ACTIVE) {
+          requirePublication(await readProductPublication(transaction, productId));
+        }
         return transaction.product.update({ where: { id: productId }, data: { status } });
       });
     }

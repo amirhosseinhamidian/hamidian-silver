@@ -5,8 +5,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
+import { ProductStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import {
+  activePublicationBaseline,
+  preventPublicationRegression,
+} from '../catalog/catalog-publication';
 import { isSaatYekSource } from '../supplier-imports/supplier-source-policy';
 import { CreateSupplierSourceDto } from './dto/create-supplier-source.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
@@ -435,6 +440,7 @@ export class PricingService {
           id: true,
           salePriceToman: true,
           compareAtPriceToman: true,
+          status: true,
         },
       });
 
@@ -475,6 +481,10 @@ export class PricingService {
         });
       }
 
+      const baseline =
+        product.status === ProductStatus.ACTIVE
+          ? await activePublicationBaseline(transaction, productId, product.status)
+          : null;
       await recordProductPriceHistory(
         transaction,
         productId,
@@ -504,6 +514,7 @@ export class PricingService {
         product.salePriceToman === null ? 'بدون قیمت' : `${product.salePriceToman} تومان`;
       const nextPriceLabel =
         updated.salePriceToman === null ? 'بدون قیمت' : `${updated.salePriceToman} تومان`;
+      await preventPublicationRegression(transaction, productId, baseline);
       return attachHumanAuditEvent(updated, {
         title: `قیمت فروش ${updated.name} از ${previousPriceLabel} به ${nextPriceLabel} تغییر کرد.`,
         operationType: 'PRICE_CHANGE',

@@ -276,6 +276,7 @@ function GalleryImage({
 }
 
 export function ProductImageGallery({
+  id,
   entries,
   onAdd,
   onReplace,
@@ -290,6 +291,7 @@ export function ProductImageGallery({
   description,
   disabled = false,
 }: Readonly<{
+  id?: string;
   entries: readonly ProductImageEntry[];
   onAdd: (files: readonly File[]) => void;
   onReplace: (id: string, file: File) => void;
@@ -325,7 +327,7 @@ export function ProductImageGallery({
   }
 
   return (
-    <Card title="تصاویر محصول" description={description}>
+    <Card id={id} tabIndex={id ? -1 : undefined} title="تصاویر محصول" description={description}>
       <label
         htmlFor={inputId}
         onDragOver={(event) => {

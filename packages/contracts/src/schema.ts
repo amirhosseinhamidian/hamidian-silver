@@ -964,6 +964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/publication-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_previewPublication_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products/{productId}/duplicates": {
         parameters: {
             query?: never;
@@ -1042,6 +1058,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["CatalogController_updateProductRelations_v1"];
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{productId}/publication-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CatalogController_getPublicationQuality_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/catalog/products/{productId}/variants": {
@@ -7355,6 +7387,61 @@ export interface components {
             conflictingSkus: string[];
             slugConflict: boolean;
             supplierConflict: boolean;
+        };
+        PublicationComponentDto: {
+            variantId: string;
+            quantity: number;
+        };
+        PublicationVariantDto: {
+            id: string;
+            sku: string;
+            active: boolean;
+            /** @enum {string} */
+            inventoryMode: "OWN" | "COMPONENTS";
+            /** Format: uuid */
+            sizeId?: string;
+            weightGrams?: number;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            /** Format: uuid */
+            stockWarehouseId?: string;
+            stockQuantity?: number;
+            components: components["schemas"]["PublicationComponentDto"][];
+        };
+        PreviewProductPublicationDto: {
+            name: string;
+            slug: string;
+            /** @enum {string} */
+            kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
+            /** @enum {string} */
+            sizeMode: "NONE" | "FREE_SIZE" | "SIZED";
+            /** @enum {string} */
+            purchaseMode: "SIMPLE" | "COMPOSITE";
+            categoryIds: string[];
+            /** Format: uuid */
+            primaryCategoryId?: string;
+            /** Format: uuid */
+            supplierImportDraftId?: string;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            primaryImageCount: number;
+            variants: components["schemas"]["PublicationVariantDto"][];
+            typedAttributes: components["schemas"]["ProductTypedAttributeInputDto"][];
+        };
+        PublicationIssueDto: {
+            variantId?: string;
+            attributeCode?: string;
+            code: string;
+            target: string;
+            message: string;
+        };
+        ProductPublicationQualityDto: {
+            blockers: components["schemas"]["PublicationIssueDto"][];
+            warnings: components["schemas"]["PublicationIssueDto"][];
+            completed: number;
+            total: number;
+            percent: number;
         };
         DuplicateProductVariantDto: {
             sku?: string;
@@ -13730,6 +13817,29 @@ export interface operations {
             };
         };
     };
+    CatalogController_previewPublication_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewProductPublicationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPublicationQualityDto"];
+                };
+            };
+        };
+    };
     CatalogController_duplicateProduct_v1: {
         parameters: {
             query?: never;
@@ -13940,6 +14050,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+        };
+    };
+    CatalogController_getPublicationQuality_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPublicationQualityDto"];
                 };
             };
         };

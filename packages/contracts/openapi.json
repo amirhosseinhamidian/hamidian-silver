@@ -3329,6 +3329,37 @@
         ]
       }
     },
+    "/api/v1/catalog/products/publication-quality": {
+      "post": {
+        "operationId": "CatalogController_previewPublication_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewProductPublicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPublicationQualityDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/products/{productId}/duplicates": {
       "post": {
         "operationId": "CatalogController_duplicateProduct_v1",
@@ -3661,6 +3692,36 @@
                   "items": {
                     "type": "string"
                   }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/publication-quality": {
+      "get": {
+        "operationId": "CatalogController_getPublicationQuality_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPublicationQualityDto"
                 }
               }
             }
@@ -22733,6 +22794,234 @@
           "conflictingSkus",
           "slugConflict",
           "supplierConflict"
+        ]
+      },
+      "PublicationComponentDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "variantId",
+          "quantity"
+        ]
+      },
+      "PublicationVariantDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "sku": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "inventoryMode": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "COMPONENTS"
+            ]
+          },
+          "sizeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "weightGrams": {
+            "type": "number"
+          },
+          "lengthMm": {
+            "type": "number"
+          },
+          "salePriceToman": {
+            "type": "number"
+          },
+          "compareAtPriceToman": {
+            "type": "number"
+          },
+          "stockWarehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stockQuantity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "components": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationComponentDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "active",
+          "inventoryMode",
+          "components"
+        ]
+      },
+      "PreviewProductPublicationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 220
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 220
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JEWELRY",
+              "ACCESSORY",
+              "OTHER",
+              "WATCH"
+            ]
+          },
+          "sizeMode": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "FREE_SIZE",
+              "SIZED"
+            ]
+          },
+          "purchaseMode": {
+            "type": "string",
+            "enum": [
+              "SIMPLE",
+              "COMPOSITE"
+            ]
+          },
+          "categoryIds": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "primaryCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierImportDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "salePriceToman": {
+            "type": "number"
+          },
+          "compareAtPriceToman": {
+            "type": "number"
+          },
+          "primaryImageCount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 12
+          },
+          "variants": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationVariantDto"
+            }
+          },
+          "typedAttributes": {
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "sizeMode",
+          "purchaseMode",
+          "categoryIds",
+          "primaryImageCount",
+          "variants",
+          "typedAttributes"
+        ]
+      },
+      "PublicationIssueDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string"
+          },
+          "attributeCode": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "target",
+          "message"
+        ]
+      },
+      "ProductPublicationQualityDto": {
+        "type": "object",
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationIssueDto"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationIssueDto"
+            }
+          },
+          "completed": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "blockers",
+          "warnings",
+          "completed",
+          "total",
+          "percent"
         ]
       },
       "DuplicateProductVariantDto": {

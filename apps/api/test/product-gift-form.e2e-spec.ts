@@ -37,6 +37,9 @@ it('validates product form gift choices, restores their revisions, and ranks usi
     const unrelated = await db.category.create({
       data: { name: 'Other', slug: 'fixture-gift-other' },
     });
+    const galleryImage = await db.media.create({
+      data: { storageKey: 'fixture/pf04-gifts.png', mimeType: 'image/png', sizeBytes: 240 },
+    });
     const actor = await db.user.create({ data: { phone: '+989000000004' } });
     const warehouse =
       (await db.warehouse.findFirst({ where: { isDefault: true } })) ??
@@ -149,6 +152,7 @@ it('validates product form gift choices, restores their revisions, and ranks usi
       idempotencyKey: randomUUID(),
       salePriceToman: 100_000,
       categoryIds: [child.id],
+      media: [{ mediaId: galleryImage.id }],
       variants: [
         { sku: 'PF04-GIFT', initialInventory: { warehouseId: warehouse.id, quantity: 1 } },
       ],

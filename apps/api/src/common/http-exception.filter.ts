@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { DomainException } from './errors/domain-exception';
+import { DetailedBadRequest } from './errors/detailed-bad-request';
 import { ErrorCode } from './errors/error-codes';
 
 type ApiErrorResponse = {
@@ -8,6 +9,7 @@ type ApiErrorResponse = {
   error: {
     code: string;
     message: string;
+    details?: object;
   };
   meta: {
     timestamp: string;
@@ -56,6 +58,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       success: false,
 
       error: {
+        ...(exception instanceof DetailedBadRequest ? { details: exception.details } : {}),
         code: exception instanceof DomainException ? exception.code : resolveErrorCode(status),
 
         message:

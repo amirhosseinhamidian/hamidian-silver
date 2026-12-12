@@ -2,16 +2,20 @@ import { notFound } from 'next/navigation';
 
 import { ProductForm } from '@/components/products/product-form';
 import { ProductMediaManager } from '@/components/products/product-media-manager';
+import { ProductPublicationReport } from '@/components/products/product-publication-report';
+import { ProductStatusActions } from '@/components/products/product-status-actions';
 import { ProductMerchandisingForm } from '@/components/products/product-merchandising-form';
 import { ProductVariantManager } from '@/components/products/product-variant-manager';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { requireAdminSession } from '@/lib/auth/session';
 import {
   loadAttributeDefinitions,
   loadProductForm,
   loadProductGiftOptions,
   loadProductMerchandising,
+  loadProductPublicationQuality,
   loadProductTypedAttributes,
 } from '@/lib/catalog/catalog-data';
 import { loadProductInventoryAccess } from '@/lib/inventory/inventory-data';
@@ -27,14 +31,16 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
     permissions: ['catalog.write'],
     returnTo: `/products/${productId}/edit`,
   });
-  const [data, attributes, definitions, merchandising, gift, inventory] = await Promise.all([
-    loadProductForm(productId),
-    loadProductTypedAttributes(productId, true),
-    loadAttributeDefinitions(),
-    loadProductMerchandising(productId),
-    loadProductGiftOptions(),
-    loadProductInventoryAccess(user.permissions),
-  ]);
+  const [data, attributes, definitions, merchandising, gift, inventory, publication] =
+    await Promise.all([
+      loadProductForm(productId),
+      loadProductTypedAttributes(productId, true),
+      loadAttributeDefinitions(),
+      loadProductMerchandising(productId),
+      loadProductGiftOptions(),
+      loadProductInventoryAccess(user.permissions),
+      loadProductPublicationQuality(productId),
+    ]);
   if (!data?.product) notFound();
 
   return (
@@ -55,14 +61,41 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
           </ButtonLink>
         ) : null}
       </header>
-      <div className="mt-6">
+      <Card
+        title="آمادگی انتشار"
+        className="mt-6"
+        action={
+          data.product.status !== 'ACTIVE' && data.product.kind !== 'WATCH' ? (
+            <ProductStatusActions
+              productId={productId}
+              productName={data.product.name}
+              status={data.product.status}
+            />
+          ) : null
+        }
+      >
+        {publication.data ? (
+          <ProductPublicationReport
+            quality={publication.data}
+            existing
+            active={data.product.status === 'ACTIVE'}
+          />
+        ) : (
+          <p role="status" className="text-sm">
+            وضعیت تکمیل محصول دریافت نشد.
+          </p>
+        )}
+      </Card>
+      <div className="mt-6" id="product-publication-gallery" tabIndex={-1}>
         <ProductMediaManager
           productId={data.product.id}
           productName={data.product.name}
           media={data.product.media}
         />
       </div>
-      <ProductVariantManager product={data.product} sizes={data.sizes} inventory={inventory} />
+      <div id="product-publication-variants" tabIndex={-1}>
+        <ProductVariantManager product={data.product} sizes={data.sizes} inventory={inventory} />
+      </div>
       <ProductForm
         data={data}
         mode="edit"
