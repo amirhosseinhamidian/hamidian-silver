@@ -47,7 +47,7 @@ export type CatalogAttributeReader = Pick<
 type VersionRow = Prisma.CatalogAttributeVersionGetPayload<object>;
 const latestDefinition = { versions: { orderBy: { version: 'desc' }, take: 1 } } as const;
 
-function validateNewGiftChoices(
+export function validateNewGiftChoices(
   code: string,
   value: CatalogAttributeValueDto,
   previous: CatalogAttributeValueDto | null,

@@ -6,6 +6,7 @@ import type { AttributeDefinition } from '@/lib/catalog/catalog-attribute-model'
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
 import type { ProductGiftOptions } from '@/lib/catalog/product-gift-options';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
+import type { ProductFormTemplate } from '@/lib/catalog/product-form-templates';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 
@@ -89,6 +90,195 @@ function selectProductKind(kind: 'WATCH' | 'JEWELRY') {
 }
 
 describe('ProductForm', () => {
+  const templateCategory = data.categories[0]!.id;
+  const texture: AttributeDefinition = {
+    ...fineness,
+    code: 'surface-texture',
+    label: 'پرداخت سطح',
+    kind: 'SELECT',
+    unit: 'NONE',
+    isRequired: false,
+    options: [
+      { code: 'polished', label: 'براق' },
+      { code: 'matte', label: 'مات' },
+    ],
+    legacyTextKeys: ['پرداخت سطح'],
+  };
+  const standardTemplate: ProductFormTemplate = {
+    id: '10000000-0000-4000-8000-000000000090',
+    title: 'قالب براق',
+    categoryId: templateCategory,
+    isActive: true,
+    isDefault: true,
+    revision: 1,
+    defaultPlatingType: 'RHODIUM',
+    attributes: [
+      {
+        code: texture.code,
+        definitionVersion: texture.version,
+        defaultValue: { optionCode: 'polished' },
+      },
+    ],
+  };
+  const alternateTemplate: ProductFormTemplate = {
+    ...standardTemplate,
+    id: '10000000-0000-4000-8000-000000000091',
+    title: 'قالب مات',
+    isDefault: false,
+    defaultPlatingType: 'GOLD',
+    attributes: [
+      {
+        code: texture.code,
+        definitionVersion: texture.version,
+        defaultValue: { optionCode: 'matte' },
+      },
+    ],
+  };
+
+  function choose(label: string, option: string) {
+    fireEvent.click(screen.getByLabelText(label, { exact: true }));
+    const listbox = document.querySelector<HTMLElement>('[role="listbox"][data-state="open"]');
+    if (!listbox) throw new Error('Missing open select');
+    fireEvent.click(within(listbox).getByText(option, { exact: true }));
+  }
+
+  function confirmTemplateChange() {
+    fireEvent.click(screen.getByText('تأیید تغییر', { exact: true }));
+  }
+
+  it('applies the category default without a template choice and retains only the template for the next product', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ id: 'template-product' }, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const props = {
+      data,
+      mode: 'create' as const,
+      templates: [standardTemplate, alternateTemplate],
+      attributeDefinitions: [fineness, texture],
+    };
+    const current = render(<ProductForm {...props} />);
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'محصول نخست' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), {
+      target: { value: 'template-product' },
+    });
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '150000' } });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'انگشتر' }));
+    expect(screen.getByText('قالب فعلی · قالب براق')).toBeVisible();
+    expect(screen.queryByText('بازبینی تغییر قالب یا دسته')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('پرداخت سطح', { exact: true })).toHaveTextContent('براق');
+    const requiredFineness = screen.getByLabelText(/عیار نقره/);
+    expect(requiredFineness).toHaveValue('');
+    fireEvent.change(requiredFineness, { target: { value: '925' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith(
+        `/variants/template-product?template=${standardTemplate.id}`,
+      ),
+    );
+    const payload = JSON.parse(String(fetchMock.mock.calls[0]![1].body));
+    expect(payload).toMatchObject({
+      categoryIds: [templateCategory],
+      defaultPlatingType: 'RHODIUM',
+      typedAttributes: [
+        { code: fineness.code, value: { number: 925, unit: 'PER_MILLE' } },
+        { code: texture.code, value: { optionCode: 'polished' } },
+      ],
+    });
+    current.unmount();
+    render(<ProductForm {...props} carriedTemplate={standardTemplate.id} />);
+    expect(screen.getByRole('checkbox', { name: 'انگشتر' })).toBeChecked();
+    expect(screen.getByLabelText('پرداخت سطح', { exact: true })).toHaveTextContent('براق');
+    expect(screen.getByLabelText(/نام محصول/)).toHaveValue('');
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('');
+    expect(screen.getByLabelText(/SKU تنوع ۱/)).toHaveValue('');
+  }, 30_000);
+
+  it('previews template conflicts, preserves compatible data and leaves the required field available in the raw form', () => {
+    render(
+      <ProductForm
+        data={data}
+        mode="create"
+        attributeDefinitions={[fineness, texture]}
+        templates={[standardTemplate, alternateTemplate]}
+        carriedTemplate={standardTemplate.id}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'نام واردشده' } });
+    fireEvent.change(screen.getByLabelText(/عیار نقره/), { target: { value: '950' } });
+    choose('نوع آبکاری پیش‌فرض', 'آبکاری رزگلد');
+    choose('تغییر قالب', 'قالب مات');
+    expect(screen.getByText('بازبینی تغییر قالب یا دسته')).toBeVisible();
+    expect(screen.getByText(/مقدار فعلی «آبکاری رزگلد»/)).toBeVisible();
+    confirmTemplateChange();
+    expect(screen.getByText('قالب فعلی · قالب مات')).toBeVisible();
+    expect(screen.getByLabelText('نوع آبکاری پیش‌فرض')).toHaveTextContent('رزگلد');
+    expect(screen.getByLabelText('پرداخت سطح', { exact: true })).toHaveTextContent('مات');
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('950');
+    choose('تغییر قالب', 'فرم خام');
+    confirmTemplateChange();
+    expect(screen.getByText('قالب فعلی · فرم خام')).toBeVisible();
+    expect(screen.getByText('ویژگی‌های ساختاریافتهٔ تکمیلی')).toBeInTheDocument();
+    expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('950');
+    expect(screen.getByLabelText(/نام محصول/)).toHaveValue('نام واردشده');
+  }, 30_000);
+
+  it('restores an entered value when its category is selected again', () => {
+    const { container } = render(
+      <ProductForm
+        data={data}
+        mode="create"
+        attributeDefinitions={[fineness, texture]}
+        templates={[standardTemplate]}
+        carriedTemplate={standardTemplate.id}
+      />,
+    );
+    const finenessField = () =>
+      container.querySelector<HTMLInputElement>('#product-typed-silver-fineness');
+    fireEvent.change(finenessField()!, { target: { value: '950' } });
+    const category = container.querySelector(`#category-${templateCategory}`)!;
+    fireEvent.click(category);
+    expect(screen.getByText(/خارج از دامنهٔ دسته · عیار نقره/)).toBeVisible();
+    confirmTemplateChange();
+    expect(finenessField()).toBeNull();
+    fireEvent.click(category);
+    expect(finenessField()).toHaveValue('950');
+  }, 30_000);
+
+  it('uses the mapped supplier category and preserves source text, with raw fallback for a disabled carried template', () => {
+    const current = render(
+      <ProductForm
+        data={data}
+        mode="create"
+        attributeDefinitions={[fineness, texture]}
+        templates={[standardTemplate, alternateTemplate]}
+        carriedTemplate={alternateTemplate.id}
+        importDraft={{
+          ...importDraft,
+          catalogCategoryId: templateCategory,
+          imageUrls: [],
+          attributes: [{ key: 'پرداخت سطح', value: 'پرداخت تأمین‌کننده' }],
+        }}
+      />,
+    );
+    expect(screen.getByText('قالب فعلی · قالب براق')).toBeVisible();
+    expect(screen.getByLabelText('پرداخت سطح', { exact: true })).toHaveTextContent('بدون مقدار');
+    expect(screen.getByText(/متن ثبت‌شدهٔ قبلی یا منبع پرداخت تأمین‌کننده/)).toBeVisible();
+    current.unmount();
+    render(
+      <ProductForm
+        data={data}
+        mode="create"
+        attributeDefinitions={[fineness, texture]}
+        templates={[{ ...standardTemplate, isActive: false }]}
+        carriedTemplate={standardTemplate.id}
+      />,
+    );
+    expect(screen.getByText('قالب فعلی · فرم خام')).toBeVisible();
+    expect(screen.getByText(/قالب ثبت قبلی دیگر در دسترس نیست/)).toBeVisible();
+  }, 30_000);
+
   it('submits the three gift groups together, preserves unavailable selections, and keeps legacy recipients separate', async () => {
     const fetchMock = vi
       .fn()

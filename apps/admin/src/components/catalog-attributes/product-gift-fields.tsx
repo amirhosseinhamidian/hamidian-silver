@@ -131,15 +131,31 @@ export function ProductGiftFields({
   selections,
   disabled,
   onChange,
+  featuredCodes,
 }: Readonly<{
   fields: readonly ProductGiftField[];
   settings: ProductGiftOptions | null;
   selections: Readonly<Record<string, readonly string[]>>;
   disabled: boolean;
   onChange: (code: string, selection: readonly string[]) => void;
+  featuredCodes?: readonly string[];
 }>) {
   const current = fields.filter(({ definition }) => definition.code !== 'intended-for');
   const legacy = fields.find(({ definition }) => definition.code === 'intended-for');
+  const primary = featuredCodes
+    ? current
+        .filter(
+          ({ definition }) => definition.isRequired || featuredCodes.includes(definition.code),
+        )
+        .sort((left, right) => {
+          const position = (code: string) => {
+            const index = featuredCodes.indexOf(code);
+            return index < 0 ? featuredCodes.length : index;
+          };
+          return position(left.definition.code) - position(right.definition.code);
+        })
+    : current;
+  const extra = current.filter((field) => !primary.includes(field));
   const incomplete =
     current.length < 3 ||
     current.some(
@@ -177,13 +193,22 @@ export function ProductGiftFields({
           اطلاعات هدیه‌یاب کامل نیست. این هشدار مانع ذخیره یا انتشار محصول نمی‌شود.
         </Alert>
       ) : null}
-      {current.length > 0 ? (
-        <div className="grid gap-3 lg:grid-cols-3">{current.map(render)}</div>
-      ) : (
+      {primary.length > 0 ? (
+        <div className="grid gap-3 lg:grid-cols-3">{primary.map(render)}</div>
+      ) : null}
+      {extra.length > 0 ? (
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold">
+            گزینه‌های تکمیلی هدیه‌یاب
+          </summary>
+          <div className="mt-3 grid gap-3 lg:grid-cols-3">{extra.map(render)}</div>
+        </details>
+      ) : null}
+      {current.length === 0 ? (
         <p className="text-sm text-[var(--admin-color-muted)]">
           برای دسته‌های انتخاب‌شده تعریف فعالی وجود ندارد.
         </p>
-      )}
+      ) : null}
       {legacy ? (
         <details className="space-y-2">
           <summary className="cursor-pointer text-sm font-semibold">

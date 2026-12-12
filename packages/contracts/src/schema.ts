@@ -1172,6 +1172,38 @@ export interface paths {
         patch: operations["CatalogMerchandisingController_update_v1"];
         trace?: never;
     };
+    "/api/v1/catalog/product-form-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormTemplatesController_list_v1"];
+        put?: never;
+        post: operations["ProductFormTemplatesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ProductFormTemplatesController_update_v1"];
+        trace?: never;
+    };
     "/api/v1/promotions/public": {
         parameters: {
             query?: never;
@@ -7445,6 +7477,57 @@ export interface components {
             startsAt?: string | null;
             /** Format: date-time */
             endsAt?: string | null;
+            expectedRevision: number;
+        };
+        ProductFormTemplateAttributeDto: {
+            code: string;
+            definitionVersion: number;
+            defaultValue?: components["schemas"]["CatalogAttributeValueDto"];
+        };
+        ProductFormTemplateDto: {
+            /** Format: uuid */
+            categoryId?: string | null;
+            /** Format: uuid */
+            sizeGroupId?: string | null;
+            /** @enum {string|null} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM" | null;
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            title: string;
+            isActive: boolean;
+            isDefault: boolean;
+            attributes: components["schemas"]["ProductFormTemplateAttributeDto"][];
+        };
+        ProductFormTemplatePageDto: {
+            items: components["schemas"]["ProductFormTemplateDto"][];
+            page: number;
+            limit: number;
+            total: number;
+        };
+        SaveProductFormTemplateDto: {
+            /** Format: uuid */
+            categoryId?: string | null;
+            /** Format: uuid */
+            sizeGroupId?: string | null;
+            /** @enum {string|null} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM" | null;
+            title: string;
+            isActive: boolean;
+            isDefault: boolean;
+            attributes: components["schemas"]["ProductFormTemplateAttributeDto"][];
+        };
+        UpdateProductFormTemplateDto: {
+            /** Format: uuid */
+            categoryId?: string | null;
+            /** Format: uuid */
+            sizeGroupId?: string | null;
+            /** @enum {string|null} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM" | null;
+            title: string;
+            isActive: boolean;
+            isDefault: boolean;
+            attributes: components["schemas"]["ProductFormTemplateAttributeDto"][];
             expectedRevision: number;
         };
         PublicPromotionDto: {
@@ -13922,6 +14005,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogMerchandisingDto"];
+                };
+            };
+        };
+    };
+    ProductFormTemplatesController_list_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormTemplatePageDto"];
+                };
+            };
+        };
+    };
+    ProductFormTemplatesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductFormTemplateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormTemplateDto"];
+                };
+            };
+        };
+    };
+    ProductFormTemplatesController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductFormTemplateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormTemplateDto"];
                 };
             };
         };

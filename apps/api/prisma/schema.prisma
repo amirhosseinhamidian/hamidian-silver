@@ -676,6 +676,7 @@ model Category {
   guideArticles     GuideArticleCategory[]
   supplierSourceCategories SupplierSourceCategory[]
   seoUrls SeoUrlInventory[]
+  productFormTemplates ProductFormTemplate[]
 
   @@index([parentId])
   @@index([imageId])
@@ -759,10 +760,31 @@ model SizeGroup {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
   deletedAt      DateTime? @db.Timestamptz(3)
   sizes          Size[]
+  productFormTemplates ProductFormTemplate[]
 
   @@index([isActive, sortOrder])
   @@index([deletedAt])
   @@map("size_groups")
+}
+
+model ProductFormTemplate {
+  id                 String     @id @default(uuid()) @db.Uuid
+  title              String     @db.VarChar(100)
+  categoryId         String?    @db.Uuid
+  sizeGroupId        String?    @db.Uuid
+  defaultPlatingType PlatingType?
+  attributes         Json       @default("[]")
+  isActive           Boolean    @default(true)
+  isDefault          Boolean    @default(false)
+  revision           Int        @default(1)
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+  category           Category?  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  sizeGroup          SizeGroup? @relation(fields: [sizeGroupId], references: [id], onDelete: Restrict)
+
+  @@index([categoryId])
+  @@index([sizeGroupId])
+  @@map("product_form_templates")
 }
 
 model Size {

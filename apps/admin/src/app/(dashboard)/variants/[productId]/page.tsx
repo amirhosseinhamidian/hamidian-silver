@@ -8,18 +8,24 @@ import { requireAdminSession } from '@/lib/auth/session';
 import { loadProductForm, loadProductTypedAttributes } from '@/lib/catalog/catalog-data';
 import { loadProductInventoryAccess } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
+import { parseProductTemplateChoice } from '@/lib/catalog/product-form-templates';
 
 type ProductVariantsPageProps = Readonly<{
   params: Promise<{ productId: string }>;
+  searchParams: Promise<{ template?: string }>;
 }>;
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProductVariantsPage({ params }: ProductVariantsPageProps) {
+export default async function ProductVariantsPage({
+  params,
+  searchParams,
+}: ProductVariantsPageProps) {
   const { productId } = await params;
+  const template = parseProductTemplateChoice((await searchParams).template);
   const user = await requireAdminSession({
     permissions: ['catalog.write'],
-    returnTo: `/variants/${productId}`,
+    returnTo: `/variants/${productId}${template ? `?template=${template}` : ''}`,
   });
   const [data, attributes, inventory] = await Promise.all([
     loadProductForm(productId),
@@ -42,6 +48,9 @@ export default async function ProductVariantsPage({ params }: ProductVariantsPag
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {template ? (
+            <ButtonLink href={`/products/new?template=${template}`}>افزودن محصول بعدی</ButtonLink>
+          ) : null}
           <ButtonLink href="/variants" variant="outline">
             بازگشت به تنوع‌ها
           </ButtonLink>

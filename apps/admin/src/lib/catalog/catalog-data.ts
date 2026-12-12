@@ -29,6 +29,7 @@ import {
 } from '@/lib/catalog/catalog-model';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { parseProductGiftOptions } from './product-gift-options';
+import type { ProductFormTemplatePage } from './product-form-templates';
 
 export type CatalogResource<T> = Readonly<{ data: T | null; failed: boolean }>;
 
@@ -42,7 +43,8 @@ export type ProductFormData = Readonly<{
   product: AdminProduct | null;
   brands: readonly CatalogLookup[];
   countries: readonly CatalogLookup[];
-  categories: readonly Pick<AdminCategory, 'id' | 'name' | 'active' | 'parentId'>[];
+  categories: readonly (Pick<AdminCategory, 'id' | 'name' | 'active' | 'parentId'> &
+    Partial<Pick<AdminCategory, 'sortOrder'>>)[];
   sizes: readonly CatalogSize[];
   sizeGroups: readonly CatalogSizeGroup[];
   products?: readonly ProductRelationCandidate[];
@@ -239,17 +241,59 @@ export async function loadProductForm(productId?: string): Promise<ProductFormDa
     product: product.data,
     brands: brands.data,
     countries: countries.data,
-    categories: categories.data.map(({ id, name, active, parentId }) => ({
+    categories: categories.data.map(({ id, name, active, parentId, sortOrder }) => ({
       id,
       name,
       active,
       parentId,
+      sortOrder,
     })),
     sizes: sizes.data,
     sizeGroups: sizeGroups.data,
     products: products.data.filter(({ id }) => id !== productId),
     relatedProductIds: relations.data.map(({ id }) => id),
   };
+}
+
+export async function loadProductFormTemplates(page = 1, limit = 30) {
+  const token = await accessToken();
+  return load(
+    requestAdminCatalog(
+      `/api/v1/catalog/product-form-templates?page=${page}&limit=${limit}`,
+      token,
+    ),
+    (value) => {
+      const response = value as ProductFormTemplatePage | null;
+      return Array.isArray(response?.items) &&
+        Number.isSafeInteger(response.total) &&
+        response.page === page &&
+        response.limit === limit
+        ? response
+        : null;
+    },
+  );
+}
+
+export async function loadProductTemplateLookups() {
+  const token = await accessToken();
+  const [categories, sizeGroups] = await Promise.all([
+    load(requestAdminCatalog('/api/v1/catalog/categories', token), parseAdminCategories),
+    load(requestAdminCatalog('/api/v1/catalog/size-groups', token), parseCatalogSizeGroups),
+  ]);
+  return { categories, sizeGroups };
+}
+
+export async function loadProductFormTemplateChoices() {
+  const limit = 100;
+  const first = await loadProductFormTemplates(1, limit);
+  if (!first.data) return first;
+  const items = [...first.data.items];
+  for (let page = 2; (page - 1) * limit < first.data.total; page += 1) {
+    const next = await loadProductFormTemplates(page, limit);
+    if (!next.data) return next;
+    items.push(...next.data.items);
+  }
+  return { failed: false, data: { ...first.data, items } };
 }
 
 export async function loadCategoryManagement(): Promise<CategoryManagementData> {

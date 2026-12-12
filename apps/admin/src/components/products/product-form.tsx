@@ -22,6 +22,12 @@ import {
 import { ProductPriceCalculator } from '@/components/products/product-price-calculator';
 import { ProductImageGallery } from '@/components/products/product-image-gallery';
 import { ProductPaste } from '@/components/products/product-paste';
+import {
+  ProductFormTemplatePicker,
+  ProductTemplatePreview,
+  type TemplateConflict,
+  type TemplatePreview,
+} from './product-form-template-picker';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
 import { VariantBatchControls } from '@/components/products/variant-batch-controls';
 import { VariantSizePicker } from '@/components/products/variant-size-picker';
@@ -71,6 +77,12 @@ import {
 } from '@/lib/catalog/product-image-selection';
 import { useProductImageUploads } from './use-product-image-uploads';
 import {
+  orderProductTemplateDefinitions,
+  productTemplateDefaults,
+  selectProductTemplate,
+  type ProductFormTemplate,
+} from '@/lib/catalog/product-form-templates';
+import {
   previewProductPaste,
   PRODUCT_KIND_OPTIONS,
   PRODUCT_PLATING_OPTIONS,
@@ -114,7 +126,18 @@ type ProductFormProps = Readonly<{
   attributesFailed?: boolean;
   giftOptions?: ProductGiftOptions | null;
   initialStockWarehouses?: readonly AdminWarehouse[] | null;
+  templates?: readonly ProductFormTemplate[];
+  templatesFailed?: boolean;
+  carriedTemplate?: string;
 }>;
+
+type PendingTemplateChange = {
+  selection: string;
+  memberships: string[];
+  preferred: string;
+  origin: 'template' | 'category';
+  preview: TemplatePreview;
+};
 
 type EditableProductAttribute = Readonly<{
   id: string;
@@ -169,6 +192,18 @@ function wordCount(value: string): number {
   return value.trim() ? value.trim().split(/\s+/u).length : 0;
 }
 
+function templateValueLabel(definition: AttributeDefinition, value: string): string {
+  if (definition.kind === 'SELECT' || definition.kind === 'MULTI_SELECT') {
+    return value
+      .split('، ')
+      .map((code) => definition.options.find((item) => item.code === code)?.label ?? code)
+      .join('، ');
+  }
+  return definition.kind === 'NUMBER' || definition.kind === 'RANGE'
+    ? toPersianDigits(value)
+    : value;
+}
+
 function apiError(payload: unknown): string {
   if (typeof payload === 'object' && payload !== null) {
     const value = payload as Record<string, unknown>;
@@ -189,10 +224,56 @@ export function ProductForm({
   attributesFailed = false,
   giftOptions,
   initialStockWarehouses,
+  templates,
+  templatesFailed = false,
+  carriedTemplate,
 }: ProductFormProps) {
   const router = useRouter();
   const initialVariantId = useId();
   const product = data.product;
+  const activeCategories = new Map(
+    data.categories.filter(({ active }) => active).map((category) => [category.id, category]),
+  );
+  const availableTemplates = (templates ?? []).filter(
+    (template) =>
+      template.isActive &&
+      (!template.categoryId || activeCategories.has(template.categoryId)) &&
+      (!template.sizeGroupId ||
+        data.sizeGroups.some(({ id, active }) => active && id === template.sizeGroupId)),
+  );
+  const carried = !importDraft && availableTemplates.find(({ id }) => id === carriedTemplate);
+  const templateUnavailable =
+    !importDraft && Boolean(carriedTemplate && carriedTemplate !== 'raw' && !carried);
+  const importedCategory =
+    importDraft?.catalogCategoryId && activeCategories.has(importDraft.catalogCategoryId)
+      ? importDraft.catalogCategoryId
+      : undefined;
+  const initialTemplateChoice = importDraft
+    ? importedCategory
+      ? 'auto'
+      : 'raw'
+    : carried
+      ? carried.id
+      : carriedTemplate
+        ? 'raw'
+        : 'auto';
+  const initialCategory = importedCategory ?? (carried ? carried.categoryId : undefined);
+  const initialTemplate =
+    mode === 'create'
+      ? selectProductTemplate(
+          availableTemplates,
+          initialTemplateChoice,
+          initialCategory ? [initialCategory] : [],
+          initialCategory ?? 'auto',
+          activeCategories,
+        )
+      : undefined;
+  const [templateSelection, setTemplateSelection] = useState(initialTemplateChoice);
+  const [appliedTemplateId, setAppliedTemplateId] = useState(initialTemplate?.id);
+  const [templateChange, setTemplateChange] = useState<PendingTemplateChange | null>(null);
+  const [platingEdited, setPlatingEdited] = useState(false);
+  const [sizeEdited, setSizeEdited] = useState(false);
+  const activeTemplate = availableTemplates.find(({ id }) => id === appliedTemplateId);
   const activeWarehouses = initialStockWarehouses?.filter(({ isActive }) => isActive) ?? [];
   const defaultWarehouse = activeWarehouses.find(({ isDefault }) => isDefault);
   const selectedStockWarehouse = (id?: string) =>
@@ -207,9 +288,11 @@ export function ProductForm({
     compareAtPriceToman: String(product?.compareAtPriceToman ?? ''),
     brandId: product?.brand?.id ?? 'none',
     countryId: product?.country?.id ?? 'none',
-    defaultPlatingType: product?.defaultPlatingType ?? 'none',
+    defaultPlatingType:
+      product?.defaultPlatingType ?? initialTemplate?.defaultPlatingType ?? 'none',
   }));
   function setMainField(key: keyof ProductPasteFields, value: string) {
+    if (key === 'defaultPlatingType') setPlatingEdited(true);
     setMainFields((current) => ({ ...current, [key]: value }));
   }
   const [assignedCategoryIds, setAssignedCategoryIds] = useState(() =>
@@ -217,7 +300,7 @@ export function ProductForm({
       .filter(
         (category) =>
           product?.categories.some(({ id }) => id === category.id) ||
-          (mode === 'create' && importDraft?.catalogCategoryId === category.id),
+          (mode === 'create' && initialCategory === category.id),
       )
       .map(({ id }) => id),
   );
@@ -230,13 +313,12 @@ export function ProductForm({
   const [purchaseMode, setPurchaseMode] = useState<ProductPurchaseMode>(
     product?.purchaseMode ?? 'SIMPLE',
   );
-  const [sizeMode, setSizeMode] = useState<ProductSizeMode>(product?.sizeMode ?? 'NONE');
-  const activeCategories = new Map(
-    data.categories.filter(({ active }) => active).map((category) => [category.id, category]),
+  const [sizeMode, setSizeMode] = useState<ProductSizeMode>(
+    product?.sizeMode ?? (initialTemplate?.sizeGroupId ? 'SIZED' : 'NONE'),
   );
   const storedTyped = new Map(initialTypedAttributes.map((item) => [item.definition.code, item]));
-  const [typedInputs, setTypedInputs] = useState<Record<string, TypedFieldInput>>({});
-  const [giftInputs, setGiftInputs] = useState<Record<string, readonly string[]>>({});
+  const [typedOverrides, setTypedInputs] = useState<Record<string, TypedFieldInput>>({});
+  const [giftOverrides, setGiftInputs] = useState<Record<string, readonly string[]>>({});
   const [quickVersions, setQuickVersions] = useState<ReadonlyMap<string, QuickAttributeVersion>>(
     () => new Map(),
   );
@@ -246,6 +328,24 @@ export function ProductForm({
     affected: AttributeDefinition[];
   } | null>(null);
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
+  const [sizeGroupId, setSizeGroupId] = useState(
+    product?.sizeGroup?.id ?? initialTemplate?.sizeGroupId ?? 'none',
+  );
+  const [initialAttributes] = useState<EditableProductAttribute[]>(() =>
+    product
+      ? product.attributes.map((attribute) => ({
+          id: attribute.id,
+          key: attribute.key,
+          value: attribute.value,
+        }))
+      : (importDraft?.attributes ?? []).map((attribute) => ({
+          id: createAttributeId(),
+          key: attribute.key,
+          value: attribute.value,
+        })),
+  );
+  const [attributes, setAttributes] = useState(initialAttributes);
+  const [legacyOpen, setLegacyOpen] = useState(initialAttributes.length > 0);
   const definitionApplies = (definition: AttributeDefinition, memberships: readonly string[]) =>
     productAttributeApplies(definition, memberships, activeCategories);
   const applicableDefinitions = attributeDefinitions.filter((definition) =>
@@ -259,17 +359,212 @@ export function ProductForm({
       !isGiftAttribute(definition.code) &&
       (definition.source !== 'VARIANT_SIZE' || sizeMode === 'SIZED'),
   );
+  const useTemplateLayout =
+    mode === 'create' &&
+    templates !== undefined &&
+    (activeTemplate !== undefined || templateSelection === 'raw');
+  const templateDefinitions = useTemplateLayout
+    ? orderProductTemplateDefinitions(displayedDefinitions, activeTemplate)
+    : displayedDefinitions;
   const giftFields = productGiftFields(
     giftOptions,
     applicableDefinitions,
     assignedCategoryIds,
     activeCategories,
   );
+  const defaults = productTemplateDefaults(
+    activeTemplate,
+    applicableDefinitions,
+    giftFields,
+    attributes,
+  );
+  const typedInputs: Record<string, TypedFieldInput> = { ...defaults.typed, ...typedOverrides };
+  const giftInputs = { ...defaults.gift, ...giftOverrides };
   const storedGift = (code: string) => giftValueCodes(storedTyped.get(code)?.value);
   const giftSelection = (code: string) => giftInputs[code] ?? storedGift(code);
   const giftSelections = Object.fromEntries(
     giftFields.map(({ definition }) => [definition.code, giftSelection(definition.code)]),
   );
+
+  function applyTemplateChange(change: PendingTemplateChange, replacements: ReadonlySet<string>) {
+    const next = change.preview.template;
+    setTemplateSelection(change.selection);
+    setAppliedTemplateId(next?.id);
+    setAssignedCategoryIds(change.memberships);
+    setPreferredCategoryId(change.preferred);
+    if (activeTemplate?.id !== next?.id) {
+      if (!platingEdited || replacements.has('plating')) {
+        setMainFields((current) => ({
+          ...current,
+          defaultPlatingType: next?.defaultPlatingType ?? 'none',
+        }));
+        setPlatingEdited(false);
+      }
+      const currentSizes = variants.some(({ sizeId }) => sizeId !== 'none');
+      if ((!sizeEdited && !currentSizes) || replacements.has('size')) {
+        const group = next?.sizeGroupId ?? 'none';
+        const nextMode = group === 'none' ? 'NONE' : 'SIZED';
+        if (group !== sizeGroupId || nextMode !== sizeMode) {
+          setSizeMode(nextMode);
+          setSizeGroupId(group);
+          setVariants((current) => current.map((row) => ({ ...row, sizeId: 'none' })));
+        }
+        setSizeEdited(false);
+      }
+    }
+    if (replacements.size) {
+      setTypedInputs((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([code]) => !replacements.has(`typed-${code}`)),
+        ),
+      );
+      setGiftInputs((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([code]) => !replacements.has(`gift-${code}`)),
+        ),
+      );
+      for (const { key } of change.preview.conflicts) {
+        if (replacements.has(key) && /^(typed|gift)-/u.test(key))
+          clearQuickVersion(key.slice(key.indexOf('-') + 1));
+      }
+    }
+    setTemplateChange(null);
+  }
+
+  function previewTemplateChange(
+    choice: string,
+    memberships: string[],
+    preferred: string,
+    origin: PendingTemplateChange['origin'],
+    outOfScope: readonly AttributeDefinition[] = [],
+  ) {
+    const explicit = availableTemplates.find(({ id }) => id === choice);
+    const selection =
+      explicit?.categoryId &&
+      (!memberships.includes(explicit.categoryId) ||
+        (preferred !== 'auto' && preferred !== explicit.categoryId))
+        ? 'auto'
+        : choice;
+    const template = selectProductTemplate(
+      availableTemplates,
+      selection,
+      memberships,
+      preferred,
+      activeCategories,
+    );
+    const nextDefinitions = attributeDefinitions.filter((definition) =>
+      definitionApplies(definition, memberships),
+    );
+    const nextGiftFields = productGiftFields(
+      giftOptions,
+      nextDefinitions,
+      memberships,
+      activeCategories,
+    );
+    const next = productTemplateDefaults(template, nextDefinitions, nextGiftFields, attributes);
+    const conflicts: TemplateConflict[] = [];
+    const freshDefaults: string[] = [];
+    const compare = (
+      key: string,
+      label: string,
+      touched: boolean,
+      previous: string,
+      proposed: string,
+      different = previous !== proposed,
+    ) => {
+      if (!different) return;
+      if (touched)
+        conflicts.push({
+          key,
+          label,
+          previous: previous || 'بدون مقدار',
+          next: proposed || 'بدون مقدار',
+        });
+      else freshDefaults.push(label);
+    };
+    if (activeTemplate?.id !== template?.id) {
+      const platingLabel = (value: string) =>
+        PRODUCT_PLATING_OPTIONS.find((option) => option.value === value)?.label ?? value;
+      compare(
+        'plating',
+        'آبکاری پیش‌فرض',
+        platingEdited,
+        platingLabel(mainFields.defaultPlatingType),
+        platingLabel(template?.defaultPlatingType ?? 'none'),
+      );
+      const groupLabel = (id: string, sized: boolean) =>
+        sized
+          ? (data.sizeGroups.find((group) => group.id === id)?.name ?? 'سایزبندی')
+          : 'بدون سایزبندی';
+      compare(
+        'size',
+        'گروه سایز',
+        sizeEdited || variants.some(({ sizeId }) => sizeId !== 'none'),
+        groupLabel(sizeGroupId, sizeMode === 'SIZED'),
+        groupLabel(template?.sizeGroupId ?? 'none', Boolean(template?.sizeGroupId)),
+        sizeGroupId !== (template?.sizeGroupId ?? 'none') ||
+          (sizeMode === 'SIZED') !== Boolean(template?.sizeGroupId),
+      );
+      for (const definition of nextDefinitions) {
+        const { code, label } = definition;
+        if (next.typed[code]) {
+          const previous = typedInputs[code]?.text ?? '';
+          const proposed = next.typed[code].text;
+          compare(
+            `typed-${code}`,
+            label,
+            Object.hasOwn(typedOverrides, code),
+            templateValueLabel(definition, previous),
+            templateValueLabel(definition, proposed),
+            previous !== proposed,
+          );
+        }
+        if (next.gift[code]) {
+          const names = (codes: readonly string[]) =>
+            codes
+              .map((code) => definition.options.find((item) => item.code === code)?.label ?? code)
+              .sort()
+              .join('، ');
+          compare(
+            `gift-${code}`,
+            label,
+            Object.hasOwn(giftOverrides, code),
+            names(giftSelection(code)),
+            names(next.gift[code]),
+          );
+        }
+      }
+    }
+    const outside = outOfScope.map((definition) => {
+      const { code, label } = definition;
+      const input = isGiftAttribute(code)
+        ? giftOverrides[code]?.join('، ')
+        : typedOverrides[code]?.text;
+      return input ? `${label} («${templateValueLabel(definition, input)}»)` : label;
+    });
+    const categoryLabel =
+      activeCategories.get(preferred)?.name ??
+      (template?.categoryId ? activeCategories.get(template.categoryId)?.name : undefined);
+    const change = {
+      selection,
+      memberships,
+      preferred,
+      origin,
+      preview: { template, categoryLabel, outside, conflicts, defaults: freshDefaults },
+    };
+    if (origin === 'template' || conflicts.length || outside.length) setTemplateChange(change);
+    else applyTemplateChange(change, new Set());
+  }
+
+  function chooseTemplate(selection: string) {
+    if (templateSelection === selection) return;
+    const categoryId = availableTemplates.find(({ id }) => id === selection)?.categoryId;
+    const memberships =
+      categoryId && !assignedCategoryIds.includes(categoryId)
+        ? [...assignedCategoryIds, categoryId]
+        : assignedCategoryIds;
+    previewTemplateChange(selection, memberships, categoryId ?? preferredCategoryId, 'template');
+  }
 
   function applyCategorySelection(memberships: string[]) {
     setAssignedCategoryIds(memberships);
@@ -280,7 +575,7 @@ export function ProductForm({
     const memberships = checked
       ? [...assignedCategoryIds, categoryId]
       : assignedCategoryIds.filter((id) => id !== categoryId);
-    const nextDefinitions = applicableDefinitions.filter((definition) =>
+    const nextDefinitions = attributeDefinitions.filter((definition) =>
       definitionApplies(definition, memberships),
     );
     const nextGiftFields = productGiftFields(
@@ -290,9 +585,13 @@ export function ProductForm({
       activeCategories,
     );
     const affected = applicableDefinitions.filter((definition) => {
-      const input = typedInputs[definition.code];
+      const input =
+        mode === 'create' ? typedOverrides[definition.code] : typedInputs[definition.code];
       if (isGiftAttribute(definition.code)) {
-        const selected = giftSelection(definition.code);
+        const selected =
+          mode === 'create'
+            ? (giftOverrides[definition.code] ?? [])
+            : giftSelection(definition.code);
         if (!selected.length) return false;
         if (!nextDefinitions.includes(definition)) return true;
         const previous = giftFields.find((field) => field.definition.code === definition.code);
@@ -310,7 +609,15 @@ export function ProductForm({
         (Boolean(input?.text.trim()) || storedTyped.get(definition.code)?.value != null)
       );
     });
-    if (affected.length) setCategoryChange({ memberships, affected });
+    if (mode === 'create' && templates !== undefined) {
+      previewTemplateChange(
+        templateSelection,
+        memberships,
+        memberships.includes(preferredCategoryId) ? preferredCategoryId : 'auto',
+        'category',
+        affected,
+      );
+    } else if (affected.length) setCategoryChange({ memberships, affected });
     else applyCategorySelection(memberships);
   }
 
@@ -338,23 +645,7 @@ export function ProductForm({
     setTypedErrors((current) => ({ ...current, [code]: '' }));
   }
 
-  const [sizeGroupId, setSizeGroupId] = useState(product?.sizeGroup?.id ?? 'none');
   const [seo, setSeo] = useState(() => createSeoEditorValue(product));
-  const [initialAttributes] = useState<EditableProductAttribute[]>(() =>
-    product
-      ? product.attributes.map((attribute) => ({
-          id: attribute.id,
-          key: attribute.key,
-          value: attribute.value,
-        }))
-      : (importDraft?.attributes ?? []).map((attribute) => ({
-          id: createAttributeId(),
-          key: attribute.key,
-          value: attribute.value,
-        })),
-  );
-  const [attributes, setAttributes] = useState(initialAttributes);
-  const [legacyOpen, setLegacyOpen] = useState(initialAttributes.length > 0);
 
   const [variants, setVariants] = useState<EditableProductVariant[]>(() => [
     createVariant(importDraft, `initial-${initialVariantId}`),
@@ -498,6 +789,7 @@ export function ProductForm({
     }
     setSizeMode(next.mode);
     setSizeGroupId(next.group);
+    setSizeEdited(true);
     setVariants((current) => current.map((row) => ({ ...row, sizeId: 'none' })));
     setSizeChange(null);
   }
@@ -597,12 +889,60 @@ export function ProductForm({
     if (plan.fields.salePriceToman !== undefined || plan.fields.compareAtPriceToman !== undefined)
       setConfirmedPriceReview('');
     setMainFields((current) => ({ ...current, ...plan.fields }));
+    if (plan.fields.defaultPlatingType !== undefined) setPlatingEdited(true);
     setSeo((current) => ({ ...current, ...plan.seo }));
     if (plan.categories) applyCategorySelection(plan.categories);
     if (plan.primaryCategoryId) setPreferredCategoryId(plan.primaryCategoryId);
+    if (
+      mode === 'create' &&
+      templates !== undefined &&
+      (plan.categories || plan.primaryCategoryId)
+    ) {
+      const memberships = plan.categories ?? assignedCategoryIds;
+      const preferred = plan.primaryCategoryId ?? preferredCategoryId;
+      const selectedCategory = availableTemplates.find(
+        ({ id }) => id === templateSelection,
+      )?.categoryId;
+      const selection =
+        selectedCategory &&
+        (!memberships.includes(selectedCategory) ||
+          (memberships.includes(preferred) && preferred !== selectedCategory))
+          ? 'auto'
+          : templateSelection;
+      const template = selectProductTemplate(
+        availableTemplates,
+        selection,
+        memberships,
+        preferred,
+        activeCategories,
+      );
+      setTemplateSelection(selection);
+      setAppliedTemplateId(template?.id);
+      if (
+        activeTemplate?.id !== template?.id &&
+        !platingEdited &&
+        plan.fields.defaultPlatingType === undefined
+      ) {
+        setMainFields((current) => ({
+          ...current,
+          defaultPlatingType: template?.defaultPlatingType ?? 'none',
+        }));
+      }
+      if (
+        activeTemplate?.id !== template?.id &&
+        !sizeEdited &&
+        !plan.sizeGroupId &&
+        !variants.some(({ sizeId }) => sizeId !== 'none') &&
+        !plan.variants.some(({ fields }) => fields.sizeId && fields.sizeId !== 'none')
+      ) {
+        setSizeMode(template?.sizeGroupId ? 'SIZED' : 'NONE');
+        setSizeGroupId(template?.sizeGroupId ?? 'none');
+      }
+    }
     if (plan.sizeGroupId) {
       setSizeGroupId(plan.sizeGroupId);
       setSizeMode('SIZED');
+      setSizeEdited(true);
     }
     if (plan.variants.length) {
       setVariants((current) => {
@@ -622,8 +962,8 @@ export function ProductForm({
   }
 
   function applyQuickAttributes(rows: Extract<ProductAttributePreview, { ok: true }>['rows']) {
-    const nextTyped = { ...typedInputs };
-    const nextGift = { ...giftInputs };
+    const nextTyped = { ...typedOverrides };
+    const nextGift = { ...giftOverrides };
     const nextVersions = new Map(quickVersions);
     const nextErrors = { ...typedErrors };
     const nextText = [...attributes];
@@ -719,7 +1059,12 @@ export function ProductForm({
     }
     createAttempt.current = null;
     setRetryCreation(false);
-    router.push(createdProductId ? `/variants/${createdProductId}` : '/products');
+    const nextTemplate = templates !== undefined ? (activeTemplate?.id ?? 'raw') : undefined;
+    router.push(
+      createdProductId
+        ? `/variants/${createdProductId}${nextTemplate ? `?template=${nextTemplate}` : ''}`
+        : '/products',
+    );
     router.refresh();
   }
 
@@ -747,7 +1092,7 @@ export function ProductForm({
       setError('ابتدا نتیجهٔ درخواست قبلی را با «پیگیری همان ثبت» مشخص کنید.');
       return;
     }
-    if (categoryChange || sizeChange || removedVariant) {
+    if (categoryChange || templateChange || sizeChange || removedVariant) {
       setError('ابتدا تغییر در انتظار بازبینی را تأیید یا لغو کنید.');
       return;
     }
@@ -1212,8 +1557,33 @@ export function ProductForm({
         </Alert>
       ) : null}
 
+      {mode === 'create' && templates !== undefined ? (
+        <ProductFormTemplatePicker
+          templates={availableTemplates}
+          selection={templateSelection}
+          active={activeTemplate}
+          disabled={
+            pending ||
+            retryCreation ||
+            Boolean(templateChange || categoryChange || sizeChange || removedVariant)
+          }
+          unavailable={templateUnavailable && templateSelection === 'raw'}
+          failed={templatesFailed}
+          onChoose={chooseTemplate}
+        />
+      ) : null}
+      {templateChange?.origin === 'template' ? (
+        <ProductTemplatePreview
+          preview={templateChange.preview}
+          onApply={(replacements) => applyTemplateChange(templateChange, replacements)}
+          onCancel={() => setTemplateChange(null)}
+        />
+      ) : null}
+
       <ProductPaste
-        disabled={pending || Boolean(categoryChange || sizeChange || removedVariant)}
+        disabled={
+          pending || Boolean(categoryChange || templateChange || sizeChange || removedVariant)
+        }
         preview={previewFullProduct}
         onApply={applyFullProduct}
       />
@@ -1537,7 +1907,7 @@ export function ProductForm({
                   value={category.id}
                   label={category.name}
                   checked={assignedCategoryIds.includes(category.id)}
-                  disabled={pending || categoryChange !== null}
+                  disabled={pending || retryCreation || Boolean(categoryChange || templateChange)}
                   onChange={(event) =>
                     previewCategorySelection(category.id, event.currentTarget.checked)
                   }
@@ -1553,7 +1923,17 @@ export function ProductForm({
                 <Select
                   {...props}
                   value={primaryCategoryId}
-                  onValueChange={setPreferredCategoryId}
+                  disabled={pending || retryCreation || Boolean(categoryChange || templateChange)}
+                  onValueChange={(value) => {
+                    if (mode === 'create' && templates !== undefined) {
+                      previewTemplateChange(
+                        templateSelection,
+                        assignedCategoryIds,
+                        value,
+                        'category',
+                      );
+                    } else setPreferredCategoryId(value);
+                  }}
                   options={[
                     { value: 'auto', label: 'انتخاب خودکار' },
                     ...data.categories
@@ -1584,6 +1964,13 @@ export function ProductForm({
                   </Button>
                 </div>
               </Alert>
+            ) : null}
+            {templateChange?.origin === 'category' ? (
+              <ProductTemplatePreview
+                preview={templateChange.preview}
+                onApply={(replacements) => applyTemplateChange(templateChange, replacements)}
+                onCancel={() => setTemplateChange(null)}
+              />
             ) : null}
           </div>
         ) : (
@@ -1633,7 +2020,7 @@ export function ProductForm({
       >
         {!attributesFailed ? (
           <ProductAttributeQuickInput
-            disabled={pending || Boolean(categoryChange)}
+            disabled={pending || Boolean(categoryChange || templateChange)}
             preview={previewQuickAttributes}
             onApply={applyQuickAttributes}
           />
@@ -1642,7 +2029,7 @@ export function ProductForm({
           <Alert tone="danger">دریافت ویژگی‌های کاتالوگ انجام نشد. صفحه را تازه کنید.</Alert>
         ) : (
           <ProductAttributeFields
-            definitions={displayedDefinitions}
+            definitions={templateDefinitions}
             stored={storedTyped}
             inputs={typedInputs}
             legacy={attributes}
@@ -1657,6 +2044,11 @@ export function ProductForm({
             settings={giftOptions}
             selections={giftSelections}
             disabled={pending}
+            featuredCodes={
+              useTemplateLayout
+                ? (activeTemplate?.attributes ?? []).map(({ code }) => code)
+                : undefined
+            }
             onChange={(code, selection) => {
               clearQuickVersion(code);
               setGiftInputs((current) => ({ ...current, [code]: selection }));

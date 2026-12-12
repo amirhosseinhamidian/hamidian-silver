@@ -5,30 +5,35 @@ import { requireAdminSession } from '@/lib/auth/session';
 import {
   loadAttributeDefinitions,
   loadProductForm,
+  loadProductFormTemplateChoices,
   loadProductGiftOptions,
 } from '@/lib/catalog/catalog-data';
 import { loadInventoryWarehouses } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { loadSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-data';
+import { parseProductTemplateChoice } from '@/lib/catalog/product-form-templates';
 
 export const dynamic = 'force-dynamic';
 
-type Props = Readonly<{ searchParams: Promise<{ importDraftId?: string }> }>;
+type Props = Readonly<{ searchParams: Promise<{ importDraftId?: string; template?: string }> }>;
 
 export default async function NewProductPage({ searchParams }: Props) {
-  const { importDraftId } = await searchParams;
-  const returnTo = importDraftId
-    ? `/products/new?importDraftId=${encodeURIComponent(importDraftId)}`
-    : '/products/new';
+  const { importDraftId, template } = await searchParams;
+  const carriedTemplate = importDraftId ? undefined : parseProductTemplateChoice(template);
+  const query = new URLSearchParams();
+  if (importDraftId) query.set('importDraftId', importDraftId);
+  if (carriedTemplate) query.set('template', carriedTemplate);
+  const returnTo = query.size ? `/products/new?${query}` : '/products/new';
   const user = await requireAdminSession({ permissions: ['catalog.write'], returnTo });
   const canLoadWarehouses =
     user.permissions.includes('inventory.read') && user.permissions.includes('inventory.write');
-  const [data, importDraft, definitions, gift, warehouses] = await Promise.all([
+  const [data, importDraft, definitions, gift, warehouses, templates] = await Promise.all([
     loadProductForm(),
     importDraftId ? loadSupplierImportDraft(importDraftId) : Promise.resolve(null),
     loadAttributeDefinitions(),
     loadProductGiftOptions(),
     canLoadWarehouses ? loadInventoryWarehouses() : undefined,
+    loadProductFormTemplateChoices(),
   ]);
   const unavailableDraft = Boolean(importDraftId && !importDraft);
   const importedProduct = importDraft?.product;
@@ -69,6 +74,7 @@ export default async function NewProductPage({ searchParams }: Props) {
         </div>
       ) : data ? (
         <ProductForm
+          key={returnTo}
           data={data}
           mode="create"
           importDraft={importDraft}
@@ -76,6 +82,9 @@ export default async function NewProductPage({ searchParams }: Props) {
           giftOptions={gift.data}
           attributesFailed={definitions.failed}
           initialStockWarehouses={warehouses}
+          templates={templates.data?.items ?? []}
+          templatesFailed={templates.failed}
+          carriedTemplate={carriedTemplate}
         />
       ) : (
         <p role="alert" className="mt-6 text-sm text-[var(--admin-color-danger)]">

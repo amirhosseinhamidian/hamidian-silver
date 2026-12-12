@@ -4081,6 +4081,117 @@
         ]
       }
     },
+    "/api/v1/catalog/product-form-templates": {
+      "get": {
+        "operationId": "ProductFormTemplatesController_list_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormTemplatePageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormTemplates"
+        ]
+      },
+      "post": {
+        "operationId": "ProductFormTemplatesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProductFormTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormTemplateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormTemplates"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-templates/{id}": {
+      "patch": {
+        "operationId": "ProductFormTemplatesController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductFormTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormTemplateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormTemplates"
+        ]
+      }
+    },
     "/api/v1/promotions/public": {
       "get": {
         "operationId": "PromotionsController_listPublic_v1",
@@ -23333,6 +23444,214 @@
           "enabled",
           "pinned",
           "weight",
+          "expectedRevision"
+        ]
+      },
+      "ProductFormTemplateAttributeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "definitionVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "defaultValue": {
+            "$ref": "#/components/schemas/CatalogAttributeValueDto"
+          }
+        },
+        "required": [
+          "code",
+          "definitionVersion"
+        ]
+      },
+      "ProductFormTemplateDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "sizeGroupId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "defaultPlatingType": {
+            "nullable": true,
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "attributes": {
+            "uniqueItems": true,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateAttributeDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "isActive",
+          "isDefault",
+          "attributes"
+        ]
+      },
+      "ProductFormTemplatePageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "SaveProductFormTemplateDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "sizeGroupId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "defaultPlatingType": {
+            "nullable": true,
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "attributes": {
+            "uniqueItems": true,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateAttributeDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "isActive",
+          "isDefault",
+          "attributes"
+        ]
+      },
+      "UpdateProductFormTemplateDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "sizeGroupId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "defaultPlatingType": {
+            "nullable": true,
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "attributes": {
+            "uniqueItems": true,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateAttributeDto"
+            }
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "title",
+          "isActive",
+          "isDefault",
+          "attributes",
           "expectedRevision"
         ]
       },

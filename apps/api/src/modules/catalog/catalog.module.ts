@@ -15,10 +15,17 @@ import { CatalogVariantsService } from './catalog-variants.service';
 import { LocalMediaStorageService } from './local-media-storage.service';
 import { PublicMediaUrlService } from './public-media-url.service';
 import { ProductImageUploadsService } from './product-image-uploads.service';
+import { ProductFormTemplatesController } from './product-form-templates.controller';
+import { ProductFormTemplatesService } from './product-form-templates.service';
 
 @Module({
   imports: [DatabaseModule, PromotionsModule],
-  controllers: [CatalogController, CatalogAttributesController, CatalogMerchandisingController],
+  controllers: [
+    CatalogController,
+    CatalogAttributesController,
+    CatalogMerchandisingController,
+    ProductFormTemplatesController,
+  ],
   providers: [
     CatalogService,
     CatalogCreationMaintenance,
@@ -30,6 +37,7 @@ import { ProductImageUploadsService } from './product-image-uploads.service';
     CatalogVariantsService,
     LocalMediaStorageService,
     ProductImageUploadsService,
+    ProductFormTemplatesService,
     PublicMediaUrlService,
   ],
   exports: [CatalogMediaService, CatalogService, ProductImageUploadsService, PublicMediaUrlService],
