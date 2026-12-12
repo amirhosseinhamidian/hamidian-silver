@@ -17,6 +17,8 @@ import { ProductAttributeQuickInput } from '@/components/catalog-attributes/prod
 import { ProductGiftFields } from '@/components/catalog-attributes/product-gift-fields';
 import { ProductPaste } from '@/components/products/product-paste';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
+import { VariantBatchControls } from '@/components/products/variant-batch-controls';
+import { VariantSizePicker } from '@/components/products/variant-size-picker';
 import { Alert } from '@/components/ui/alert';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -66,6 +68,21 @@ import {
   type ProductGiftOptions,
 } from '@/lib/catalog/product-gift-options';
 
+import {
+  displayVariantNumber,
+  parseVariantNumbers,
+  unusedVariantSizes,
+  variantPriceError,
+  type VariantNumericErrors,
+  type VariantNumericText,
+} from '@/lib/catalog/variant-batch';
+
+type DraftVariantErrors = VariantNumericErrors & {
+  sku?: string;
+  size?: string;
+  components?: string;
+};
+
 type ProductFormProps = Readonly<{
   data: ProductFormData;
   mode: 'create' | 'edit';
@@ -101,9 +118,12 @@ function createAttributeId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `attribute-${Date.now()}-${Math.random()}`;
 }
 
-function createVariant(importDraft?: AdminSupplierImportDraft | null): EditableProductVariant {
+function createVariant(
+  importDraft?: AdminSupplierImportDraft | null,
+  id?: string,
+): EditableProductVariant {
   return {
-    id: globalThis.crypto?.randomUUID?.() ?? `variant-${Date.now()}-${Math.random()}`,
+    id: id ?? globalThis.crypto?.randomUUID?.() ?? `variant-${Date.now()}-${Math.random()}`,
     sku: importDraft?.sourceSku ?? '',
     name: '',
     sizeId: 'none',
@@ -150,26 +170,8 @@ function optionalText(formData: FormData, name: string): string | undefined {
   return value || undefined;
 }
 
-function optionalNumber(formData: FormData, name: string): number | undefined {
-  return optionalNumberValue(String(formData.get(name) ?? ''));
-}
-
-function optionalNumberValue(input: string): number | undefined {
-  const value = toAsciiDigits(input)
-    .replace(/[٬,\s]/g, '')
-    .replace('٫', '.');
-  if (!value) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : Number.NaN;
-}
-
 function wordCount(value: string): number {
   return value.trim() ? value.trim().split(/\s+/u).length : 0;
-}
-
-function isValidOptionalWeight(input: string): boolean {
-  const normalized = toAsciiDigits(input.trim()).replace('٫', '.');
-  return !normalized || /^\d+(?:\.\d{1,3})?$/.test(normalized);
 }
 
 function apiError(payload: unknown): string {
@@ -222,6 +224,7 @@ export function ProductForm({
 }: ProductFormProps) {
   const router = useRouter();
   const productImagesInputId = useId();
+  const initialVariantId = useId();
   const product = data.product;
   const [mainFields, setMainFields] = useState<ProductPasteFields>(() => ({
     kind: product?.kind ?? '',
@@ -383,8 +386,131 @@ export function ProductForm({
   const [legacyOpen, setLegacyOpen] = useState(initialAttributes.length > 0);
 
   const [variants, setVariants] = useState<EditableProductVariant[]>(() => [
-    createVariant(importDraft),
+    createVariant(importDraft, `initial-${initialVariantId}`),
   ]);
+  const [selectedVariants, setSelectedVariants] = useState<readonly string[]>([]);
+  const [variantErrors, setVariantErrors] = useState<Record<string, DraftVariantErrors>>({});
+  const [removedVariant, setRemovedVariant] = useState<string | null>(null);
+  const [sizeChange, setSizeChange] = useState<{ mode: ProductSizeMode; group: string } | null>(
+    null,
+  );
+  const defaultPrices = {
+    salePriceToman: mainFields.salePriceToman,
+    compareAtPriceToman: mainFields.compareAtPriceToman,
+  };
+  const effectivePrices = (item: EditableProductVariant) => ({
+    salePriceToman: item.salePriceToman || defaultPrices.salePriceToman,
+    compareAtPriceToman: item.compareAtPriceToman || defaultPrices.compareAtPriceToman,
+  });
+  const describePrices = (prices: typeof defaultPrices) =>
+    `فروش ${displayVariantNumber('salePriceToman', prices.salePriceToman)}، قبل از تخفیف ${displayVariantNumber('compareAtPriceToman', prices.compareAtPriceToman)}`;
+  const upcomingSizes = unusedVariantSizes(data.sizes, sizeGroupId, variants);
+  const removalSurvivor =
+    removedVariant && variants.length === 2
+      ? variants.find(({ id }) => id !== removedVariant)
+      : undefined;
+
+  function priceConflict(item: EditableProductVariant) {
+    const current = parseVariantNumbers(defaultPrices).values;
+    const variant = parseVariantNumbers(effectivePrices(item)).values;
+    return (
+      current.salePriceToman !== variant.salePriceToman ||
+      current.compareAtPriceToman !== variant.compareAtPriceToman
+    );
+  }
+
+  function consolidatePrices(item: EditableProductVariant, retainVariantPrice: boolean) {
+    if (retainVariantPrice) setMainFields((current) => ({ ...current, ...effectivePrices(item) }));
+    setVariants((current) =>
+      current.map((row) =>
+        row.id === item.id ? { ...row, salePriceToman: '', compareAtPriceToman: '' } : row,
+      ),
+    );
+  }
+
+  function addDraftVariants(sizeIds: readonly string[], manual = false) {
+    const selected = manual
+      ? ['none']
+      : upcomingSizes.filter(({ id }) => sizeIds.includes(id)).map(({ id }) => id);
+    if (!selected.length) return;
+    setVariants((current) => {
+      const available = manual
+        ? selected
+        : selected.filter((sizeId) => !current.some((row) => row.sizeId === sizeId));
+      if (!available.length) return current;
+      const first = current[0];
+      const canUseFirst = !manual && current.length === 1 && first.sizeId === 'none';
+      const next = canUseFirst ? [{ ...first, sizeId: available[0] }] : [...current];
+      const added = available.slice(canUseFirst ? 1 : 0);
+      if (current.length === 1 && added.length) next[0] = { ...next[0], ...effectivePrices(first) };
+      return [...next, ...added.map((sizeId) => ({ ...createVariant(), sizeId }))];
+    });
+  }
+
+  function removeDraftVariant(id: string, retainVariantPrice?: boolean) {
+    const survivor =
+      variants.length === 2 ? variants.find((variant) => variant.id !== id) : undefined;
+    if (survivor && retainVariantPrice) {
+      setMainFields((current) => ({ ...current, ...effectivePrices(survivor) }));
+    }
+    setVariants((current) =>
+      current
+        .filter((row) => row.id !== id)
+        .map((row) => ({
+          ...row,
+          ...(survivor ? { salePriceToman: '', compareAtPriceToman: '' } : {}),
+          components: row.components.filter((component) => component.variantId !== id),
+        })),
+    );
+    setSelectedVariants((current) => current.filter((item) => item !== id));
+    setRemovedVariant(null);
+  }
+
+  function chooseSizeConfiguration(
+    next: { mode: ProductSizeMode; group: string },
+    confirmed = false,
+  ) {
+    if (next.mode === sizeMode && next.group === sizeGroupId) return;
+    if (!confirmed && variants.some(({ sizeId }) => sizeId !== 'none')) {
+      setSizeChange(next);
+      return;
+    }
+    setSizeMode(next.mode);
+    setSizeGroupId(next.group);
+    setVariants((current) => current.map((row) => ({ ...row, sizeId: 'none' })));
+    setSizeChange(null);
+  }
+
+  function applyDraftVariantBatch(ids: readonly string[], values: VariantNumericText) {
+    if (
+      variants.length === 1 &&
+      ids.includes(variants[0].id) &&
+      (values.salePriceToman !== undefined || values.compareAtPriceToman !== undefined)
+    ) {
+      setMainFields((current) => ({
+        ...current,
+        salePriceToman: values.salePriceToman ?? current.salePriceToman,
+        compareAtPriceToman: values.compareAtPriceToman ?? current.compareAtPriceToman,
+      }));
+      setVariants((current) =>
+        current.map((row) => ({
+          ...row,
+          ...values,
+          salePriceToman: values.salePriceToman === undefined ? row.salePriceToman : '',
+          compareAtPriceToman:
+            values.compareAtPriceToman === undefined ? row.compareAtPriceToman : '',
+        })),
+      );
+    } else {
+      setVariants((current) =>
+        current.map((row) => (ids.includes(row.id) ? { ...row, ...values } : row)),
+      );
+    }
+    setVariantErrors((current) =>
+      Object.fromEntries(Object.entries(current).filter(([id]) => !ids.includes(id))),
+    );
+  }
+
   const [productImages, setProductImages] = useState<readonly File[]>([]);
   const [supplierImages, setSupplierImages] = useState(() =>
     (importDraft?.imageUrls ?? []).slice(0, MAX_PRODUCT_IMAGES).map((url, index) => ({
@@ -466,6 +592,10 @@ export function ProductForm({
     if (plan.variants.length) {
       setVariants((current) => {
         const byId = new Map(current.map((variant) => [variant.id, variant]));
+        if (current.length === 1 && plan.variants.some((patch) => !patch.id)) {
+          const first = current[0];
+          byId.set(first.id, { ...first, ...effectivePrices(first) });
+        }
         for (const patch of plan.variants) {
           const variant = (patch.id ? byId.get(patch.id) : undefined) ?? createVariant();
           byId.set(variant.id, { ...variant, ...patch.fields, pasteKey: patch.key });
@@ -522,8 +652,8 @@ export function ProductForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (categoryChange) {
-      setError('ابتدا تغییر دسته‌بندی را تأیید یا لغو کنید.');
+    if (categoryChange || sizeChange || removedVariant) {
+      setError('ابتدا تغییر در انتظار بازبینی را تأیید یا لغو کنید.');
       return;
     }
     if (attributesFailed) {
@@ -542,8 +672,11 @@ export function ProductForm({
     }
     const name = String(formData.get('name') ?? '').trim();
     const slug = String(formData.get('slug') ?? '').trim();
-    const salePriceToman = optionalNumber(formData, 'salePriceToman');
-    const compareAtPriceToman = optionalNumber(formData, 'compareAtPriceToman');
+    const { values: priceValues, errors: priceErrors } = parseVariantNumbers({
+      salePriceToman: String(formData.get('salePriceToman') ?? ''),
+      compareAtPriceToman: String(formData.get('compareAtPriceToman') ?? ''),
+    });
+    const { salePriceToman, compareAtPriceToman } = priceValues;
     const shortDescription = optionalText(formData, 'shortDescription');
     const description = optionalText(formData, 'description');
 
@@ -555,8 +688,8 @@ export function ProductForm({
       setError('توضیح کوتاه محصول حداکثر باید ۷ واژه باشد.');
       return;
     }
-    if (Number.isNaN(salePriceToman) || Number.isNaN(compareAtPriceToman)) {
-      setError('قیمت‌ها باید فقط شامل عدد باشند.');
+    if (Object.keys(priceErrors).length) {
+      setError('قیمت‌های پیش‌فرض باید مبلغ صحیح و نامنفی به تومان باشند.');
       return;
     }
     if (
@@ -732,119 +865,87 @@ export function ProductForm({
     };
 
     if (mode === 'create') {
-      const normalizedVariants = variants.map((variant) => ({
-        id: variant.id,
-        sku: variant.sku.trim(),
-        name: variant.name.trim(),
-        sizeId: variant.sizeId,
-        weightGrams: optionalNumberValue(variant.weightGrams),
-        lengthMm: optionalNumberValue(variant.lengthMm),
-        salePriceToman: optionalNumberValue(variant.salePriceToman),
-        compareAtPriceToman: optionalNumberValue(variant.compareAtPriceToman),
-        inventoryMode: variant.inventoryMode,
-        components: variant.components.map((component) => ({
+      const activeSizeIds = new Set(
+        data.sizes
+          .filter((size) => size.active && size.groupId === sizeGroupId)
+          .map(({ id }) => id),
+      );
+      const skuCounts = new Map<string, number>();
+      const sizeCounts = new Map<string, number>();
+      for (const variant of variants) {
+        const sku = variant.sku.trim().toLowerCase();
+        skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + 1);
+        sizeCounts.set(variant.sizeId, (sizeCounts.get(variant.sizeId) ?? 0) + 1);
+      }
+      const errors: Record<string, DraftVariantErrors> = {};
+      const normalizedVariants = variants.map((variant) => {
+        const { values, errors: numericErrors } = parseVariantNumbers(variant);
+        const row: DraftVariantErrors = { ...numericErrors };
+        const sku = variant.sku.trim();
+        if (!sku) row.sku = 'SKU الزامی است.';
+        else if ((skuCounts.get(sku.toLowerCase()) ?? 0) > 1) row.sku = 'SKU تکراری است.';
+        if (sizeMode === 'SIZED') {
+          if (!activeSizeIds.has(variant.sizeId)) row.size = 'سایزی فعال از گروه فعلی انتخاب کنید.';
+          else if ((sizeCounts.get(variant.sizeId) ?? 0) > 1)
+            row.size = 'این سایز در ردیف دیگری انتخاب شده است.';
+        }
+        const priceError = variantPriceError(variant, defaultPrices);
+        if (priceError) row.salePriceToman ??= priceError;
+        const components = variant.components.map((component) => ({
           variantId: component.variantId,
           quantity: Number(toAsciiDigits(component.quantity)),
-        })),
-      }));
-      if (normalizedVariants.some((variant) => !variant.sku)) {
-        setError('SKU همه تنوع‌ها الزامی است.');
-        return;
-      }
-      if (
-        variants.some((variant) => !isValidOptionalWeight(variant.weightGrams)) ||
-        normalizedVariants.some((variant) => Number.isNaN(variant.weightGrams))
-      ) {
-        setError('وزن تنوع‌ها باید فقط شامل عدد و حداکثر سه رقم اعشار باشد.');
-        return;
-      }
-      if (
-        normalizedVariants.some(
-          ({ lengthMm }) =>
-            lengthMm !== undefined &&
-            (!Number.isInteger(lengthMm) || lengthMm < 1 || lengthMm > 100000),
-        )
-      ) {
-        setError('طول تنوع باید عدد صحیح مثبت به میلی‌متر باشد.');
-        return;
-      }
-      if (
-        normalizedVariants.some(
-          (variant) =>
-            Number.isNaN(variant.salePriceToman) || Number.isNaN(variant.compareAtPriceToman),
-        )
-      ) {
-        setError('قیمت تنوع‌ها باید فقط شامل عدد باشد.');
-        return;
-      }
-      const normalizedSkus = normalizedVariants.map((variant) => variant.sku.toLowerCase());
-      if (new Set(normalizedSkus).size !== normalizedSkus.length) {
-        setError('SKU تنوع‌ها نباید تکراری باشد.');
-        return;
-      }
-      if (
-        purchaseMode === 'SIMPLE' &&
-        normalizedVariants.some((variant) => variant.inventoryMode === 'COMPONENTS')
-      ) {
-        setError('برای تعریف گزینه ترکیبی، مدل فروش محصول را روی «انتخاب ترکیب» قرار دهید.');
-        return;
-      }
-      for (const variant of normalizedVariants) {
-        if (variant.inventoryMode === 'COMPONENTS' && variant.components.length === 0) {
-          setError(`برای تنوع «${variant.name || variant.sku}» حداقل یک جزء انتخاب کنید.`);
-          return;
+        }));
+        if (variant.inventoryMode === 'COMPONENTS') {
+          if (purchaseMode !== 'COMPOSITE' || !components.length)
+            row.components = 'برای گزینهٔ ترکیبی حداقل یک جزء مستقل انتخاب کنید.';
+          else if (
+            components.some(
+              (component) =>
+                component.variantId === variant.id ||
+                !Number.isSafeInteger(component.quantity) ||
+                component.quantity < 1 ||
+                !variants.some(
+                  (item) => item.id === component.variantId && item.inventoryMode === 'OWN',
+                ),
+            )
+          ) {
+            row.components = 'اجزا و تعداد مصرف هر جزء را بررسی کنید.';
+          }
         }
-        if (
-          variant.components.some(
-            (component) =>
-              component.variantId === variant.id ||
-              !Number.isSafeInteger(component.quantity) ||
-              component.quantity < 1,
-          )
-        ) {
-          setError(`ترکیب اجزای تنوع «${variant.name || variant.sku}» معتبر نیست.`);
-          return;
-        }
-      }
-      if (sizeMode === 'SIZED' && normalizedVariants.some((variant) => variant.sizeId === 'none')) {
-        setError('برای هر تنوع محصول سایزبندی‌شده، انتخاب سایز الزامی است.');
+        if (Object.keys(row).length) errors[variant.id] = row;
+        return {
+          ...variant,
+          ...values,
+          sku,
+          name: variant.name.trim(),
+          components,
+          weightGrams: values.weightGrams,
+          lengthMm: values.lengthMm,
+          salePriceToman: values.salePriceToman,
+          compareAtPriceToman: values.compareAtPriceToman,
+        };
+      });
+      setVariantErrors(errors);
+      if (Object.keys(errors).length) {
+        setError('خطاهای کنار ردیف‌های تنوع را بررسی کنید.');
         return;
-      }
-      if (sizeMode === 'SIZED') {
-        if (sizeGroupId === 'none') {
-          setError('برای محصول سایزبندی‌شده انتخاب گروه سایزبندی الزامی است.');
-          return;
-        }
-        const sizeIds = normalizedVariants.map((variant) => variant.sizeId);
-        if (new Set(sizeIds).size !== sizeIds.length) {
-          setError('هر سایز فقط می‌تواند به یک تنوع این محصول اختصاص داده شود.');
-          return;
-        }
-        const allowedSizeIds = new Set(
-          data.sizes.filter((size) => size.groupId === sizeGroupId).map((size) => size.id),
-        );
-        if (sizeIds.some((sizeId) => !allowedSizeIds.has(sizeId))) {
-          setError('تمام تنوع‌ها باید از گروه سایزبندی انتخاب‌شده باشند.');
-          return;
-        }
-      }
-      for (const variant of normalizedVariants) {
-        const effectiveSalePrice = variant.salePriceToman ?? salePriceToman;
-        const effectiveComparePrice = variant.compareAtPriceToman ?? compareAtPriceToman;
-        if (effectiveSalePrice === undefined) {
-          setError('برای هر تنوع قیمت فروش مستقل یا قیمت پیش‌فرض محصول را ثبت کنید.');
-          return;
-        }
-        if (effectiveComparePrice !== undefined && effectiveComparePrice <= effectiveSalePrice) {
-          setError('قیمت قبل از تخفیف هر تنوع باید بیشتر از قیمت فروش آن باشد.');
-          return;
-        }
       }
 
-      if (normalizedVariants.length === 0) {
-        setError('برای ساخت محصول حداقل یک تنوع الزامی است.');
+      const single = normalizedVariants.length === 1 ? normalizedVariants[0] : undefined;
+      if (
+        single &&
+        ((single.salePriceToman !== undefined &&
+          salePriceToman !== undefined &&
+          single.salePriceToman !== salePriceToman) ||
+          (single.compareAtPriceToman !== undefined &&
+            compareAtPriceToman !== undefined &&
+            single.compareAtPriceToman !== compareAtPriceToman))
+      ) {
+        setError('قیمت نهایی محصول تک‌تنوع را در بخش تنوع‌ها مشخص کنید.');
         return;
       }
+      const finalSalePrice = salePriceToman ?? single?.salePriceToman;
+      const finalComparePrice = compareAtPriceToman ?? single?.compareAtPriceToman;
 
       payload.status = String(formData.get('status') ?? 'DRAFT') as ProductStatus;
       if (importDraft) payload.supplierImportDraftId = importDraft.id;
@@ -854,8 +955,10 @@ export function ProductForm({
         ...(variant.name ? { name: variant.name } : {}),
         ...(variant.weightGrams !== undefined ? { weightGrams: variant.weightGrams } : {}),
         ...(variant.lengthMm !== undefined ? { lengthMm: variant.lengthMm } : {}),
-        ...(variant.salePriceToman !== undefined ? { salePriceToman: variant.salePriceToman } : {}),
-        ...(variant.compareAtPriceToman !== undefined
+        ...(!single && variant.salePriceToman !== undefined
+          ? { salePriceToman: variant.salePriceToman }
+          : {}),
+        ...(!single && variant.compareAtPriceToman !== undefined
           ? { compareAtPriceToman: variant.compareAtPriceToman }
           : {}),
         ...(sizeMode === 'SIZED' ? { sizeId: variant.sizeId } : {}),
@@ -878,8 +981,8 @@ export function ProductForm({
       delete payload.compareAtPriceToman;
       if (brandId !== 'none') payload.brandId = brandId;
       if (countryId !== 'none') payload.countryId = countryId;
-      if (salePriceToman !== undefined) payload.salePriceToman = salePriceToman;
-      if (compareAtPriceToman !== undefined) payload.compareAtPriceToman = compareAtPriceToman;
+      if (finalSalePrice !== undefined) payload.salePriceToman = finalSalePrice;
+      if (finalComparePrice !== undefined) payload.compareAtPriceToman = finalComparePrice;
       if (payload.shortDescription === null) delete payload.shortDescription;
       if (payload.description === null) delete payload.description;
     }
@@ -956,7 +1059,7 @@ export function ProductForm({
       ) : null}
 
       <ProductPaste
-        disabled={pending || Boolean(categoryChange)}
+        disabled={pending || Boolean(categoryChange || sizeChange || removedVariant)}
         preview={previewFullProduct}
         onApply={applyFullProduct}
       />
@@ -1647,7 +1750,8 @@ export function ProductForm({
               size="sm"
               variant="outline"
               disabled={pending}
-              onClick={() => setVariants((current) => [...current, createVariant()])}
+              type="button"
+              onClick={() => addDraftVariants([], true)}
             >
               افزودن تنوع
             </Button>
@@ -1680,8 +1784,10 @@ export function ProductForm({
                   name="sizeMode"
                   value={sizeMode}
                   onValueChange={(value) => {
-                    setSizeMode(value as ProductSizeMode);
-                    if (value !== 'SIZED') setSizeGroupId('none');
+                    chooseSizeConfiguration({
+                      mode: value as ProductSizeMode,
+                      group: value === 'SIZED' ? sizeGroupId : 'none',
+                    });
                   }}
                   required
                   options={[
@@ -1704,10 +1810,7 @@ export function ProductForm({
                     {...props}
                     value={sizeGroupId}
                     onValueChange={(value) => {
-                      setSizeGroupId(value);
-                      setVariants((current) =>
-                        current.map((variant) => ({ ...variant, sizeId: 'none' })),
-                      );
+                      chooseSizeConfiguration({ mode: 'SIZED', group: value });
                     }}
                     options={[
                       { value: 'none', label: 'انتخاب گروه سایزبندی' },
@@ -1732,13 +1835,130 @@ export function ProductForm({
             </Alert>
           ) : null}
 
+          {sizeChange ? (
+            <Alert tone="warning" title="بازبینی تغییر گروه سایز">
+              سایزهای انتخاب‌شدهٔ ردیف‌ها باید برای گروه جدید دوباره تعیین شوند. مقادیر هر ردیف حفظ
+              می‌شوند.
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => chooseSizeConfiguration(sizeChange, true)}
+                >
+                  تأیید تغییر سایزبندی
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setSizeChange(null)}>
+                  لغو تغییر سایزبندی
+                </Button>
+              </div>
+            </Alert>
+          ) : null}
+          {sizeMode === 'SIZED' && sizeGroupId !== 'none' ? (
+            <VariantSizePicker
+              key={sizeGroupId}
+              choices={upcomingSizes}
+              disabled={pending || Boolean(sizeChange)}
+              onAdd={addDraftVariants}
+            />
+          ) : null}
+
+          <VariantBatchControls
+            rows={variants.map((row, index) => {
+              const size = data.sizes.find(({ id }) => id === row.sizeId);
+              return {
+                id: row.id,
+                label: `انتخاب تنوع ${toPersianDigits(index + 1)}${size ? ` · ${size.label}` : ''}${row.sku ? ` · ${row.sku}` : ''}`,
+                values: {
+                  weightGrams: row.weightGrams,
+                  lengthMm: row.lengthMm,
+                  ...(variants.length === 1
+                    ? effectivePrices(row)
+                    : {
+                        salePriceToman: row.salePriceToman,
+                        compareAtPriceToman: row.compareAtPriceToman,
+                      }),
+                },
+              };
+            })}
+            selectedIds={selectedVariants}
+            onSelectionChange={setSelectedVariants}
+            onApply={applyDraftVariantBatch}
+            disabled={pending || Boolean(sizeChange) || Boolean(removedVariant)}
+          />
+
+          {removedVariant ? (
+            <Alert tone="warning" title="بازبینی حذف ردیف تنوع">
+              ردیف از پیش‌نویس و فهرست اجزای وابسته کنار گذاشته می‌شود.
+              {removalSurvivor && priceConflict(removalSurvivor) ? (
+                <div className="space-y-1">
+                  <p>کارت محصول · {describePrices(defaultPrices)}</p>
+                  <p>تنوع باقی‌مانده · {describePrices(effectivePrices(removalSurvivor))}</p>
+                </div>
+              ) : null}
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={() => removeDraftVariant(removedVariant)}>
+                  {removalSurvivor && priceConflict(removalSurvivor)
+                    ? 'حذف و حفظ قیمت کارت'
+                    : 'تأیید حذف ردیف'}
+                </Button>
+                {removalSurvivor && priceConflict(removalSurvivor) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => removeDraftVariant(removedVariant, true)}
+                  >
+                    حذف و حفظ قیمت تنوع
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRemovedVariant(null)}
+                >
+                  لغو حذف ردیف
+                </Button>
+              </div>
+            </Alert>
+          ) : null}
+
+          {variants.length === 1 &&
+          (variants[0].salePriceToman || variants[0].compareAtPriceToman) &&
+          priceConflict(variants[0]) ? (
+            <Alert tone="warning" title="بازبینی قیمت تک‌تنوع">
+              <p>کارت محصول · {describePrices(defaultPrices)}</p>
+              <p>تنوع · {describePrices(effectivePrices(variants[0]))}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => consolidatePrices(variants[0], true)}
+                >
+                  استفاده از قیمت تنوع
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => consolidatePrices(variants[0], false)}
+                >
+                  استفاده از قیمت کارت
+                </Button>
+              </div>
+            </Alert>
+          ) : null}
+
           <div className="mt-4 space-y-4">
             {variants.map((variant, index) => {
               const number = toPersianDigits(index + 1);
-              const updateVariant = (updates: Partial<EditableProductVariant>) =>
+              const rowError = variantErrors[variant.id];
+              const updateVariant = (updates: Partial<EditableProductVariant>) => {
                 setVariants((current) =>
                   current.map((item) => (item.id === variant.id ? { ...item, ...updates } : item)),
                 );
+                setVariantErrors((current) => ({ ...current, [variant.id]: {} }));
+              };
               return (
                 <section
                   key={variant.id}
@@ -1751,18 +1971,18 @@ export function ProductForm({
                       size="sm"
                       variant="ghost"
                       disabled={pending || variants.length === 1}
-                      onClick={() =>
-                        setVariants((current) =>
-                          current
-                            .filter((item) => item.id !== variant.id)
-                            .map((item) => ({
-                              ...item,
-                              components: item.components.filter(
-                                (component) => component.variantId !== variant.id,
-                              ),
-                            })),
-                        )
-                      }
+                      type="button"
+                      onClick={() => {
+                        if (
+                          variants.some((row) =>
+                            row.components.some((part) => part.variantId === variant.id),
+                          ) ||
+                          (variants.length === 2 &&
+                            variants.some((row) => row.id !== variant.id && priceConflict(row)))
+                        ) {
+                          setRemovedVariant(variant.id);
+                        } else removeDraftVariant(variant.id);
+                      }}
                     >
                       حذف تنوع
                     </Button>
@@ -1795,6 +2015,7 @@ export function ProductForm({
                     ) : null}
                     <FormField
                       id={`product-variant-${variant.id}-sku`}
+                      error={rowError?.sku}
                       label={`SKU تنوع ${number}`}
                       required
                     >
@@ -1830,6 +2051,7 @@ export function ProductForm({
                     {sizeMode === 'SIZED' ? (
                       <FormField
                         id={`product-variant-${variant.id}-size`}
+                        error={rowError?.size}
                         label={`سایز تنوع ${number}`}
                         required
                       >
@@ -1852,6 +2074,7 @@ export function ProductForm({
                     ) : null}
                     <FormField
                       id={`product-variant-${variant.id}-weight`}
+                      error={rowError?.weightGrams}
                       label={`وزن تنوع ${number} به گرم`}
                       hint="اختیاری؛ حداکثر سه رقم اعشار"
                     >
@@ -1872,6 +2095,7 @@ export function ProductForm({
                     </FormField>
                     <FormField
                       id={`product-variant-${variant.id}-length`}
+                      error={rowError?.lengthMm}
                       label={`طول تنوع ${number} به میلی‌متر`}
                     >
                       {(props) => (
@@ -1889,40 +2113,51 @@ export function ProductForm({
                         />
                       )}
                     </FormField>
-                    <FormField
-                      id={`product-variant-${variant.id}-sale-price`}
-                      label={`قیمت فروش تنوع ${number}`}
-                      hint="اختیاری؛ جایگزین قیمت پیش‌فرض"
-                    >
-                      {(props) => (
-                        <MoneyInput
-                          {...props}
-                          value={variant.salePriceToman}
-                          placeholder="مثلاً ۴٬۷۰۰٬۰۰۰"
-                          disabled={pending}
-                          onChange={(event) =>
-                            updateVariant({ salePriceToman: event.currentTarget.value })
-                          }
-                        />
-                      )}
-                    </FormField>
-                    <FormField
-                      id={`product-variant-${variant.id}-compare-price`}
-                      label={`قیمت قبل از تخفیف تنوع ${number}`}
-                      hint="اختیاری"
-                    >
-                      {(props) => (
-                        <MoneyInput
-                          {...props}
-                          value={variant.compareAtPriceToman}
-                          placeholder="مثلاً ۵٬۲۰۰٬۰۰۰"
-                          disabled={pending}
-                          onChange={(event) =>
-                            updateVariant({ compareAtPriceToman: event.currentTarget.value })
-                          }
-                        />
-                      )}
-                    </FormField>
+                    {variants.length > 1 ? (
+                      <>
+                        <FormField
+                          id={`product-variant-${variant.id}-sale-price`}
+                          error={rowError?.salePriceToman}
+                          label={`قیمت فروش تنوع ${number}`}
+                          hint="اختیاری؛ جایگزین قیمت پیش‌فرض"
+                        >
+                          {(props) => (
+                            <MoneyInput
+                              {...props}
+                              value={variant.salePriceToman}
+                              placeholder="مثلاً ۴٬۷۰۰٬۰۰۰"
+                              disabled={pending}
+                              onChange={(event) =>
+                                updateVariant({ salePriceToman: event.currentTarget.value })
+                              }
+                            />
+                          )}
+                        </FormField>
+                        <FormField
+                          id={`product-variant-${variant.id}-compare-price`}
+                          error={rowError?.compareAtPriceToman}
+                          label={`قیمت قبل از تخفیف تنوع ${number}`}
+                          hint="اختیاری"
+                        >
+                          {(props) => (
+                            <MoneyInput
+                              {...props}
+                              value={variant.compareAtPriceToman}
+                              placeholder="مثلاً ۵٬۲۰۰٬۰۰۰"
+                              disabled={pending}
+                              onChange={(event) =>
+                                updateVariant({ compareAtPriceToman: event.currentTarget.value })
+                              }
+                            />
+                          )}
+                        </FormField>
+                      </>
+                    ) : rowError?.salePriceToman ? (
+                      <Alert tone="danger">{rowError.salePriceToman}</Alert>
+                    ) : null}
+                    {rowError?.components ? (
+                      <Alert tone="danger">{rowError.components}</Alert>
+                    ) : null}
                   </div>
                   {purchaseMode === 'COMPOSITE' && variant.inventoryMode === 'COMPONENTS' ? (
                     <fieldset className="mt-4 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-white p-3">

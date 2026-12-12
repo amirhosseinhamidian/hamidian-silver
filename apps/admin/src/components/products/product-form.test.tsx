@@ -654,10 +654,75 @@ describe('ProductForm', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(String(init.body)).variants).toEqual([
-      { sku: 'NECKLACE-A', name: 'مدل نقره‌ای', isActive: true },
+      { sku: 'NECKLACE-A', name: 'مدل نقره‌ای', salePriceToman: 5000000, isActive: true },
       { sku: 'NECKLACE-B', name: 'مدل طلایی', isActive: true },
     ]);
   });
+
+  it('requires a price decision before reducing the draft to one variant', () => {
+    render(<ProductForm data={data} mode="create" />);
+    const cardPrice = screen.getByLabelText('قیمت فروش پیش‌فرض');
+    fireEvent.change(cardPrice, { target: { value: '1800000' } });
+    expect(screen.queryByLabelText('قیمت فروش تنوع ۱')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن تنوع' }));
+    fireEvent.change(cardPrice, { target: { value: '2400000' } });
+    const row = screen.getByRole('region', { name: 'تنوع ۲' });
+    fireEvent.click(within(row).getByRole('button', { name: 'حذف تنوع' }));
+    expect(screen.getAllByLabelText(/SKU تنوع/)).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'حذف و حفظ قیمت تنوع' }));
+    expect(screen.getAllByLabelText(/SKU تنوع/)).toHaveLength(1);
+    expect(screen.queryByLabelText('قیمت فروش تنوع ۱')).not.toBeInTheDocument();
+    expect(cardPrice).toHaveValue('۱٬۸۰۰٬۰۰۰');
+  });
+
+  it('adds available sizes once and applies group data only to selected rows', async () => {
+    const group = {
+      id: 'group',
+      name: 'سایز انگشتر',
+      code: 'RING',
+      selectionLabel: 'سایز',
+      cartLabel: 'سایز',
+      sortOrder: 1,
+      active: true,
+    };
+    const sizes = ['52', '54', '56'].map((code) => ({
+      id: 'size-' + code,
+      code,
+      label: code,
+      groupId: group.id,
+      sortOrder: 1,
+      active: code !== '56',
+      group,
+    }));
+    render(<ProductForm data={{ ...data, sizeGroups: [group], sizes }} mode="create" />);
+    fireEvent.click(screen.getByText('ورود یکجای اطلاعات محصول'));
+    fireEvent.change(screen.getByLabelText('متن کامل محصول'), {
+      target: { value: 'PF/1\n[محصول]\nگروه سایز: RING' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'پیش‌نمایش اطلاعات محصول' }));
+    fireEvent.click(screen.getByRole('button', { name: 'اعمال اطلاعات به فرم' }));
+    expect(screen.queryByRole('checkbox', { name: 'انتخاب سایز 56' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'انتخاب سایز 52' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'انتخاب سایز 54' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن سایزهای انتخاب‌شده' }));
+    expect(screen.getAllByLabelText(/SKU تنوع/)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'افزودن سایزهای انتخاب‌شده' })).toBeDisabled();
+    expect(screen.getByLabelText('طول تنوع ۱ به میلی‌متر')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('وزن تنوع ۲ به گرم'), { target: { value: '۴٫۴' } });
+    fireEvent.change(screen.getByLabelText('طول تنوع ۱ به میلی‌متر'), { target: { value: '۲۴' } });
+
+    const controls = screen.getByText('اعمال گروهی مقادیر تنوع').closest('details')!;
+    fireEvent.click(within(controls).getByText('اعمال گروهی مقادیر تنوع'));
+    fireEvent.click(within(controls).getByRole('checkbox', { name: /انتخاب تنوع ۱/ }));
+    fireEvent.change(within(controls).getByLabelText('وزن به گرم'), { target: { value: '۳٫۲۵' } });
+    fireEvent.click(within(controls).getByRole('button', { name: 'پیش‌نمایش اعمال گروهی' }));
+    expect(screen.getByLabelText('وزن تنوع ۱ به گرم')).toHaveValue('');
+    fireEvent.click(within(controls).getByRole('button', { name: 'اعمال به ردیف‌های منتخب' }));
+    expect(screen.getByLabelText('وزن تنوع ۱ به گرم')).toHaveValue('3.25');
+    expect(screen.getByLabelText('طول تنوع ۱ به میلی‌متر')).toHaveValue('۲۴');
+    expect(screen.getByLabelText('وزن تنوع ۲ به گرم')).toHaveValue('۴٫۴');
+    expect(screen.getByLabelText('طول تنوع ۲ به میلی‌متر')).toHaveValue('');
+  }, 10000);
 
   it('adds, reorders and submits custom product attributes with explicit display order', async () => {
     const fetchMock = vi.fn().mockResolvedValue(

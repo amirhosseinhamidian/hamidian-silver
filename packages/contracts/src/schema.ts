@@ -993,7 +993,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["CatalogController_bulkUpdateProductVariants_v1"];
         trace?: never;
     };
     "/api/v1/catalog/products/{productId}/variants/{variantId}": {
@@ -7130,6 +7130,22 @@ export interface components {
         };
         UpdateProductRelationsDto: {
             relatedProductIds: string[];
+        };
+        BulkProductVariantRowDto: {
+            /** Format: uuid */
+            variantId: string;
+            /** Format: date-time */
+            expectedUpdatedAt: string;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            weightGrams?: number;
+        };
+        BulkUpdateProductVariantsDto: {
+            rows: components["schemas"]["BulkProductVariantRowDto"][];
+        };
+        BulkUpdateProductVariantsResultDto: {
+            updatedVariantIds: string[];
         };
         UpdateProductVariantDto: {
             sku?: string;
@@ -13328,6 +13344,59 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
+            };
+        };
+    };
+    CatalogController_bulkUpdateProductVariants_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkUpdateProductVariantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkUpdateProductVariantsResultDto"];
+                };
+            };
+            /** @description Invalid variant values or repeated row. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Catalog write permission required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Product or one of its variants was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A variant changed after the form was loaded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -18,8 +18,10 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiConsumes,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiQuery,
@@ -71,6 +73,10 @@ import { UpdateProductRelationsDto } from './dto/update-product-relations.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { UpdateBrandDto } from './dto/update-brand.dto';
 import { UpdateCountryDto } from './dto/update-country.dto';
+import {
+  BulkUpdateProductVariantsDto,
+  BulkUpdateProductVariantsResultDto,
+} from './dto/bulk-update-product-variants.dto';
 import { UpdateProductVariantDto } from './dto/update-product-variant.dto';
 import { UpdateSizeDto } from './dto/update-size.dto';
 import { UpdateSizeGroupDto } from './dto/update-size-group.dto';
@@ -641,6 +647,20 @@ export class CatalogController {
     @Body() dto: CreateProductVariantDto,
   ) {
     return this.catalogVariantsService.createVariant(productId, dto);
+  }
+
+  @Patch('products/:productId/variants')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: BulkUpdateProductVariantsResultDto })
+  @ApiBadRequestResponse({ description: 'Invalid variant values or repeated row.' })
+  @ApiForbiddenResponse({ description: 'Catalog write permission required.' })
+  @ApiNotFoundResponse({ description: 'Product or one of its variants was not found.' })
+  @ApiConflictResponse({ description: 'A variant changed after the form was loaded.' })
+  bulkUpdateProductVariants(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @Body() dto: BulkUpdateProductVariantsDto,
+  ) {
+    return this.catalogVariantsService.bulkUpdateVariants(productId, dto);
   }
 
   @Patch('products/:productId/variants/:variantId')

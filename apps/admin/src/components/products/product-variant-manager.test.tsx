@@ -84,6 +84,46 @@ function jsonResponse(body: unknown = { success: true }): Response {
 }
 
 describe('ProductVariantManager', () => {
+  it('previews and saves only dirty numeric fields of the selected existing rows', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ updatedVariantIds: ['variant-1'] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const stamp = '2026-12-12T08:30:00.000Z';
+    render(
+      <ProductVariantManager
+        product={{
+          ...product,
+          variants: [
+            { ...product.variants[0]!, lengthMm: 22, updatedAt: stamp },
+            { ...product.variants[0]!, id: 'variant-2', sku: 'RING-54', updatedAt: stamp },
+          ],
+        }}
+        sizes={sizes}
+      />,
+    );
+    const controls = screen.getByText('اعمال گروهی مقادیر تنوع').closest('details')!;
+    fireEvent.click(within(controls).getByText('اعمال گروهی مقادیر تنوع'));
+    fireEvent.click(within(controls).getByRole('checkbox', { name: /RING-52/ }));
+    fireEvent.change(within(controls).getByLabelText('وزن به گرم'), { target: { value: '۵٫۲۵' } });
+    fireEvent.click(within(controls).getByRole('button', { name: 'پیش‌نمایش اعمال گروهی' }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(within(controls).getByRole('button', { name: 'اعمال به ردیف‌های منتخب' }));
+    const rows = screen.getByRole('region', { name: 'بازبینی ردیف‌های منتخب' });
+    fireEvent.change(within(rows).getByLabelText('طول به میلی‌متر'), { target: { value: '۲۴' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ گروهی تنوع‌ها' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/catalog/products/product-1/variants',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({
+          rows: [
+            { variantId: 'variant-1', expectedUpdatedAt: stamp, weightGrams: 5.25, lengthMm: 24 },
+          ],
+        }),
+      }),
+    );
+  });
+
   it('uses compact mobile cards with an editable details bottom sheet', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
     vi.stubGlobal('fetch', fetchMock);

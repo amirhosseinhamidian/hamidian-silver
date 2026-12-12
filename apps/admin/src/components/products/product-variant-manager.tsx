@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type InputEvent, useId, useState } from 'react';
 
+import { SavedVariantBatch } from '@/components/products/saved-variant-batch';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
@@ -114,6 +115,7 @@ function VariantForm({
   onPendingChange,
 }: VariantFormProps) {
   const router = useRouter();
+  const [reviewedChange, setReviewedChange] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inventoryMode, setInventoryMode] = useState<VariantInventoryMode>(
     variant?.inventoryMode ?? 'OWN',
@@ -181,11 +183,40 @@ function VariantForm({
       return setError('تعداد مصرف هر جزء باید یک عدد صحیح و حداقل یک باشد.');
     }
 
+    const isActive = formData.get('isActive') === 'on';
+    const currentRecipe =
+      variant?.components.map(({ sku: componentSku, quantity }) => ({ componentSku, quantity })) ??
+      [];
+    const recipeKey = (recipe: typeof currentRecipe) =>
+      JSON.stringify([...recipe].sort((a, b) => a.componentSku.localeCompare(b.componentSku)));
+    const recipeChanged =
+      !variant ||
+      inventoryMode !== variant.inventoryMode ||
+      recipeKey(normalizedComponents) !== recipeKey(currentRecipe);
+    const riskyChange =
+      variant &&
+      (variant.sku !== sku ||
+        recipeChanged ||
+        (variant.active && !isActive) ||
+        (product.sizeMode === 'SIZED' && selectedSizeId !== variant.size?.id));
+    const reviewKey = JSON.stringify([
+      sku,
+      selectedSizeId,
+      isActive,
+      inventoryMode,
+      recipeKey(normalizedComponents),
+    ]);
+    if (riskyChange && reviewedChange !== reviewKey) {
+      setReviewedChange(reviewKey);
+      setError(null);
+      return;
+    }
     const payload: Record<string, unknown> = {
       sku,
-      isActive: formData.get('isActive') === 'on',
-      inventoryMode,
-      components: inventoryMode === 'COMPONENTS' ? normalizedComponents : [],
+      isActive,
+      ...(recipeChanged
+        ? { inventoryMode, components: inventoryMode === 'COMPONENTS' ? normalizedComponents : [] }
+        : {}),
       ...(product.sizeMode === 'SIZED'
         ? { sizeId: selectedSizeId }
         : variant
@@ -241,6 +272,13 @@ function VariantForm({
       {error ? (
         <Alert tone="danger" title="ذخیره تنوع ناموفق بود">
           {error}
+        </Alert>
+      ) : null}
+
+      {reviewedChange ? (
+        <Alert tone="warning">
+          تغییر SKU، سایز، وضعیت یا اجزای تنوع را بازبینی کنید. برای تأیید، دوباره «ذخیره تغییرات»
+          را بزنید.
         </Alert>
       ) : null}
 
@@ -824,6 +862,7 @@ export function ProductVariantManager({ product, sizes }: ProductVariantManagerP
             برای افزودن تنوع، ابتدا یک سایز فعال در بخش پایین صفحه بسازید.
           </Alert>
         ) : null}
+        <SavedVariantBatch product={product} />
         <ResponsiveDataView
           mobileLabel="کارت‌های تنوع محصول"
           renderMobileCard={(variant) => (

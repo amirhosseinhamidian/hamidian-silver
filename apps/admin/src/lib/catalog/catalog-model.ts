@@ -106,6 +106,7 @@ export type VariantSize = Readonly<{
 
 export type AdminProductVariant = Readonly<{
   id: string;
+  updatedAt?: string;
   sku: string;
   name: string | null;
   weightGrams: number | null;
@@ -257,6 +258,7 @@ function parseVariant(value: unknown): AdminProductVariant | null {
     .filter((component): component is NonNullable<typeof component> => component !== null);
   return {
     id,
+    updatedAt: text(item?.updatedAt) ?? undefined,
     sku,
     name: text(item?.name),
     weightGrams: number(item?.weightGrams),
