@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { link, mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
@@ -126,6 +126,11 @@ export class LocalMediaStorageService {
 
   deleteProductStage(id: string) {
     return this.delete(this.productStageKey(id));
+  }
+
+  async openProductStage(id: string) {
+    const handle = await open(resolve(this.rootPath, this.productStageKey(id)), 'r');
+    return handle.createReadStream();
   }
 
   private productStageKey(id: string) {

@@ -4263,6 +4263,193 @@
         ]
       }
     },
+    "/api/v1/catalog/product-form-drafts": {
+      "get": {
+        "operationId": "ProductFormDraftsController_list_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-drafts/{draftId}": {
+      "get": {
+        "operationId": "ProductFormDraftsController_get_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      },
+      "put": {
+        "operationId": "ProductFormDraftsController_save_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProductFormDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductFormDraftsController_remove_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-drafts/{draftId}/images/{uploadId}": {
+      "get": {
+        "operationId": "ProductFormDraftsController_image_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/avif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      }
+    },
     "/api/v1/promotions/public": {
       "get": {
         "operationId": "PromotionsController_listPublic_v1",
@@ -22276,6 +22463,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "formDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "formDraftVersion": {
+            "type": "number",
+            "minimum": 1
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -22604,6 +22799,14 @@
       "DuplicateProductDto": {
         "type": "object",
         "properties": {
+          "formDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "formDraftVersion": {
+            "type": "number",
+            "minimum": 1
+          },
           "kind": {
             "enum": [
               "JEWELRY",
@@ -24034,6 +24237,214 @@
           "isDefault",
           "attributes",
           "expectedRevision"
+        ]
+      },
+      "ProductFormDraftSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "version",
+          "updatedAt",
+          "expiresAt"
+        ]
+      },
+      "ProductFormDraftPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormDraftSummaryDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ]
+      },
+      "ProductFormDraftImageDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "local",
+              "supplier"
+            ],
+            "type": "string"
+          },
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "altText": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "sourceIndex": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 11
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ]
+      },
+      "ProductFormDraftDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormDraftImageDto"
+            }
+          },
+          "supplierDraftId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "duplicateFromId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "seoImage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminCatalogMediaDto"
+              }
+            ]
+          },
+          "schemaVersion": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payload",
+          "images",
+          "supplierDraftId",
+          "duplicateFromId",
+          "productId",
+          "schemaVersion",
+          "title",
+          "version",
+          "updatedAt",
+          "expiresAt"
+        ]
+      },
+      "SaveProductFormDraftDto": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "enum": [
+              1
+            ],
+            "type": "number"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "supplierDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "duplicateFromId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2000000000
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormDraftImageDto"
+            }
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "payload",
+          "expectedVersion",
+          "images"
         ]
       },
       "PublicPromotionDto": {

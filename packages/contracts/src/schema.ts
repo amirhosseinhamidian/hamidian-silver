@@ -1236,6 +1236,54 @@ export interface paths {
         patch: operations["ProductFormTemplatesController_update_v1"];
         trace?: never;
     };
+    "/api/v1/catalog/product-form-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormDraftsController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-drafts/{draftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormDraftsController_get_v1"];
+        put: operations["ProductFormDraftsController_save_v1"];
+        post?: never;
+        delete: operations["ProductFormDraftsController_remove_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-drafts/{draftId}/images/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormDraftsController_image_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/promotions/public": {
         parameters: {
             query?: never;
@@ -7243,6 +7291,9 @@ export interface components {
             media?: components["schemas"]["CreateProductMediaDto"][];
             /** Format: uuid */
             mediaSessionId?: string;
+            /** Format: uuid */
+            formDraftId?: string;
+            formDraftVersion?: number;
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** Format: uuid */
@@ -7322,6 +7373,9 @@ export interface components {
             components?: components["schemas"]["CreateProductFormComponentDto"][];
         };
         DuplicateProductDto: {
+            /** Format: uuid */
+            formDraftId?: string;
+            formDraftVersion?: number;
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             relatedProductIds?: string[];
@@ -7634,6 +7688,67 @@ export interface components {
             isDefault: boolean;
             attributes: components["schemas"]["ProductFormTemplateAttributeDto"][];
             expectedRevision: number;
+        };
+        ProductFormDraftSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ProductFormDraftPageDto: {
+            items: components["schemas"]["ProductFormDraftSummaryDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        ProductFormDraftImageDto: {
+            /** @enum {string} */
+            kind: "local" | "supplier";
+            /** Format: uuid */
+            uploadId?: string;
+            id: string;
+            name: string;
+            altText?: string;
+            sourceIndex?: number;
+        };
+        ProductFormDraftDto: {
+            /** Format: uuid */
+            id: string;
+            payload: {
+                [key: string]: unknown;
+            };
+            images: components["schemas"]["ProductFormDraftImageDto"][];
+            /** Format: uuid */
+            supplierDraftId: string | null;
+            /** Format: uuid */
+            duplicateFromId: string | null;
+            /** Format: uuid */
+            productId: string | null;
+            seoImage?: components["schemas"]["AdminCatalogMediaDto"] | null;
+            schemaVersion: number;
+            title: string;
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        SaveProductFormDraftDto: {
+            /** @enum {number} */
+            schemaVersion: 1;
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            supplierDraftId?: string;
+            /** Format: uuid */
+            duplicateFromId?: string;
+            expectedVersion: number;
+            images: components["schemas"]["ProductFormDraftImageDto"][];
         };
         PublicPromotionDto: {
             /** @enum {string} */
@@ -14228,6 +14343,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductFormTemplateDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_list_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormDraftPageDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_get_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormDraftDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductFormDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormDraftDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_remove_v1: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProductFormDraftsController_image_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                    "image/avif": string;
                 };
             };
         };

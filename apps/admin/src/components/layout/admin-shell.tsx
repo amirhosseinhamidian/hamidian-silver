@@ -27,6 +27,7 @@ import {
   type AdminNavigationGroup,
   type AdminNavigationItem,
 } from '@/lib/navigation/admin-navigation';
+import { clearLocalProductDrafts } from '@/lib/catalog/product-form-draft-local';
 import { toPersianDigits } from '@/lib/presentation/formatters';
 import type { AdminProfileIdentity } from '@/lib/profile/admin-profile-model';
 import { cn } from '@/lib/ui/cn';
@@ -128,6 +129,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       if (!response.ok) throw new Error('logout-failed');
+      await clearLocalProductDrafts().catch(() => undefined);
 
       setLogoutConfirmationOpen(false);
       setMobileNavigationOpen(false);

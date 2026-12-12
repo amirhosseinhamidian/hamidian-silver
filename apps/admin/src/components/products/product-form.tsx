@@ -1,7 +1,15 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   createSeoEditorValue,
@@ -46,6 +54,15 @@ import {
   needsCatalogCreationRetry,
 } from '@/lib/catalog/catalog-creation-request';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
+import {
+  describeDraftImages,
+  draftImageUrl,
+  snapshotText,
+  type DraftCreationAction,
+  type DraftCreationAttempt,
+  type DraftSnapshot,
+  type ProductDraftEditor,
+} from '@/lib/catalog/product-form-draft';
 import type { ProductDuplicate } from '@/lib/catalog/product-duplicate';
 import {
   attributeValueFromText,
@@ -129,9 +146,7 @@ type DraftVariantErrors = VariantNumericErrors & {
   stockWarehouse?: string;
 };
 
-type ProductCreationAction = 'create' | 'details' | 'next' | 'draft';
-
-type ProductFormProps = Readonly<{
+export type ProductFormProps = Readonly<{
   data: ProductFormData;
   mode: 'create' | 'edit';
   duplicate?: ProductDuplicate;
@@ -144,6 +159,7 @@ type ProductFormProps = Readonly<{
   templates?: readonly ProductFormTemplate[];
   templatesFailed?: boolean;
   carriedTemplate?: string;
+  draftEditor?: ProductDraftEditor;
 }>;
 
 type PendingTemplateChange = {
@@ -154,13 +170,13 @@ type PendingTemplateChange = {
   preview: TemplatePreview;
 };
 
-type EditableProductAttribute = Readonly<{
+export type EditableProductAttribute = Readonly<{
   id: string;
   key: string;
   value: string;
 }>;
 
-type EditableProductVariant = Readonly<
+export type EditableProductVariant = Readonly<
   ProductPasteVariant & {
     components: readonly Readonly<{ variantId: string; quantity: string }>[];
     stockWarehouseId?: string;
@@ -244,10 +260,13 @@ export function ProductForm({
   templates,
   templatesFailed = false,
   carriedTemplate,
+  draftEditor,
 }: ProductFormProps) {
   const router = useRouter();
   const initialVariantId = useId();
   const product = data.product;
+  const savedForm = draftEditor?.initial?.payload;
+  const savedSettings = savedForm?.settings;
   const activeCategories = new Map(
     data.categories.filter(({ active }) => active).map((category) => [category.id, category]),
   );
@@ -287,12 +306,27 @@ export function ProductForm({
           activeCategories,
         )
       : undefined;
-  const [templateSelection, setTemplateSelection] = useState(initialTemplateChoice);
-  const [appliedTemplateId, setAppliedTemplateId] = useState(initialTemplate?.id);
+  const [templateSelection, setTemplateSelection] = useState(
+    savedSettings?.templateSelection ?? initialTemplateChoice,
+  );
+  const [appliedTemplateId, setAppliedTemplateId] = useState(
+    savedSettings ? savedSettings.appliedTemplateId || undefined : initialTemplate?.id,
+  );
   const [templateChange, setTemplateChange] = useState<PendingTemplateChange | null>(null);
-  const [platingEdited, setPlatingEdited] = useState(Boolean(duplicate));
-  const [sizeEdited, setSizeEdited] = useState(Boolean(duplicate));
-  const [referencesReviewed, setReferencesReviewed] = useState(false);
+  const [platingEdited, setPlatingEdited] = useState(
+    savedSettings?.platingEdited ?? Boolean(duplicate),
+  );
+  const [sizeEdited, setSizeEdited] = useState(savedSettings?.sizeEdited ?? Boolean(duplicate));
+  const [referencesReviewed, setReferencesReviewed] = useState(
+    savedSettings?.referencesReviewed ?? false,
+  );
+  const [draftStatus, setDraftStatus] = useState(savedSettings?.status ?? 'DRAFT');
+  const [relatedIds, setRelatedIds] = useState(
+    savedSettings?.relatedIds ?? data.relatedProductIds ?? [],
+  );
+  const [platingTypes, setPlatingTypes] = useState<readonly string[]>(
+    savedSettings?.platingTypes ?? product?.platingTypes ?? duplicate?.platingTypes ?? [],
+  );
   const activeTemplate = availableTemplates.find(({ id }) => id === appliedTemplateId);
   const activeWarehouses = duplicate
     ? []
@@ -302,6 +336,7 @@ export function ProductForm({
     id ? activeWarehouses.find((warehouse) => warehouse.id === id) : defaultWarehouse;
   const [mainFields, setMainFields] = useState<ProductPasteFields>(
     () =>
+      savedForm?.main ??
       duplicate?.fields ?? {
         kind: product?.kind ?? '',
         name: product?.name ?? importDraft?.title ?? '',
@@ -323,33 +358,41 @@ export function ProductForm({
     setMainFields((current) => ({ ...current, [key]: value }));
   }
   const [assignedCategoryIds, setAssignedCategoryIds] = useState(() =>
-    data.categories
-      .filter(
-        (category) =>
-          product?.categories.some(({ id }) => id === category.id) ||
-          duplicate?.categoryIds.includes(category.id) ||
-          (mode === 'create' && initialCategory === category.id),
-      )
-      .map(({ id }) => id),
+    savedSettings
+      ? [...savedSettings.categoryIds]
+      : data.categories
+          .filter(
+            (category) =>
+              product?.categories.some(({ id }) => id === category.id) ||
+              duplicate?.categoryIds.includes(category.id) ||
+              (mode === 'create' && initialCategory === category.id),
+          )
+          .map(({ id }) => id),
   );
   const [preferredCategoryId, setPreferredCategoryId] = useState(
-    product?.primaryCategoryId ?? duplicate?.primaryCategoryId ?? 'auto',
+    savedSettings?.preferredCategoryId ??
+      product?.primaryCategoryId ??
+      duplicate?.primaryCategoryId ??
+      'auto',
   );
   const primaryCategoryId = assignedCategoryIds.includes(preferredCategoryId)
     ? preferredCategoryId
     : 'auto';
   const [purchaseMode, setPurchaseMode] = useState<ProductPurchaseMode>(
-    product?.purchaseMode ?? duplicate?.purchaseMode ?? 'SIMPLE',
+    savedSettings?.purchaseMode ?? product?.purchaseMode ?? duplicate?.purchaseMode ?? 'SIMPLE',
   );
   const [sizeMode, setSizeMode] = useState<ProductSizeMode>(
-    product?.sizeMode ?? duplicate?.sizeMode ?? (initialTemplate?.sizeGroupId ? 'SIZED' : 'NONE'),
+    savedSettings?.sizeMode ??
+      product?.sizeMode ??
+      duplicate?.sizeMode ??
+      (initialTemplate?.sizeGroupId ? 'SIZED' : 'NONE'),
   );
   const storedTyped = new Map(initialTypedAttributes.map((item) => [item.definition.code, item]));
   const [typedOverrides, setTypedInputs] = useState<Record<string, TypedFieldInput>>(
-    () => duplicate?.typedInputs ?? {},
+    () => savedForm?.typed ?? duplicate?.typedInputs ?? {},
   );
   const [giftOverrides, setGiftInputs] = useState<Record<string, readonly string[]>>(
-    () => duplicate?.giftInputs ?? {},
+    () => savedForm?.gift ?? duplicate?.giftInputs ?? {},
   );
   const [quickVersions, setQuickVersions] = useState<ReadonlyMap<string, QuickAttributeVersion>>(
     () => new Map(),
@@ -361,22 +404,28 @@ export function ProductForm({
   } | null>(null);
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const [sizeGroupId, setSizeGroupId] = useState(
-    product?.sizeGroup?.id ?? duplicate?.sizeGroupId ?? initialTemplate?.sizeGroupId ?? 'none',
+    savedSettings?.sizeGroupId ??
+      product?.sizeGroup?.id ??
+      duplicate?.sizeGroupId ??
+      initialTemplate?.sizeGroupId ??
+      'none',
   );
   const [initialAttributes] = useState<EditableProductAttribute[]>(() =>
-    duplicate
-      ? duplicate.attributes
-      : product
-        ? product.attributes.map((attribute) => ({
-            id: attribute.id,
-            key: attribute.key,
-            value: attribute.value,
-          }))
-        : (importDraft?.attributes ?? []).map((attribute) => ({
-            id: createAttributeId(),
-            key: attribute.key,
-            value: attribute.value,
-          })),
+    savedForm
+      ? savedForm.attributes
+      : duplicate
+        ? duplicate.attributes
+        : product
+          ? product.attributes.map((attribute) => ({
+              id: attribute.id,
+              key: attribute.key,
+              value: attribute.value,
+            }))
+          : (importDraft?.attributes ?? []).map((attribute) => ({
+              id: createAttributeId(),
+              key: attribute.key,
+              value: attribute.value,
+            })),
   );
   const [attributes, setAttributes] = useState(initialAttributes);
   const [legacyOpen, setLegacyOpen] = useState(initialAttributes.length > 0);
@@ -679,12 +728,18 @@ export function ProductForm({
     setTypedErrors((current) => ({ ...current, [code]: '' }));
   }
 
-  const [seo, setSeo] = useState(() => createSeoEditorValue(duplicate ?? product));
+  const [seo, setSeo] = useState(() =>
+    savedForm
+      ? { ...savedForm.seo, ogMedia: draftEditor?.initial?.seoImage ?? null }
+      : createSeoEditorValue(duplicate ?? product),
+  );
 
   const [variants, setVariants] = useState<EditableProductVariant[]>(() =>
-    duplicate?.variants.length
-      ? duplicate.variants
-      : [createVariant(importDraft, `initial-${initialVariantId}`)],
+    savedForm?.variants.length
+      ? savedForm.variants
+      : duplicate?.variants.length
+        ? duplicate.variants
+        : [createVariant(importDraft, `initial-${initialVariantId}`)],
   );
   const [selectedVariants, setSelectedVariants] = useState<readonly string[]>([]);
   const [variantErrors, setVariantErrors] = useState<Record<string, DraftVariantErrors>>({});
@@ -860,8 +915,36 @@ export function ProductForm({
     );
   }
 
-  const [images, setImages] = useState<readonly DraftProductImage[]>(() =>
-    importDraft
+  const [images, setImages] = useState<readonly DraftProductImage[]>(() => {
+    if (draftEditor?.initial) {
+      const { images: manifest, files } = draftEditor.initial;
+      return manifest.map((entry) => {
+        const { id, altText, uploadId, sourceIndex } = entry;
+        const local = files.find((item) => item.id === id);
+        if (local) return { id, kind: 'local', file: local.file, altText };
+        if (uploadId)
+          return {
+            id,
+            kind: 'saved',
+            entry,
+            url: draftImageUrl(draftEditor.id, uploadId),
+            altText,
+          };
+        const url = sourceIndex === undefined ? undefined : importDraft?.imageUrls[sourceIndex];
+        if (url && importDraft && sourceIndex !== undefined) {
+          return {
+            id,
+            kind: 'supplier',
+            url,
+            draftId: importDraft.id,
+            index: sourceIndex,
+            altText,
+          };
+        }
+        return { id, kind: 'saved', entry, altText };
+      });
+    }
+    return importDraft
       ? importDraft.imageUrls.slice(0, PRODUCT_IMAGE_LIMIT).map((url, index) => ({
           id: `supplier-${index}`,
           kind: 'supplier',
@@ -869,16 +952,20 @@ export function ProductForm({
           draftId: importDraft.id,
           index,
         }))
-      : [],
+      : [];
+  });
+  const imageUploads = useProductImageUploads(
+    undefined,
+    draftEditor?.id,
+    draftEditor?.initial?.images,
   );
-  const imageUploads = useProductImageUploads();
   const uploadingImage = Object.values(imageUploads.statuses).some(
     ({ state }) => state === 'uploading',
   );
   const [skuSuggestions, setSkuSuggestions] = useState<Record<string, string>>({});
   const [suggestingSku, setSuggestingSku] = useState(false);
   const [skuPreviewError, setSkuPreviewError] = useState('');
-  const createAttempt = useRef<{ body: string; action: ProductCreationAction } | null>(null);
+  const createAttempt = useRef<DraftCreationAttempt | null>(draftEditor?.attempt ?? null);
   const creationSucceeded = useRef(false);
   const saveInProgress = useRef(false);
   const saveDraftButton = useRef<HTMLButtonElement>(null);
@@ -886,9 +973,9 @@ export function ProductForm({
   const previewSummary = useRef<HTMLElement>(null);
   const creationError = useRef<HTMLDivElement>(null);
   const showCreationActions = mode === 'create' && !duplicate;
-  const [retryCreation, setRetryCreation] = useState(false);
+  const [retryCreation, setRetryCreation] = useState(Boolean(draftEditor?.attempt));
   const [pending, setPending] = useState(false);
-  const [submittingAction, setSubmittingAction] = useState<ProductCreationAction>();
+  const [submittingAction, setSubmittingAction] = useState<DraftCreationAction>();
   const saveDisabled = pending || uploadingImage || retryCreation;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -898,10 +985,59 @@ export function ProductForm({
   const [identityReview, setIdentityReview] = useState<{
     key: string;
     result: ProductIdentityResult | null;
-    action?: ProductCreationAction;
+    action?: DraftCreationAction;
   }>();
   const identityApproval = useRef<string>(null);
   const identityReviewRegion = useRef<HTMLDivElement>(null);
+  function getDraftSnapshot(): DraftSnapshot {
+    const { title, description, canonicalPath, noIndex, ogMediaId } = seo;
+    return {
+      payload: {
+        main: mainFields,
+        settings: {
+          categoryIds: assignedCategoryIds,
+          relatedIds,
+          platingTypes,
+          preferredCategoryId,
+          purchaseMode,
+          sizeMode,
+          sizeGroupId,
+          templateSelection,
+          appliedTemplateId: appliedTemplateId ?? '',
+          platingEdited,
+          sizeEdited,
+          referencesReviewed,
+          status: draftStatus,
+        },
+        attributes,
+        variants,
+        typed: typedOverrides,
+        gift: giftOverrides,
+        seo: { title, description, canonicalPath, noIndex, ogMediaId },
+      },
+      ...describeDraftImages(images, imageUploads.preparedId),
+      seoImage: seo.ogMedia,
+    };
+  }
+  const currentDraftText = draftEditor ? snapshotText(getDraftSnapshot()) : '';
+  const notifyDraftChange = useEffectEvent(() => draftEditor?.onChange(getDraftSnapshot()));
+  useEffect(() => {
+    if (currentDraftText) notifyDraftChange();
+  }, [currentDraftText, images]);
+  const prepareDraftImages = useEffectEvent(async () => {
+    for (const image of images) {
+      if (
+        image.kind !== 'saved' &&
+        !imageUploads.statuses[image.id] &&
+        !imageUploads.preparedId(image.id)
+      ) {
+        await imageUploads.prepare(image);
+      }
+    }
+  });
+  useEffect(() => {
+    if (draftEditor?.canPrepare && !pending && !retryCreation) void prepareDraftImages();
+  }, [draftEditor?.canPrepare, images, pending, retryCreation]);
   const normalizedSlug = (slug: string) => (slug === product?.slug ? slug : slug.trim());
   const typedSlug = normalizedSlug(mainFields.slug);
   const validSlug =
@@ -1121,7 +1257,7 @@ export function ProductForm({
   async function persistProduct(
     body: string,
     relatedIds: readonly string[],
-    action: ProductCreationAction,
+    action: DraftCreationAction,
   ) {
     const endpoint = duplicate
       ? `/api/catalog/products/${duplicate.sourceId}/duplicates`
@@ -1136,8 +1272,10 @@ export function ProductForm({
     const data = (await response.json().catch(() => null)) as { id?: unknown } | null;
     if (!response.ok) {
       const message = apiError(data);
-      if (mode === 'create' && !needsCatalogCreationRetry(response.status))
+      if (mode === 'create' && !needsCatalogCreationRetry(response.status)) {
         createAttempt.current = null;
+        await draftEditor?.recordAttempt();
+      }
       const duplicate = variants.find(
         ({ sku }) => message === `SKU «${sku.trim()}» قبلاً ثبت شده است.`,
       );
@@ -1175,6 +1313,7 @@ export function ProductForm({
     }
 
     creationSucceeded.current = true;
+    draftEditor?.finish();
     const nextTemplate = templates !== undefined ? (activeTemplate?.id ?? 'raw') : undefined;
     if (action === 'next') {
       const query = new URLSearchParams({
@@ -1726,8 +1865,15 @@ export function ProductForm({
         payload.mediaSessionId = imageUploads.sessionId();
       }
 
+      if (draftEditor) {
+        payload.formDraftId = draftEditor.id;
+        payload.formDraftVersion = await draftEditor.flush(getDraftSnapshot());
+      }
       const body = mode === 'create' ? catalogCreationBody(payload) : JSON.stringify(payload);
-      if (mode === 'create') createAttempt.current = { body, action };
+      if (mode === 'create') {
+        createAttempt.current = { body, action };
+        await draftEditor?.recordAttempt(createAttempt.current);
+      }
       await persistProduct(body, relatedProductIds, action);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : apiError(null));
@@ -2172,9 +2318,14 @@ export function ProductForm({
                   name="platingTypes"
                   value={value}
                   label={label}
-                  defaultChecked={(product?.platingTypes ?? duplicate?.platingTypes)?.includes(
-                    value as 'GOLD' | 'ROSE_GOLD' | 'RHODIUM',
-                  )}
+                  checked={platingTypes.includes(value!)}
+                  onChange={(event) => {
+                    if (!value) return;
+                    const checked = event.currentTarget.checked;
+                    setPlatingTypes((current) =>
+                      checked ? [...current, value] : current.filter((item) => item !== value),
+                    );
+                  }}
                 />
               ))}
             </div>
@@ -2274,7 +2425,8 @@ export function ProductForm({
         {(data.products ?? []).length ? (
           <RelatedProductPicker
             products={data.products ?? []}
-            initialSelectedIds={data.relatedProductIds ?? []}
+            initialSelectedIds={relatedIds}
+            onSelectionChange={setRelatedIds}
             disabled={pending}
           />
         ) : (
@@ -2480,11 +2632,19 @@ export function ProductForm({
             name:
               image.kind === 'local'
                 ? image.file.name
-                : `تصویر تأمین‌کننده ${toPersianDigits(image.index + 1)}`,
+                : image.kind === 'saved'
+                  ? image.entry.name || 'تصویر پیش‌نویس'
+                  : `تصویر تأمین‌کننده ${toPersianDigits(image.index + 1)}`,
             ...(image.kind === 'local' ? { file: image.file } : { url: image.url }),
             primary: index === 0,
             altText: image.altText?.trim() || mainFields.name.trim() || undefined,
-            upload: imageUploads.statuses[image.id],
+            upload:
+              imageUploads.statuses[image.id] ??
+              (imageUploads.preparedId(image.id) ? { state: 'ready' } : undefined),
+            error:
+              image.kind === 'saved' && !image.entry.uploadId
+                ? 'فایل در این دستگاه در دسترس نیست. تصویر را دوباره انتخاب کنید.'
+                : undefined,
           }))}
           onAdd={(files) => {
             const added = files.map(localProductImage);
@@ -2494,7 +2654,14 @@ export function ProductForm({
             imageUploads.discard(id);
             setImages((current) =>
               current.map((image) =>
-                image.id === id ? { id, kind: 'local', file, altText: image.altText } : image,
+                image.id === id
+                  ? {
+                      id: draftEditor ? crypto.randomUUID() : id,
+                      kind: 'local',
+                      file,
+                      altText: image.altText,
+                    }
+                  : image,
               ),
             );
           }}
@@ -2615,7 +2782,9 @@ export function ProductForm({
                   <Select
                     {...props}
                     name="status"
-                    defaultValue="DRAFT"
+                    {...(draftEditor
+                      ? { value: draftStatus, onValueChange: setDraftStatus }
+                      : { defaultValue: 'DRAFT' })}
                     required
                     options={[
                       { value: 'DRAFT', label: 'پیش‌نویس' },

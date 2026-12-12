@@ -101,6 +101,7 @@ import { PublicCatalogQueryDto, PublicCatalogSort } from './dto/public-catalog-q
 import { UpdateProductDto } from './dto/update-product.dto';
 import { PublicMediaUrlService } from './public-media-url.service';
 import { ProductImageUploadsService } from './product-image-uploads.service';
+import { claimProductFormDraft } from './product-form-drafts.service';
 import { catalogSearchMetricTerm, normalizeCatalogSearch } from './catalog-search';
 import { publicNamedSuggestionSql, publicSearchMatchesSql } from './catalog-search-query';
 
@@ -279,6 +280,18 @@ export class CatalogService {
   ) {
     validateProductSlug(input.slug);
     const { idempotencyKey, ...request } = input;
+    const formDraftId = input.formDraftId?.toLowerCase();
+    const formDraftVersion = input.formDraftVersion;
+    if (
+      (formDraftId || formDraftVersion !== undefined) &&
+      (!formDraftId ||
+        !formDraftVersion ||
+        !actorUserId ||
+        !idempotencyKey ||
+        (input.mediaSessionId && input.mediaSessionId.toLowerCase() !== formDraftId))
+    ) {
+      throw new BadRequestException('شناسه و نسخهٔ پیش‌نویس برای ثبت معتبر نیست.');
+    }
     if (
       duplicateSourceId &&
       (!idempotencyKey ||
@@ -344,6 +357,17 @@ export class CatalogService {
     };
     return catalogCreation(this.prisma, options, async (transaction, attempt) => {
       const dto = attempt === 0 ? initial : prepareProductSkus(input, attempt);
+      if (formDraftId && formDraftVersion && actorUserId) {
+        await claimProductFormDraft(
+          transaction,
+          formDraftId,
+          actorUserId,
+          formDraftVersion,
+          dto.supplierImportDraftId?.toLowerCase() ?? null,
+          duplicateSourceId ?? null,
+          (dto.media ?? []).map(({ mediaId, staged }) => (staged ? mediaId.toLowerCase() : '')),
+        );
+      }
       if (
         publish &&
         dto.variants.some(
@@ -744,6 +768,13 @@ export class CatalogService {
         await transaction.product.update({
           where: { id: product.id },
           data: { status: ProductStatus.ACTIVE },
+        });
+      }
+
+      if (formDraftId) {
+        await transaction.productFormDraft.update({
+          where: { id: formDraftId },
+          data: { productId: product.id, title: '', payload: {}, images: [] },
         });
       }
 

@@ -2,15 +2,26 @@
 
 import { useRef, useState } from 'react';
 import { productImageError, type DraftProductImage } from '@/lib/catalog/product-image-selection';
+import type { DraftImage } from '@/lib/catalog/product-form-draft';
 
 export type ProductImageUploadStatus =
   { state: 'uploading' } | { state: 'ready' } | { state: 'failed'; error: string };
 
 type Attempt = Readonly<{ id: string; expiresAt?: number; controller?: AbortController }>;
 
-export function useProductImageUploads(productId?: string) {
-  const session = useRef<string>(null);
-  const attempts = useRef(new Map<string, Attempt>());
+export function useProductImageUploads(
+  productId?: string,
+  draftId?: string,
+  restored: readonly DraftImage[] = [],
+) {
+  const session = useRef<string | null>(draftId ?? null);
+  const attempts = useRef<Map<string, Attempt> | null>(null);
+  attempts.current ??= new Map(
+    restored.flatMap(({ id, uploadId }) =>
+      uploadId ? [[id, { id: uploadId, expiresAt: Number.POSITIVE_INFINITY }]] : [],
+    ),
+  );
+  const prepared = attempts.current;
   const [statuses, setStatuses] = useState<Record<string, ProductImageUploadStatus>>({});
 
   function sessionId() {
@@ -27,13 +38,20 @@ export function useProductImageUploads(productId?: string) {
   }
 
   async function prepare(image: DraftProductImage): Promise<string | undefined> {
-    const previous = attempts.current.get(image.id);
+    const previous = prepared.get(image.id);
     if (previous?.expiresAt && previous.expiresAt > Date.now()) return previous.id;
     if (previous?.controller) return;
+    if (image.kind === 'saved') {
+      show(image.id, {
+        state: 'failed',
+        error: 'فایل قابل بازیابی نیست. تصویر را دوباره انتخاب کنید.',
+      });
+      return;
+    }
     const id = previous && !previous.expiresAt ? previous.id : crypto.randomUUID();
     const controller = new AbortController();
     const attempt = { id, controller };
-    attempts.current.set(image.id, attempt);
+    prepared.set(image.id, attempt);
     show(image.id, { state: 'uploading' });
     try {
       const path = endpoint(id);
@@ -61,15 +79,15 @@ export function useProductImageUploads(productId?: string) {
       if (result?.id !== id || !Number.isFinite(expiresAt)) {
         throw new Error('نتیجهٔ بارگذاری تصویر دریافت نشد.');
       }
-      if (controller.signal.aborted || attempts.current.get(image.id) !== attempt) {
+      if (controller.signal.aborted || prepared.get(image.id) !== attempt) {
         throw new Error('بارگذاری متوقف شد.');
       }
-      attempts.current.set(image.id, { id, expiresAt });
+      prepared.set(image.id, { id, expiresAt });
       show(image.id, { state: 'ready' });
       return id;
     } catch (caught) {
-      if (attempts.current.get(image.id) === attempt) {
-        attempts.current.set(image.id, { id });
+      if (prepared.get(image.id) === attempt) {
+        prepared.set(image.id, { id });
         show(image.id, {
           state: 'failed',
           error: controller.signal.aborted
@@ -83,9 +101,9 @@ export function useProductImageUploads(productId?: string) {
   }
 
   function forget(id: string) {
-    const attempt = attempts.current.get(id);
+    const attempt = prepared.get(id);
     attempt?.controller?.abort();
-    attempts.current.delete(id);
+    prepared.delete(id);
     setStatuses((current) => {
       const next = { ...current };
       delete next[id];
@@ -96,7 +114,8 @@ export function useProductImageUploads(productId?: string) {
 
   function discard(id: string) {
     const attempt = forget(id);
-    if (attempt) void fetch(endpoint(attempt.id), { method: 'DELETE' }).catch(() => undefined);
+    if (attempt && !draftId)
+      void fetch(endpoint(attempt.id), { method: 'DELETE' }).catch(() => undefined);
   }
 
   return {
@@ -105,6 +124,10 @@ export function useProductImageUploads(productId?: string) {
     prepare,
     discard,
     forget,
-    stop: (id: string) => attempts.current.get(id)?.controller?.abort(),
+    preparedId: (id: string) => {
+      const current = prepared.get(id);
+      return current?.expiresAt && current.expiresAt > Date.now() ? current.id : undefined;
+    },
+    stop: (id: string) => prepared.get(id)?.controller?.abort(),
   };
 }

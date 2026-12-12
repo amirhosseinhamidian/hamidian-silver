@@ -39,10 +39,12 @@ function ProductThumbnail({ product }: Readonly<{ product: ProductRelationCandid
 export function RelatedProductPicker({
   products,
   initialSelectedIds,
+  onSelectionChange,
   disabled = false,
 }: Readonly<{
   products: readonly ProductRelationCandidate[];
   initialSelectedIds: readonly string[];
+  onSelectionChange?: (ids: readonly string[]) => void;
   disabled?: boolean;
 }>) {
   const searchId = useId();
@@ -68,11 +70,11 @@ export function RelatedProductPicker({
   }, [normalizedQuery, products]);
 
   function toggle(productId: string) {
-    setSelectedIds((current) =>
-      current.includes(productId)
-        ? current.filter((id) => id !== productId)
-        : [...current, productId],
-    );
+    const next = selectedIds.includes(productId)
+      ? selectedIds.filter((id) => id !== productId)
+      : [...selectedIds, productId];
+    setSelectedIds(next);
+    onSelectionChange?.(next);
   }
 
   return (

@@ -14,7 +14,7 @@ function responseFromUpstream(response: Response, payload: unknown): Response {
 export async function forwardCatalogMutation(
   request: Request,
   apiPath: string,
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   validateBody?: (body: string) => Response | null,
 ): Promise<Response> {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;

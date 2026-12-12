@@ -1,4 +1,5 @@
-import { ProductForm } from '@/components/products/product-form';
+import { randomUUID } from 'node:crypto';
+import { ProductDraftWorkspace } from '@/components/products/product-draft-workspace';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
@@ -14,6 +15,10 @@ import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { loadSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-data';
 import { parseProductTemplateChoice } from '@/lib/catalog/product-form-templates';
 import { prepareProductDuplicate } from '@/lib/catalog/product-duplicate';
+import {
+  loadProductFormDraft,
+  productFormDraftUuid,
+} from '@/lib/catalog/product-form-draft-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,44 +28,56 @@ type Props = Readonly<{
     template?: string;
     duplicateFrom?: string;
     after?: string;
+    draft?: string;
   }>;
 }>;
 
-const productIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
-
 export default async function NewProductPage({ searchParams }: Props) {
-  const { importDraftId, template, duplicateFrom, after } = await searchParams;
-  const sourceId =
-    typeof duplicateFrom === 'string' && productIdPattern.test(duplicateFrom)
+  const {
+    importDraftId: inputSupplierDraftId,
+    template,
+    duplicateFrom,
+    after,
+    draft,
+  } = await searchParams;
+  const inputSourceId =
+    typeof duplicateFrom === 'string' && productFormDraftUuid.test(duplicateFrom)
       ? duplicateFrom.toLowerCase()
       : undefined;
+  const requestedDraftId =
+    typeof draft === 'string' && productFormDraftUuid.test(draft) ? draft.toLowerCase() : undefined;
   const previousProductId =
-    !importDraftId &&
+    !inputSupplierDraftId &&
     duplicateFrom === undefined &&
     typeof after === 'string' &&
-    productIdPattern.test(after)
+    productFormDraftUuid.test(after)
       ? after.toLowerCase()
       : undefined;
-  const invalidSource = duplicateFrom !== undefined && (!sourceId || Boolean(importDraftId));
+  const invalidSource =
+    duplicateFrom !== undefined && (!inputSourceId || Boolean(inputSupplierDraftId));
   const carriedTemplate =
-    importDraftId || duplicateFrom ? undefined : parseProductTemplateChoice(template);
+    inputSupplierDraftId || duplicateFrom ? undefined : parseProductTemplateChoice(template);
   const query = new URLSearchParams();
-  if (importDraftId) query.set('importDraftId', importDraftId);
-  if (sourceId) query.set('duplicateFrom', sourceId);
+  if (inputSupplierDraftId) query.set('importDraftId', inputSupplierDraftId);
+  if (inputSourceId) query.set('duplicateFrom', inputSourceId);
+  if (requestedDraftId) query.set('draft', requestedDraftId);
   if (carriedTemplate) query.set('template', carriedTemplate);
   if (previousProductId) query.set('after', previousProductId);
   const returnTo = query.size ? `/products/new?${query}` : '/products/new';
   const user = await requireAdminSession({ permissions: ['catalog.write'], returnTo });
-  if (invalidSource) {
+  if (invalidSource || (draft !== undefined && !requestedDraftId)) {
     return (
       <main className="admin-container py-6">
-        <p role="alert">محصول مبدأ تکثیر معتبر نیست.</p>
+        <p role="alert">شناسهٔ پیش‌نویس یا محصول مبدأ معتبر نیست.</p>
         <ButtonLink href="/products" variant="outline" className="mt-4">
           بازگشت به محصولات
         </ButtonLink>
       </main>
     );
   }
+  const remote = requestedDraftId ? await loadProductFormDraft(requestedDraftId) : null;
+  const importDraftId = remote ? (remote.supplierDraftId ?? undefined) : inputSupplierDraftId;
+  const sourceId = remote ? (remote.duplicateFromId ?? undefined) : inputSourceId;
   const canLoadWarehouses =
     user.permissions.includes('inventory.read') && user.permissions.includes('inventory.write');
   const [data, importDraft, definitions, gift, warehouses, templates, sourceAttributes] =
@@ -100,6 +117,9 @@ export default async function NewProductPage({ searchParams }: Props) {
             : 'اطلاعات پایه، تصاویر و همه تنوع‌های فعلی محصول را در یک مرحله ثبت کنید.'}
         </p>
       </header>
+      <ButtonLink href="/products/drafts" variant="outline" size="sm" className="mt-4">
+        پیش‌نویس‌های ثبت محصول
+      </ButtonLink>
       {previousProductId && data ? (
         <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
           <p role="status" className="text-sm">
@@ -110,7 +130,17 @@ export default async function NewProductPage({ searchParams }: Props) {
           </ButtonLink>
         </div>
       ) : null}
-      {sourceId && !duplicate ? (
+      {remote?.productId && data ? (
+        <ProductDraftWorkspace
+          key={returnTo}
+          data={data}
+          mode="create"
+          draftId={remote.id}
+          ownerId={user.id}
+          remote={remote}
+          requested
+        />
+      ) : sourceId && !duplicate ? (
         <p role="alert" className="mt-6 text-sm text-[var(--admin-color-danger)]">
           دادهٔ معتبر محصول مبدأ برای تکثیر در دسترس نیست.
         </p>
@@ -137,8 +167,12 @@ export default async function NewProductPage({ searchParams }: Props) {
           </ButtonLink>
         </div>
       ) : data ? (
-        <ProductForm
+        <ProductDraftWorkspace
           key={returnTo}
+          draftId={requestedDraftId ?? randomUUID()}
+          ownerId={user.id}
+          requested={Boolean(requestedDraftId)}
+          remote={remote}
           data={
             sourceId
               ? {

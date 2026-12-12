@@ -224,6 +224,15 @@ export class CreateProductDto {
   @IsUUID('4')
   mediaSessionId?: string;
 
+  @IsOptional()
+  @IsUUID('4')
+  formDraftId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  formDraftVersion?: number;
+
   @IsEnum(ProductKind, { message: 'نوع کالا را مشخص کنید.' })
   kind!: ProductKind;
 

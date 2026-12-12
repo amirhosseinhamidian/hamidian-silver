@@ -17,6 +17,8 @@ import { PublicMediaUrlService } from './public-media-url.service';
 import { ProductImageUploadsService } from './product-image-uploads.service';
 import { ProductFormTemplatesController } from './product-form-templates.controller';
 import { ProductFormTemplatesService } from './product-form-templates.service';
+import { ProductFormDraftsController } from './product-form-drafts.controller';
+import { ProductFormDraftsService } from './product-form-drafts.service';
 
 @Module({
   imports: [DatabaseModule, PromotionsModule],
@@ -25,6 +27,7 @@ import { ProductFormTemplatesService } from './product-form-templates.service';
     CatalogAttributesController,
     CatalogMerchandisingController,
     ProductFormTemplatesController,
+    ProductFormDraftsController,
   ],
   providers: [
     CatalogService,
@@ -38,6 +41,7 @@ import { ProductFormTemplatesService } from './product-form-templates.service';
     LocalMediaStorageService,
     ProductImageUploadsService,
     ProductFormTemplatesService,
+    ProductFormDraftsService,
     PublicMediaUrlService,
   ],
   exports: [CatalogMediaService, CatalogService, ProductImageUploadsService, PublicMediaUrlService],

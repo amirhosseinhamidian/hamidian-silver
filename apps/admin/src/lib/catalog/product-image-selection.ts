@@ -1,4 +1,5 @@
 import { ADMIN_IMAGE_TYPES, ADMIN_MEDIA_UPLOAD_LIMIT_BYTES } from '@/lib/security/media-upload';
+import type { DraftImage } from './product-form-draft';
 
 export { ADMIN_PRODUCT_IMAGE_LIMIT as PRODUCT_IMAGE_LIMIT } from '@/lib/security/media-upload';
 
@@ -10,6 +11,7 @@ export type LocalProductImage = Readonly<{
 }>;
 export type DraftProductImage =
   | LocalProductImage
+  | Readonly<{ id: string; kind: 'saved'; entry: DraftImage; url?: string; altText?: string }>
   | Readonly<{
       id: string;
       kind: 'supplier';
