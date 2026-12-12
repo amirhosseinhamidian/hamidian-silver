@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../infrastructure/database/database.module';
 import { PromotionsModule } from '../promotions/promotions.module';
+import { CatalogCreationMaintenance } from './catalog-creation-maintenance';
 import { CatalogController } from './catalog.controller';
 import { CatalogAttributesController } from './catalog-attributes.controller';
 import { CatalogAttributesService } from './catalog-attributes.service';
@@ -19,6 +20,7 @@ import { PublicMediaUrlService } from './public-media-url.service';
   controllers: [CatalogController, CatalogAttributesController, CatalogMerchandisingController],
   providers: [
     CatalogService,
+    CatalogCreationMaintenance,
     CatalogAttributesService,
     CatalogCategoriesService,
     CatalogMediaService,

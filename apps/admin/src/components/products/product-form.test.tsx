@@ -440,7 +440,8 @@ describe('ProductForm', () => {
 
     expect(screen.getByLabelText(/نام محصول/)).toHaveValue('دستبند نقره رودیوم');
     expect(screen.getByLabelText(/اسلاگ محصول/)).toHaveValue('bsj-10611820');
-    expect(screen.getByLabelText(/SKU تنوع ۱/)).toHaveValue('10611820');
+    expect(screen.getByLabelText(/SKU تنوع ۱/)).toHaveValue('');
+    expect(screen.getByText('10611820', { exact: true })).toBeVisible();
     expect(screen.getByLabelText(/وزن تنوع ۱/)).toHaveValue('13.78');
     expect(screen.getByText(/۲۴۶۳۸۰۰۰ تومان/)).toBeInTheDocument();
 
@@ -462,7 +463,52 @@ describe('ProductForm', () => {
       attributes: [{ key: 'نوع آبکاری', value: 'رودیوم', sortOrder: 1 }],
       media: [{ mediaId: '10000000-0000-4000-8000-000000000022', isPrimary: true }],
     });
+    expect(JSON.parse(String(init.body)).variants[0]).not.toHaveProperty('sku');
   });
+
+  it('previews an automatic SKU and retries the same POST without uploading media again', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ skus: ['HJ-AAAAAAAAAAAA'] }), { status: 201 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'media-id' }), { status: 201 }))
+      .mockRejectedValueOnce(new TypeError('response lost'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'replayed-product' }), { status: 201 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductForm data={data} mode="create" />);
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'auto-ring' } });
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '4500000' } });
+    selectProductKind('JEWELRY');
+    fireEvent.click(screen.getByRole('button', { name: 'پیش‌نمایش SKUهای خودکار' }));
+    expect(await screen.findByText('HJ-AAAAAAAAAAAA')).toBeVisible();
+    expect(screen.getByLabelText(/SKU تنوع ۱/)).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('انتخاب تصاویر محصول از دستگاه'), {
+      target: { files: [new File(['front'], 'front.webp', { type: 'image/webp' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
+    const retry = await screen.findByRole('button', { name: 'پیگیری همان ثبت' });
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'نام ویرایش‌شده' } });
+    fireEvent.click(retry);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/variants/replayed-product'));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/catalog/variant-sku-suggestions',
+      '/api/catalog/media',
+      '/api/catalog/products',
+      '/api/catalog/products',
+    ]);
+    const first = fetchMock.mock.calls[2]![1].body;
+    expect(fetchMock.mock.calls[3]![1].body).toBe(first);
+    expect(JSON.parse(first)).toMatchObject({
+      name: 'انگشتر نقره',
+      idempotencyKey: expect.any(String),
+      variants: [{ skuSuggestion: 'HJ-AAAAAAAAAAAA' }],
+      media: [{ mediaId: 'media-id' }],
+    });
+  }, 10000);
 
   it('uploads selected product images and includes them when creating the product', async () => {
     const fetchMock = vi

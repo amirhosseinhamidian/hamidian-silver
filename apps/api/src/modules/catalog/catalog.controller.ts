@@ -43,7 +43,12 @@ import { AdminCatalogMediaDto } from './dto/admin-catalog-media.dto';
 import { CreateBrandDto } from './dto/create-brand.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateCountryDto } from './dto/create-country.dto';
-import { CreateProductDto, CreateProductVariantDto } from './dto/create-product.dto';
+import {
+  CatalogSkuSuggestionsDto,
+  CatalogSkuSuggestionsResultDto,
+  CreateProductDto,
+  CreateProductVariantDto,
+} from './dto/create-product.dto';
 import { CategoryMergeResultDto, MergeCategoryDto } from './dto/merge-category.dto';
 import { CreateSizeDto } from './dto/create-size.dto';
 import { CreateSizeGroupDto } from './dto/create-size-group.dto';
@@ -575,6 +580,13 @@ export class CatalogController {
     return this.catalogVariantsService.updateSize(sizeId, dto);
   }
 
+  @Post('variant-sku-suggestions')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiCreatedResponse({ type: CatalogSkuSuggestionsResultDto })
+  suggestVariantSkus(@Body() dto: CatalogSkuSuggestionsDto) {
+    return this.catalogVariantsService.suggestVariantSkus(dto.count);
+  }
+
   @Post('products')
   @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
   createProduct(
@@ -645,8 +657,9 @@ export class CatalogController {
   createProductVariant(
     @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
     @Body() dto: CreateProductVariantDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return this.catalogVariantsService.createVariant(productId, dto);
+    return this.catalogVariantsService.createVariant(productId, dto, principal.userId);
   }
 
   @Patch('products/:productId/variants')

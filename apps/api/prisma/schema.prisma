@@ -1188,6 +1188,19 @@ model HomepageManufacturerCountry {
   @@map("homepage_manufacturer_countries")
 }
 
+model CatalogCreationReceipt {
+  actorId     String   @db.Uuid
+  scope       String   @db.VarChar(64)
+  key         String   @db.Uuid
+  requestHash String   @db.VarChar(64)
+  response    Json?
+  expiresAt   DateTime @db.Timestamptz(3)
+
+  @@id([actorId, scope, key])
+  @@index([expiresAt])
+  @@map("catalog_creation_receipts")
+}
+
 model ProductVariant {
   id                             String                          @id @default(uuid()) @db.Uuid
   productId                      String                          @db.Uuid

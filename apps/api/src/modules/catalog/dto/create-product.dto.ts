@@ -1,3 +1,4 @@
+import { OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -28,6 +29,7 @@ import {
   SizeMode,
   VariantInventoryMode,
 } from '../../../generated/prisma/enums';
+import { SKU_SUGGESTION_PATTERN } from '../catalog-variant-sku';
 import { PRODUCT_SEO_CANONICAL_PATH_PATTERN } from '../../seo/seo-validation';
 import { ProductTypedAttributeInputDto } from './catalog-attribute.dto';
 
@@ -42,9 +44,19 @@ export class ProductVariantComponentInputDto {
 }
 
 export class CreateProductVariantDto {
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @Length(1, 100)
-  sku!: string;
+  sku?: string;
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @Matches(SKU_SUGGESTION_PATTERN)
+  skuSuggestion?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  idempotencyKey?: string;
 
   @IsOptional()
   @IsString()
@@ -87,10 +99,57 @@ export class CreateProductVariantDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
-  @ArrayUnique((item: ProductVariantComponentInputDto) => item.componentSku.trim().toLowerCase())
+  @ArrayUnique((item: ProductVariantComponentInputDto) =>
+    typeof item?.componentSku === 'string' ? item.componentSku.trim().toLowerCase() : undefined,
+  )
   @ValidateNested({ each: true })
   @Type(() => ProductVariantComponentInputDto)
   components?: ProductVariantComponentInputDto[];
+}
+
+export class CreateProductFormComponentDto {
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  componentSku?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  componentDraftRowId?: string;
+
+  @IsInt()
+  @Min(1)
+  quantity!: number;
+}
+
+export class CreateProductFormVariantDto extends OmitType(CreateProductVariantDto, [
+  'components',
+  'idempotencyKey',
+] as const) {
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  draftRowId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => CreateProductFormComponentDto)
+  components?: CreateProductFormComponentDto[];
+}
+
+export class CatalogSkuSuggestionsDto {
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  count!: number;
+}
+
+export class CatalogSkuSuggestionsResultDto {
+  skus!: string[];
 }
 
 export class CreateProductMediaDto {
@@ -126,6 +185,10 @@ export class ProductAttributeInputDto {
 }
 
 export class CreateProductDto {
+  @IsOptional()
+  @IsUUID('4')
+  idempotencyKey?: string;
+
   @IsEnum(ProductKind, { message: 'نوع کالا را مشخص کنید.' })
   kind!: ProductKind;
 
@@ -226,8 +289,8 @@ export class CreateProductDto {
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
-  @Type(() => CreateProductVariantDto)
-  variants!: CreateProductVariantDto[];
+  @Type(() => CreateProductFormVariantDto)
+  variants!: CreateProductFormVariantDto[];
 
   @IsOptional()
   @IsArray()

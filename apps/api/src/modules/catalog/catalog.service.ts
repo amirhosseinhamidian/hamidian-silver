@@ -47,6 +47,8 @@ import {
   type GiftFinderPageRow,
 } from './gift-finder-recommendations-query';
 import { readRelatedProductPage } from './catalog-related-products';
+import { catalogCreation } from './catalog-creation';
+import { prepareProductSkus, type PreparedProduct } from './catalog-variant-sku';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
 import {
   CatalogAttributesService,
@@ -251,12 +253,22 @@ export class CatalogService {
     });
   }
 
-  async createProduct(dto: CreateProductDto, actorUserId?: string) {
-    this.validateProductShape(dto);
-    assertEligibleProductKind(dto.kind);
-    const attributes = this.normalizeProductAttributes(dto.attributes);
+  async createProduct(input: CreateProductDto, actorUserId?: string) {
+    const { idempotencyKey, ...request } = input;
+    const initial = prepareProductSkus(input, 0);
+    this.validateProductShape(initial);
+    assertEligibleProductKind(input.kind);
+    const attributes = this.normalizeProductAttributes(input.attributes);
 
-    return catalogHierarchyTransaction(this.prisma, async (transaction) => {
+    const options = {
+      actorId: actorUserId,
+      scope: 'product',
+      key: idempotencyKey,
+      input: request,
+      skus: input.variants.map(({ sku }) => sku),
+    };
+    return catalogCreation(this.prisma, options, async (transaction, attempt) => {
+      const dto = attempt === 0 ? initial : prepareProductSkus(input, attempt);
       let sourceAttributes: ProductTextAttribute[] = [];
       if (dto.supplierImportDraftId) {
         if (!actorUserId) {
@@ -2973,7 +2985,7 @@ export class CatalogService {
     }
   }
 
-  private validateProductShape(dto: CreateProductDto): void {
+  private validateProductShape(dto: PreparedProduct): void {
     if (dto.variants.length === 0) {
       throw new BadRequestException('A product must have at least one variant.');
     }
@@ -3000,6 +3012,12 @@ export class CatalogService {
       }
       if (inventoryMode === VariantInventoryMode.COMPONENTS && components.length === 0) {
         throw new BadRequestException('Composite options require at least one component.');
+      }
+      if (
+        new Set(components.map(({ componentSku }) => componentSku.toLowerCase())).size !==
+        components.length
+      ) {
+        throw new BadRequestException('یک تنوع نمی‌تواند چند بار جزء همان بسته باشد.');
       }
       for (const component of components) {
         const normalizedComponentSku = component.componentSku.trim().toLocaleLowerCase('en-US');

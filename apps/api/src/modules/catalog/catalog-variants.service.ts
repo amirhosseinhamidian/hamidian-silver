@@ -12,6 +12,8 @@ import {
   VariantInventoryMode,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { catalogCreation, isCatalogUniqueConflict } from './catalog-creation';
+import { assignCatalogSkus, generateCatalogSku } from './catalog-variant-sku';
 import {
   BulkUpdateProductVariantsDto,
   type BulkUpdateProductVariantsResultDto,
@@ -173,12 +175,28 @@ export class CatalogVariantsService {
     }
   }
 
-  async createVariant(productId: string, dto: CreateProductVariantDto) {
-    const sku = dto.sku.trim();
-    if (!sku) throw new BadRequestException('SKU cannot be empty.');
+  suggestVariantSkus(count: number) {
+    return {
+      skus: assignCatalogSkus(
+        Array.from({ length: count }, () => ({})),
+        0,
+      ),
+    };
+  }
 
+  async createVariant(productId: string, dto: CreateProductVariantDto, actorUserId?: string) {
+    const [initialSku] = assignCatalogSkus([dto], 0);
+    const { idempotencyKey, ...request } = dto;
     try {
-      return await this.prisma.$transaction(async (transaction) => {
+      const options = {
+        actorId: actorUserId,
+        scope: `variant:${productId.toLowerCase()}`,
+        key: idempotencyKey,
+        input: request,
+        skus: [dto.sku],
+      };
+      return await catalogCreation(this.prisma, options, async (transaction, attempt) => {
+        const sku = attempt === 0 ? initialSku : (dto.sku?.trim() ?? generateCatalogSku());
         const product = await transaction.product.findFirst({
           where: { id: productId, deletedAt: null },
           select: {
@@ -538,6 +556,9 @@ export class CatalogVariantsService {
         });
       });
     } catch (error) {
+      if (dto.sku !== undefined && isCatalogUniqueConflict(error, 'sku')) {
+        throw new ConflictException(`SKU «${dto.sku.trim()}» قبلاً ثبت شده است.`);
+      }
       this.throwVariantConflict(error);
     }
   }

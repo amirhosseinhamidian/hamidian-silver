@@ -916,6 +916,22 @@ export interface paths {
         patch: operations["CatalogController_updateSize_v1"];
         trace?: never;
     };
+    "/api/v1/catalog/variant-sku-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_suggestVariantSkus_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products": {
         parameters: {
             query?: never;
@@ -7052,12 +7068,20 @@ export interface components {
             sortOrder?: number;
             isActive?: boolean;
         };
-        ProductVariantComponentInputDto: {
-            componentSku: string;
+        CatalogSkuSuggestionsDto: {
+            count: number;
+        };
+        CatalogSkuSuggestionsResultDto: {
+            skus: string[];
+        };
+        CreateProductFormComponentDto: {
+            componentSku?: string;
+            componentDraftRowId?: string;
             quantity: number;
         };
-        CreateProductVariantDto: {
-            sku: string;
+        CreateProductFormVariantDto: {
+            sku?: string;
+            skuSuggestion?: string;
             name?: string;
             /** Format: uuid */
             sizeId?: string;
@@ -7068,7 +7092,8 @@ export interface components {
             isActive?: boolean;
             /** @enum {string} */
             inventoryMode?: "OWN" | "COMPONENTS";
-            components?: components["schemas"]["ProductVariantComponentInputDto"][];
+            draftRowId?: string;
+            components?: components["schemas"]["CreateProductFormComponentDto"][];
         };
         CreateProductMediaDto: {
             /** Format: uuid */
@@ -7091,6 +7116,8 @@ export interface components {
             clear?: boolean;
         };
         CreateProductDto: {
+            /** Format: uuid */
+            idempotencyKey?: string;
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** Format: uuid */
@@ -7123,13 +7150,34 @@ export interface components {
             categoryIds?: string[];
             /** Format: uuid */
             primaryCategoryId?: string;
-            variants: components["schemas"]["CreateProductVariantDto"][];
+            variants: components["schemas"]["CreateProductFormVariantDto"][];
             media?: components["schemas"]["CreateProductMediaDto"][];
             attributes?: components["schemas"]["ProductAttributeInputDto"][];
             typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
         };
         UpdateProductRelationsDto: {
             relatedProductIds: string[];
+        };
+        ProductVariantComponentInputDto: {
+            componentSku: string;
+            quantity: number;
+        };
+        CreateProductVariantDto: {
+            sku?: string;
+            skuSuggestion?: string;
+            /** Format: uuid */
+            idempotencyKey?: string;
+            name?: string;
+            /** Format: uuid */
+            sizeId?: string;
+            weightGrams?: number;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            isActive?: boolean;
+            /** @enum {string} */
+            inventoryMode?: "OWN" | "COMPONENTS";
+            components?: components["schemas"]["ProductVariantComponentInputDto"][];
         };
         BulkProductVariantRowDto: {
             /** Format: uuid */
@@ -13154,6 +13202,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    CatalogController_suggestVariantSkus_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogSkuSuggestionsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSkuSuggestionsResultDto"];
                 };
             };
         };

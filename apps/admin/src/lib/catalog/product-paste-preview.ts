@@ -550,7 +550,7 @@ function previewVariants(
       continue;
     }
     if (!proposed.sku && !current?.sku)
-      warning(plan.rows, groupRow, 'SKU را پیش از ذخیره در فرم تکمیل کنید.', false);
+      warning(plan.rows, groupRow, 'SKU خالی هنگام ثبت توسط سرور تخصیص داده می‌شود.', false);
     const changes: Partial<VariantFields> = {};
     for (const [key, row] of rowsByKey) {
       const value = proposed[key]!;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type ChangeEvent, type FormEvent, useId, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useId, useRef, useState } from 'react';
 
 import {
   createSeoEditorValue,
@@ -27,6 +27,11 @@ import { Input, Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Select } from '@/components/ui/select';
+import {
+  catalogCreationBody,
+  loadSkuSuggestions,
+  needsCatalogCreationRetry,
+} from '@/lib/catalog/catalog-creation-request';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
 import {
   attributeValueFromText,
@@ -124,7 +129,7 @@ function createVariant(
 ): EditableProductVariant {
   return {
     id: id ?? globalThis.crypto?.randomUUID?.() ?? `variant-${Date.now()}-${Math.random()}`,
-    sku: importDraft?.sourceSku ?? '',
+    sku: '',
     name: '',
     sizeId: 'none',
     weightGrams: importDraft?.weightGrams === null ? '' : String(importDraft?.weightGrams ?? ''),
@@ -518,6 +523,12 @@ export function ProductForm({
       url,
     })),
   );
+  const [skuSuggestions, setSkuSuggestions] = useState<Record<string, string>>({});
+  const [suggestingSku, setSuggestingSku] = useState(false);
+  const [skuPreviewError, setSkuPreviewError] = useState('');
+  const createAttempt = useRef<{ body: string; relatedProductIds: readonly string[] } | null>(null);
+  const saveInProgress = useRef(false);
+  const [retryCreation, setRetryCreation] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -650,8 +661,88 @@ export function ProductForm({
     }
   }
 
+  async function previewAutomaticSkus() {
+    if (suggestingSku) return;
+    const rows = variants.filter((variant) => !variant.sku.trim()).slice(0, 100);
+    if (!rows.length) return;
+    setSuggestingSku(true);
+    setSkuPreviewError('');
+    try {
+      const codes = await loadSkuSuggestions(rows.length);
+      setSkuSuggestions((current) => ({
+        ...current,
+        ...Object.fromEntries(rows.map(({ id }, index) => [id, codes[index]])),
+      }));
+    } catch (caught) {
+      setSkuPreviewError(caught instanceof Error ? caught.message : 'پیش‌نمایش SKU دریافت نشد.');
+    } finally {
+      setSuggestingSku(false);
+    }
+  }
+
+  async function persistProduct(body: string, relatedIds: readonly string[]) {
+    const endpoint =
+      mode === 'create' ? '/api/catalog/products' : `/api/catalog/products/${product?.id}`;
+    const response = await fetch(endpoint, {
+      method: mode === 'create' ? 'POST' : 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    const data = (await response.json().catch(() => null)) as { id?: unknown } | null;
+    if (!response.ok) {
+      const message = apiError(data);
+      if (mode === 'create' && !needsCatalogCreationRetry(response.status))
+        createAttempt.current = null;
+      const duplicate = variants.find(
+        ({ sku }) => message === `SKU «${sku.trim()}» قبلاً ثبت شده است.`,
+      );
+      if (duplicate) setVariantErrors({ [duplicate.id]: { sku: message } });
+      throw new Error(message);
+    }
+    const createdProductId = mode === 'create' && typeof data?.id === 'string' ? data.id : null;
+    if (mode === 'create' && !createdProductId) {
+      throw new Error('شناسهٔ محصول از پاسخ ثبت دریافت نشد.');
+    }
+    const savedProductId = createdProductId ?? product?.id;
+    if (savedProductId && (mode === 'edit' || relatedIds.length > 0)) {
+      const relationResponse = await fetch(`/api/catalog/products/${savedProductId}/relations`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ relatedProductIds: relatedIds }),
+      });
+      if (!relationResponse.ok)
+        throw new Error(apiError(await relationResponse.json().catch(() => null)));
+    }
+    createAttempt.current = null;
+    setRetryCreation(false);
+    router.push(createdProductId ? `/variants/${createdProductId}` : '/products');
+    router.refresh();
+  }
+
+  async function retryProductCreation() {
+    const attempt = createAttempt.current;
+    if (!attempt || saveInProgress.current) return;
+    saveInProgress.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      await persistProduct(attempt.body, attempt.relatedProductIds);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : apiError(null));
+      setRetryCreation(Boolean(createAttempt.current));
+    } finally {
+      saveInProgress.current = false;
+      setPending(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saveInProgress.current) return;
+    if (mode === 'create' && createAttempt.current) {
+      setError('ابتدا نتیجهٔ درخواست قبلی را با «پیگیری همان ثبت» مشخص کنید.');
+      return;
+    }
     if (categoryChange || sizeChange || removedVariant) {
       setError('ابتدا تغییر در انتظار بازبینی را تأیید یا لغو کنید.');
       return;
@@ -882,8 +973,7 @@ export function ProductForm({
         const { values, errors: numericErrors } = parseVariantNumbers(variant);
         const row: DraftVariantErrors = { ...numericErrors };
         const sku = variant.sku.trim();
-        if (!sku) row.sku = 'SKU الزامی است.';
-        else if ((skuCounts.get(sku.toLowerCase()) ?? 0) > 1) row.sku = 'SKU تکراری است.';
+        if (sku && (skuCounts.get(sku.toLowerCase()) ?? 0) > 1) row.sku = 'SKU تکراری است.';
         if (sizeMode === 'SIZED') {
           if (!activeSizeIds.has(variant.sizeId)) row.size = 'سایزی فعال از گروه فعلی انتخاب کنید.';
           else if ((sizeCounts.get(variant.sizeId) ?? 0) > 1)
@@ -951,7 +1041,12 @@ export function ProductForm({
       if (importDraft) payload.supplierImportDraftId = importDraft.id;
       payload.sizeMode = sizeMode;
       payload.variants = normalizedVariants.map((variant) => ({
-        sku: variant.sku,
+        ...(variant.sku
+          ? { sku: variant.sku }
+          : skuSuggestions[variant.id]
+            ? { skuSuggestion: skuSuggestions[variant.id] }
+            : {}),
+        ...(purchaseMode === 'COMPOSITE' ? { draftRowId: variant.id } : {}),
         ...(variant.name ? { name: variant.name } : {}),
         ...(variant.weightGrams !== undefined ? { weightGrams: variant.weightGrams } : {}),
         ...(variant.lengthMm !== undefined ? { lengthMm: variant.lengthMm } : {}),
@@ -966,9 +1061,7 @@ export function ProductForm({
           ? {
               inventoryMode: variant.inventoryMode,
               components: variant.components.map((component) => ({
-                componentSku:
-                  normalizedVariants.find((candidate) => candidate.id === component.variantId)
-                    ?.sku ?? '',
+                componentDraftRowId: component.variantId,
                 quantity: component.quantity,
               })),
             }
@@ -987,6 +1080,7 @@ export function ProductForm({
       if (payload.description === null) delete payload.description;
     }
 
+    saveInProgress.current = true;
     setPending(true);
     setError(null);
     try {
@@ -999,38 +1093,14 @@ export function ProductForm({
         payload.media = await uploadProductImages([...importedImages, ...productImages], name);
       }
 
-      const endpoint =
-        mode === 'create' ? '/api/catalog/products' : `/api/catalog/products/${product?.id}`;
-      const response = await fetch(endpoint, {
-        method: mode === 'create' ? 'POST' : 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const responsePayload = (await response.json().catch(() => null)) as unknown;
-      if (!response.ok) throw new Error(apiError(responsePayload));
-      const createdProductId =
-        mode === 'create' &&
-        typeof responsePayload === 'object' &&
-        responsePayload !== null &&
-        typeof (responsePayload as { id?: unknown }).id === 'string'
-          ? (responsePayload as { id: string }).id
-          : null;
-      const savedProductId = createdProductId ?? product?.id;
-      if (savedProductId && (mode === 'edit' || relatedProductIds.length > 0)) {
-        const relationResponse = await fetch(`/api/catalog/products/${savedProductId}/relations`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ relatedProductIds }),
-        });
-        if (!relationResponse.ok) {
-          throw new Error(apiError(await relationResponse.json().catch(() => null)));
-        }
-      }
-      router.push(createdProductId ? `/variants/${createdProductId}` : '/products');
-      router.refresh();
+      const body = mode === 'create' ? catalogCreationBody(payload) : JSON.stringify(payload);
+      if (mode === 'create') createAttempt.current = { body, relatedProductIds };
+      await persistProduct(body, relatedProductIds);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : apiError(null));
+      setRetryCreation(Boolean(createAttempt.current));
     } finally {
+      saveInProgress.current = false;
       setPending(false);
     }
   }
@@ -1043,10 +1113,30 @@ export function ProductForm({
         </Alert>
       ) : null}
 
+      {retryCreation ? (
+        <Alert tone="warning" title="نتیجهٔ ثبت قبلی نیاز به بررسی دارد">
+          <p>با پیگیری، همان اطلاعات و فایل‌های درخواست قبلی دوباره ارسال می‌شوند.</p>
+          <Button
+            type="button"
+            className="mt-2"
+            size="sm"
+            loading={pending}
+            onClick={() => void retryProductCreation()}
+          >
+            پیگیری همان ثبت
+          </Button>
+        </Alert>
+      ) : null}
+
       {importDraft ? (
         <Alert tone="info" title="ساخت محصول از پیش‌نویس تأمین‌کننده">
           عنوان، توضیحات، ویژگی‌ها، وزن و تصاویر دریافت‌شده به این فرم منتقل شده‌اند. قیمت تک‌فروشی
           تأمین‌کننده فقط مرجع است و قیمت فروش باید توسط شما ثبت شود.
+          {importDraft.sourceSku ? (
+            <p className="mt-2">
+              شناسهٔ SKU تأمین‌کننده <bdi dir="ltr">{importDraft.sourceSku}</bdi>
+            </p>
+          ) : null}
           <a
             href={importDraft.sourceUrl}
             target="_blank"
@@ -1824,10 +1914,27 @@ export function ProductForm({
             ) : null}
           </div>
 
-          <Alert tone="info" className="mt-4">
-            «نام تنوع» عنوان قابل‌فهم برای مدیر و مشتری است؛ مثل «سایز ۵۲» یا «مدل طلایی». SKU شناسه
-            یکتای انبار و سفارش است و برای هر ردیف باید متفاوت باشد.
-          </Alert>
+          <div className="mt-4 space-y-2">
+            <p className="text-sm text-[var(--admin-color-muted)]">
+              SKU خالی هنگام ثبت به‌صورت خودکار تخصیص داده می‌شود. در صورت نیاز می‌توانید SKU را
+              دستی وارد کنید.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              loading={suggestingSku}
+              disabled={pending || variants.every(({ sku }) => sku.trim())}
+              onClick={() => void previewAutomaticSkus()}
+            >
+              پیش‌نمایش SKUهای خودکار
+            </Button>
+            {skuPreviewError ? (
+              <p role="status" className="text-sm">
+                {skuPreviewError}
+              </p>
+            ) : null}
+          </div>
 
           {sizeMode === 'SIZED' && !data.sizes.some((size) => size.active) ? (
             <Alert tone="warning" className="mt-4">
@@ -2017,17 +2124,25 @@ export function ProductForm({
                       id={`product-variant-${variant.id}-sku`}
                       error={rowError?.sku}
                       label={`SKU تنوع ${number}`}
-                      required
+                      hint={
+                        skuSuggestions[variant.id] ? (
+                          <>
+                            پیشنهاد <bdi dir="ltr">{skuSuggestions[variant.id]}</bdi> · تخصیص نهایی
+                            هنگام ثبت
+                          </>
+                        ) : (
+                          'خالی برای تولید خودکار'
+                        )
+                      }
                     >
                       {(props) => (
                         <Input
                           {...props}
                           value={variant.sku}
-                          placeholder="مثلاً RING-052"
+                          placeholder={skuSuggestions[variant.id] ?? 'تولید خودکار'}
                           dir="ltr"
                           maxLength={100}
                           disabled={pending}
-                          required
                           onChange={(event) => updateVariant({ sku: event.target.value })}
                         />
                       )}
@@ -2185,7 +2300,11 @@ export function ProductForm({
                                   label={
                                     candidate.name.trim() || candidate.sku.trim() || 'تنوع بدون نام'
                                   }
-                                  description={candidate.sku.trim() || 'ابتدا SKU را وارد کنید'}
+                                  description={
+                                    candidate.sku.trim() ||
+                                    skuSuggestions[candidate.id] ||
+                                    'SKU خودکار هنگام ثبت'
+                                  }
                                   checked={Boolean(component)}
                                   disabled={pending}
                                   onChange={(event) =>

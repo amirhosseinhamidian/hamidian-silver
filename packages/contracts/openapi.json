@@ -3165,6 +3165,37 @@
         ]
       }
     },
+    "/api/v1/catalog/variant-sku-suggestions": {
+      "post": {
+        "operationId": "CatalogController_suggestVariantSkus_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSkuSuggestionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSkuSuggestionsResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/products": {
       "post": {
         "operationId": "CatalogController_createProduct_v1",
@@ -21569,10 +21600,42 @@
           }
         }
       },
-      "ProductVariantComponentInputDto": {
+      "CatalogSkuSuggestionsDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "count"
+        ]
+      },
+      "CatalogSkuSuggestionsResultDto": {
+        "type": "object",
+        "properties": {
+          "skus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "skus"
+        ]
+      },
+      "CreateProductFormComponentDto": {
         "type": "object",
         "properties": {
           "componentSku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "componentDraftRowId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
@@ -21583,17 +21646,19 @@
           }
         },
         "required": [
-          "componentSku",
           "quantity"
         ]
       },
-      "CreateProductVariantDto": {
+      "CreateProductFormVariantDto": {
         "type": "object",
         "properties": {
           "sku": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "skuSuggestion": {
+            "type": "string"
           },
           "name": {
             "type": "string",
@@ -21631,18 +21696,19 @@
             ],
             "type": "string"
           },
+          "draftRowId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
           "components": {
-            "uniqueItems": true,
             "maxItems": 20,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProductVariantComponentInputDto"
+              "$ref": "#/components/schemas/CreateProductFormComponentDto"
             }
           }
-        },
-        "required": [
-          "sku"
-        ]
+        }
       },
       "CreateProductMediaDto": {
         "type": "object",
@@ -21729,6 +21795,10 @@
       "CreateProductDto": {
         "type": "object",
         "properties": {
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -21853,7 +21923,7 @@
             "minItems": 1,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CreateProductVariantDto"
+              "$ref": "#/components/schemas/CreateProductFormVariantDto"
             }
           },
           "media": {
@@ -21903,6 +21973,85 @@
         "required": [
           "relatedProductIds"
         ]
+      },
+      "ProductVariantComponentInputDto": {
+        "type": "object",
+        "properties": {
+          "componentSku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "componentSku",
+          "quantity"
+        ]
+      },
+      "CreateProductVariantDto": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "skuSuggestion": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "sizeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "weightGrams": {
+            "type": "number",
+            "minimum": 0
+          },
+          "lengthMm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "salePriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "inventoryMode": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "COMPONENTS"
+            ]
+          },
+          "components": {
+            "uniqueItems": true,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariantComponentInputDto"
+            }
+          }
+        }
       },
       "BulkProductVariantRowDto": {
         "type": "object",
