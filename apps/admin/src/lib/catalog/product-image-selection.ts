@@ -67,6 +67,9 @@ export function productImageError(payload: unknown): string {
         'Only JPEG, PNG, WebP, and AVIF images are supported.': 'فرمت تصویر معتبر نیست.',
         'Product image was not found.': 'این تصویر دیگر به محصول متصل نیست. صفحه را تازه کنید.',
         'A product can have at most 12 images.': 'ظرفیت گالری تکمیل است.',
+        'Prepared image was cancelled, expired, or already attached.':
+          'مهلت تصویر موقت تمام شده یا تصویر لغو یا پیوست شده است.',
+        'Prepared image was not found for this form.': 'تصویر موقت برای این فرم پیدا نشد.',
       };
       return translations[message] ?? message;
     }
@@ -74,40 +77,6 @@ export function productImageError(payload: unknown): string {
   return 'عملیات تصویر انجام نشد. دوباره تلاش کنید.';
 }
 
-export async function uploadCatalogImage(
-  path: string,
-  file: File,
-  altText?: string,
-): Promise<unknown> {
-  const body = new FormData();
-  body.set('file', file);
-  if (altText) body.set('altText', altText);
-  const response = await fetch(path, { method: 'POST', body });
-  const result = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(productImageError(result));
-  return result;
-}
-
 export function supplierProductImagePath(draftId: string, index: number) {
   return `/api/supplier-imports/drafts/${encodeURIComponent(draftId)}/images/${index}/download`;
-}
-
-export async function draftProductImageFile(image: DraftProductImage): Promise<File> {
-  if (image.kind === 'local') return image.file;
-  const response = await fetch(supplierProductImagePath(image.draftId, image.index));
-  if (!response.ok) throw new Error(productImageError(await response.json().catch(() => null)));
-  const blob = await response.blob();
-  const types = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'image/avif': 'avif',
-  };
-  const extension = types[blob.type as keyof typeof types] ?? 'image';
-  const file = new File([blob], `supplier-image-${image.index + 1}.${extension}`, {
-    type: blob.type,
-  });
-  const invalid = selectProductImageFiles([file], 1).rejected[0];
-  if (invalid) throw new Error(invalid.error);
-  return file;
 }

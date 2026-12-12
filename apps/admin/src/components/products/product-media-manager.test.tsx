@@ -44,6 +44,13 @@ function jsonResponse(body: unknown = { success: true }): Response {
   });
 }
 
+function stageResponse(path: string) {
+  return jsonResponse({
+    id: path.split('?')[0]!.split('/').at(-1),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+}
+
 describe('ProductMediaManager', () => {
   it('opens gallery details and can select the primary image', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
@@ -98,7 +105,10 @@ describe('ProductMediaManager', () => {
   });
 
   it('uploads selected local files through the same-origin admin BFF', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(media[0]));
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(stageResponse)
+      .mockResolvedValueOnce(jsonResponse([media[0]]));
     vi.stubGlobal('fetch', fetchMock);
     render(<ProductMediaManager productId="product-1" productName="انگشتر نقره" media={[]} />);
 
@@ -107,15 +117,16 @@ describe('ProductMediaManager', () => {
     fireEvent.change(input, { target: { files: [file] } });
     fireEvent.click(screen.getByRole('button', { name: /بارگذاری ۱ تصویر/ }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(path).toBe('/api/catalog/products/product-1/media');
+    expect(path).toMatch(/^\/api\/catalog\/image-uploads\/.+\?productId=product-1$/u);
     expect(init.method).toBe('POST');
     expect(init.body).toBeInstanceOf(FormData);
-    expect(router.refresh).toHaveBeenCalled();
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/catalog/products/product-1/media/uploads');
   });
 
-  it('keeps only the unsuccessful photo queued and supports replacement when the gallery is full', async () => {
+  it('keeps prepared photos in order while retrying a failed file and replaces at capacity', async () => {
     const saved = Array.from({ length: 10 }, (_, index) => ({
       ...media[1],
       id: `saved-${index}`,
@@ -127,10 +138,12 @@ describe('ProductMediaManager', () => {
     const replacement = { ...saved[0]!, id: 'replacement', originalName: 'replacement.png' };
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse(added))
+      .mockImplementationOnce(stageResponse)
       .mockResolvedValueOnce(Response.json({ message: 'خطای تصویر آزمایشی' }, { status: 400 }))
-      .mockResolvedValueOnce(jsonResponse(another))
-      .mockResolvedValueOnce(jsonResponse(replacement));
+      .mockImplementationOnce(stageResponse)
+      .mockResolvedValueOnce(jsonResponse([...saved, added, another]))
+      .mockImplementationOnce(stageResponse)
+      .mockResolvedValueOnce(jsonResponse([replacement, ...saved.slice(1), added, another]));
     vi.stubGlobal('fetch', fetchMock);
     render(<ProductMediaManager productId="product-1" productName="انگشتر" media={saved} />);
 
@@ -141,21 +154,55 @@ describe('ProductMediaManager', () => {
     fireEvent.change(picker, { target: { files: [two] } });
     fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۲ تصویر' }));
     expect(await screen.findByText('خطای تصویر آزمایشی')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۱ تصویر' }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'جزئیات و ویرایش two.png' })).toBeVisible(),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۲ تصویر' }));
+    await waitFor(() => expect(screen.getByLabelText('جایگزینی saved-0.webp')).toBeEnabled());
     expect((fetchMock.mock.calls[2]![1].body as FormData).get('file')).toMatchObject({
       name: 'two.png',
     });
     expect(picker).toBeDisabled();
+    const first = fetchMock.mock.calls[0]![0].split('?')[0].split('/').at(-1);
+    const second = fetchMock.mock.calls[1]![0].split('?')[0].split('/').at(-1);
+    expect(fetchMock.mock.calls[2]![0]).toBe(fetchMock.mock.calls[1]![0]);
+    expect(JSON.parse(fetchMock.mock.calls[3]![1].body).images).toMatchObject([
+      { id: first },
+      { id: second },
+    ]);
 
     fireEvent.change(screen.getByLabelText('جایگزینی saved-0.webp'), {
       target: { files: [new File(['new'], 'replacement.png', { type: 'image/png' })] },
     });
     fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۱ تصویر' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
-    expect(fetchMock.mock.calls[3]![0]).toBe('/api/catalog/products/product-1/media/saved-0');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+    expect(JSON.parse(fetchMock.mock.calls[5]![1].body).images[0]).toMatchObject({
+      replaceMediaId: 'saved-0',
+    });
     expect(await screen.findByText('۱۲ از ۱۲ تصویر')).toBeVisible();
+  });
+
+  it('stops a pending file without attaching it and can discard the temporary upload', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        (_path: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            );
+          }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ cancelled: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ProductMediaManager productId="product-1" productName="انگشتر" media={[]} />);
+    fireEvent.change(screen.getByLabelText('انتخاب تصاویر محصول از دستگاه'), {
+      target: { files: [new File(['image'], 'ring.png', { type: 'image/png' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'بارگذاری ۱ تصویر' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'توقف بارگذاری ring.png' }));
+    await screen.findByText('بارگذاری متوقف شد.');
+    fireEvent.click(screen.getByRole('button', { name: 'حذف ring.png' }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, options] = fetchMock.mock.calls[1]!;
+    expect(url).toBe(fetchMock.mock.calls[0]![0].split('?')[0]);
+    expect(options.method).toBe('DELETE');
   });
 });

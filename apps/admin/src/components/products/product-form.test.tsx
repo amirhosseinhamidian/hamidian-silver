@@ -13,6 +13,16 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 afterEach(() => vi.unstubAllGlobals());
 
+function stagedImageResponse(path: string) {
+  return Response.json(
+    {
+      id: path.split('/').at(-1),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    },
+    { status: 201 },
+  );
+}
+
 const data: ProductFormData = {
   product: null,
   brands: [],
@@ -417,18 +427,7 @@ describe('ProductForm', () => {
   it('prefills a supplier draft and links it when creating the catalog product', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(
-        new Response(new Uint8Array([0xff, 0xd8, 0xff]), {
-          status: 200,
-          headers: { 'Content-Type': 'image/jpeg' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: '10000000-0000-4000-8000-000000000022' }), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
+      .mockImplementationOnce(stagedImageResponse)
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ id: 'product-1' }), {
           status: 201,
@@ -451,17 +450,19 @@ describe('ProductForm', () => {
     selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
-    expect(fetchMock.mock.calls[0]?.[0]).toContain(`/drafts/${importDraft.id}/images/0/download`);
-    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/catalog/media');
-    const [, init] = fetchMock.mock.calls[2] as [string, RequestInit];
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [stagePath, supplier] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(stagePath).toMatch(/^\/api\/catalog\/image-uploads\//u);
+    expect(JSON.parse(String(supplier.body))).toEqual({ draftId: importDraft.id, index: 0 });
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({
       supplierImportDraftId: importDraft.id,
       kind: 'JEWELRY',
       name: importDraft.title,
       salePriceToman: 30_000_000,
       attributes: [{ key: 'نوع آبکاری', value: 'رودیوم', sortOrder: 1 }],
-      media: [{ mediaId: '10000000-0000-4000-8000-000000000022', isPrimary: true }],
+      mediaSessionId: stagePath.split('/').at(-2),
+      media: [{ mediaId: stagePath.split('/').at(-1), staged: true, isPrimary: true }],
     });
     expect(JSON.parse(String(init.body)).variants[0]).not.toHaveProperty('sku');
   });
@@ -472,7 +473,7 @@ describe('ProductForm', () => {
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ skus: ['HJ-AAAAAAAAAAAA'] }), { status: 201 }),
       )
-      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'media-id' }), { status: 201 }))
+      .mockImplementationOnce(stagedImageResponse)
       .mockRejectedValueOnce(new TypeError('response lost'))
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ id: 'replayed-product' }), { status: 201 }),
@@ -496,7 +497,7 @@ describe('ProductForm', () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith('/variants/replayed-product'));
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/catalog/variant-sku-suggestions',
-      '/api/catalog/media',
+      expect.stringMatching(/^\/api\/catalog\/image-uploads\//u),
       '/api/catalog/products',
       '/api/catalog/products',
     ]);
@@ -506,28 +507,18 @@ describe('ProductForm', () => {
       name: 'انگشتر نقره',
       idempotencyKey: expect.any(String),
       variants: [{ skuSuggestion: 'HJ-AAAAAAAAAAAA' }],
-      media: [{ mediaId: 'media-id' }],
+      media: [{ mediaId: fetchMock.mock.calls[1]![0].split('/').at(-1), staged: true }],
     });
   }, 10000);
 
   it('retains the selection and reuses a completed upload when another image fails', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: '10000000-0000-4000-8000-000000000010' }), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
+      .mockImplementationOnce(stagedImageResponse)
       .mockResolvedValueOnce(
         Response.json({ message: 'خطای بارگذاری تصویر کناری' }, { status: 400 }),
       )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: '10000000-0000-4000-8000-000000000011' }), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
+      .mockImplementationOnce(stagedImageResponse)
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ id: 'product-1' }), {
           status: 201,
@@ -562,11 +553,15 @@ describe('ProductForm', () => {
     expect(await screen.findByText('خطای بارگذاری تصویر کناری')).toBeVisible();
     expect(screen.getByText('۲ از ۱۲ تصویر')).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره برای side.png' }));
+    await waitFor(() => expect(screen.getAllByText('آمادهٔ ذخیره')).toHaveLength(2));
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/catalog/media');
-    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/catalog/media');
-    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/catalog/media');
+    const firstPath = fetchMock.mock.calls[0]![0] as string;
+    const secondPath = fetchMock.mock.calls[1]![0] as string;
+    expect(firstPath).toMatch(/^\/api\/catalog\/image-uploads\//u);
+    expect(secondPath).not.toBe(firstPath);
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(secondPath);
     expect((fetchMock.mock.calls[2]![1].body as FormData).get('file')).toMatchObject({
       name: 'side.png',
     });
@@ -575,13 +570,13 @@ describe('ProductForm', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({
       media: [
         {
-          mediaId: '10000000-0000-4000-8000-000000000010',
+          mediaId: firstPath.split('/').at(-1),
           sortOrder: 0,
           isPrimary: true,
           altText: 'نمای روبه‌روی انگشتر',
         },
         {
-          mediaId: '10000000-0000-4000-8000-000000000011',
+          mediaId: secondPath.split('/').at(-1),
           sortOrder: 1,
           isPrimary: false,
           altText: 'انگشتر نقرهٔ تازه',

@@ -5588,6 +5588,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductImageUploadsController_uploadLocal_v1"];
+        delete: operations["ProductImageUploadsController_cancel_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}/supplier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductImageUploadsController_uploadSupplier_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{productId}/media-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductImageUploadsController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin-users": {
         parameters: {
             query?: never;
@@ -7077,6 +7125,7 @@ export interface components {
         CreateProductMediaDto: {
             /** Format: uuid */
             mediaId: string;
+            staged?: boolean;
             sortOrder?: number;
             isPrimary?: boolean;
             altText?: string;
@@ -7128,6 +7177,8 @@ export interface components {
              */
             idempotencyKey?: string;
             media?: components["schemas"]["CreateProductMediaDto"][];
+            /** Format: uuid */
+            mediaSessionId?: string;
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** Format: uuid */
@@ -11315,6 +11366,49 @@ export interface components {
             attributes?: components["schemas"]["SupplierImportAttributeDto"][];
             /** @enum {string} */
             status?: "PENDING_REVIEW" | "REVIEWED" | "REJECTED" | "IMPORTED";
+        };
+        ProductImageUploadResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        SupplierProductImageUploadDto: {
+            /** Format: uuid */
+            draftId: string;
+            index: number;
+        };
+        CancelProductImageUploadResultDto: {
+            cancelled: boolean;
+        };
+        ProductGalleryImageUploadDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            replaceMediaId?: string;
+            altText?: string;
+        };
+        AttachProductImageUploadsDto: {
+            /** Format: uuid */
+            sessionId: string;
+            /** Format: uuid */
+            idempotencyKey: string;
+            expectedMediaIds: string[];
+            images: components["schemas"]["ProductGalleryImageUploadDto"][];
+        };
+        ProductGalleryImageResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            url: string | null;
+            mimeType: string;
+            altText: string | null;
+            isPrimary: boolean;
+            sortOrder: number;
+            sizeBytes: number;
+            originalName: string | null;
+            width: number | null;
+            height: number | null;
         };
         AdminManagedUserRoleDto: {
             /** @enum {string} */
@@ -20851,6 +20945,110 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ProductImageUploadsController_uploadLocal_v1: {
+        parameters: {
+            query?: {
+                productId?: string;
+            };
+            header?: never;
+            path: {
+                sessionId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductImageUploadResultDto"];
+                };
+            };
+        };
+    };
+    ProductImageUploadsController_cancel_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelProductImageUploadResultDto"];
+                };
+            };
+        };
+    };
+    ProductImageUploadsController_uploadSupplier_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierProductImageUploadDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductImageUploadResultDto"];
+                };
+            };
+        };
+    };
+    ProductImageUploadsController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachProductImageUploadsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductGalleryImageResultDto"][];
+                };
             };
         };
     };

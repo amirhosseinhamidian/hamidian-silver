@@ -477,6 +477,26 @@ model Media {
   @@map("media")
 }
 
+model ProductImageUpload {
+  id              String    @id @db.Uuid
+  actorId         String    @db.Uuid
+  sessionId       String    @db.Uuid
+  productId       String?   @db.Uuid
+  supplierDraftId String?   @db.Uuid
+  fingerprint     String?   @db.VarChar(64)
+  storageKey      String?   @db.VarChar(500)
+  originalName    String?   @db.VarChar(255)
+  mimeType        String?   @db.VarChar(100)
+  sizeBytes       Int?
+  cancelledAt     DateTime? @db.Timestamptz(3)
+  attachedAt      DateTime? @db.Timestamptz(3)
+  expiresAt       DateTime  @db.Timestamptz(3)
+
+  @@index([actorId, sessionId])
+  @@index([expiresAt])
+  @@map("product_image_uploads")
+}
+
 model SiteSettings {
   id                  String   @id @default("site") @db.VarChar(32)
   headerCategoryIds   String[] @default([]) @db.Uuid

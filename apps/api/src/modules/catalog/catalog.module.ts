@@ -14,6 +14,7 @@ import { CatalogService } from './catalog.service';
 import { CatalogVariantsService } from './catalog-variants.service';
 import { LocalMediaStorageService } from './local-media-storage.service';
 import { PublicMediaUrlService } from './public-media-url.service';
+import { ProductImageUploadsService } from './product-image-uploads.service';
 
 @Module({
   imports: [DatabaseModule, PromotionsModule],
@@ -28,8 +29,9 @@ import { PublicMediaUrlService } from './public-media-url.service';
     CatalogReferencesService,
     CatalogVariantsService,
     LocalMediaStorageService,
+    ProductImageUploadsService,
     PublicMediaUrlService,
   ],
-  exports: [CatalogMediaService, CatalogService, PublicMediaUrlService],
+  exports: [CatalogMediaService, CatalogService, ProductImageUploadsService, PublicMediaUrlService],
 })
 export class CatalogModule {}

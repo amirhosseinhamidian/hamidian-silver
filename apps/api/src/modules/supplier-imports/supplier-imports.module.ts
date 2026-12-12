@@ -8,5 +8,6 @@ import { SupplierImportsService } from './supplier-imports.service';
   imports: [DatabaseModule],
   controllers: [SupplierImportsController],
   providers: [SupplierImportsService, BsjSilverCrawlerAdapter],
+  exports: [SupplierImportsService],
 })
 export class SupplierImportsModule {}

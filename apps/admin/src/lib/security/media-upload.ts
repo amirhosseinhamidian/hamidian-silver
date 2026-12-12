@@ -13,10 +13,14 @@ function errorResponse(message: string, status: number): ValidatedMediaUpload {
   return { ok: false, response: Response.json({ message }, { status }) };
 }
 
-export function validateProductImageCount(body: string): Response | null {
+export function validateProductImageCount(
+  body: string,
+  field: 'media' | 'images' = 'media',
+): Response | null {
   try {
-    const data = JSON.parse(body) as { media?: unknown } | null;
-    if (Array.isArray(data?.media) && data.media.length > ADMIN_PRODUCT_IMAGE_LIMIT) {
+    const data = JSON.parse(body) as { media?: unknown; images?: unknown } | null;
+    const images = data?.[field];
+    if (Array.isArray(images) && images.length > ADMIN_PRODUCT_IMAGE_LIMIT) {
       return Response.json({ message: 'حداکثر ۱۲ تصویر برای هر محصول مجاز است.' }, { status: 400 });
     }
   } catch {
@@ -29,26 +33,50 @@ export async function validateMediaUploadRequest(
   request: Request,
   allowCampaignGif = false,
 ): Promise<ValidatedMediaUpload> {
-  const contentType = request.headers.get('content-type')?.toLowerCase() ?? '';
-  if (!contentType.startsWith('multipart/form-data;') || !contentType.includes('boundary=')) {
+  const contentType = request.headers.get('content-type') ?? '';
+  const normalizedType = contentType.toLowerCase();
+  if (!normalizedType.startsWith('multipart/form-data;') || !normalizedType.includes('boundary=')) {
     return errorResponse('A multipart media upload is required.', 415);
   }
 
   const contentLength = request.headers.get('content-length');
+  const maximumRequestBytes = ADMIN_MEDIA_UPLOAD_LIMIT_BYTES + MULTIPART_OVERHEAD_LIMIT_BYTES;
   if (contentLength) {
     const parsedLength = Number(contentLength);
     if (!Number.isSafeInteger(parsedLength) || parsedLength < 0) {
       return errorResponse('The media upload length is invalid.', 400);
     }
-    if (parsedLength > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES + MULTIPART_OVERHEAD_LIMIT_BYTES) {
+    if (parsedLength > maximumRequestBytes) {
       return errorResponse('The media upload exceeds the 10 MB limit.', 413);
     }
   }
 
   let formData: FormData;
+  let tooLarge = false;
   try {
-    formData = await request.formData();
+    if (request.body) {
+      let received = 0;
+      const bounded = request.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            received += chunk.byteLength;
+            if (received > maximumRequestBytes) {
+              tooLarge = true;
+              controller.error(new RangeError('Multipart upload exceeds its limit.'));
+            } else {
+              controller.enqueue(chunk);
+            }
+          },
+        }),
+      );
+      formData = await new Response(bounded, {
+        headers: { 'content-type': contentType },
+      }).formData();
+    } else {
+      formData = await request.formData();
+    }
   } catch {
+    if (tooLarge) return errorResponse('The media upload exceeds the 10 MB limit.', 413);
     return errorResponse('The multipart media upload is malformed.', 400);
   }
 

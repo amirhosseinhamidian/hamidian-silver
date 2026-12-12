@@ -15346,6 +15346,198 @@
         ]
       }
     },
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}": {
+      "post": {
+        "operationId": "ProductImageUploadsController_uploadLocal_v1",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImageUploadResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductImageUploadsController_cancel_v1",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelProductImageUploadResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
+        ]
+      }
+    },
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}/supplier": {
+      "post": {
+        "operationId": "ProductImageUploadsController_uploadSupplier_v1",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierProductImageUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImageUploadResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/media-uploads": {
+      "post": {
+        "operationId": "ProductImageUploadsController_attach_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachProductImageUploadsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductGalleryImageResultDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
+        ]
+      }
+    },
     "/api/v1/admin-users": {
       "get": {
         "operationId": "UserManagementController_list_v1",
@@ -21696,6 +21888,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "staged": {
+            "type": "boolean"
+          },
           "sortOrder": {
             "type": "number",
             "minimum": 0,
@@ -21894,6 +22089,10 @@
             "items": {
               "$ref": "#/components/schemas/CreateProductMediaDto"
             }
+          },
+          "mediaSessionId": {
+            "type": "string",
+            "format": "uuid"
           },
           "kind": {
             "type": "string",
@@ -39637,6 +39836,160 @@
             ]
           }
         }
+      },
+      "ProductImageUploadResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt"
+        ]
+      },
+      "SupplierProductImageUploadDto": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "index": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "draftId",
+          "index"
+        ]
+      },
+      "CancelProductImageUploadResultDto": {
+        "type": "object",
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled"
+        ]
+      },
+      "ProductGalleryImageUploadDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replaceMediaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "altText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "AttachProductImageUploadsDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedMediaIds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "images": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductGalleryImageUploadDto"
+            }
+          }
+        },
+        "required": [
+          "sessionId",
+          "idempotencyKey",
+          "expectedMediaIds",
+          "images"
+        ]
+      },
+      "ProductGalleryImageResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "format": "uri"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "altText": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "originalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "width": {
+            "type": "number",
+            "nullable": true
+          },
+          "height": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "mimeType",
+          "altText",
+          "isPrimary",
+          "sortOrder",
+          "sizeBytes",
+          "originalName",
+          "width",
+          "height"
+        ]
       },
       "AdminManagedUserRoleDto": {
         "type": "object",

@@ -90,6 +90,7 @@ import type {
 import { PublicCatalogQueryDto, PublicCatalogSort } from './dto/public-catalog-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { PublicMediaUrlService } from './public-media-url.service';
+import { ProductImageUploadsService } from './product-image-uploads.service';
 import { catalogSearchMetricTerm, normalizeCatalogSearch } from './catalog-search';
 import { publicNamedSuggestionSql, publicSearchMatchesSql } from './catalog-search-query';
 
@@ -206,6 +207,7 @@ export class CatalogService {
     private readonly publicMediaUrl: PublicMediaUrlService,
     @Optional() private readonly catalogAttributes?: CatalogAttributesService,
     @Optional() private readonly promotions?: PromotionsService,
+    @Optional() private readonly imageUploads?: ProductImageUploadsService,
   ) {}
 
   private requireCatalogAttributes(): CatalogAttributesService {
@@ -266,6 +268,9 @@ export class CatalogService {
     assertEligibleProductKind(input.kind);
     const attributes = this.normalizeProductAttributes(input.attributes);
     const publish = input.status === ProductStatus.ACTIVE;
+    if (input.media?.some(({ staged }) => staged) && (!input.mediaSessionId || !idempotencyKey)) {
+      throw new BadRequestException('برای ثبت تصاویر موقت، نشست تصویر و کلید درخواست لازم است.');
+    }
     const hasInitialStock = input.variants.some(
       ({ initialInventory }) => initialInventory?.quantity != null,
     );
@@ -441,7 +446,9 @@ export class CatalogService {
           (a, b) =>
             Number(b.isPrimary === true) - Number(a.isPrimary === true) || a.position - b.position,
         );
-      const mediaIds = productMedia.map(({ mediaId }) => mediaId);
+      const mediaIds = productMedia
+        .filter(({ staged }) => !staged)
+        .map(({ mediaId }) => mediaId.toLowerCase());
 
       if (mediaIds.length > 0) {
         const media = await transaction.media.findMany({
@@ -582,6 +589,20 @@ export class CatalogService {
       }
 
       if (productMedia.length > 0) {
+        const stagedIds = productMedia
+          .filter(({ staged }) => staged)
+          .map(({ mediaId }) => mediaId.toLowerCase());
+        if (stagedIds.length) {
+          if (!this.imageUploads || !actorUserId || !dto.mediaSessionId) {
+            throw new BadRequestException('نشست معتبر برای ثبت تصاویر الزامی است.');
+          }
+          await this.imageUploads.attach(
+            transaction,
+            stagedIds,
+            { actorId: actorUserId, sessionId: dto.mediaSessionId.toLowerCase() },
+            dto.supplierImportDraftId?.toLowerCase(),
+          );
+        }
         await transaction.productMedia.createMany({
           data: productMedia.map((item, index) => ({
             productId: product.id,

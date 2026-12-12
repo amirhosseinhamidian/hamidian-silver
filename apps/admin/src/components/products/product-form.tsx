@@ -63,15 +63,13 @@ import {
 } from '@/lib/catalog/product-attribute-preview';
 import { MAX_PRODUCT_TEXT_ATTRIBUTES } from '@/lib/catalog/product-attributes';
 import {
-  draftProductImageFile,
   localProductImage,
   moveProductImage,
   PRODUCT_IMAGE_LIMIT,
-  productImageError,
   supplierProductImagePath,
-  uploadCatalogImage,
   type DraftProductImage,
 } from '@/lib/catalog/product-image-selection';
+import { useProductImageUploads } from './use-product-image-uploads';
 import {
   previewProductPaste,
   PRODUCT_KIND_OPTIONS,
@@ -545,8 +543,10 @@ export function ProductForm({
         }))
       : [],
   );
-  const [imageErrors, setImageErrors] = useState<Record<string, string>>({});
-  const uploadedImages = useRef(new Map<string, string>());
+  const imageUploads = useProductImageUploads();
+  const uploadingImage = Object.values(imageUploads.statuses).some(
+    ({ state }) => state === 'uploading',
+  );
   const [skuSuggestions, setSkuSuggestions] = useState<Record<string, string>>({});
   const [suggestingSku, setSuggestingSku] = useState(false);
   const [skuPreviewError, setSkuPreviewError] = useState('');
@@ -742,7 +742,7 @@ export function ProductForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saveInProgress.current) return;
+    if (saveInProgress.current || uploadingImage) return;
     if (mode === 'create' && createAttempt.current) {
       setError('ابتدا نتیجهٔ درخواست قبلی را با «پیگیری همان ثبت» مشخص کنید.');
       return;
@@ -1139,29 +1139,22 @@ export function ProductForm({
     setError(null);
     try {
       if (mode === 'create' && images.length > 0) {
-        const failures: Record<string, string> = {};
         const media = [];
         for (const [index, image] of images.entries()) {
-          try {
-            const altText = image.altText?.trim() || name;
-            let mediaId = uploadedImages.current.get(image.id);
-            if (!mediaId) {
-              const file = await draftProductImageFile(image);
-              const result = await uploadCatalogImage('/api/catalog/media', file, altText);
-              const id = (result as { id?: unknown } | null)?.id;
-              if (typeof id !== 'string') throw new Error('شناسهٔ تصویر بارگذاری‌شده دریافت نشد.');
-              uploadedImages.current.set(image.id, id);
-              mediaId = id;
-            }
-            media.push({ mediaId, sortOrder: index, isPrimary: index === 0, altText });
-          } catch (caught) {
-            failures[image.id] = caught instanceof Error ? caught.message : productImageError(null);
-          }
+          const mediaId = await imageUploads.prepare(image);
+          if (mediaId)
+            media.push({
+              mediaId,
+              staged: true,
+              sortOrder: index,
+              isPrimary: index === 0,
+              altText: image.altText?.trim() || name,
+            });
         }
-        setImageErrors(failures);
         if (media.length !== images.length)
           throw new Error('خطای تصاویر مشخص‌شده در گالری را بررسی کنید.');
         payload.media = media;
+        payload.mediaSessionId = imageUploads.sessionId();
       }
 
       const body = mode === 'create' ? catalogCreationBody(payload) : JSON.stringify(payload);
@@ -1812,14 +1805,14 @@ export function ProductForm({
             ...(image.kind === 'local' ? { file: image.file } : { url: image.url }),
             primary: index === 0,
             altText: image.altText?.trim() || mainFields.name.trim() || undefined,
-            error: imageErrors[image.id],
+            upload: imageUploads.statuses[image.id],
           }))}
           onAdd={(files) => {
             const added = files.map(localProductImage);
             setImages((current) => [...current, ...added].slice(0, PRODUCT_IMAGE_LIMIT));
           }}
           onReplace={(id, file) => {
-            uploadedImages.current.delete(id);
+            imageUploads.discard(id);
             setImages((current) =>
               current.map((image) =>
                 image.id === id ? { id, kind: 'local', file, altText: image.altText } : image,
@@ -1837,8 +1830,13 @@ export function ProductForm({
           }
           onMakePrimary={(id) => setImages((current) => moveProductImage(current, id, 0))}
           onRemove={(id) => {
-            uploadedImages.current.delete(id);
+            imageUploads.discard(id);
             setImages((current) => current.filter((image) => image.id !== id));
+          }}
+          onUploadStop={imageUploads.stop}
+          onUploadRetry={(id) => {
+            const image = images.find((entry) => entry.id === id);
+            if (image) void imageUploads.prepare(image);
           }}
           actions={(_entry, index) => {
             const image = images[index];
@@ -1890,7 +1888,7 @@ export function ProductForm({
               disabled={pending || retryCreation}
               onClick={() => {
                 for (const image of images)
-                  if (image.kind === 'supplier') uploadedImages.current.delete(image.id);
+                  if (image.kind === 'supplier') imageUploads.discard(image.id);
                 setImages((current) => current.filter(({ kind }) => kind !== 'supplier'));
               }}
             >
@@ -2481,7 +2479,12 @@ export function ProductForm({
         <ButtonLink href="/products" variant="outline" className="flex-1 md:flex-none">
           انصراف
         </ButtonLink>
-        <Button type="submit" loading={pending} className="flex-1 md:flex-none">
+        <Button
+          type="submit"
+          loading={pending}
+          disabled={uploadingImage}
+          className="flex-1 md:flex-none"
+        >
           {mode === 'create' ? 'ساخت محصول' : 'ذخیره تغییرات'}
         </Button>
       </div>

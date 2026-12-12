@@ -55,6 +55,22 @@ describe('admin media upload boundary', () => {
     expect(result.response.status).toBe(413);
   });
 
+  it('limits uploaded bytes even when no content length was declared', async () => {
+    const request = new Request('https://admin.example/api/catalog/image-uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data; boundary=TestBoundary' },
+      body: new Blob([
+        '--TestBoundary\r\nContent-Disposition: form-data; name="file"; filename="ring.png"\r\nContent-Type: image/png\r\n\r\n',
+        new Uint8Array(ADMIN_MEDIA_UPLOAD_LIMIT_BYTES + 64 * 1024),
+        '\r\n--TestBoundary--\r\n',
+      ]),
+    });
+    expect(request.headers.has('content-length')).toBe(false);
+    const result = await validateMediaUploadRequest(request);
+    if (result.ok) throw new Error('Expected the oversized stream to be rejected.');
+    expect(result.response.status).toBe(413);
+  });
+
   it('rejects multiple files and unsupported media types', async () => {
     const multiple = new FormData();
     multiple.append('file', new File(['a'], 'one.png', { type: 'image/png' }));

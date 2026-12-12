@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
@@ -85,6 +85,55 @@ export class LocalMediaStorageService {
     preferredName?: string | null,
     allowCampaignGif = false,
   ): Promise<StoredCatalogImage> {
+    const detectedType = this.validateImage(file, allowCampaignGif);
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const stem = descriptiveImageStem(preferredName || file.originalname);
+    const storageKey = `catalog/${year}/${month}/${stem}-${randomUUID()}.${detectedType.extension}`;
+    const targetPath = resolve(this.rootPath, storageKey);
+
+    await mkdir(dirname(targetPath), { recursive: true });
+    await writeFile(targetPath, file.buffer, { flag: 'wx', mode: 0o640 });
+
+    return { storageKey, mimeType: detectedType.mimeType, sizeBytes: file.buffer.byteLength };
+  }
+
+  async stageProductImage(id: string, file: CatalogUploadFile): Promise<StoredCatalogImage> {
+    const detected = this.validateImage(file);
+    const stem = descriptiveImageStem(file.originalname);
+    const date = new Date().toISOString().slice(0, 7).replace('-', '/');
+    const storageKey = `catalog/${date}/${stem}-${randomUUID()}.${detected.extension}`;
+    const path = resolve(this.rootPath, this.productStageKey(id));
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, file.buffer, { mode: 0o640 });
+    return { storageKey, mimeType: detected.mimeType, sizeBytes: file.buffer.byteLength };
+  }
+
+  async publishProductImage(id: string, storageKey: string) {
+    const destination = resolve(this.rootPath, storageKey);
+    const source = resolve(this.rootPath, this.productStageKey(id));
+    await mkdir(dirname(destination), { recursive: true });
+    try {
+      await link(source, destination);
+    } catch (error) {
+      // A retry after a rolled-back database transaction can reuse the same file.
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const [staged, published] = await Promise.all([stat(source), stat(destination)]);
+      if (staged.dev !== published.dev || staged.ino !== published.ino) throw error;
+    }
+  }
+
+  deleteProductStage(id: string) {
+    return this.delete(this.productStageKey(id));
+  }
+
+  private productStageKey(id: string) {
+    // The existing public static route denies dot directories.
+    return `.product-staging/${id}`;
+  }
+
+  private validateImage(file: CatalogUploadFile, allowCampaignGif = false): DetectedImageType {
     const sizeBytes = file.buffer.byteLength;
 
     if (sizeBytes === 0) {
@@ -111,24 +160,7 @@ export class LocalMediaStorageService {
       throw new BadRequestException('Uploaded image MIME type does not match its contents.');
     }
 
-    const now = new Date();
-    const year = String(now.getUTCFullYear());
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const stem = descriptiveImageStem(preferredName || file.originalname);
-    const storageKey = `catalog/${year}/${month}/${stem}-${randomUUID()}.${detectedType.extension}`;
-    const targetPath = resolve(this.rootPath, ...storageKey.split('/'));
-
-    await mkdir(dirname(targetPath), { recursive: true });
-    await writeFile(targetPath, file.buffer, {
-      flag: 'wx',
-      mode: 0o640,
-    });
-
-    return {
-      storageKey,
-      mimeType: detectedType.mimeType,
-      sizeBytes,
-    };
+    return detectedType;
   }
 
   async delete(storageKey: string): Promise<void> {

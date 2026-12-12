@@ -908,16 +908,26 @@ export class SupplierImportsService {
     });
   }
 
-  async downloadDraftImage(draftId: string, imageIndex: number) {
+  async downloadDraftImage(draftId: string, imageIndex: number, forCatalogUpload = false) {
     const draft = await this.prisma.supplierProductImportDraft.findUnique({
       where: { id: draftId },
       select: {
         title: true,
         imageUrls: true,
+        status: true,
+        productId: true,
         supplierSource: { select: { id: true, ...supplierSourceLifecycleSelect } },
       },
     });
     if (!draft) throw new NotFoundException('Supplier product import draft was not found.');
+    if (
+      forCatalogUpload &&
+      (draft.productId ||
+        draft.status === SupplierProductImportStatus.IMPORTED ||
+        draft.status === SupplierProductImportStatus.REJECTED)
+    ) {
+      throw new NotFoundException('Supplier product import draft was not found.');
+    }
     if (!isActiveSupplierSource(draft.supplierSource)) {
       throw new NotFoundException('Active supplier source was not found.');
     }

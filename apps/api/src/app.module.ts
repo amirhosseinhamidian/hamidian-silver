@@ -9,6 +9,7 @@ import { AuthenticationGuard } from './modules/auth/authentication.guard';
 import { PermissionsGuard } from './modules/authorization/permissions.guard';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { ProductImageUploadsModule } from './modules/catalog/product-image-uploads.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { HealthModule } from './modules/health/health.module';
 import { GuideModule } from './modules/guide/guide.module';
@@ -64,6 +65,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
     SiteSettingsModule,
     SeoModule,
     SupplierImportsModule,
+    ProductImageUploadsModule,
     UserManagementModule,
     WalletModule,
   ],

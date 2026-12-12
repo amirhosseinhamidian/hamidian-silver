@@ -12,6 +12,7 @@ import {
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { ADMIN_IMAGE_TYPES } from '@/lib/security/media-upload';
 import { cn } from '@/lib/ui/cn';
+import type { ProductImageUploadStatus } from './use-product-image-uploads';
 
 export type ProductImageEntry = Readonly<{
   id: string;
@@ -23,6 +24,7 @@ export type ProductImageEntry = Readonly<{
   replacing?: boolean;
   saved?: boolean;
   error?: string;
+  upload?: ProductImageUploadStatus;
   orderGroup?: 'saved' | 'pending';
 }>;
 
@@ -81,6 +83,8 @@ function GalleryImage({
   positionActions,
   drag,
   onRemove,
+  onUploadRetry,
+  onUploadStop,
 }: Readonly<{
   entry: ProductImageEntry;
   index: number;
@@ -96,6 +100,8 @@ function GalleryImage({
     onDrop: (event: DragEvent) => void;
   }>;
   onRemove?: () => void;
+  onUploadRetry?: () => void;
+  onUploadStop?: () => void;
 }>) {
   const replaceId = useId();
   const preview = useLocalPreview(entry.file);
@@ -221,6 +227,44 @@ function GalleryImage({
             </Button>
           ) : null}
         </div>
+        {entry.upload?.state === 'uploading' ? (
+          <div className="flex flex-wrap items-center gap-1">
+            <p role="status" className="text-xs">
+              در حال بارگذاری
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={onUploadStop}
+              aria-label={`توقف بارگذاری ${entry.name}`}
+            >
+              توقف
+            </Button>
+          </div>
+        ) : null}
+        {entry.upload?.state === 'ready' ? (
+          <p role="status" className="text-xs text-[var(--admin-color-muted)]">
+            آمادهٔ ذخیره
+          </p>
+        ) : null}
+        {entry.upload?.state === 'failed' ? (
+          <div>
+            <p role="alert" className="break-words text-xs text-[var(--admin-color-danger)]">
+              {entry.upload.error}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={onUploadRetry}
+              aria-label={`تلاش دوباره برای ${entry.name}`}
+            >
+              تلاش دوباره
+            </Button>
+          </div>
+        ) : null}
         {replacementError || entry.error ? (
           <p role="alert" className="break-words text-xs text-[var(--admin-color-danger)]">
             {replacementError || entry.error}
@@ -238,6 +282,8 @@ export function ProductImageGallery({
   onMove,
   onMakePrimary,
   onRemove,
+  onUploadRetry,
+  onUploadStop,
   actions,
   details,
   children,
@@ -250,6 +296,8 @@ export function ProductImageGallery({
   onMove?: (id: string, targetId: string) => void;
   onMakePrimary?: (id: string) => void;
   onRemove?: (id: string) => void;
+  onUploadRetry?: (id: string) => void;
+  onUploadStop?: (id: string) => void;
   actions?: (entry: ProductImageEntry, index: number) => ReactNode;
   details?: (entry: ProductImageEntry) => ReactNode;
   children?: ReactNode;
@@ -360,6 +408,8 @@ export function ProductImageGallery({
                 actions={actions?.(entry, index)}
                 details={details?.(entry)}
                 onRemove={onRemove ? () => onRemove(entry.id) : undefined}
+                onUploadRetry={onUploadRetry ? () => onUploadRetry(entry.id) : undefined}
+                onUploadStop={onUploadStop ? () => onUploadStop(entry.id) : undefined}
                 positionActions={
                   onMove || onMakePrimary ? (
                     <>

@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PRODUCT_MEDIA_LIMIT } from '../../config/media-storage';
 import type { Prisma } from '../../generated/prisma/client';
@@ -12,6 +13,9 @@ import { UpdateProductMediaDto } from './dto/update-product-media.dto';
 import { type CatalogUploadFile, LocalMediaStorageService } from './local-media-storage.service';
 import { PublicMediaUrlService } from './public-media-url.service';
 import { productGalleryOrder } from './product-gallery-order';
+import { catalogCreation } from './catalog-creation';
+import type { AttachProductImageUploadsDto } from './dto/product-image-upload.dto';
+import { ProductImageUploadsService } from './product-image-uploads.service';
 
 function normalizeOptionalText(
   value: string | null | undefined,
@@ -29,7 +33,96 @@ export class CatalogMediaService {
     private readonly prisma: PrismaService,
     private readonly localMediaStorage: LocalMediaStorageService,
     private readonly publicMediaUrl: PublicMediaUrlService,
+    @Optional() private readonly imageUploads?: ProductImageUploadsService,
   ) {}
+
+  async attachProductImages(productId: string, actorId: string, dto: AttachProductImageUploadsDto) {
+    const uploads = this.imageUploads;
+    if (!uploads) throw new BadRequestException('Image upload is unavailable.');
+    const images = dto.images.map(({ id, replaceMediaId, altText }) => ({
+      id: id.toLowerCase(),
+      replaceMediaId: replaceMediaId?.toLowerCase(),
+      altText: normalizeOptionalText(altText, 255),
+    }));
+    const ids = images.map(({ id }) => id);
+    const replacements = images.flatMap(({ replaceMediaId }) =>
+      replaceMediaId ? [replaceMediaId] : [],
+    );
+    if (new Set(ids).size !== ids.length || new Set(replacements).size !== replacements.length) {
+      throw new BadRequestException('Repeated image identifiers are not allowed.');
+    }
+    const expected = dto.expectedMediaIds.map((id) => id.toLowerCase());
+    const sessionId = dto.sessionId.toLowerCase();
+    const result = await catalogCreation(
+      this.prisma,
+      {
+        actorId,
+        scope: `product-images:${productId}`,
+        key: dto.idempotencyKey,
+        input: { sessionId, images, expected },
+        skus: [],
+      },
+      async (transaction) => {
+        await this.lockProductGallery(transaction, productId);
+        const gallery = await this.readProductGallery(transaction, productId);
+        const order = gallery.map(({ mediaId }) => mediaId);
+        if (order.length !== expected.length || order.some((id, i) => id !== expected[i])) {
+          throw new ConflictException('ترتیب تصاویر تغییر کرده است. گالری را تازه کنید.');
+        }
+        if (replacements.some((id) => !order.includes(id))) {
+          throw new NotFoundException('Product image was not found.');
+        }
+        if (order.length + images.length - replacements.length > PRODUCT_MEDIA_LIMIT) {
+          throw new BadRequestException(
+            `A product can have at most ${PRODUCT_MEDIA_LIMIT} images.`,
+          );
+        }
+        const product = await transaction.product.findUniqueOrThrow({
+          where: { id: productId },
+          select: { name: true },
+        });
+        await uploads.attach(transaction, ids, { actorId, sessionId, productId });
+        for (const { id, replaceMediaId, altText } of images) {
+          if (replaceMediaId) {
+            const previous = gallery.find(({ mediaId }) => mediaId === replaceMediaId)!;
+            await transaction.productMedia.update({
+              where: { productId_mediaId: { productId, mediaId: replaceMediaId } },
+              data: { mediaId: id, altText: previous.altText ?? previous.media.altText },
+            });
+            order[order.indexOf(replaceMediaId)] = id;
+          } else {
+            await transaction.productMedia.create({
+              data: {
+                productId,
+                mediaId: id,
+                altText: altText ?? product.name,
+                sortOrder: order.length,
+                isPrimary: order.length === 0,
+              },
+            });
+            order.push(id);
+          }
+        }
+        const updated = await this.readProductGallery(transaction, productId);
+        await this.saveProductGalleryOrder(transaction, productId, updated, order);
+        const orphanedKeys: string[] = [];
+        for (const id of [...replacements].sort()) {
+          const key = await this.markMediaDeletedWhenOrphaned(transaction, id);
+          if (key) orphanedKeys.push(key);
+        }
+        return {
+          media: (await this.readProductGallery(transaction, productId)).map((item) =>
+            this.projectProductMedia(item),
+          ),
+          orphanedKeys,
+        };
+      },
+    );
+    for (const key of result.orphanedKeys) {
+      await this.localMediaStorage.delete(key).catch(() => undefined);
+    }
+    return result.media;
+  }
 
   async upload(file: CatalogUploadFile | undefined, dto: UploadMediaDto, allowCampaignGif = false) {
     if (!file) {

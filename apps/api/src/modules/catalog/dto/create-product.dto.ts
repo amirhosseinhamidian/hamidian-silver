@@ -180,6 +180,10 @@ export class CreateProductMediaDto {
   mediaId!: string;
 
   @IsOptional()
+  @IsBoolean()
+  staged?: boolean;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   @Max(INT32_MAX)
@@ -214,6 +218,10 @@ export class CreateProductDto {
   @IsOptional()
   @IsUUID('4')
   idempotencyKey?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  mediaSessionId?: string;
 
   @IsEnum(ProductKind, { message: 'نوع کالا را مشخص کنید.' })
   kind!: ProductKind;
