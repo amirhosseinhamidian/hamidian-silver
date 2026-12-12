@@ -7074,6 +7074,11 @@ export interface components {
         CatalogSkuSuggestionsResultDto: {
             skus: string[];
         };
+        ProductInitialInventoryDto: {
+            quantity?: number | null;
+            /** Format: uuid */
+            warehouseId?: string;
+        };
         CreateProductFormComponentDto: {
             componentSku?: string;
             componentDraftRowId?: string;
@@ -7092,6 +7097,7 @@ export interface components {
             isActive?: boolean;
             /** @enum {string} */
             inventoryMode?: "OWN" | "COMPONENTS";
+            initialInventory?: components["schemas"]["ProductInitialInventoryDto"] | null;
             draftRowId?: string;
             components?: components["schemas"]["CreateProductFormComponentDto"][];
         };
@@ -7116,12 +7122,16 @@ export interface components {
             clear?: boolean;
         };
         CreateProductDto: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description برای ثبت موجودی اولیه الزامی است.
+             */
             idempotencyKey?: string;
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** Format: uuid */
             supplierImportDraftId?: string;
+            relatedProductIds?: string[];
             name: string;
             slug: string;
             shortDescription?: string;

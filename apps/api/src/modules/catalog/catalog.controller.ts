@@ -593,7 +593,11 @@ export class CatalogController {
     @Body() dto: CreateProductDto,
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return this.catalogService.createProduct(dto, principal.userId);
+    return this.catalogService.createProduct(
+      dto,
+      principal.userId,
+      principal.permissionCodes.includes(PERMISSION_CODES.INVENTORY_WRITE),
+    );
   }
 
   @Post('products/:productId/media')

@@ -21627,6 +21627,21 @@
           "skus"
         ]
       },
+      "ProductInitialInventoryDto": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "CreateProductFormComponentDto": {
         "type": "object",
         "properties": {
@@ -21695,6 +21710,15 @@
               "COMPONENTS"
             ],
             "type": "string"
+          },
+          "initialInventory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductInitialInventoryDto"
+              }
+            ]
           },
           "draftRowId": {
             "type": "string",
@@ -21797,7 +21821,8 @@
         "properties": {
           "idempotencyKey": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "برای ثبت موجودی اولیه الزامی است."
           },
           "kind": {
             "type": "string",
@@ -21811,6 +21836,15 @@
           "supplierImportDraftId": {
             "type": "string",
             "format": "uuid"
+          },
+          "relatedProductIds": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           "name": {
             "type": "string",

@@ -15,6 +15,7 @@ import {
 } from '@/components/catalog-attributes/product-attribute-fields';
 import { ProductAttributeQuickInput } from '@/components/catalog-attributes/product-attribute-quick-input';
 import { ProductGiftFields } from '@/components/catalog-attributes/product-gift-fields';
+import { ProductInitialStockFields } from '@/components/products/product-initial-stock-fields';
 import { ProductPriceCalculator } from '@/components/products/product-price-calculator';
 import { ProductPaste } from '@/components/products/product-paste';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
@@ -66,6 +67,7 @@ import {
   type ProductPasteVariant,
 } from '@/lib/catalog/product-paste-preview';
 import { toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
+import type { AdminWarehouse } from '@/lib/inventory/inventory-model';
 import type { AdminSupplierImportDraft } from '@/lib/supplier-imports/supplier-imports-model';
 import {
   giftCodesForSave,
@@ -87,6 +89,8 @@ type DraftVariantErrors = VariantNumericErrors & {
   sku?: string;
   size?: string;
   components?: string;
+  stockQuantity?: string;
+  stockWarehouse?: string;
 };
 
 type ProductFormProps = Readonly<{
@@ -97,6 +101,7 @@ type ProductFormProps = Readonly<{
   initialTypedAttributes?: readonly ProductTypedAttribute[];
   attributesFailed?: boolean;
   giftOptions?: ProductGiftOptions | null;
+  initialStockWarehouses?: readonly AdminWarehouse[] | null;
 }>;
 
 type EditableProductAttribute = Readonly<{
@@ -108,6 +113,8 @@ type EditableProductAttribute = Readonly<{
 type EditableProductVariant = Readonly<
   ProductPasteVariant & {
     components: readonly Readonly<{ variantId: string; quantity: string }>[];
+    stockWarehouseId?: string;
+    stockQuantity?: string;
   }
 >;
 
@@ -227,11 +234,16 @@ export function ProductForm({
   initialTypedAttributes = [],
   attributesFailed = false,
   giftOptions,
+  initialStockWarehouses,
 }: ProductFormProps) {
   const router = useRouter();
   const productImagesInputId = useId();
   const initialVariantId = useId();
   const product = data.product;
+  const activeWarehouses = initialStockWarehouses?.filter(({ isActive }) => isActive) ?? [];
+  const defaultWarehouse = activeWarehouses.find(({ isDefault }) => isDefault);
+  const selectedStockWarehouse = (id?: string) =>
+    id ? activeWarehouses.find((warehouse) => warehouse.id === id) : defaultWarehouse;
   const [mainFields, setMainFields] = useState<ProductPasteFields>(() => ({
     kind: product?.kind ?? '',
     name: product?.name ?? importDraft?.title ?? '',
@@ -577,7 +589,7 @@ export function ProductForm({
   const [skuSuggestions, setSkuSuggestions] = useState<Record<string, string>>({});
   const [suggestingSku, setSuggestingSku] = useState(false);
   const [skuPreviewError, setSkuPreviewError] = useState('');
-  const createAttempt = useRef<{ body: string; relatedProductIds: readonly string[] } | null>(null);
+  const createAttempt = useRef<string | null>(null);
   const saveInProgress = useRef(false);
   const [retryCreation, setRetryCreation] = useState(false);
   const [pending, setPending] = useState(false);
@@ -758,7 +770,7 @@ export function ProductForm({
       throw new Error('شناسهٔ محصول از پاسخ ثبت دریافت نشد.');
     }
     const savedProductId = createdProductId ?? product?.id;
-    if (savedProductId && (mode === 'edit' || relatedIds.length > 0)) {
+    if (savedProductId && mode === 'edit') {
       const relationResponse = await fetch(`/api/catalog/products/${savedProductId}/relations`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -780,7 +792,7 @@ export function ProductForm({
     setPending(true);
     setError(null);
     try {
-      await persistProduct(attempt.body, attempt.relatedProductIds);
+      await persistProduct(attempt, []);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : apiError(null));
       setRetryCreation(Boolean(createAttempt.current));
@@ -1043,6 +1055,7 @@ export function ProductForm({
     };
 
     if (mode === 'create') {
+      const status = String(formData.get('status') ?? 'DRAFT') as ProductStatus;
       const activeSizeIds = new Set(
         data.sizes
           .filter((size) => size.active && size.groupId === sizeGroupId)
@@ -1068,6 +1081,21 @@ export function ProductForm({
         }
         const priceError = variantPriceError(variant, defaultPrices);
         if (priceError) row.salePriceToman ??= priceError;
+        let initialInventory: { warehouseId: string; quantity: number } | undefined;
+        if (variant.inventoryMode === 'OWN') {
+          const raw = toAsciiDigits(variant.stockQuantity?.trim() ?? '');
+          const quantity = Number(raw);
+          const warehouse = selectedStockWarehouse(variant.stockWarehouseId);
+          if (!raw && status === 'ACTIVE') {
+            row.stockQuantity = 'برای انتشار، تعداد موجودی اولیه را وارد کنید. صفر مجاز است.';
+          } else if (raw && (!/^\d+$/u.test(raw) || quantity > 2_147_483_647)) {
+            row.stockQuantity = 'تعداد باید عدد صحیح از ۰ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ باشد.';
+          } else if (raw && !warehouse) {
+            row.stockWarehouse = 'یک انبار فعال انتخاب کنید.';
+          } else if (raw && warehouse) {
+            initialInventory = { warehouseId: warehouse.id, quantity };
+          }
+        }
         const components = variant.components.map((component) => ({
           variantId: component.variantId,
           quantity: Number(toAsciiDigits(component.quantity)),
@@ -1096,6 +1124,7 @@ export function ProductForm({
           sku,
           name: variant.name.trim(),
           components,
+          initialInventory,
           weightGrams: values.weightGrams,
           lengthMm: values.lengthMm,
           salePriceToman: values.salePriceToman,
@@ -1124,7 +1153,8 @@ export function ProductForm({
       const finalSalePrice = salePriceToman ?? single?.salePriceToman;
       const finalComparePrice = compareAtPriceToman ?? single?.compareAtPriceToman;
 
-      payload.status = String(formData.get('status') ?? 'DRAFT') as ProductStatus;
+      payload.status = status;
+      if (relatedProductIds.length > 0) payload.relatedProductIds = relatedProductIds;
       if (importDraft) payload.supplierImportDraftId = importDraft.id;
       payload.sizeMode = sizeMode;
       payload.variants = normalizedVariants.map((variant) => ({
@@ -1144,6 +1174,7 @@ export function ProductForm({
           ? { compareAtPriceToman: variant.compareAtPriceToman }
           : {}),
         ...(sizeMode === 'SIZED' ? { sizeId: variant.sizeId } : {}),
+        ...(variant.initialInventory ? { initialInventory: variant.initialInventory } : {}),
         ...(variant.inventoryMode === 'COMPONENTS'
           ? {
               inventoryMode: variant.inventoryMode,
@@ -1181,7 +1212,7 @@ export function ProductForm({
       }
 
       const body = mode === 'create' ? catalogCreationBody(payload) : JSON.stringify(payload);
-      if (mode === 'create') createAttempt.current = { body, relatedProductIds };
+      if (mode === 'create') createAttempt.current = body;
       await persistProduct(body, relatedProductIds);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : apiError(null));
@@ -2013,7 +2044,7 @@ export function ProductForm({
                   required
                   options={[
                     { value: 'DRAFT', label: 'پیش‌نویس' },
-                    { value: 'ACTIVE', label: 'منتشرشده' },
+                    { value: 'ACTIVE', label: 'منتشرشده', disabled: !activeWarehouses.length },
                   ]}
                 />
               )}
@@ -2069,6 +2100,16 @@ export function ProductForm({
               </FormField>
             ) : null}
           </div>
+
+          {!activeWarehouses.length ? (
+            <p className="mt-3 text-sm text-[var(--admin-color-muted)]">
+              {initialStockWarehouses === null
+                ? 'انبارها دریافت نشدند. برای ثبت موجودی و انتشار، پس از برقراری اتصال صفحه را تازه کنید.'
+                : initialStockWarehouses === undefined
+                  ? 'ثبت موجودی اولیه و انتشار هنگام ساخت به مجوز مشاهده و ویرایش انبار نیاز دارد.'
+                  : 'انبار فعالی در دسترس نیست. می‌توانید محصول را پیش‌نویس ذخیره کنید.'}
+            </p>
+          ) : null}
 
           <div className="mt-4 space-y-2">
             <p className="text-sm text-[var(--admin-color-muted)]">
@@ -2384,6 +2425,22 @@ export function ProductForm({
                         />
                       )}
                     </FormField>
+                    {variant.inventoryMode === 'OWN' && activeWarehouses.length > 0 ? (
+                      <ProductInitialStockFields
+                        id={`product-variant-${variant.id}`}
+                        number={number}
+                        warehouses={activeWarehouses}
+                        warehouse={selectedStockWarehouse(variant.stockWarehouseId)}
+                        quantity={variant.stockQuantity ?? ''}
+                        quantityError={rowError?.stockQuantity}
+                        warehouseError={rowError?.stockWarehouse}
+                        disabled={pending || retryCreation}
+                        onWarehouseChange={(stockWarehouseId) =>
+                          updateVariant({ stockWarehouseId })
+                        }
+                        onQuantityChange={(stockQuantity) => updateVariant({ stockQuantity })}
+                      />
+                    ) : null}
                     {variants.length > 1 ? (
                       <>
                         <FormField

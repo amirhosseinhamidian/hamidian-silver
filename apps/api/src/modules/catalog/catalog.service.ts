@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -9,6 +10,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { isNonNegativeInt32 } from '../../common/int32';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
 import { Prisma } from '../../generated/prisma/client';
 import {
@@ -22,6 +24,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { readPublicQuotas } from '../campaigns/campaign-quota';
+import { receiveInitialProductStock } from '../inventory/initial-product-stock';
 import {
   selectCatalogPromotion,
   type CatalogPromotionCandidate,
@@ -254,22 +257,66 @@ export class CatalogService {
     });
   }
 
-  async createProduct(input: CreateProductDto, actorUserId?: string) {
+  async createProduct(input: CreateProductDto, actorUserId?: string, canWriteInventory = false) {
     const { idempotencyKey, ...request } = input;
     const initial = prepareProductSkus(input, 0);
     this.validateProductShape(initial);
     assertEligibleProductKind(input.kind);
     const attributes = this.normalizeProductAttributes(input.attributes);
+    const publish = input.status === ProductStatus.ACTIVE;
+    const hasInitialStock = input.variants.some(
+      ({ initialInventory }) => initialInventory?.quantity != null,
+    );
+    if (hasInitialStock && (!actorUserId || !canWriteInventory)) {
+      throw new ForbiddenException('ثبت موجودی اولیه به مجوز ویرایش انبار نیاز دارد.');
+    }
+    if (hasInitialStock && !idempotencyKey) {
+      throw new BadRequestException('برای ثبت موجودی اولیه، کلید یکتای درخواست ثبت لازم است.');
+    }
+    for (const { inventoryMode, initialInventory } of input.variants) {
+      const quantity = initialInventory?.quantity;
+      if (quantity == null) continue;
+      if (inventoryMode === VariantInventoryMode.COMPONENTS) {
+        throw new BadRequestException('موجودی گزینهٔ ترکیبی از اجزای آن محاسبه می‌شود.');
+      }
+      if (!isNonNegativeInt32(quantity)) {
+        throw new BadRequestException('تعداد موجودی اولیه باید عدد صحیح نامنفی باشد.');
+      }
+    }
 
     const options = {
       actorId: actorUserId,
       scope: 'product',
       key: idempotencyKey,
-      input: request,
+      input: {
+        ...request,
+        variants: request.variants.map(({ initialInventory, ...variant }) => ({
+          ...variant,
+          ...(initialInventory?.quantity != null
+            ? {
+                initialInventory: {
+                  quantity: initialInventory.quantity,
+                  warehouseId: initialInventory.warehouseId?.toLowerCase(),
+                },
+              }
+            : {}),
+        })),
+      },
       skus: input.variants.map(({ sku }) => sku),
     };
     return catalogCreation(this.prisma, options, async (transaction, attempt) => {
       const dto = attempt === 0 ? initial : prepareProductSkus(input, attempt);
+      if (
+        publish &&
+        dto.variants.some(
+          ({ inventoryMode, initialInventory }) =>
+            inventoryMode !== VariantInventoryMode.COMPONENTS && initialInventory?.quantity == null,
+        )
+      ) {
+        throw new BadRequestException(
+          'برای انتشار، تعداد موجودی اولیهٔ هر تنوع مستقل را مشخص کنید. صفر مجاز است.',
+        );
+      }
       let sourceAttributes: ProductTextAttribute[] = [];
       if (dto.supplierImportDraftId) {
         if (!actorUserId) {
@@ -445,7 +492,7 @@ export class CatalogService {
           seoCanonicalPath: dto.seoCanonicalPath?.trim() || null,
           seoNoIndex: dto.seoNoIndex ?? false,
           seoOgMediaId: dto.seoOgMediaId,
-          status: dto.status ?? ProductStatus.DRAFT,
+          status: publish ? ProductStatus.DRAFT : (dto.status ?? ProductStatus.DRAFT),
           kind: dto.kind,
           purchaseMode: dto.purchaseMode ?? ProductPurchaseMode.SIMPLE,
           sizeMode: dto.sizeMode,
@@ -487,11 +534,14 @@ export class CatalogService {
         (variant) =>
           (variant.inventoryMode ?? VariantInventoryMode.OWN) === VariantInventoryMode.COMPONENTS,
       );
+      const createdVariants =
+        hasInitialStock || compositeVariants.length > 0
+          ? await transaction.productVariant.findMany({
+              where: { productId: product.id, deletedAt: null },
+              select: { id: true, sku: true },
+            })
+          : [];
       if (compositeVariants.length > 0) {
-        const createdVariants = await transaction.productVariant.findMany({
-          where: { productId: product.id, deletedAt: null },
-          select: { id: true, sku: true },
-        });
         const variantBySku = new Map(
           createdVariants.map((variant) => [
             variant.sku.trim().toLocaleLowerCase('en-US'),
@@ -581,6 +631,32 @@ export class CatalogService {
             'وضعیت پیش‌نویس یا منبع تغییر کرده است. صفحه را بازخوانی کنید.',
           );
         }
+      }
+
+      if (hasInitialStock && actorUserId) {
+        const idBySku = new Map(createdVariants.map(({ sku, id }) => [sku, id]));
+        const entries = dto.variants.flatMap(({ sku, initialInventory }) => {
+          if (initialInventory?.quantity == null) return [];
+          const variantId = idBySku.get(sku);
+          if (!variantId) throw new InternalServerErrorException('تنوع ثبت‌شده پیدا نشد.');
+          return [
+            {
+              variantId,
+              warehouseId: initialInventory.warehouseId?.toLowerCase(),
+              quantity: initialInventory.quantity,
+            },
+          ];
+        });
+        await receiveInitialProductStock(transaction, product.id, actorUserId, entries);
+      }
+      if (dto.relatedProductIds?.length) {
+        await this.writeProductRelations(transaction, product.id, dto.relatedProductIds, false);
+      }
+      if (publish) {
+        await transaction.product.update({
+          where: { id: product.id },
+          data: { status: ProductStatus.ACTIVE },
+        });
       }
 
       return transaction.product.findUniqueOrThrow({
@@ -2561,34 +2637,45 @@ export class CatalogService {
   }
 
   async updateProductRelations(productId: string, relatedProductIds: string[]) {
+    return this.prisma.$transaction((transaction) =>
+      this.writeProductRelations(transaction, productId, relatedProductIds, true),
+    );
+  }
+
+  private async writeProductRelations(
+    transaction: Prisma.TransactionClient,
+    productId: string,
+    relatedProductIds: string[],
+    replaceExisting: boolean,
+  ) {
     if (relatedProductIds.includes(productId)) {
       throw new BadRequestException('A product cannot be related to itself.');
     }
 
-    return this.prisma.$transaction(async (transaction) => {
-      const products = await transaction.product.findMany({
-        where: { id: { in: [productId, ...relatedProductIds] }, deletedAt: null },
-        select: { id: true },
-      });
-      if (products.length !== relatedProductIds.length + 1) {
-        throw new NotFoundException('One or more products were not found.');
-      }
+    const products = await transaction.product.findMany({
+      where: { id: { in: [productId, ...relatedProductIds] }, deletedAt: null },
+      select: { id: true },
+    });
+    if (products.length !== relatedProductIds.length + 1) {
+      throw new NotFoundException('One or more products were not found.');
+    }
 
+    if (replaceExisting) {
       await transaction.productRelation.deleteMany({
         where: { OR: [{ sourceProductId: productId }, { targetProductId: productId }] },
       });
-      if (relatedProductIds.length > 0) {
-        await transaction.productRelation.createMany({
-          data: relatedProductIds.map((relatedProductId) => {
-            const [sourceProductId, targetProductId] = [productId, relatedProductId].sort();
-            return { sourceProductId: sourceProductId!, targetProductId: targetProductId! };
-          }),
-          skipDuplicates: true,
-        });
-      }
+    }
+    if (relatedProductIds.length > 0) {
+      await transaction.productRelation.createMany({
+        data: relatedProductIds.map((relatedProductId) => {
+          const [sourceProductId, targetProductId] = [productId, relatedProductId].sort();
+          return { sourceProductId: sourceProductId!, targetProductId: targetProductId! };
+        }),
+        skipDuplicates: true,
+      });
+    }
 
-      return relatedProductIds;
-    });
+    return relatedProductIds;
   }
 
   async listPublicRelatedProducts(slug: string, requestedPage: number, requestedPageSize: number) {

@@ -50,7 +50,8 @@ export function assignCatalogSkus(
 export type PreparedVariant = Omit<
   CreateProductVariantDto,
   'sku' | 'skuSuggestion' | 'idempotencyKey'
-> & { sku: string };
+> &
+  Pick<CreateProductFormVariantDto, 'initialInventory'> & { sku: string };
 export type PreparedProduct = Omit<CreateProductDto, 'variants' | 'idempotencyKey'> & {
   variants: PreparedVariant[];
 };

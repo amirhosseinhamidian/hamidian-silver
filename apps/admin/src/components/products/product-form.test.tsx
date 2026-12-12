@@ -606,20 +606,12 @@ describe('ProductForm', () => {
   });
 
   it('searches related products with thumbnails and submits selected relations', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: 'product-1' }), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ relatedProductIds: ['related-1'] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: 'product-1' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
     vi.stubGlobal('fetch', fetchMock);
     render(
       <ProductForm
@@ -666,10 +658,62 @@ describe('ProductForm', () => {
     selectProductKind('JEWELRY');
     fireEvent.click(screen.getByRole('button', { name: 'ساخت محصول' }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    const [relationPath, relationInit] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(relationPath).toBe('/api/catalog/products/product-1/relations');
-    expect(JSON.parse(String(relationInit.body))).toEqual({ relatedProductIds: ['related-1'] });
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/variants/product-1'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(path).toBe('/api/catalog/products');
+    expect(JSON.parse(String(init.body))).toMatchObject({ relatedProductIds: ['related-1'] });
+  });
+
+  it('distinguishes blank stock from zero and blocks invalid quantities before publishing', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'with-stock' }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const warehouse = {
+      id: '10000000-0000-4000-8000-000000000240',
+      code: 'STOCK',
+      name: 'انبار فروشگاه',
+      isDefault: true,
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    };
+    render(<ProductForm data={data} mode="create" initialStockWarehouses={[warehouse]} />);
+
+    selectProductKind('JEWELRY');
+    fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
+    fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'with-stock' } });
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '۴۵۰۰۰۰۰' } });
+    expect(screen.getByRole('combobox', { name: 'انبار موجودی اولیهٔ تنوع ۱' })).toHaveTextContent(
+      'انبار فروشگاه (پیش‌فرض)',
+    );
+    const status = document.querySelector('select[name="status"]');
+    if (!status) throw new Error('Missing product status form control');
+    fireEvent.change(status, { target: { value: 'ACTIVE' } });
+    const quantity = screen.getByLabelText('تعداد موجودی اولیهٔ تنوع ۱');
+    const submit = screen.getByRole('button', { name: 'ساخت محصول' });
+
+    expect(quantity).toHaveValue('');
+    fireEvent.click(submit);
+    expect(
+      screen.getByText('برای انتشار، تعداد موجودی اولیه را وارد کنید. صفر مجاز است.'),
+    ).toBeVisible();
+    fireEvent.change(quantity, { target: { value: '۱٫۵' } });
+    fireEvent.click(submit);
+    expect(screen.getByText('تعداد باید عدد صحیح از ۰ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ باشد.')).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(quantity, { target: { value: '۰' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/variants/with-stock'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      status: 'ACTIVE',
+      idempotencyKey: expect.any(String),
+      variants: [{ initialInventory: { warehouseId: warehouse.id, quantity: 0 } }],
+    });
   });
 
   it('creates all product variants in one request', async () => {

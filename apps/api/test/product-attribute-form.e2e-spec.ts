@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import {
   CatalogAttributeKind,
   CatalogAttributeSource,
@@ -22,6 +22,8 @@ it('writes the form and versioned values atomically, sharing the valid value acr
   const code = `pf-fineness-${suffix}`;
   const collisionCode = `pf-collision-${suffix}`;
   const slug = `pf03-${suffix}`;
+  const phone = `+9890${String(randomInt(100_000_000)).padStart(8, '0')}`;
+  const idempotencyKey = randomUUID();
   const text = { key: 'عيار نقره', value: 'متن قدیمی ۹۲۵', sortOrder: 1 };
   const typed = (number: number, version = 1, revision = 0) => ({
     code,
@@ -40,6 +42,7 @@ it('writes the form and versioned values atomically, sharing the valid value acr
     const warehouse = await prisma.warehouse.create({
       data: { code: slug, name: 'Fixture warehouse' },
     });
+    const actor = await prisma.user.create({ data: { phone } });
     const config = {
       label: 'عیار ساختاریافته',
       kind: CatalogAttributeKind.NUMBER,
@@ -64,33 +67,35 @@ it('writes the form and versioned values atomically, sharing the valid value acr
       status: ProductStatus.ACTIVE,
       categoryIds: [child.id],
       sizeMode: SizeMode.NONE,
-      variants: [{ sku: slug }],
+      idempotencyKey,
+      variants: [{ sku: slug, initialInventory: { warehouseId: warehouse.id, quantity: 2 } }],
     };
     await expect(
-      catalog.createProduct({ ...input, typedAttributes: [typed(1001)] }),
+      catalog.createProduct({ ...input, typedAttributes: [typed(1001)] }, actor.id, true),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      catalog.createProduct({
-        ...input,
-        categoryIds: [excluded.id],
-        typedAttributes: [typed(925)],
-      }),
+      catalog.createProduct(
+        { ...input, categoryIds: [excluded.id], typedAttributes: [typed(925)] },
+        actor.id,
+        true,
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      catalog.createProduct({
-        ...input,
-        attributes: [text],
-        typedAttributes: [typed(925)],
-      }),
+      catalog.createProduct(
+        { ...input, attributes: [text], typedAttributes: [typed(925)] },
+        actor.id,
+        true,
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(await prisma.product.findUnique({ where: { slug } })).toBeNull();
 
-    const product = await catalog.createProduct({ ...input, typedAttributes: [typed(925)] });
+    const product = await catalog.createProduct(
+      { ...input, typedAttributes: [typed(925)] },
+      actor.id,
+      true,
+    );
     // A previous client could store the text separately. Keep it when updating the typed value.
     await catalog.updateProduct(product.id, { attributes: [text] });
-    await prisma.inventory.create({
-      data: { warehouseId: warehouse.id, variantId: product.variants[0]!.id, onHand: 2 },
-    });
     const facet = (number: number) =>
       catalog.searchPublicCatalog({
         scopeCategory: root.slug,
@@ -174,9 +179,14 @@ it('writes the form and versioned values atomically, sharing the valid value acr
     ).toBe(3);
   } finally {
     try {
+      await prisma.catalogCreationReceipt.deleteMany({ where: { key: idempotencyKey } });
+      await prisma.inventoryMovement.deleteMany({
+        where: { inventory: { warehouse: { code: slug } } },
+      });
       await prisma.inventory.deleteMany({ where: { warehouse: { code: slug } } });
       await prisma.product.deleteMany({ where: { slug } });
       await prisma.warehouse.deleteMany({ where: { code: slug } });
+      await prisma.user.deleteMany({ where: { phone } });
       await prisma.catalogAttributeVersion.deleteMany({
         where: { attributeCode: { in: [code, collisionCode] } },
       });

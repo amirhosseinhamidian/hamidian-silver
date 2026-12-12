@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { NextFunction, Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
@@ -37,6 +38,9 @@ it('validates product form gift choices, restores their revisions, and ranks usi
       data: { name: 'Other', slug: 'fixture-gift-other' },
     });
     const actor = await db.user.create({ data: { phone: '+989000000004' } });
+    const warehouse =
+      (await db.warehouse.findFirst({ where: { isDefault: true } })) ??
+      (await db.warehouse.create({ data: { name: 'Fixture', code: 'PF04', isDefault: true } }));
     const registry = new CatalogAttributesService(db);
     const codes = ['gift-recipient', 'gift-occasion', 'gift-style'];
     const definitions = (await registry.listDefinitions()).filter(({ code }) =>
@@ -113,7 +117,11 @@ it('validates product form gift choices, restores their revisions, and ranks usi
           permissionCodes:
             role === 'reader'
               ? [PERMISSION_CODES.CATALOG_READ]
-              : [PERMISSION_CODES.CATALOG_READ, PERMISSION_CODES.CATALOG_WRITE],
+              : [
+                  PERMISSION_CODES.CATALOG_READ,
+                  PERMISSION_CODES.CATALOG_WRITE,
+                  PERMISSION_CODES.INVENTORY_WRITE,
+                ],
         };
       }
       next();
@@ -138,9 +146,12 @@ it('validates product form gift choices, restores their revisions, and ranks usi
       slug: 'gift-form-product',
       sizeMode: 'NONE',
       status: 'ACTIVE',
+      idempotencyKey: randomUUID(),
       salePriceToman: 100_000,
       categoryIds: [child.id],
-      variants: [{ sku: 'PF04-GIFT' }],
+      variants: [
+        { sku: 'PF04-GIFT', initialInventory: { warehouseId: warehouse.id, quantity: 1 } },
+      ],
     };
     const choices = (code: string, optionCodes: string[], expectedRevision = 0) => ({
       code,
@@ -187,7 +198,8 @@ it('validates product form gift choices, restores their revisions, and ranks usi
       .send({
         ...fixture,
         slug: 'gift-form-unlabelled',
-        variants: [{ sku: 'PF04-NO-GIFTS' }],
+        idempotencyKey: randomUUID(),
+        variants: [{ sku: 'PF04-NO-GIFTS', initialInventory: { quantity: 0 } }],
       })
       .expect(201);
     const created = (
@@ -214,12 +226,6 @@ it('validates product form gift choices, restores their revisions, and ranks usi
       );
     }
 
-    const warehouse =
-      (await db.warehouse.findFirst({ where: { isDefault: true } })) ??
-      (await db.warehouse.create({ data: { name: 'Fixture', code: 'PF04', isDefault: true } }));
-    await db.inventory.create({
-      data: { warehouseId: warehouse.id, variantId: created.variants[0].id, onHand: 1 },
-    });
     const ranked = await api
       .post(recommendations)
       .send({

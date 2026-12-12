@@ -1,4 +1,4 @@
-import { OmitType } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -21,6 +21,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { INT32_MAX } from '../../../common/int32';
 import {
   PlatingType,
   ProductKind,
@@ -123,10 +124,31 @@ export class CreateProductFormComponentDto {
   quantity!: number;
 }
 
+export class ProductInitialInventoryDto {
+  @IsOptional()
+  @IsUUID('4')
+  warehouseId?: string;
+
+  @ApiPropertyOptional({ type: 'integer', nullable: true, minimum: 0, maximum: INT32_MAX })
+  @Type(() => Object)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(INT32_MAX)
+  quantity?: number | null;
+}
+
 export class CreateProductFormVariantDto extends OmitType(CreateProductVariantDto, [
   'components',
   'idempotencyKey',
 ] as const) {
+  @ApiPropertyOptional({ type: () => ProductInitialInventoryDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ProductInitialInventoryDto)
+  initialInventory?: ProductInitialInventoryDto | null;
+
   @IsOptional()
   @IsString()
   @Length(1, 100)
@@ -185,6 +207,7 @@ export class ProductAttributeInputDto {
 }
 
 export class CreateProductDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'برای ثبت موجودی اولیه الزامی است.' })
   @IsOptional()
   @IsUUID('4')
   idempotencyKey?: string;
@@ -195,6 +218,13 @@ export class CreateProductDto {
   @IsOptional()
   @IsUUID('4')
   supplierImportDraftId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  relatedProductIds?: string[];
 
   @IsString()
   @Length(1, 200)
