@@ -8198,6 +8198,15 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -21667,6 +21676,15 @@
       "CreateProductFormVariantDto": {
         "type": "object",
         "properties": {
+          "initialInventory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductInitialInventoryDto"
+              }
+            ]
+          },
           "sku": {
             "type": "string",
             "minLength": 1,
@@ -21710,15 +21728,6 @@
               "COMPONENTS"
             ],
             "type": "string"
-          },
-          "initialInventory": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ProductInitialInventoryDto"
-              }
-            ]
           },
           "draftRowId": {
             "type": "string",
@@ -22029,6 +22038,15 @@
       "CreateProductVariantDto": {
         "type": "object",
         "properties": {
+          "initialInventory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductInitialInventoryDto"
+              }
+            ]
+          },
           "sku": {
             "type": "string",
             "minLength": 1,
@@ -29407,6 +29425,31 @@
           }
         }
       },
+      "ExpectedInventoryDto": {
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "onHand": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "reserved": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "updatedAt",
+          "onHand",
+          "reserved"
+        ]
+      },
       "AdjustStockDto": {
         "type": "object",
         "properties": {
@@ -29427,6 +29470,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/ExpectedInventoryDto"
           }
         },
         "required": [

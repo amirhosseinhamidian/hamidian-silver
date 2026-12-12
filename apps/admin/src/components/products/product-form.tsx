@@ -15,7 +15,10 @@ import {
 } from '@/components/catalog-attributes/product-attribute-fields';
 import { ProductAttributeQuickInput } from '@/components/catalog-attributes/product-attribute-quick-input';
 import { ProductGiftFields } from '@/components/catalog-attributes/product-gift-fields';
-import { ProductInitialStockFields } from '@/components/products/product-initial-stock-fields';
+import {
+  parseInitialStockQuantity,
+  ProductInitialStockFields,
+} from '@/components/products/product-initial-stock-fields';
 import { ProductPriceCalculator } from '@/components/products/product-price-calculator';
 import { ProductPaste } from '@/components/products/product-paste';
 import { RelatedProductPicker } from '@/components/products/related-product-picker';
@@ -1083,17 +1086,15 @@ export function ProductForm({
         if (priceError) row.salePriceToman ??= priceError;
         let initialInventory: { warehouseId: string; quantity: number } | undefined;
         if (variant.inventoryMode === 'OWN') {
-          const raw = toAsciiDigits(variant.stockQuantity?.trim() ?? '');
-          const quantity = Number(raw);
+          const quantity = parseInitialStockQuantity(variant.stockQuantity ?? '');
           const warehouse = selectedStockWarehouse(variant.stockWarehouseId);
-          if (!raw && status === 'ACTIVE') {
+          if (quantity === undefined && status === 'ACTIVE') {
             row.stockQuantity = 'برای انتشار، تعداد موجودی اولیه را وارد کنید. صفر مجاز است.';
-          } else if (raw && (!/^\d+$/u.test(raw) || quantity > 2_147_483_647)) {
+          } else if (quantity === null) {
             row.stockQuantity = 'تعداد باید عدد صحیح از ۰ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ باشد.';
-          } else if (raw && !warehouse) {
-            row.stockWarehouse = 'یک انبار فعال انتخاب کنید.';
-          } else if (raw && warehouse) {
-            initialInventory = { warehouseId: warehouse.id, quantity };
+          } else if (quantity !== undefined) {
+            if (warehouse) initialInventory = { warehouseId: warehouse.id, quantity };
+            else row.stockWarehouse = 'یک انبار فعال انتخاب کنید.';
           }
         }
         const components = variant.components.map((component) => ({

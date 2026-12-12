@@ -148,6 +148,58 @@ describe('ProductVariantManager', () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  it('requires initial stock for a new independent variant on a published product and submits explicit zero', async () => {
+    const fetchMock = vi.fn((_, options?: RequestInit) =>
+      Promise.resolve(
+        options?.method === 'POST' ? jsonResponse({ id: 'new-variant' }) : jsonResponse([]),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const warehouse = {
+      id: 'warehouse-1',
+      code: 'MAIN',
+      name: 'انبار اصلی',
+      isDefault: true,
+      isActive: true,
+      createdAt: product.createdAt,
+      updatedAt: product.updatedAt,
+    };
+    render(
+      <ProductVariantManager
+        product={{ ...product, status: 'ACTIVE', sizeMode: 'NONE', salePriceToman: 10_000 }}
+        sizes={[]}
+        inventory={{ warehouses: [warehouse], canWrite: true }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن تنوع' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'افزودن تنوع جدید' }));
+    expect(dialog.getByRole('combobox', { name: 'انبار موجودی اولیه' })).toHaveTextContent(
+      'پیش‌فرض',
+    );
+    const button = dialog.getByRole('button', { name: 'افزودن تنوع' });
+    fireEvent.click(button);
+    expect(
+      dialog.getByText('برای تنوع مستقل محصول منتشرشده، موجودی اولیه را مشخص کنید. صفر مجاز است.'),
+    ).toBeVisible();
+    expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(
+      0,
+    );
+
+    fireEvent.change(dialog.getByLabelText('تعداد موجودی اولیه'), { target: { value: '۰' } });
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(
+        1,
+      ),
+    );
+    const [, options] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!;
+    expect(JSON.parse(String(options?.body))).toMatchObject({
+      initialInventory: { warehouseId: warehouse.id, quantity: 0 },
+      idempotencyKey: expect.any(String),
+    });
+  });
+
   it('creates catalog sizes with normalized Persian numeric input', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse());
     vi.stubGlobal('fetch', fetchMock);

@@ -13,6 +13,7 @@ import {
   loadProductMerchandising,
   loadProductTypedAttributes,
 } from '@/lib/catalog/catalog-data';
+import { loadProductInventoryAccess } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 type EditProductPageProps = Readonly<{ params: Promise<{ productId: string }> }>;
@@ -21,16 +22,17 @@ export const dynamic = 'force-dynamic';
 
 export default async function EditProductPage({ params }: EditProductPageProps) {
   const { productId } = await params;
-  await requireAdminSession({
+  const user = await requireAdminSession({
     permissions: ['catalog.write'],
     returnTo: `/products/${productId}/edit`,
   });
-  const [data, attributes, definitions, merchandising, gift] = await Promise.all([
+  const [data, attributes, definitions, merchandising, gift, inventory] = await Promise.all([
     loadProductForm(productId),
     loadProductTypedAttributes(productId, true),
     loadAttributeDefinitions(),
     loadProductMerchandising(productId),
     loadProductGiftOptions(),
+    loadProductInventoryAccess(user.permissions),
   ]);
   if (!data?.product) notFound();
 
@@ -50,7 +52,7 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
           media={data.product.media}
         />
       </div>
-      <ProductVariantManager product={data.product} sizes={data.sizes} />
+      <ProductVariantManager product={data.product} sizes={data.sizes} inventory={inventory} />
       <ProductForm
         data={data}
         mode="edit"

@@ -25,9 +25,14 @@ function canonical(value: unknown, key?: string): unknown {
 }
 
 function errorCode(error: unknown): string | undefined {
-  return typeof error === 'object' && error && 'code' in error && typeof error.code === 'string'
-    ? error.code
-    : undefined;
+  if (!error || typeof error !== 'object') return undefined;
+  const failure = error as { code?: unknown; name?: unknown; cause?: { kind?: unknown } };
+  if (typeof failure.code === 'string') return failure.code;
+  // Prisma's PostgreSQL adapter can surface a serialization failure directly on COMMIT.
+  if (failure.name === 'DriverAdapterError' && failure.cause?.kind === 'TransactionWriteConflict') {
+    return 'P2034';
+  }
+  return undefined;
 }
 
 export function isCatalogUniqueConflict(error: unknown, field: 'sku' | 'slug'): boolean {
@@ -55,12 +60,14 @@ export async function catalogCreation<T>(
     key,
     input,
     skus,
+    onReplay,
   }: Readonly<{
     actorId?: string;
     scope: string;
     key?: string;
     input: unknown;
     skus: readonly (string | undefined)[];
+    onReplay?: (result: T) => T;
   }>,
   work: (transaction: Prisma.TransactionClient, attempt: number) => Promise<T>,
 ): Promise<T> {
@@ -80,7 +87,8 @@ export async function catalogCreation<T>(
     }
     if (receipt.response === null)
       throw new ConflictException('نتیجهٔ ثبت هنوز آماده نیست. همان درخواست را دوباره بررسی کنید.');
-    return receipt.response as unknown as T;
+    const response = receipt.response as unknown as T;
+    return onReplay ? onReplay(response) : response;
   };
 
   for (let attempt = 0; attempt < retryLimit; attempt += 1) {

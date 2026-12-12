@@ -24,6 +24,7 @@ export type AdminInventoryItem = Readonly<{
   variantName: string | null;
   sizeLabel: string | null;
   variantActive: boolean;
+  inventoryMode?: 'OWN' | 'COMPONENTS';
   onHand: number;
   reserved: number;
   available: number;
@@ -125,6 +126,9 @@ function parseInventoryItem(value: unknown): AdminInventoryItem | null {
     variantName: text(variant?.name),
     sizeLabel: text(size?.label),
     variantActive: variant?.isActive !== false,
+    ...(item?.inventoryMode === 'OWN' || item?.inventoryMode === 'COMPONENTS'
+      ? { inventoryMode: item.inventoryMode }
+      : {}),
     onHand,
     reserved,
     available,

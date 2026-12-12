@@ -2,7 +2,14 @@ import { Input } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import type { AdminWarehouse } from '@/lib/inventory/inventory-model';
-import { toPersianDigits } from '@/lib/presentation/formatters';
+import { toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
+
+export function parseInitialStockQuantity(input: string): number | undefined | null {
+  const raw = toAsciiDigits(input.trim());
+  if (!raw) return undefined;
+  const quantity = Number(raw);
+  return /^\d+$/u.test(raw) && quantity <= 2_147_483_647 ? quantity : null;
+}
 
 export function ProductInitialStockFields({
   id,
@@ -17,7 +24,7 @@ export function ProductInitialStockFields({
   onQuantityChange,
 }: Readonly<{
   id: string;
-  number: string;
+  number?: string;
   warehouses: readonly AdminWarehouse[];
   warehouse: AdminWarehouse | undefined;
   quantity: string;
@@ -31,7 +38,7 @@ export function ProductInitialStockFields({
     <>
       <FormField
         id={`${id}-stock-warehouse`}
-        label={`انبار موجودی اولیهٔ تنوع ${number}`}
+        label={number ? `انبار موجودی اولیهٔ تنوع ${number}` : 'انبار موجودی اولیه'}
         error={warehouseError}
         hint={
           warehouse && !warehouse.isDefault
@@ -55,7 +62,7 @@ export function ProductInitialStockFields({
       </FormField>
       <FormField
         id={`${id}-stock-quantity`}
-        label={`تعداد موجودی اولیهٔ تنوع ${number}`}
+        label={number ? `تعداد موجودی اولیهٔ تنوع ${number}` : 'تعداد موجودی اولیه'}
         hint="خالی یعنی ثبت‌نشده. برای انبار خالی، ۰ وارد کنید."
         error={quantityError}
       >

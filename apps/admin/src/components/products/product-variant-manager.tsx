@@ -4,6 +4,14 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, type InputEvent, useId, useRef, useState } from 'react';
 
 import { SavedVariantBatch } from '@/components/products/saved-variant-batch';
+import {
+  parseInitialStockQuantity,
+  ProductInitialStockFields,
+} from '@/components/products/product-initial-stock-fields';
+import {
+  ProductStockManager,
+  type ProductInventoryAccess,
+} from '@/components/products/product-stock-manager';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
@@ -39,6 +47,7 @@ import {
 type ProductVariantManagerProps = Readonly<{
   product: AdminProduct;
   sizes: readonly CatalogSize[];
+  inventory?: ProductInventoryAccess;
 }>;
 
 function apiError(payload: unknown): string {
@@ -107,6 +116,8 @@ type VariantFormProps = Readonly<{
   product: AdminProduct;
   sizes: readonly CatalogSize[];
   variant?: AdminProductVariant;
+  inventory?: ProductInventoryAccess;
+  stockDisabled?: boolean;
   onSaved: () => void;
   onPendingChange: (pending: boolean) => void;
   onRetryChange?: (retry: boolean) => void;
@@ -117,6 +128,8 @@ function VariantForm({
   product,
   sizes,
   variant,
+  inventory,
+  stockDisabled = false,
   onSaved,
   onPendingChange,
   onRetryChange,
@@ -139,6 +152,15 @@ function VariantForm({
   const [skuSuggestion, setSkuSuggestion] = useState('');
   const [suggestingSku, setSuggestingSku] = useState(false);
   const [skuError, setSkuError] = useState('');
+  const [stockQuantity, setStockQuantity] = useState('');
+  const [stockWarehouseId, setStockWarehouseId] = useState('');
+  const [stockError, setStockError] = useState<{ quantity?: string; warehouse?: string }>({});
+  const activeWarehouses = inventory?.canWrite
+    ? (inventory.warehouses?.filter(({ isActive }) => isActive) ?? [])
+    : [];
+  const stockWarehouse =
+    activeWarehouses.find(({ id }) => id === stockWarehouseId) ??
+    activeWarehouses.find(({ isDefault }) => isDefault);
   const createAttempt = useRef<string | null>(null);
   const saving = useRef(false);
 
@@ -292,6 +314,27 @@ function VariantForm({
           ? { sizeId: null }
           : {}),
     };
+    if (!variant && inventoryMode === 'OWN') {
+      const quantity = parseInitialStockQuantity(stockQuantity);
+      const errors: typeof stockError = {};
+      if (quantity === null) errors.quantity = 'تعداد باید عدد صحیح از ۰ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ باشد.';
+      if (quantity === undefined && product.status === 'ACTIVE') {
+        errors.quantity =
+          'برای تنوع مستقل محصول منتشرشده، موجودی اولیه را مشخص کنید. صفر مجاز است.';
+      }
+      if (quantity != null && !stockWarehouse) errors.warehouse = 'یک انبار فعال انتخاب کنید.';
+      setStockError(errors);
+      if (errors.quantity || errors.warehouse) {
+        if (!activeWarehouses.length)
+          setError(
+            'برای افزودن تنوع مستقل به محصول منتشرشده، موجودی اولیه باید در یک انبار فعال و با مجوز انبار ثبت شود.',
+          );
+        return;
+      }
+      if (quantity != null && stockWarehouse) {
+        payload.initialInventory = { quantity, warehouseId: stockWarehouse.id };
+      }
+    }
     if (name) payload.name = name;
     else if (variant) payload.name = null;
     if (weightGrams !== null) payload.weightGrams = weightGrams;
@@ -546,6 +589,35 @@ function VariantForm({
           />
         )}
       </FormField>
+      {!variant && inventoryMode === 'OWN' && activeWarehouses.length > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ProductInitialStockFields
+            id={formId}
+            warehouses={activeWarehouses}
+            warehouse={stockWarehouse}
+            quantity={stockQuantity}
+            quantityError={stockError.quantity}
+            warehouseError={stockError.warehouse}
+            disabled={stockDisabled}
+            onWarehouseChange={(value) => {
+              setStockWarehouseId(value);
+              setStockError({});
+            }}
+            onQuantityChange={(value) => {
+              setStockQuantity(value);
+              setStockError({});
+            }}
+          />
+        </div>
+      ) : null}
+      {!variant &&
+      inventoryMode === 'OWN' &&
+      !activeWarehouses.length &&
+      product.status === 'ACTIVE' ? (
+        <p className="text-sm">
+          برای افزودن تنوع مستقل به محصول منتشرشده، مجوز انبار و یک انبار فعال لازم است.
+        </p>
+      ) : null}
       <Checkbox
         id={`${formId}-active`}
         name="isActive"
@@ -561,12 +633,14 @@ function VariantSheet({
   product,
   sizes,
   variant,
+  inventory,
   triggerLabel,
   triggerVariant = 'outline',
 }: Readonly<{
   product: AdminProduct;
   sizes: readonly CatalogSize[];
   variant?: AdminProductVariant;
+  inventory?: ProductInventoryAccess;
   triggerLabel: string;
   triggerVariant?: 'primary' | 'outline' | 'ghost';
 }>) {
@@ -614,6 +688,8 @@ function VariantSheet({
           product={product}
           sizes={sizes}
           variant={variant}
+          inventory={inventory}
+          stockDisabled={pending || retry}
           onSaved={() => setOpen(false)}
           onPendingChange={setPending}
           onRetryChange={setRetry}
@@ -895,7 +971,7 @@ function SizeMobileCard({
   );
 }
 
-export function ProductVariantManager({ product, sizes }: ProductVariantManagerProps) {
+export function ProductVariantManager({ product, sizes, inventory }: ProductVariantManagerProps) {
   const variantColumns: readonly DataTableColumn<AdminProductVariant>[] = [
     {
       id: 'sku',
@@ -942,6 +1018,7 @@ export function ProductVariantManager({ product, sizes }: ProductVariantManagerP
           <VariantSheet
             product={product}
             sizes={sizes}
+            inventory={inventory}
             triggerLabel="افزودن تنوع"
             triggerVariant="primary"
           />
@@ -967,6 +1044,13 @@ export function ProductVariantManager({ product, sizes }: ProductVariantManagerP
           compact
         />
       </Card>
+      {inventory ? (
+        <ProductStockManager
+          productId={product.id}
+          revision={product.variants.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join(',')}
+          {...inventory}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,10 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { isNonNegativeInt32, isSignedInt32 } from '../../common/int32';
-import { InventoryMovementType, VariantInventoryMode } from '../../generated/prisma/enums';
+import type { Prisma } from '../../generated/prisma/client';
+import {
+  InventoryMovementType,
+  ProductStatus,
+  VariantInventoryMode,
+} from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { catalogCreation } from '../catalog/catalog-creation';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { BulkSetStockDto } from './dto/bulk-set-stock.dto';
@@ -175,156 +181,226 @@ export class InventoryService {
       );
     }
 
-    return this.prisma.$transaction(async (transaction) => {
-      const warehouse = await transaction.warehouse.findFirst({
-        where: {
-          id: dto.warehouseId,
-          isActive: true,
+    const { idempotencyKey, expected } = dto;
+    if (!idempotencyKey && !expected) {
+      return this.prisma.$transaction((transaction) =>
+        this.applyStockAdjustment(transaction, dto, actorUserId),
+      );
+    }
+    const reason = dto.reason?.trim();
+    if (!idempotencyKey || !expected || !reason) {
+      throw new BadRequestException('برای اصلاح موجودی، دلیل، نسخهٔ فعلی و کلید درخواست لازم است.');
+    }
+    const input = {
+      warehouseId: dto.warehouseId.toLowerCase(),
+      variantId: dto.variantId.toLowerCase(),
+      onHandDelta: dto.onHandDelta,
+      reason,
+      expected: {
+        ...expected,
+        updatedAt: expected.updatedAt === null ? null : new Date(expected.updatedAt).toISOString(),
+      },
+    };
+    return catalogCreation<ReturnType<InventoryService['toStockView']>>(
+      this.prisma,
+      {
+        actorId: actorUserId,
+        scope: `stock-adjust:${input.variantId}`,
+        key: idempotencyKey,
+        input,
+        skus: [],
+        onReplay: (stock) =>
+          attachHumanAuditEvent(stock, {
+            title: 'نتیجهٔ ثبت قبلی اصلاح موجودی بازگردانده شد.',
+            operationType: 'STOCK_ADJUSTMENT',
+            entityName: null,
+            changes: [],
+          }),
+      },
+      (transaction) =>
+        this.applyStockAdjustment(transaction, { ...input, idempotencyKey }, actorUserId),
+    );
+  }
+
+  private async applyStockAdjustment(
+    transaction: Prisma.TransactionClient,
+    dto: AdjustStockDto,
+    actorUserId: string,
+  ) {
+    if (dto.expected) {
+      // Keep the warehouse active and the variant independent until the adjustment commits.
+      await transaction.$queryRaw`SELECT id FROM warehouses WHERE id = ${dto.warehouseId}::uuid FOR SHARE`;
+      await transaction.$queryRaw`SELECT id FROM product_variants WHERE id = ${dto.variantId}::uuid FOR SHARE`;
+    }
+    const warehouse = await transaction.warehouse.findFirst({
+      where: {
+        id: dto.warehouseId,
+        isActive: true,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!warehouse) {
+      throw new DomainException(ErrorCode.NOT_FOUND, 'Warehouse was not found.');
+    }
+
+    const variant = await transaction.productVariant.findFirst({
+      where: {
+        id: dto.variantId,
+        isActive: true,
+        deletedAt: null,
+        product: {
           deletedAt: null,
+          ...(dto.expected ? { status: { not: ProductStatus.ARCHIVED } } : {}),
         },
-        select: {
-          id: true,
+      },
+      select: {
+        id: true,
+        sku: true,
+        inventoryMode: true,
+      },
+    });
+
+    if (!variant) {
+      throw new DomainException(ErrorCode.NOT_FOUND, 'Product variant was not found.');
+    }
+    if (variant.inventoryMode === VariantInventoryMode.COMPONENTS) {
+      throw new DomainException(
+        ErrorCode.INVENTORY_NOT_AVAILABLE,
+        'Composite options derive stock from their components and cannot be adjusted directly.',
+      );
+    }
+
+    const current = await transaction.inventory.findUnique({
+      where: {
+        warehouseId_variantId: {
+          warehouseId: dto.warehouseId,
+          variantId: dto.variantId,
+        },
+      },
+    });
+
+    if (
+      dto.expected &&
+      (dto.expected.onHand !== (current?.onHand ?? 0) ||
+        dto.expected.reserved !== (current?.reserved ?? 0) ||
+        (dto.expected.updatedAt === null ? null : Date.parse(dto.expected.updatedAt)) !==
+          (current?.updatedAt.getTime() ?? null))
+    ) {
+      throw new DomainException(
+        ErrorCode.INVENTORY_STATE_CHANGED,
+        'موجودی یا رزرو تغییر کرده است. مقدار تازه را بازبینی کنید.',
+      );
+    }
+
+    if (!current && dto.onHandDelta < 0) {
+      throw new DomainException(
+        ErrorCode.INVENTORY_NOT_AVAILABLE,
+        'Stock cannot be reduced below zero.',
+      );
+    }
+
+    const nextOnHand = (current?.onHand ?? 0) + dto.onHandDelta;
+    const reserved = current?.reserved ?? 0;
+
+    if (!isNonNegativeInt32(nextOnHand)) {
+      throw new DomainException(
+        ErrorCode.INVENTORY_NOT_AVAILABLE,
+        'Stock quantity exceeds the supported range.',
+      );
+    }
+
+    if (nextOnHand < reserved) {
+      throw new DomainException(
+        ErrorCode.INVENTORY_RESERVATION_FAILED,
+        'On-hand stock cannot be lower than reserved stock.',
+      );
+    }
+
+    let inventory: InventorySnapshot;
+
+    if (current) {
+      const updated = await transaction.inventory.updateMany({
+        where: {
+          id: current.id,
+          onHand: current.onHand,
+          reserved: current.reserved,
+          ...(dto.expected ? { updatedAt: current.updatedAt } : {}),
+        },
+        data: {
+          onHand: nextOnHand,
         },
       });
 
-      if (!warehouse) {
-        throw new DomainException(ErrorCode.NOT_FOUND, 'Warehouse was not found.');
-      }
-
-      const variant = await transaction.productVariant.findFirst({
-        where: {
-          id: dto.variantId,
-          isActive: true,
-          deletedAt: null,
-          product: {
-            deletedAt: null,
-          },
-        },
-        select: {
-          id: true,
-          sku: true,
-          inventoryMode: true,
-        },
-      });
-
-      if (!variant) {
-        throw new DomainException(ErrorCode.NOT_FOUND, 'Product variant was not found.');
-      }
-      if (variant.inventoryMode === VariantInventoryMode.COMPONENTS) {
+      if (updated.count !== 1) {
         throw new DomainException(
-          ErrorCode.INVENTORY_NOT_AVAILABLE,
-          'Composite options derive stock from their components and cannot be adjusted directly.',
+          ErrorCode.INVENTORY_STATE_CHANGED,
+          'Inventory changed while adjusting stock; reload and retry.',
         );
       }
 
-      const current = await transaction.inventory.findUnique({
+      inventory = await transaction.inventory.findUniqueOrThrow({
         where: {
-          warehouseId_variantId: {
+          id: current.id,
+        },
+      });
+    } else {
+      try {
+        inventory = await transaction.inventory.create({
+          data: {
             warehouseId: dto.warehouseId,
             variantId: dto.variantId,
-          },
-        },
-      });
-
-      if (!current && dto.onHandDelta < 0) {
-        throw new DomainException(
-          ErrorCode.INVENTORY_NOT_AVAILABLE,
-          'Stock cannot be reduced below zero.',
-        );
-      }
-
-      const nextOnHand = (current?.onHand ?? 0) + dto.onHandDelta;
-      const reserved = current?.reserved ?? 0;
-
-      if (!isNonNegativeInt32(nextOnHand)) {
-        throw new DomainException(
-          ErrorCode.INVENTORY_NOT_AVAILABLE,
-          'Stock quantity exceeds the supported range.',
-        );
-      }
-
-      if (nextOnHand < reserved) {
-        throw new DomainException(
-          ErrorCode.INVENTORY_RESERVATION_FAILED,
-          'On-hand stock cannot be lower than reserved stock.',
-        );
-      }
-
-      let inventory: InventorySnapshot;
-
-      if (current) {
-        const updated = await transaction.inventory.updateMany({
-          where: {
-            id: current.id,
-            onHand: current.onHand,
-            reserved: current.reserved,
-          },
-          data: {
             onHand: nextOnHand,
           },
         });
-
-        if (updated.count !== 1) {
+      } catch (error) {
+        if (this.isUniqueConstraintError(error)) {
           throw new DomainException(
             ErrorCode.INVENTORY_STATE_CHANGED,
-            'Inventory changed while adjusting stock; reload and retry.',
+            'Inventory was created concurrently; reload and retry the adjustment.',
           );
         }
 
-        inventory = await transaction.inventory.findUniqueOrThrow({
-          where: {
-            id: current.id,
-          },
-        });
-      } else {
-        try {
-          inventory = await transaction.inventory.create({
-            data: {
-              warehouseId: dto.warehouseId,
-              variantId: dto.variantId,
-              onHand: nextOnHand,
-            },
-          });
-        } catch (error) {
-          if (this.isUniqueConstraintError(error)) {
-            throw new DomainException(
-              ErrorCode.INVENTORY_STATE_CHANGED,
-              'Inventory was created concurrently; reload and retry the adjustment.',
-            );
-          }
-
-          throw error;
-        }
+        throw error;
       }
+    }
 
-      await transaction.inventoryMovement.create({
-        data: {
-          inventoryId: inventory.id,
-          actorUserId,
-          type: InventoryMovementType.ADJUSTMENT,
-          onHandDelta: dto.onHandDelta,
-          reservedDelta: 0,
-          onHandAfter: inventory.onHand,
-          reservedAfter: inventory.reserved,
-          reason: dto.reason,
+    await transaction.inventoryMovement.create({
+      data: {
+        inventoryId: inventory.id,
+        actorUserId,
+        type: InventoryMovementType.ADJUSTMENT,
+        onHandDelta: dto.onHandDelta,
+        reservedDelta: 0,
+        onHandAfter: inventory.onHand,
+        reservedAfter: inventory.reserved,
+        reason: dto.reason,
+        ...(dto.idempotencyKey
+          ? {
+              referenceType: 'PRODUCT_STOCK_ADJUSTMENT',
+              referenceId: dto.idempotencyKey,
+            }
+          : {}),
+      },
+    });
+
+    const stock = this.toStockView(inventory);
+    const direction = dto.onHandDelta > 0 ? 'افزایش' : 'کاهش';
+    return attachHumanAuditEvent(stock, {
+      title: `موجودی SKU ${variant.sku} به تعداد ${Math.abs(dto.onHandDelta)} ${direction} یافت.`,
+      operationType: 'STOCK_ADJUSTMENT',
+      entityName: variant.sku,
+      changes: [
+        {
+          field: 'onHand',
+          label: 'موجودی فیزیکی',
+          before: current?.onHand ?? 0,
+          after: inventory.onHand,
         },
-      });
-
-      const stock = this.toStockView(inventory);
-      const direction = dto.onHandDelta > 0 ? 'افزایش' : 'کاهش';
-      return attachHumanAuditEvent(stock, {
-        title: `موجودی SKU ${variant.sku} به تعداد ${Math.abs(dto.onHandDelta)} ${direction} یافت.`,
-        operationType: 'STOCK_ADJUSTMENT',
-        entityName: variant.sku,
-        changes: [
-          {
-            field: 'onHand',
-            label: 'موجودی فیزیکی',
-            before: current?.onHand ?? 0,
-            after: inventory.onHand,
-          },
-        ],
-      });
+      ],
     });
   }
 
@@ -600,10 +676,17 @@ export class InventoryService {
       throw new DomainException(ErrorCode.NOT_FOUND, 'Warehouse was not found.');
     }
 
-    const variants = await this.prisma.productVariant.findMany({
+    const stockAtWarehouse = {
+      where: { warehouseId: query.warehouseId },
+      take: 1,
+      select: { id: true, onHand: true, reserved: true, lowStockThreshold: true, updatedAt: true },
+    } as const;
+    const stockQuery = {
       where: {
         deletedAt: null,
-        inventoryMode: VariantInventoryMode.OWN,
+        ...(query.productId
+          ? { productId: query.productId }
+          : { inventoryMode: VariantInventoryMode.OWN }),
         product: { deletedAt: null },
       },
       orderBy: [{ product: { createdAt: 'desc' } }, { productId: 'asc' }, { sku: 'asc' }],
@@ -612,6 +695,7 @@ export class InventoryService {
         sku: true,
         name: true,
         isActive: true,
+        inventoryMode: true,
         size: { select: { label: true } },
         product: {
           select: {
@@ -630,30 +714,67 @@ export class InventoryService {
             },
           },
         },
-        inventories: {
-          where: { warehouseId: query.warehouseId },
-          take: 1,
-          select: {
-            id: true,
-            onHand: true,
-            reserved: true,
-            lowStockThreshold: true,
-            updatedAt: true,
+        inventories: stockAtWarehouse,
+      },
+    } satisfies Prisma.ProductVariantFindManyArgs;
+    const productStockSelect = {
+      ...stockQuery.select,
+      bundleComponents: {
+        select: {
+          quantity: true,
+          componentVariant: {
+            select: {
+              isActive: true,
+              deletedAt: true,
+              inventoryMode: true,
+              inventories: stockAtWarehouse,
+            },
           },
         },
       },
-    });
+    } satisfies Prisma.ProductVariantSelect;
+    type ProductStockVariant = Prisma.ProductVariantGetPayload<{
+      select: typeof productStockSelect;
+    }>;
+    const variants: (Omit<ProductStockVariant, 'bundleComponents'> &
+      Partial<Pick<ProductStockVariant, 'bundleComponents'>>)[] = query.productId
+      ? await this.prisma.productVariant.findMany({ ...stockQuery, select: productStockSelect })
+      : await this.prisma.productVariant.findMany(stockQuery);
 
     return variants.map((variant) => {
-      const inventory = variant.inventories[0];
+      const composite = variant.inventoryMode === VariantInventoryMode.COMPONENTS;
+      const inventory = composite ? undefined : variant.inventories[0];
       const primaryMedia = variant.product.media[0];
-      const onHand = inventory?.onHand ?? 0;
-      const reserved = inventory?.reserved ?? 0;
+      const componentLimits = composite
+        ? (variant.bundleComponents ?? []).map(({ quantity, componentVariant }) => {
+            const stock = componentVariant.inventories[0];
+            if (
+              !stock ||
+              !componentVariant.isActive ||
+              componentVariant.deletedAt ||
+              componentVariant.inventoryMode !== VariantInventoryMode.OWN ||
+              quantity <= 0
+            ) {
+              return { onHand: 0, available: 0 };
+            }
+            return {
+              onHand: Math.floor(stock.onHand / quantity),
+              available: Math.floor((stock.onHand - stock.reserved) / quantity),
+            };
+          })
+        : [];
+      const onHand = componentLimits.length
+        ? Math.min(...componentLimits.map((entry) => entry.onHand))
+        : (inventory?.onHand ?? 0);
+      const available = componentLimits.length
+        ? Math.min(...componentLimits.map((entry) => entry.available))
+        : onHand - (inventory?.reserved ?? 0);
+      const reserved = onHand - available;
       const lowStockThreshold = inventory?.lowStockThreshold ?? 0;
-      const available = onHand - reserved;
 
       return {
         inventoryId: inventory?.id ?? null,
+        ...(query.productId ? { inventoryMode: variant.inventoryMode } : {}),
         warehouse,
         variant: {
           id: variant.id,

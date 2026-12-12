@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isNonNegativeInt32 } from '../../common/int32';
 import type { Prisma } from '../../generated/prisma/client';
 import {
   ProductPurchaseMode,
@@ -12,6 +14,7 @@ import {
   VariantInventoryMode,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { receiveInitialProductStock } from '../inventory/initial-product-stock';
 import { catalogCreation, isCatalogUniqueConflict } from './catalog-creation';
 import { assignCatalogSkus, generateCatalogSku } from './catalog-variant-sku';
 import {
@@ -184,15 +187,39 @@ export class CatalogVariantsService {
     };
   }
 
-  async createVariant(productId: string, dto: CreateProductVariantDto, actorUserId?: string) {
+  async createVariant(
+    productId: string,
+    dto: CreateProductVariantDto,
+    actorUserId?: string,
+    canWriteInventory = false,
+  ) {
     const [initialSku] = assignCatalogSkus([dto], 0);
-    const { idempotencyKey, ...request } = dto;
+    const { idempotencyKey, initialInventory, ...request } = dto;
+    const inventoryMode = dto.inventoryMode ?? VariantInventoryMode.OWN;
+    const quantity = initialInventory?.quantity;
+    const stock =
+      quantity == null
+        ? undefined
+        : { quantity, warehouseId: initialInventory?.warehouseId?.toLowerCase() };
+    if (stock) {
+      if (!actorUserId || !canWriteInventory) {
+        throw new ForbiddenException('ثبت موجودی اولیه به مجوز ویرایش انبار نیاز دارد.');
+      }
+      if (!idempotencyKey)
+        throw new BadRequestException('برای ثبت موجودی اولیه، کلید یکتای درخواست ثبت لازم است.');
+      if (inventoryMode !== VariantInventoryMode.OWN) {
+        throw new BadRequestException('موجودی گزینهٔ ترکیبی از اجزای آن محاسبه می‌شود.');
+      }
+      if (!isNonNegativeInt32(stock.quantity)) {
+        throw new BadRequestException('تعداد موجودی اولیه باید عدد صحیح نامنفی باشد.');
+      }
+    }
     try {
       const options = {
         actorId: actorUserId,
         scope: `variant:${productId.toLowerCase()}`,
         key: idempotencyKey,
-        input: request,
+        input: stock ? { ...request, initialInventory: stock } : request,
         skus: [dto.sku],
       };
       return await catalogCreation(this.prisma, options, async (transaction, attempt) => {
@@ -203,14 +230,23 @@ export class CatalogVariantsService {
             id: true,
             sizeMode: true,
             purchaseMode: true,
+            status: true,
             salePriceToman: true,
             compareAtPriceToman: true,
           },
         });
         if (!product) throw new NotFoundException('Product was not found.');
 
-        const inventoryMode = dto.inventoryMode ?? VariantInventoryMode.OWN;
         this.validateInventoryMode(product.purchaseMode, inventoryMode, dto.components);
+        if (
+          product.status === ProductStatus.ACTIVE &&
+          inventoryMode === VariantInventoryMode.OWN &&
+          !stock
+        ) {
+          throw new BadRequestException(
+            'برای تنوع مستقل محصول منتشرشده، موجودی اولیه را مشخص کنید. صفر مجاز است.',
+          );
+        }
 
         await this.validateSizeAssignment(
           transaction,
@@ -240,6 +276,14 @@ export class CatalogVariantsService {
         });
 
         if (inventoryMode === VariantInventoryMode.OWN) {
+          if (stock && actorUserId) {
+            await receiveInitialProductStock(
+              transaction,
+              { type: 'VARIANT_CREATION', id: variant.id },
+              actorUserId,
+              [{ ...stock, variantId: variant.id }],
+            );
+          }
           return { ...variant, bundleComponents: [] };
         }
 

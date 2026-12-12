@@ -6,7 +6,7 @@ type InitialStock = Readonly<{ variantId: string; warehouseId?: string; quantity
 
 export async function receiveInitialProductStock(
   transaction: Prisma.TransactionClient,
-  productId: string,
+  reference: Readonly<{ type: 'PRODUCT_CREATION' | 'VARIANT_CREATION'; id: string }>,
   actorUserId: string,
   entries: readonly InitialStock[],
 ) {
@@ -46,9 +46,12 @@ export async function receiveInitialProductStock(
       reservedDelta: 0,
       onHandAfter: onHand,
       reservedAfter: reserved,
-      reason: 'ثبت موجودی اولیه هنگام ساخت محصول',
-      referenceType: 'PRODUCT_CREATION',
-      referenceId: productId,
+      reason:
+        reference.type === 'PRODUCT_CREATION'
+          ? 'ثبت موجودی اولیه هنگام ساخت محصول'
+          : 'ثبت موجودی اولیه هنگام افزودن تنوع',
+      referenceType: reference.type,
+      referenceId: reference.id,
     })),
   });
 }

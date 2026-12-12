@@ -647,7 +647,12 @@ export class CatalogService {
             },
           ];
         });
-        await receiveInitialProductStock(transaction, product.id, actorUserId, entries);
+        await receiveInitialProductStock(
+          transaction,
+          { type: 'PRODUCT_CREATION', id: product.id },
+          actorUserId,
+          entries,
+        );
       }
       if (dto.relatedProductIds?.length) {
         await this.writeProductRelations(transaction, product.id, dto.relatedProductIds, false);

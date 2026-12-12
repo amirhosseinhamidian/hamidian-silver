@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
 import { loadProductForm, loadProductTypedAttributes } from '@/lib/catalog/catalog-data';
+import { loadProductInventoryAccess } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 type ProductVariantsPageProps = Readonly<{
@@ -16,13 +17,14 @@ export const dynamic = 'force-dynamic';
 
 export default async function ProductVariantsPage({ params }: ProductVariantsPageProps) {
   const { productId } = await params;
-  await requireAdminSession({
+  const user = await requireAdminSession({
     permissions: ['catalog.write'],
     returnTo: `/variants/${productId}`,
   });
-  const [data, attributes] = await Promise.all([
+  const [data, attributes, inventory] = await Promise.all([
     loadProductForm(productId),
     loadProductTypedAttributes(productId),
+    loadProductInventoryAccess(user.permissions),
   ]);
   if (!data?.product) notFound();
 
@@ -50,7 +52,7 @@ export default async function ProductVariantsPage({ params }: ProductVariantsPag
       </header>
 
       <div className="mt-6">
-        <ProductVariantManager product={data.product} sizes={data.sizes} />
+        <ProductVariantManager product={data.product} sizes={data.sizes} inventory={inventory} />
       </div>
       <ProductTypedAttributes
         productId={productId}

@@ -663,7 +663,12 @@ export class CatalogController {
     @Body() dto: CreateProductVariantDto,
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return this.catalogVariantsService.createVariant(productId, dto, principal.userId);
+    return this.catalogVariantsService.createVariant(
+      productId,
+      dto,
+      principal.userId,
+      principal.permissionCodes.includes(PERMISSION_CODES.INVENTORY_WRITE),
+    );
   }
 
   @Patch('products/:productId/variants')

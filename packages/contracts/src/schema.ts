@@ -7085,6 +7085,7 @@ export interface components {
             quantity: number;
         };
         CreateProductFormVariantDto: {
+            initialInventory?: components["schemas"]["ProductInitialInventoryDto"] | null;
             sku?: string;
             skuSuggestion?: string;
             name?: string;
@@ -7097,7 +7098,6 @@ export interface components {
             isActive?: boolean;
             /** @enum {string} */
             inventoryMode?: "OWN" | "COMPONENTS";
-            initialInventory?: components["schemas"]["ProductInitialInventoryDto"] | null;
             draftRowId?: string;
             components?: components["schemas"]["CreateProductFormComponentDto"][];
         };
@@ -7173,6 +7173,7 @@ export interface components {
             quantity: number;
         };
         CreateProductVariantDto: {
+            initialInventory?: components["schemas"]["ProductInitialInventoryDto"] | null;
             sku?: string;
             skuSuggestion?: string;
             /** Format: uuid */
@@ -8896,6 +8897,12 @@ export interface components {
             isDefault?: boolean;
             isActive?: boolean;
         };
+        ExpectedInventoryDto: {
+            /** Format: date-time */
+            updatedAt: string | null;
+            onHand: number;
+            reserved: number;
+        };
         AdjustStockDto: {
             /** Format: uuid */
             warehouseId: string;
@@ -8903,6 +8910,9 @@ export interface components {
             variantId: string;
             onHandDelta: number;
             reason?: string;
+            /** Format: uuid */
+            idempotencyKey?: string;
+            expected?: components["schemas"]["ExpectedInventoryDto"];
         };
         BulkSetStockDto: {
             /** Format: uuid */
@@ -16203,6 +16213,7 @@ export interface operations {
         parameters: {
             query: {
                 warehouseId: string;
+                productId?: string;
             };
             header?: never;
             path?: never;

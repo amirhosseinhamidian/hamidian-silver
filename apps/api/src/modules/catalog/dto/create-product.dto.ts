@@ -44,7 +44,28 @@ export class ProductVariantComponentInputDto {
   quantity!: number;
 }
 
+export class ProductInitialInventoryDto {
+  @IsOptional()
+  @IsUUID('4')
+  warehouseId?: string;
+
+  @ApiPropertyOptional({ type: 'integer', nullable: true, minimum: 0, maximum: INT32_MAX })
+  @Type(() => Object)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(INT32_MAX)
+  quantity?: number | null;
+}
+
 export class CreateProductVariantDto {
+  @ApiPropertyOptional({ type: () => ProductInitialInventoryDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ProductInitialInventoryDto)
+  initialInventory?: ProductInitialInventoryDto | null;
+
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @Length(1, 100)
@@ -124,31 +145,10 @@ export class CreateProductFormComponentDto {
   quantity!: number;
 }
 
-export class ProductInitialInventoryDto {
-  @IsOptional()
-  @IsUUID('4')
-  warehouseId?: string;
-
-  @ApiPropertyOptional({ type: 'integer', nullable: true, minimum: 0, maximum: INT32_MAX })
-  @Type(() => Object)
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(INT32_MAX)
-  quantity?: number | null;
-}
-
 export class CreateProductFormVariantDto extends OmitType(CreateProductVariantDto, [
   'components',
   'idempotencyKey',
 ] as const) {
-  @ApiPropertyOptional({ type: () => ProductInitialInventoryDto, nullable: true })
-  @IsOptional()
-  @IsObject()
-  @ValidateNested()
-  @Type(() => ProductInitialInventoryDto)
-  initialInventory?: ProductInitialInventoryDto | null;
-
   @IsOptional()
   @IsString()
   @Length(1, 100)
