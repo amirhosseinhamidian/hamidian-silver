@@ -431,6 +431,7 @@ describe('CatalogMediaService', () => {
       const nextMediaId = '10000000-0000-4000-8000-000000000003';
       const transaction = {
         $queryRaw: jest.fn().mockResolvedValue([{ id: productId }]),
+        product: { findFirst: jest.fn().mockResolvedValue({ status: 'DRAFT' }) },
         siteSettings: { count: jest.fn().mockResolvedValue(references) },
         productMedia: {
           findMany: jest.fn().mockResolvedValue([

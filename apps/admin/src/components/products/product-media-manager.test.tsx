@@ -200,7 +200,7 @@ describe('ProductMediaManager', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'توقف بارگذاری ring.png' }));
     await screen.findByText('بارگذاری متوقف شد.');
     fireEvent.click(screen.getByRole('button', { name: 'حذف ring.png' }));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const [url, options] = fetchMock.mock.calls[1]!;
     expect(url).toBe(fetchMock.mock.calls[0]![0].split('?')[0]);
     expect(options.method).toBe('DELETE');

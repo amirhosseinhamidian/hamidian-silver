@@ -1,26 +1,23 @@
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
-import type { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { BsjSilverCrawlerAdapter } from '../src/modules/supplier-imports/adapters/bsj-silver-crawler.adapter';
 import { SupplierImportsService } from '../src/modules/supplier-imports/supplier-imports.service';
+import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 it('blocks retired catalog inputs and preserves supplier history and an eligible BSJ import', async () => {
-  const db = new PrismaService(new ConfigService());
-  const catalog = new CatalogService(db, {} as PublicMediaUrlService);
+  const { db, close } = await createIsolatedTestDatabase();
+  const mediaUrls = new PublicMediaUrlService(
+    new ConfigService({ MEDIA_PUBLIC_BASE_URL: 'https://media.example.test/media' }),
+  );
+  const catalog = new CatalogService(db, mediaUrls);
   const imports = new SupplierImportsService(db, new BsjSilverCrawlerAdapter());
   const key = randomUUID();
-  const supplierIds: string[] = [];
-  const draftIds: string[] = [];
-  const sourceIds: string[] = [];
-  const runIds: string[] = [];
-  const userIds: string[] = [];
   async function createDraft(hostname: string, adapterKey: string, isActive: boolean) {
     const supplier = await db.supplier.create({
-      data: { code: `${key}-${supplierIds.length}`, name: hostname },
+      data: { code: `${key}-${isActive ? 'active' : 'retired'}`, name: hostname },
     });
-    supplierIds.push(supplier.id);
     const source = await db.supplierSource.create({
       data: {
         supplierId: supplier.id,
@@ -33,7 +30,6 @@ it('blocks retired catalog inputs and preserves supplier history and an eligible
         deletedAt: isActive ? null : new Date(),
       },
     });
-    sourceIds.push(source.id);
     const run = await db.supplierCrawlRun.create({
       data: {
         supplierSourceId: source.id,
@@ -42,7 +38,6 @@ it('blocks retired catalog inputs and preserves supplier history and an eligible
         scope: 'CATALOG',
       },
     });
-    runIds.push(run.id);
     const draft = await db.supplierProductImportDraft.create({
       data: {
         supplierSourceId: source.id,
@@ -56,22 +51,32 @@ it('blocks retired catalog inputs and preserves supplier history and an eligible
         lastCrawledAt: new Date(),
       },
     });
-    draftIds.push(draft.id);
     return { draft, run, source };
   }
 
   try {
     const bsj = await createDraft('bsjsilver.com', 'bsj-silver', true);
     const retired = await createDraft('saatyek.com', 'saatyek-watch', false);
-    const actor = await db.user.create({ data: { phone: `+0${BigInt(`0x${key.slice(0, 8)}`)}` } });
-    userIds.push(actor.id);
+    const actor = await db.user.create({ data: { phone: '+989000000024' } });
+    const category = await db.category.create({
+      data: { name: 'Silver pendants', slug: 'fixture-silver-pendants' },
+    });
+    const image = await db.media.create({
+      data: { storageKey: 'fixture/bsj-silver-pendant.png', mimeType: 'image/png', sizeBytes: 240 },
+    });
+    const warehouse = await db.warehouse.create({
+      data: { name: 'Fixture warehouse', code: 'WATCH-SUNSET-TEST' },
+    });
     const pendant = {
       slug: key,
       name: 'آویز نقره طرح ساعت',
       sizeMode: 'NONE',
       status: 'ACTIVE',
       salePriceToman: 85_000,
-      variants: [{ sku: key }],
+      categoryIds: [category.id],
+      media: [{ mediaId: image.id }],
+      idempotencyKey: randomUUID(),
+      variants: [{ sku: key, initialInventory: { warehouseId: warehouse.id, quantity: 1 } }],
     } as const;
     const input = { ...pendant, variants: [...pendant.variants] };
 
@@ -79,6 +84,7 @@ it('blocks retired catalog inputs and preserves supplier history and an eligible
       catalog.createProduct(
         { ...input, kind: 'WATCH', supplierImportDraftId: bsj.draft.id },
         actor.id,
+        true,
       ),
     ).rejects.toThrow('ساعت در کاتالوگ');
     expect(await db.supplierProductImportDraft.findUnique({ where: { id: bsj.draft.id } })).toEqual(
@@ -88,6 +94,7 @@ it('blocks retired catalog inputs and preserves supplier history and an eligible
       catalog.createProduct(
         { ...input, kind: 'JEWELRY', supplierImportDraftId: retired.draft.id },
         actor.id,
+        true,
       ),
     ).rejects.toThrow('منبع ساعت یک');
     await expect(imports.retryRun(retired.run.id)).rejects.toThrow();
@@ -106,6 +113,7 @@ it('blocks retired catalog inputs and preserves supplier history and an eligible
     const created = await catalog.createProduct(
       { ...input, kind: 'JEWELRY', supplierImportDraftId: bsj.draft.id },
       actor.id,
+      true,
     );
     await expect(catalog.getPublicProduct(key)).resolves.toMatchObject({ id: created.id });
     await catalog.updateProductStatus(created.id, 'ARCHIVED');
@@ -115,12 +123,6 @@ it('blocks retired catalog inputs and preserves supplier history and an eligible
       status: 'ACTIVE',
     });
   } finally {
-    await db.supplierProductImportDraft.deleteMany({ where: { id: { in: draftIds } } });
-    await db.supplierCrawlRun.deleteMany({ where: { id: { in: runIds } } });
-    await db.supplierSource.deleteMany({ where: { id: { in: sourceIds } } });
-    await db.supplier.deleteMany({ where: { id: { in: supplierIds } } });
-    await db.product.deleteMany({ where: { slug: { in: [key, `${key}-legacy`] } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
-    await db.$disconnect();
+    await close();
   }
 });

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   CatalogAttributeKind,
   CatalogAttributeSource,
@@ -9,20 +9,22 @@ import {
   ProductStatus,
   SizeMode,
 } from '../src/generated/prisma/enums';
-import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { CatalogAttributesService } from '../src/modules/catalog/catalog-attributes.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
-import type { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 it('writes the form and versioned values atomically, sharing the valid value across PDP and Facet', async () => {
-  const prisma = new PrismaService(new ConfigService());
+  const { db: prisma, close } = await createIsolatedTestDatabase();
   const registry = new CatalogAttributesService(prisma);
-  const catalog = new CatalogService(prisma, {} as PublicMediaUrlService, registry);
+  const mediaUrls = new PublicMediaUrlService(
+    new ConfigService({ MEDIA_PUBLIC_BASE_URL: 'https://media.example.test/media' }),
+  );
+  const catalog = new CatalogService(prisma, mediaUrls, registry);
   const suffix = randomUUID();
   const code = `pf-fineness-${suffix}`;
   const collisionCode = `pf-collision-${suffix}`;
   const slug = `pf03-${suffix}`;
-  const phone = `+9890${String(randomInt(100_000_000)).padStart(8, '0')}`;
   const idempotencyKey = randomUUID();
   const text = { key: 'عيار نقره', value: 'متن قدیمی ۹۲۵', sortOrder: 1 };
   const typed = (number: number, version = 1, revision = 0) => ({
@@ -42,7 +44,10 @@ it('writes the form and versioned values atomically, sharing the valid value acr
     const warehouse = await prisma.warehouse.create({
       data: { code: slug, name: 'Fixture warehouse' },
     });
-    const actor = await prisma.user.create({ data: { phone } });
+    const galleryImage = await prisma.media.create({
+      data: { storageKey: 'fixture/pf03-fineness.png', mimeType: 'image/png', sizeBytes: 240 },
+    });
+    const actor = await prisma.user.create({ data: { phone: '+989000000003' } });
     const config = {
       label: 'عیار ساختاریافته',
       kind: CatalogAttributeKind.NUMBER,
@@ -66,6 +71,7 @@ it('writes the form and versioned values atomically, sharing the valid value acr
       salePriceToman: 200_000,
       status: ProductStatus.ACTIVE,
       categoryIds: [child.id],
+      media: [{ mediaId: galleryImage.id }],
       sizeMode: SizeMode.NONE,
       idempotencyKey,
       variants: [{ sku: slug, initialInventory: { warehouseId: warehouse.id, quantity: 2 } }],
@@ -178,26 +184,6 @@ it('writes the form and versioned values atomically, sharing the valid value acr
       await prisma.catalogProductAttributeValue.count({ where: { productId: product.id } }),
     ).toBe(3);
   } finally {
-    try {
-      await prisma.catalogCreationReceipt.deleteMany({ where: { key: idempotencyKey } });
-      await prisma.inventoryMovement.deleteMany({
-        where: { inventory: { warehouse: { code: slug } } },
-      });
-      await prisma.inventory.deleteMany({ where: { warehouse: { code: slug } } });
-      await prisma.product.deleteMany({ where: { slug } });
-      await prisma.warehouse.deleteMany({ where: { code: slug } });
-      await prisma.user.deleteMany({ where: { phone } });
-      await prisma.catalogAttributeVersion.deleteMany({
-        where: { attributeCode: { in: [code, collisionCode] } },
-      });
-      await prisma.catalogAttributeDefinition.deleteMany({
-        where: { code: { in: [code, collisionCode] } },
-      });
-      await prisma.category.deleteMany({
-        where: { slug: { in: [`root-${slug}`, `child-${slug}`, `excluded-${slug}`] } },
-      });
-    } finally {
-      await prisma.$disconnect();
-    }
+    await close();
   }
-}, 25000);
+});
