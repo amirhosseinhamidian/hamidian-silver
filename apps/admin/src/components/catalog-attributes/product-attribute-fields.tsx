@@ -23,6 +23,7 @@ type Props = Readonly<{
   stored: ReadonlyMap<string, ProductTypedAttribute>;
   inputs: Readonly<Record<string, TypedFieldInput>>;
   legacy: readonly { key: string; value: string }[];
+  reviewSourceValues?: boolean;
   errors: Readonly<Record<string, string>>;
   disabled: boolean;
   onChange: (code: string, input: TypedFieldInput) => void;
@@ -33,6 +34,7 @@ export function ProductAttributeFields({
   stored,
   inputs,
   legacy,
+  reviewSourceValues = false,
   errors,
   disabled,
   onChange,
@@ -50,7 +52,10 @@ export function ProductAttributeFields({
   const extra: AttributeDefinition[] = [];
   for (const definition of definitions) {
     const { code, isRequired, showInProductForm } = definition;
-    (isRequired || showInProductForm !== false || stored.get(code)?.value != null
+    (isRequired ||
+    showInProductForm !== false ||
+    stored.get(code)?.value != null ||
+    (reviewSourceValues && legacyByCode.has(code))
       ? primary
       : extra
     ).push(definition);
@@ -187,6 +192,11 @@ export function ProductAttributeFields({
             <p className="text-xs text-[var(--admin-color-muted)]">
               متن ثبت‌شدهٔ قبلی یا منبع {candidates.join('، ')}
             </p>
+            {reviewSourceValues && !mapping && !saved?.value && !text ? (
+              <p className="text-xs text-[var(--admin-color-muted)]">
+                مقدار منبع به بازبینی نیاز دارد. مقدار معتبر را در همین فیلد وارد کنید.
+              </p>
+            ) : null}
             {mapping && !saved?.value && !input ? (
               <Button
                 type="button"

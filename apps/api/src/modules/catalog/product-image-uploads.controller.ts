@@ -88,7 +88,8 @@ export class ProductImageUploadsController {
       { actorId: principal.userId, sessionId: sessionId.toLowerCase() },
       draftId,
       dto.index,
-      () => this.supplierImports.downloadDraftImage(draftId, dto.index, true),
+      () => this.supplierImports.downloadDraftImage(draftId, dto.index, true, dto.sourceImageUrl),
+      dto.sourceImageUrl,
     );
   }
 

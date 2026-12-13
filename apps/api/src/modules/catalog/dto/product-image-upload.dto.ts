@@ -23,6 +23,11 @@ export class SupplierProductImageUploadDto {
   @IsInt()
   @Min(0)
   index!: number;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 2000)
+  sourceImageUrl?: string;
 }
 
 export class ProductImageUploadResultDto {

@@ -32,6 +32,9 @@ it('warns on names and preserves unique catalog identities, canonical paths and 
     const warehouse = await db.warehouse.create({
       data: { code: 'PF16-MAIN', name: 'Fixture warehouse', isDefault: true },
     });
+    const image = await db.media.create({
+      data: { storageKey: 'fixture/pf16.png', mimeType: 'image/png', sizeBytes: 240 },
+    });
     const media = new PublicMediaUrlService(
       new ConfigService({
         MEDIA_PUBLIC_BASE_URL: 'https://media.example.test/media',
@@ -99,6 +102,7 @@ it('warns on names and preserves unique catalog identities, canonical paths and 
       slug: 'pf16-ring-original',
       sizeMode: 'NONE',
       status: 'ACTIVE',
+      media: [{ mediaId: image.id }],
       categoryIds: [category.id],
       salePriceToman: 10_000,
       variants: [

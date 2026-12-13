@@ -80,7 +80,9 @@ export function describeDraftImages(
         id: image.id,
         kind: image.kind,
         name: image.kind === 'local' ? image.file.name.slice(0, 255) : '',
-        ...(image.kind === 'supplier' ? { sourceIndex: image.index } : {}),
+        ...(image.kind === 'supplier'
+          ? { sourceIndex: image.index, sourceImageUrl: image.url }
+          : {}),
         ...(image.altText ? { altText: image.altText } : {}),
         ...(uploadId ? { uploadId } : {}),
       };

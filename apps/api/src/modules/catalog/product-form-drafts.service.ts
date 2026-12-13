@@ -105,6 +105,7 @@ export class ProductFormDraftsService {
       ...(image.altText != null ? { altText: image.altText } : {}),
       ...(image.uploadId ? { uploadId: image.uploadId.toLowerCase() } : {}),
       ...(image.sourceIndex != null ? { sourceIndex: image.sourceIndex } : {}),
+      ...(image.sourceImageUrl != null ? { sourceImageUrl: image.sourceImageUrl } : {}),
     }));
     const ids = uploadedIds(images);
     if (
@@ -112,8 +113,10 @@ export class ProductFormDraftsService {
       (duplicateFromId && images.length > 0) ||
       new Set(ids).size !== ids.length ||
       new Set(images.map(({ id }) => id)).size !== images.length ||
-      images.some(({ kind, sourceIndex }) =>
-        kind === 'supplier' ? !supplierDraftId || sourceIndex == null : sourceIndex != null,
+      images.some(({ kind, sourceIndex, sourceImageUrl }) =>
+        kind === 'supplier'
+          ? !supplierDraftId || sourceIndex == null
+          : sourceIndex != null || sourceImageUrl != null,
       )
     )
       throw new BadRequestException('منبع فرم یا اطلاعات تصاویر پیش‌نویس معتبر نیست.');

@@ -15,6 +15,7 @@ export function useProductImageUploads(
   restored: readonly DraftImage[] = [],
 ) {
   const session = useRef<string | null>(draftId ?? null);
+  const cancellations = useRef(Promise.resolve());
   const attempts = useRef<Map<string, Attempt> | null>(null);
   attempts.current ??= new Map(
     restored.flatMap(({ id, uploadId }) =>
@@ -54,6 +55,8 @@ export function useProductImageUploads(
     prepared.set(image.id, attempt);
     show(image.id, { state: 'uploading' });
     try {
+      await cancellations.current;
+      controller.signal.throwIfAborted();
       const path = endpoint(id);
       let response: Response;
       if (image.kind === 'local') {
@@ -69,7 +72,11 @@ export function useProductImageUploads(
         response = await fetch(path, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ draftId: image.draftId, index: image.index }),
+          body: JSON.stringify({
+            draftId: image.draftId,
+            index: image.index,
+            sourceImageUrl: image.url,
+          }),
           signal: controller.signal,
         });
       }
@@ -114,8 +121,13 @@ export function useProductImageUploads(
 
   function discard(id: string) {
     const attempt = forget(id);
-    if (attempt && !draftId)
-      void fetch(endpoint(attempt.id), { method: 'DELETE' }).catch(() => undefined);
+    // A prepared image can still belong to the last saved manifest. Failed or pending uploads have no manifest reference.
+    if (attempt && (!draftId || !attempt.expiresAt)) {
+      const path = endpoint(attempt.id);
+      cancellations.current = cancellations.current.then(async () => {
+        await fetch(path, { method: 'DELETE' }).catch(() => undefined);
+      });
+    }
   }
 
   return {

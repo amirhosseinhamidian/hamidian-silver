@@ -159,7 +159,18 @@ it('stages local and BSJ images privately and preserves gallery order, ownership
       },
     });
     const supplierPath = `${staging(supplierId)}/supplier`;
-    const sourceImage = { draftId: draft.id, index: 0 };
+    const sourceImage = { draftId: draft.id, index: 0, sourceImageUrl: imageUrl };
+    const rotatedUrl = 'https://bsjsilver.com/assets/rotated.png';
+    await db.supplierProductImportDraft.update({
+      where: { id: draft.id },
+      data: { imageUrls: [rotatedUrl, imageUrl] },
+    });
+    await api.post(supplierPath).send(sourceImage).expect(409);
+    expect(supplierFetch).not.toHaveBeenCalled();
+    await db.supplierProductImportDraft.update({
+      where: { id: draft.id },
+      data: { imageUrls: [imageUrl, 'https://example.test/other.png'] },
+    });
     supplierFetch.mockResolvedValueOnce(
       new globalThis.Response(null, {
         status: 302,
@@ -171,14 +182,22 @@ it('stages local and BSJ images privately and preserves gallery order, ownership
       new globalThis.Response(new Uint8Array(png), { headers: { 'content-type': 'image/png' } }),
     );
     await api.post(supplierPath).send(sourceImage).expect(201);
+    await db.supplierProductImportDraft.update({
+      where: { id: draft.id },
+      data: { imageUrls: [rotatedUrl, 'https://example.test/other.png'] },
+    });
     await api.post(supplierPath).send(sourceImage).expect(201);
+    await api
+      .post(supplierPath)
+      .send({ ...sourceImage, sourceImageUrl: rotatedUrl })
+      .expect(409);
     await api
       .post(supplierPath)
       .send({ ...sourceImage, url: imageUrl })
       .expect(400);
     await api
       .post(`${staging(randomUUID())}/supplier`)
-      .send({ ...sourceImage, index: 1 })
+      .send({ draftId: draft.id, index: 1 })
       .expect(400);
     expect(supplierFetch).toHaveBeenCalledTimes(2);
     expect(String(supplierFetch.mock.calls[0]?.[0])).toBe(imageUrl);

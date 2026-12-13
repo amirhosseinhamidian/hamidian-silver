@@ -44,8 +44,12 @@ export class ProductImageUploadsService {
     draftId: string,
     index: number,
     downloadImage: () => Promise<{ body: Buffer; contentType: string; filename: string }>,
+    sourceImageUrl?: string,
   ) {
-    const fingerprint = createHash('sha256').update(`supplier:${draftId}:${index}`).digest('hex');
+    const identity = `supplier:${draftId}:${index}`;
+    const fingerprint = createHash('sha256')
+      .update(sourceImageUrl === undefined ? identity : `${identity}\0${sourceImageUrl}`)
+      .digest('hex');
     return this.stage(id, scope, fingerprint, draftId, async () => {
       const image = await downloadImage();
       return {

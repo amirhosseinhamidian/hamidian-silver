@@ -46,6 +46,11 @@ export class ProductFormDraftImageDto {
   @Min(0)
   @Max(PRODUCT_MEDIA_LIMIT - 1)
   sourceIndex?: number;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 2000)
+  sourceImageUrl?: string;
 }
 
 export class SaveProductFormDraftDto {

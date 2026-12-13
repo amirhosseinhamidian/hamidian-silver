@@ -24684,6 +24684,11 @@
             "type": "number",
             "minimum": 0,
             "maximum": 11
+          },
+          "sourceImageUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
           }
         },
         "required": [
@@ -41333,6 +41338,11 @@
           "index": {
             "type": "number",
             "minimum": 0
+          },
+          "sourceImageUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
           }
         },
         "required": [

@@ -7833,6 +7833,7 @@ export interface components {
             name: string;
             altText?: string;
             sourceIndex?: number;
+            sourceImageUrl?: string;
         };
         ProductFormDraftDto: {
             /** Format: uuid */
@@ -11799,6 +11800,7 @@ export interface components {
             /** Format: uuid */
             draftId: string;
             index: number;
+            sourceImageUrl?: string;
         };
         CancelProductImageUploadResultDto: {
             cancelled: boolean;

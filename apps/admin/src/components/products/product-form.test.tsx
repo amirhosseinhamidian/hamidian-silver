@@ -600,6 +600,14 @@ describe('ProductForm', () => {
     expect(screen.getByText('قالب فعلی · قالب براق')).toBeVisible();
     expect(screen.getByLabelText('پرداخت سطح', { exact: true })).toHaveTextContent('بدون مقدار');
     expect(screen.getByText(/متن ثبت‌شدهٔ قبلی یا منبع پرداخت تأمین‌کننده/)).toBeVisible();
+    expect(screen.getByText(/مقدار منبع به بازبینی نیاز دارد/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
+    choose('تغییر قالب', 'قالب مات');
+    confirmTemplateChange();
+    expect(screen.getByText('قالب فعلی · قالب مات')).toBeVisible();
+    expect(screen.getByLabelText('پرداخت سطح', { exact: true })).toHaveTextContent('بدون مقدار');
+    expect(screen.getByLabelText(/وزن تنوع ۱/)).toHaveValue('13.78');
+    expect(screen.getByLabelText('قیمت فروش پیش‌فرض')).toHaveValue('۱٬۸۰۰٬۰۰۰');
     current.unmount();
     render(
       <ProductForm
@@ -613,6 +621,27 @@ describe('ProductForm', () => {
     expect(screen.getByText('قالب فعلی · فرم خام')).toBeVisible();
     expect(screen.getByText(/قالب ثبت قبلی دیگر در دسترس نیست/)).toBeVisible();
   }, 30_000);
+
+  it('starts an unmapped supplier in the raw form and applies the category template once selected', () => {
+    render(
+      <ProductForm
+        data={data}
+        mode="create"
+        importDraft={{ ...importDraft, imageUrls: [] }}
+        attributeDefinitions={[texture]}
+        templates={[
+          standardTemplate,
+          { ...standardTemplate, id: alternateTemplate.id, title: 'قالب عمومی', categoryId: null },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('قالب فعلی · فرم خام')).toBeVisible();
+    expect(screen.getByText(/برای دستهٔ منبع نگاشت فعال وجود ندارد/)).toBeVisible();
+    fireEvent.click(screen.getByLabelText('انگشتر', { exact: true }));
+    expect(screen.getByText('قالب فعلی · قالب براق')).toBeVisible();
+    expect(screen.getByLabelText('پرداخت سطح', { exact: true })).toHaveTextContent('براق');
+  });
 
   it('submits the three gift groups together, preserves unavailable selections, and keeps legacy recipients separate', async () => {
     const fetchMock = vi
@@ -981,7 +1010,11 @@ describe('ProductForm', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [stagePath, supplier] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(stagePath).toMatch(/^\/api\/catalog\/image-uploads\//u);
-    expect(JSON.parse(String(supplier.body))).toEqual({ draftId: importDraft.id, index: 0 });
+    expect(JSON.parse(String(supplier.body))).toEqual({
+      draftId: importDraft.id,
+      index: 0,
+      sourceImageUrl: importDraft.imageUrls[0],
+    });
     const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({
       supplierImportDraftId: importDraft.id,

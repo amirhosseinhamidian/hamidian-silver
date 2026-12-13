@@ -68,8 +68,9 @@ it('reports real readiness and gates create, status, supplier import and changes
       code: 'pf20-coating',
       categoryIds: [category.id],
       excludedCategoryIds: [],
+      showOnProductPage: true,
       legacyTextKeys: ['coating fixture'],
-      legacyMappings: [],
+      legacyMappings: [{ legacyValue: 'Source coating', value: { optionCode: 'yes' } }],
     });
     await attributes.createDefinition({
       ...fixtureDefinition,
@@ -302,6 +303,7 @@ it('reports real readiness and gates create, status, supplier import and changes
     const crawl = await db.supplierCrawlRun.create({
       data: { supplierSourceId: source.id, scope: 'PRODUCT_URL', targetUrl: sourceUrl },
     });
+    const sourceAttributes = [{ key: 'coating fixture', value: 'Source coating' }];
     const draft = await db.supplierProductImportDraft.create({
       data: {
         supplierSourceId: source.id,
@@ -309,7 +311,7 @@ it('reports real readiness and gates create, status, supplier import and changes
         title: 'Imported fixture',
         sourceProductKey: 'pf20-bsj',
         sourceUrl,
-        attributes: [],
+        attributes: sourceAttributes,
         imageUrls: [],
         rawPayload: {},
         lastCrawledAt: new Date(),
@@ -320,20 +322,53 @@ it('reports real readiness and gates create, status, supplier import and changes
       slug: 'pf20-bsj',
       idempotencyKey: randomUUID(),
       supplierImportDraftId: draft.id,
+      attributes: sourceAttributes.map((attribute) => ({ ...attribute, sortOrder: 1 })),
     };
     await http.post(products).send(importData).expect(400);
     expect(
       await db.supplierProductImportDraft.findUniqueOrThrow({ where: { id: draft.id } }),
     ).toMatchObject({ status: 'PENDING_REVIEW', productId: null });
-    const imported = (
-      await http
-        .post(products)
-        .send({ ...importData, typedAttributes: [typed] })
-        .expect(201)
-    ).body;
+    const firstImport = {
+      ...importData,
+      typedAttributes: [
+        {
+          code: required.code,
+          definitionVersion: required.version,
+          expectedRevision: 0,
+          legacyValue: 'Source coating',
+        },
+      ],
+    };
+    const secondImport = { ...firstImport, slug: 'pf22-bsj-race', idempotencyKey: randomUUID() };
+    const contenders = [firstImport, secondImport];
+    const results = await Promise.all(contenders.map((input) => http.post(products).send(input)));
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 400]);
+    const winner = results.findIndex(({ status }) => status === 201);
+    const imported = results[winner].body;
+    const replay = await http.post(products).send(contenders[winner]).expect(201);
+    expect(replay.body).toEqual(imported);
+    expect(results[1 - winner].body.error.message).toBe(
+      'This supplier product draft was already imported.',
+    );
+    const display = await http.get('/api/v1/catalog/public/products/' + imported.slug).expect(200);
+    expect(display.body).toMatchObject({
+      isAvailable: false,
+      attributes: sourceAttributes,
+      typedAttributes: [{ code: required.code, value: { optionCode: 'yes' } }],
+    });
     expect(
       await db.supplierProductImportDraft.findUniqueOrThrow({ where: { id: draft.id } }),
-    ).toMatchObject({ status: 'IMPORTED', productId: imported.id });
+    ).toMatchObject({ status: 'IMPORTED', productId: imported.id, importedByUserId: actor.id });
+    expect(
+      await db.product.count({
+        where: { slug: { in: contenders.map(({ slug }) => slug) } },
+      }),
+    ).toBe(1);
+    expect(
+      await db.inventoryMovement.count({
+        where: { inventory: { variant: { productId: imported.id } } },
+      }),
+    ).toBe(1);
 
     const race = (
       await http

@@ -294,7 +294,9 @@ export function ProductForm({
       (!template.sizeGroupId ||
         data.sizeGroups.some(({ id, active }) => active && id === template.sizeGroupId)),
   );
-  const carried = !importDraft && availableTemplates.find(({ id }) => id === carriedTemplate);
+  const carried = importDraft
+    ? undefined
+    : availableTemplates.find(({ id }) => id === carriedTemplate);
   const templateUnavailable =
     !importDraft && Boolean(carriedTemplate && carriedTemplate !== 'raw' && !carried);
   const importedCategory =
@@ -303,18 +305,10 @@ export function ProductForm({
       : undefined;
   const initialTemplateChoice = duplicate
     ? 'raw'
-    : importDraft
-      ? importedCategory
-        ? 'auto'
-        : 'raw'
-      : carried
-        ? carried.id
-        : carriedTemplate
-          ? 'raw'
-          : 'auto';
+    : (carried?.id ?? (carriedTemplate && !importDraft ? 'raw' : 'auto'));
   const initialCategory = importedCategory ?? (carried ? carried.categoryId : undefined);
   const initialTemplate =
-    mode === 'create'
+    mode === 'create' && (!importDraft || initialCategory)
       ? selectProductTemplate(
           availableTemplates,
           initialTemplateChoice,
@@ -545,13 +539,16 @@ export function ProductForm({
         (preferred !== 'auto' && preferred !== explicit.categoryId))
         ? 'auto'
         : choice;
-    const template = selectProductTemplate(
-      availableTemplates,
-      selection,
-      memberships,
-      preferred,
-      activeCategories,
-    );
+    const template =
+      importDraft && selection === 'auto' && memberships.length === 0
+        ? undefined
+        : selectProductTemplate(
+            availableTemplates,
+            selection,
+            memberships,
+            preferred,
+            activeCategories,
+          );
     const nextDefinitions = attributeDefinitions.filter((definition) =>
       definitionApplies(definition, memberships),
     );
@@ -936,7 +933,7 @@ export function ProductForm({
     if (draftEditor?.initial) {
       const { images: manifest, files } = draftEditor.initial;
       return manifest.map((entry) => {
-        const { id, altText, uploadId, sourceIndex } = entry;
+        const { id, altText, uploadId, sourceIndex, sourceImageUrl } = entry;
         const local = files.find((item) => item.id === id);
         if (local) return { id, kind: 'local', file: local.file, altText };
         if (uploadId)
@@ -948,7 +945,12 @@ export function ProductForm({
             altText,
           };
         const url = sourceIndex === undefined ? undefined : importDraft?.imageUrls[sourceIndex];
-        if (url && importDraft && sourceIndex !== undefined) {
+        if (
+          url &&
+          importDraft &&
+          sourceIndex !== undefined &&
+          (sourceImageUrl === undefined || sourceImageUrl === url)
+        ) {
           return {
             id,
             kind: 'supplier',
@@ -1189,7 +1191,13 @@ export function ProductForm({
     });
     const version = await draftEditor.previewVersion(snapshot, signal);
     signal.throwIfAborted();
-    const previews = await readFormPreviewImages(images, signal);
+    const previews = await readFormPreviewImages(
+      images,
+      signal,
+      snapshot.images.map(({ uploadId }) =>
+        uploadId ? draftImageUrl(draftEditor.id, uploadId) : undefined,
+      ),
+    );
     const { updatedAt } = await readProductPreview<{ updatedAt: string }>(
       `${draftPath(draftEditor.id)}/storefront-preview?version=${version}`,
       signal,
@@ -2128,6 +2136,14 @@ export function ProductForm({
         <Alert tone="info" title="ساخت محصول از پیش‌نویس تأمین‌کننده">
           عنوان، توضیحات، ویژگی‌ها، وزن و تصاویر دریافت‌شده به این فرم منتقل شده‌اند. قیمت تک‌فروشی
           تأمین‌کننده فقط مرجع است و قیمت فروش باید توسط شما ثبت شود.
+          {importDraft.sourceCategory ? (
+            <p className="mt-1 text-sm">دستهٔ تأمین‌کننده «{importDraft.sourceCategory}»</p>
+          ) : null}
+          {!importedCategory ? (
+            <p className="mt-1 text-sm">
+              برای دستهٔ منبع نگاشت فعال وجود ندارد. دستهٔ محصول را در فرم بررسی و انتخاب کنید.
+            </p>
+          ) : null}
           {importDraft.sourceSku ? (
             <p className="mt-2">
               شناسهٔ SKU تأمین‌کننده <bdi dir="ltr">{importDraft.sourceSku}</bdi>
@@ -2689,6 +2705,7 @@ export function ProductForm({
             stored={storedTyped}
             inputs={typedInputs}
             legacy={attributes}
+            reviewSourceValues={Boolean(importDraft)}
             errors={typedErrors}
             disabled={pending}
             onChange={setTypedInput}
@@ -2863,7 +2880,9 @@ export function ProductForm({
               (imageUploads.preparedId(image.id) ? { state: 'ready' } : undefined),
             error:
               image.kind === 'saved' && !image.entry.uploadId
-                ? 'فایل در این دستگاه در دسترس نیست. تصویر را دوباره انتخاب کنید.'
+                ? image.entry.kind === 'supplier'
+                  ? 'تصویر منبع تغییر کرده یا در دسترس نیست. آن را حذف یا با فایل بازبینی‌شده جایگزین کنید.'
+                  : 'فایل در این دستگاه در دسترس نیست. تصویر را دوباره انتخاب کنید.'
                 : undefined,
           }))}
           onAdd={(files) => {

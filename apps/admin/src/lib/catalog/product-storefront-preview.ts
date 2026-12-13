@@ -185,14 +185,17 @@ export function projectProductForm({
 export async function readFormPreviewImages(
   images: readonly DraftProductImage[],
   signal: AbortSignal,
+  stagedUrls: readonly (string | undefined)[] = [],
 ) {
   const result = await Promise.all(
     images.map(async (image, index) => {
       let file: Blob | undefined;
       if (image.kind === 'local') file = image.file;
-      else if (image.url) {
+      else {
+        const url = stagedUrls[index] ?? (image.kind === 'saved' ? image.url : undefined);
+        if (!url) return null;
         try {
-          const response = await fetch(image.url, { cache: 'no-store', signal });
+          const response = await fetch(url, { cache: 'no-store', signal });
           if (response.ok) file = await response.blob();
         } catch {
           if (signal.aborted) signal.throwIfAborted();

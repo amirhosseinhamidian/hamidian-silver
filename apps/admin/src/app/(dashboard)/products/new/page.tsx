@@ -102,6 +102,7 @@ export default async function NewProductPage({ searchParams }: Props) {
       : undefined;
   const unavailableDraft = Boolean(importDraftId && !importDraft);
   const importedProduct = importDraft?.product;
+  const previouslyImported = importedProduct || importDraft?.status === 'IMPORTED';
   const rejectedDraft = importDraft?.status === 'REJECTED';
 
   return (
@@ -149,13 +150,18 @@ export default async function NewProductPage({ searchParams }: Props) {
         <p role="alert" className="mt-6 text-sm text-[var(--admin-color-danger)]">
           پیش‌نویس انتخاب‌شده دریافت نشد یا دیگر در دسترس نیست.
         </p>
-      ) : importedProduct ? (
+      ) : previouslyImported ? (
         <div className="mt-6 rounded-[var(--admin-radius-lg)] border border-[var(--admin-color-border)] p-5">
-          <p className="text-sm">
-            این پیش‌نویس قبلاً به محصول «{importedProduct.name}» تبدیل شده است.
+          <p role="status" className="text-sm">
+            {importedProduct
+              ? `این پیش‌نویس قبلاً به محصول «${importedProduct.name}» تبدیل شده است.`
+              : 'این پیش‌نویس قبلاً وارد کاتالوگ شده است. پیوند محصول در دسترس نیست.'}
           </p>
-          <ButtonLink href={`/products/${importedProduct.id}/edit`} className="mt-4">
-            ویرایش محصول ساخته‌شده
+          <ButtonLink
+            href={importedProduct ? `/products/${importedProduct.id}/edit` : '/product-imports'}
+            className="mt-4"
+          >
+            {importedProduct ? 'ویرایش محصول ساخته‌شده' : 'بازگشت به محصولات دریافتی'}
           </ButtonLink>
         </div>
       ) : rejectedDraft ? (
