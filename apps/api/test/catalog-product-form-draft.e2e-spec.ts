@@ -24,6 +24,7 @@ import { CatalogVariantsService } from '../src/modules/catalog/catalog-variants.
 import { LocalMediaStorageService } from '../src/modules/catalog/local-media-storage.service';
 import { ProductFormDraftsController } from '../src/modules/catalog/product-form-drafts.controller';
 import { ProductFormDraftsService } from '../src/modules/catalog/product-form-drafts.service';
+import { ProductStorefrontPreviewController } from '../src/modules/catalog/product-storefront-preview.controller';
 import { ProductImageUploadsService } from '../src/modules/catalog/product-image-uploads.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
@@ -89,7 +90,11 @@ it('isolates private drafts, compares versions, retains staged media and atomica
       uploads,
     );
     const module = await Test.createTestingModule({
-      controllers: [CatalogController, ProductFormDraftsController],
+      controllers: [
+        CatalogController,
+        ProductFormDraftsController,
+        ProductStorefrontPreviewController,
+      ],
       providers: [
         { provide: CatalogService, useValue: catalog },
         { provide: CatalogCategoriesService, useValue: {} },
@@ -114,11 +119,13 @@ it('isolates private drafts, compares versions, retains staged media and atomica
           permissionCodes:
             role === 'reader'
               ? [PERMISSION_CODES.CATALOG_READ]
-              : [
-                  PERMISSION_CODES.CATALOG_READ,
-                  PERMISSION_CODES.CATALOG_WRITE,
-                  PERMISSION_CODES.INVENTORY_WRITE,
-                ],
+              : role === 'writer'
+                ? [PERMISSION_CODES.CATALOG_WRITE]
+                : [
+                    PERMISSION_CODES.CATALOG_READ,
+                    PERMISSION_CODES.CATALOG_WRITE,
+                    PERMISSION_CODES.INVENTORY_WRITE,
+                  ],
         };
       }
       next();
@@ -151,6 +158,32 @@ it('isolates private drafts, compares versions, retains staged media and atomica
       version: 1,
       payload: snapshot(),
     });
+    const formPreview = path + '/storefront-preview';
+    await http
+      .get(formPreview + '?version=1')
+      .set('x-test-role', 'anonymous')
+      .expect(401);
+    await http
+      .get(formPreview + '?version=1')
+      .set('x-test-role', 'writer')
+      .expect(403);
+    await http
+      .get(formPreview + '?version=1')
+      .set('x-test-role', 'other')
+      .expect(404);
+    await http
+      .get(formPreview + '?version=2')
+      .set('x-test-role', 'reader')
+      .expect(409);
+    const authorized = await http
+      .get(formPreview + '?version=1')
+      .set('x-test-role', 'reader')
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store')
+      .expect('X-Robots-Tag', 'noindex, nofollow');
+    expect(authorized.body).toMatchObject({ version: 1, id });
+    expect(authorized.body).not.toHaveProperty('payload');
+    expect(authorized.body).not.toHaveProperty('images');
     await http.get(path).set('x-test-role', 'other').expect(404);
     await http.put(path).set('x-test-role', 'other').send(initial).expect(404);
     expect((await http.get(route).set('x-test-role', 'other').expect(200)).body.total).toBe(0);
@@ -291,6 +324,27 @@ it('isolates private drafts, compares versions, retains staged media and atomica
       http.post(products).send(data).expect(201),
     ]);
     expect(saved.body).toEqual(retried.body);
+    await http.get(formPreview + '?version=5').expect(404);
+    const storefrontPreview = products + '/' + saved.body.id + '/storefront-preview';
+    await http.get(storefrontPreview).set('x-test-role', 'anonymous').expect(401);
+    await http.get(storefrontPreview).set('x-test-role', 'writer').expect(403);
+    const detail = await http
+      .get(storefrontPreview)
+      .set('x-test-role', 'reader')
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store')
+      .expect('X-Robots-Tag', 'noindex, nofollow');
+    expect(detail.body).toMatchObject({
+      name: data.name,
+      salePriceToman: 10_000,
+      isAvailable: false,
+      primaryMedia: { mimeType: 'image/png' },
+      variants: [{ salePriceToman: 10_000 }],
+    });
+    await http.get('/api/v1/catalog/public/products/' + data.slug).expect(404);
+    const publicListing = await http.get('/api/v1/catalog/public/products').expect(200);
+    expect(publicListing.body.items).toEqual([]);
+
     expect(await db.product.count()).toBe(1);
     expect(await db.inventory.count()).toBe(1);
     expect(await db.inventoryMovement.count()).toBe(1);
@@ -325,6 +379,7 @@ it('isolates private drafts, compares versions, retains staged media and atomica
       data: { expiresAt: new Date(0) },
     });
     await http.get(route + '/' + expiredId).expect(404);
+    await http.get(route + '/' + expiredId + '/storefront-preview?version=1').expect(404);
     await drafts.pruneExpiredDrafts();
     expect(await db.productFormDraft.findUnique({ where: { id: expiredId } })).toBeNull();
   } finally {

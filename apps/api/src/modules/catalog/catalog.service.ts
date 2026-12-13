@@ -2324,22 +2324,31 @@ export class CatalogService {
   }
 
   async getPublicProduct(slug: string, checkoutStockOnly = false) {
+    const scope = { slug };
     return checkoutStockOnly
-      ? this.prisma.$transaction((reader) => this.readPublicProduct(reader, slug, true), {
+      ? this.prisma.$transaction((reader) => this.readProductDetail(reader, scope, true), {
           isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
         })
-      : this.readPublicProduct(this.prisma, slug, false);
+      : this.readProductDetail(this.prisma, scope, false);
   }
 
-  private async readPublicProduct(
+  getDraftStorefrontPreview(productId: string) {
+    return this.prisma.$transaction(
+      (reader) => this.readProductDetail(reader, { draftProductId: productId }, false),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  private async readProductDetail(
     reader: CatalogPricingReader & CatalogAttributeReader & Pick<PrismaService, '$queryRaw'>,
-    slug: string,
+    scope: { slug: string } | { draftProductId: string },
     checkoutStockOnly: boolean,
   ) {
     const product = await reader.product.findFirst({
       where: {
-        slug,
-        status: ProductStatus.ACTIVE,
+        ...('slug' in scope
+          ? { slug: scope.slug, status: ProductStatus.ACTIVE }
+          : { id: scope.draftProductId, status: ProductStatus.DRAFT }),
         deletedAt: null,
       },
       select: {
@@ -2645,12 +2654,13 @@ export class CatalogService {
       product.attributes.map(({ key }) => key),
       reader,
     );
-    const [promotions, quotas] = this.promotions
-      ? await Promise.all([
-          availableQuantity > 0 ? this.promotions.catalogPromotions(reader) : undefined,
-          readPublicQuotas(reader, [product.id]),
-        ])
-      : [];
+    const [promotions, quotas] =
+      'slug' in scope && this.promotions
+        ? await Promise.all([
+            availableQuantity > 0 ? this.promotions.catalogPromotions(reader) : undefined,
+            readPublicQuotas(reader, [product.id]),
+          ])
+        : [];
     const campaignQuota = quotas?.get(product.id);
     const target = promotionTarget(product);
 

@@ -50,13 +50,24 @@ type ProductPurchasePanelProps = Readonly<{
   product: PublicCatalogProductDetail;
   stockNotificationsEnabled?: boolean;
   initialVariantId?: string;
+  preview?: boolean;
 }>;
 
-export function ProductPurchasePanel({
+export function ProductPurchasePanel(props: ProductPurchasePanelProps) {
+  return props.preview ? <PurchaseOptions {...props} /> : <ConnectedPurchaseOptions {...props} />;
+}
+
+function ConnectedPurchaseOptions(props: ProductPurchasePanelProps) {
+  return <PurchaseOptions {...props} cart={useCart()} />;
+}
+
+function PurchaseOptions({
   product: detail,
   stockNotificationsEnabled = process.env.NEXT_PUBLIC_STOCK_NOTIFICATIONS_ENABLED === 'true',
   initialVariantId,
-}: ProductPurchasePanelProps) {
+  preview = false,
+  cart,
+}: ProductPurchasePanelProps & { cart?: ReturnType<typeof useCart> }) {
   const product = useMemo(
     () =>
       initialVariantId
@@ -81,7 +92,6 @@ export function ProductPurchasePanel({
   const [variantMessage, setVariantMessage] = useState<string | null>(null);
   const [selectionToast, setSelectionToast] = useState<string | null>(null);
   const variantSelectorRef = useRef<HTMLFieldSetElement>(null);
-  const { items, addItem, setQuantity, removeItem } = useCart();
 
   useEffect(() => {
     if (!selectionToast) {
@@ -105,7 +115,8 @@ export function ProductPurchasePanel({
       (option) => option.type !== product.defaultPlatingType,
     ) ?? [];
   const selectedCartItem = selectedVariant
-    ? (items.find((item) => item.key === cartItemKey(selectedVariant.id, platingType)) ?? null)
+    ? (cart?.items.find((item) => item.key === cartItemKey(selectedVariant.id, platingType)) ??
+      null)
     : null;
   const maxQuantity = selectedVariant
     ? Math.max(1, Math.min(99, selectedVariant.availableQuantity))
@@ -120,7 +131,7 @@ export function ProductPurchasePanel({
     selectedVariant.availableQuantity > 0 &&
     selectedSalePriceToman !== null;
   const purchaseReward = usePurchaseRewardEstimate(
-    canAdd ? selectedVariant.id : undefined,
+    !preview && canAdd ? selectedVariant.id : undefined,
     platingType,
   );
   const rewardStrip =
@@ -151,7 +162,9 @@ export function ProductPurchasePanel({
       ? selectedVariant
       : null;
   const showStockNotification =
-    stockNotificationsEnabled && (notificationVariant !== null || !hasPurchasableVariant);
+    !preview &&
+    stockNotificationsEnabled &&
+    (notificationVariant !== null || !hasPurchasableVariant);
   const desktopAddButtonDisabled = !canAdd;
   const mobileAddButtonDisabled =
     !hasPricedVariant || !hasPurchasableVariant || (selectedVariant !== null && !canAdd);
@@ -189,6 +202,7 @@ export function ProductPurchasePanel({
 
   function handleAddToCart() {
     if (
+      !cart ||
       !requestVariantSelection() ||
       !selectedVariant ||
       !canAdd ||
@@ -197,7 +211,7 @@ export function ProductPurchasePanel({
       return;
     }
 
-    const quantity = addItem({
+    const quantity = cart.addItem({
       variantId: selectedVariant.id,
       productSlug: product.slug,
       productName: product.name,
@@ -247,7 +261,8 @@ export function ProductPurchasePanel({
           انتخاب و خرید
         </h2>
         <Link
-          href="/size-guide"
+          href={preview ? '#product-title' : '/size-guide'}
+          prefetch={preview ? false : undefined}
           className="border-b border-[var(--sf-color-border-strong)] text-xs"
         >
           راهنمای انتخاب سایز
@@ -385,8 +400,8 @@ export function ProductPurchasePanel({
                 <QuantityControl
                   value={selectedCartItem.quantity}
                   max={selectedCartItem.maxQuantity}
-                  onChange={(nextQuantity) => setQuantity(selectedCartItem.key, nextQuantity)}
-                  onRemove={() => removeItem(selectedCartItem.key)}
+                  onChange={(nextQuantity) => cart?.setQuantity(selectedCartItem.key, nextQuantity)}
+                  onRemove={() => cart?.removeItem(selectedCartItem.key)}
                 />
               </div>
             </div>
@@ -432,7 +447,7 @@ export function ProductPurchasePanel({
             type="button"
             size="lg"
             className="w-full"
-            disabled={desktopAddButtonDisabled}
+            disabled={preview || desktopAddButtonDisabled}
             onClick={handleAddToCart}
           >
             افزودن به سبد خرید
@@ -493,8 +508,8 @@ export function ProductPurchasePanel({
                 value={selectedCartItem.quantity}
                 max={selectedCartItem.maxQuantity}
                 compact
-                onChange={(nextQuantity) => setQuantity(selectedCartItem.key, nextQuantity)}
-                onRemove={() => removeItem(selectedCartItem.key)}
+                onChange={(nextQuantity) => cart?.setQuantity(selectedCartItem.key, nextQuantity)}
+                onRemove={() => cart?.removeItem(selectedCartItem.key)}
               />
             ) : null}
             {showStockNotification ? (
@@ -518,7 +533,7 @@ export function ProductPurchasePanel({
                 type="button"
                 size="lg"
                 className="min-w-0 w-full px-3 sm:px-7"
-                disabled={mobileAddButtonDisabled}
+                disabled={preview || mobileAddButtonDisabled}
                 onClick={handleAddToCart}
               >
                 افزودن به سبد خرید

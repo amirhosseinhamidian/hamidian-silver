@@ -137,6 +137,7 @@ export default async function NewProductPage({ searchParams }: Props) {
           mode="create"
           draftId={remote.id}
           ownerId={user.id}
+          allowStorefrontPreview={user.permissions.includes('catalog.read')}
           remote={remote}
           requested
         />
@@ -171,6 +172,7 @@ export default async function NewProductPage({ searchParams }: Props) {
           key={returnTo}
           draftId={requestedDraftId ?? randomUUID()}
           ownerId={user.id}
+          allowStorefrontPreview={user.permissions.includes('catalog.read')}
           requested={Boolean(requestedDraftId)}
           remote={remote}
           data={

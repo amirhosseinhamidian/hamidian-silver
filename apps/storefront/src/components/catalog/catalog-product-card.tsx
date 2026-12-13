@@ -42,9 +42,12 @@ export function CatalogProductCard({
   const gift = variant === 'gift';
   const ProductHeading = gift ? 'h3' : 'h2';
   const productPath = `/products/${product.slug}`;
-  const productHref = budgetVariantId
-    ? `${productPath}?${new URLSearchParams({ giftVariant: budgetVariantId })}`
-    : productPath;
+  const productHref =
+    preview && variant === 'default'
+      ? '#product-title'
+      : budgetVariantId
+        ? `${productPath}?${new URLSearchParams({ giftVariant: budgetVariantId })}`
+        : productPath;
   const sale =
     product.defaultSalePriceToman === undefined
       ? product.salePriceToman

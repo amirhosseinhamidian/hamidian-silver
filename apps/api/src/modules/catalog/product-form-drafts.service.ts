@@ -84,6 +84,16 @@ export class ProductFormDraftsService {
     };
   }
 
+  async previewVersion(ownerId: string, id: string, expectedVersion: number) {
+    const draft = await this.prisma.productFormDraft.findFirst({
+      where: { ownerId, id, ...draftActive(new Date()) },
+      select: summary,
+    });
+    if (!draft) throw unavailable();
+    if (draft.version !== expectedVersion) throw versionConflict();
+    return draft;
+  }
+
   async save(ownerId: string, id: string, dto: SaveProductFormDraftDto) {
     assertProductFormDraftSnapshot(dto.payload);
     const supplierDraftId = dto.supplierDraftId?.toLowerCase() ?? null;

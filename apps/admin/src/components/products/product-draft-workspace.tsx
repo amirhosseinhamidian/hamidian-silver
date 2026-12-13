@@ -69,13 +69,16 @@ function selectParts(
 }
 
 export function ProductDraftWorkspace({
-  draftId,
+  draftId: routeDraftId,
   ownerId,
   remote,
   requested,
+  allowStorefrontPreview,
   ...form
 }: ProductDraftWorkspaceProps) {
   const router = useRouter();
+  // Refreshes can supply a new candidate ID before the first save. Keep the mounted form and its upload session together.
+  const [draftId] = useState(routeDraftId);
   const version = useRef(remote?.version ?? 0);
   const localToken = useRef<string | undefined>(undefined);
   const lastServerText = useRef('');
@@ -493,6 +496,7 @@ export function ProductDraftWorkspace({
       <ProductForm
         key={loaded.generation}
         {...form}
+        allowStorefrontPreview={allowStorefrontPreview}
         draftEditor={{
           id: draftId,
           initial: loaded.initial,
@@ -500,6 +504,16 @@ export function ProductDraftWorkspace({
           canPrepare: canPrepare && !conflict && online,
           onChange,
           flush,
+          previewVersion:
+            allowStorefrontPreview && online && !conflict && !hasAttempt
+              ? async (snapshot, signal) => {
+                  signal.throwIfAborted();
+                  recordLocation();
+                  await writeLocal(snapshot);
+                  signal.throwIfAborted();
+                  return storeServer(snapshot);
+                }
+              : undefined,
           recordAttempt,
           finish,
         }}

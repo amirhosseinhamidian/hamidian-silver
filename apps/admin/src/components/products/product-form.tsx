@@ -1,5 +1,12 @@
 'use client';
 
+import type { ProductStorefrontPreview } from '@hamidian/contracts';
+import { ProductLivePreview } from './product-live-preview';
+import {
+  projectProductForm,
+  readFormPreviewImages,
+  readProductPreview,
+} from '@/lib/catalog/product-storefront-preview';
 import { useRouter } from 'next/navigation';
 import {
   type FormEvent,
@@ -64,6 +71,7 @@ import type { ProductFormData } from '@/lib/catalog/catalog-data';
 import {
   describeDraftImages,
   draftImageUrl,
+  draftPath,
   snapshotText,
   type DraftCreationAction,
   type DraftCreationAttempt,
@@ -167,6 +175,7 @@ export type ProductFormProps = Readonly<{
   templatesFailed?: boolean;
   carriedTemplate?: string;
   draftEditor?: ProductDraftEditor;
+  allowStorefrontPreview?: boolean;
 }>;
 
 type PendingTemplateChange = {
@@ -268,6 +277,7 @@ export function ProductForm({
   templatesFailed = false,
   carriedTemplate,
   draftEditor,
+  allowStorefrontPreview = false,
 }: ProductFormProps) {
   const router = useRouter();
   const initialVariantId = useId();
@@ -1133,6 +1143,64 @@ export function ProductForm({
       },
       ...describeDraftImages(images, imageUploads.preparedId),
       seoImage: seo.ogMedia,
+    };
+  }
+  const previewForm = mode === 'create' && allowStorefrontPreview && !!draftEditor;
+  const previewSaved = mode === 'edit' && allowStorefrontPreview && product?.status === 'DRAFT';
+  const previewRevision =
+    previewForm || previewSaved
+      ? JSON.stringify({
+          mainFields,
+          assignedCategoryIds,
+          purchaseMode,
+          sizeMode,
+          sizeGroupId,
+          attributes,
+          typedInputs,
+          variants,
+          images: images.map(({ id, altText }) => [id, altText]),
+          savedVersion: product?.updatedAt,
+        })
+      : '';
+
+  async function loadStorefrontPreview(signal: AbortSignal): Promise<ProductStorefrontPreview> {
+    if (previewSaved && product) {
+      const detail = await readProductPreview<ProductStorefrontPreview['product']>(
+        `/api/catalog/products/${product.id}/storefront-preview`,
+        signal,
+      );
+      const capturedAt = new Date().toISOString();
+      return {
+        product: detail,
+        revision: capturedAt,
+        updatedAt: capturedAt,
+        source: 'catalog',
+        images: [],
+      };
+    }
+    if (!draftEditor?.previewVersion) throw new Error('ابتدا وضعیت ذخیرهٔ پیش‌نویس را بررسی کنید.');
+    const snapshot = getDraftSnapshot();
+    const projected = projectProductForm({
+      id: draftEditor.id,
+      snapshot,
+      data,
+      preview: getPublicationPreview(),
+      definitions: applicableManualDefinitions,
+    });
+    const version = await draftEditor.previewVersion(snapshot, signal);
+    signal.throwIfAborted();
+    const previews = await readFormPreviewImages(images, signal);
+    const { updatedAt } = await readProductPreview<{ updatedAt: string }>(
+      `${draftPath(draftEditor.id)}/storefront-preview?version=${version}`,
+      signal,
+    );
+    return {
+      product: projected,
+      revision: String(version),
+      updatedAt,
+      source: 'form',
+      images: previews,
+      missingImages: images.length - previews.length,
     };
   }
   const currentDraftText = draftEditor ? snapshotText(getDraftSnapshot()) : '';
@@ -2028,6 +2096,14 @@ export function ProductForm({
             {error}
           </Alert>
         </div>
+      ) : null}
+      {previewForm || previewSaved ? (
+        <ProductLivePreview
+          load={loadStorefrontPreview}
+          disabled={saveDisabled || (previewForm && !draftEditor?.previewVersion)}
+          revisionKey={previewRevision}
+          saved={previewSaved}
+        />
       ) : null}
       {mode === 'edit' && publicationReview ? (
         <ProductPublicationReport quality={publicationReview.quality} existing />

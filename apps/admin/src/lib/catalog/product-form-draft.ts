@@ -56,6 +56,7 @@ export type ProductDraftEditor = {
   canPrepare: boolean;
   onChange: (snapshot: DraftSnapshot) => void;
   flush: (snapshot: DraftSnapshot) => Promise<number>;
+  previewVersion?: (snapshot: DraftSnapshot, signal: AbortSignal) => Promise<number>;
   recordAttempt: (attempt?: DraftCreationAttempt) => Promise<void>;
   finish: () => void;
 };

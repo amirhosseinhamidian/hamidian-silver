@@ -13,9 +13,18 @@ async function token() {
   return (await cookies()).get(SESSION_COOKIE_NAME)?.value;
 }
 
-export async function forwardProductDraftRead(path: string, image = false): Promise<Response> {
+export function forwardProductDraftRead(path: string, image = false): Promise<Response> {
+  return forwardPrivateCatalogRead(productFormDraftApi + path, image);
+}
+
+export const privateCatalogHeaders = {
+  'Cache-Control': 'private, no-store',
+  'X-Robots-Tag': 'noindex, nofollow',
+};
+
+export async function forwardPrivateCatalogRead(path: string, image = false): Promise<Response> {
   const credential = await token();
-  const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' };
+  const headers = privateCatalogHeaders;
   if (!credential)
     return Response.json(
       { message: 'دسترسی به پیش‌نویس نیاز به ورود دارد.' },
@@ -23,7 +32,7 @@ export async function forwardProductDraftRead(path: string, image = false): Prom
     );
 
   try {
-    const response = await requestAdminCatalog(productFormDraftApi + path, credential);
+    const response = await requestAdminCatalog(path, credential);
     if (!image || !response.ok) {
       return Response.json((await readJsonResponse(response)) ?? null, {
         status: response.status,

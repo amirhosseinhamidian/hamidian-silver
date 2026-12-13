@@ -126,7 +126,7 @@ export class ProductFormDraftPageDto {
   limit!: number;
 }
 
-export class DeleteProductFormDraftQueryDto {
+export class ProductFormDraftVersionQueryDto {
   @IsInt()
   @Min(1)
   version!: number;

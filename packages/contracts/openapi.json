@@ -4511,6 +4511,75 @@
         ]
       }
     },
+    "/api/v1/catalog/product-form-drafts/{draftId}/storefront-preview": {
+      "get": {
+        "operationId": "ProductStorefrontPreviewController_formVersion_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductStorefrontPreview"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/storefront-preview": {
+      "get": {
+        "operationId": "ProductStorefrontPreviewController_product_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCatalogProductDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductStorefrontPreview"
+        ]
+      }
+    },
     "/api/v1/promotions/public": {
       "get": {
         "operationId": "PromotionsController_listPublic_v1",

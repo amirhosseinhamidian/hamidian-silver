@@ -17,7 +17,7 @@ import type { AuthenticatedPrincipal } from '../authorization/authorization.type
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import {
-  DeleteProductFormDraftQueryDto,
+  ProductFormDraftVersionQueryDto,
   ProductFormDraftDto,
   ProductFormDraftListQueryDto,
   ProductFormDraftPageDto,
@@ -68,7 +68,7 @@ export class ProductFormDraftsController {
   async remove(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('draftId', uuid) draftId: string,
-    @Query() query: DeleteProductFormDraftQueryDto,
+    @Query() query: ProductFormDraftVersionQueryDto,
   ) {
     await this.drafts.remove(principal.userId, draftId.toLowerCase(), query.version);
   }

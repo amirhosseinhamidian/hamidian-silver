@@ -99,6 +99,7 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
       <ProductForm
         data={data}
         mode="edit"
+        allowStorefrontPreview={user.permissions.includes('catalog.read')}
         attributeDefinitions={definitions.data ?? []}
         initialTypedAttributes={attributes.data ?? []}
         giftOptions={gift.data}

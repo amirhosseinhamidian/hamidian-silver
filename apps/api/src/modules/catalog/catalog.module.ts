@@ -19,6 +19,7 @@ import { ProductFormTemplatesController } from './product-form-templates.control
 import { ProductFormTemplatesService } from './product-form-templates.service';
 import { ProductFormDraftsController } from './product-form-drafts.controller';
 import { ProductFormDraftsService } from './product-form-drafts.service';
+import { ProductStorefrontPreviewController } from './product-storefront-preview.controller';
 
 @Module({
   imports: [DatabaseModule, PromotionsModule],
@@ -28,6 +29,7 @@ import { ProductFormDraftsService } from './product-form-drafts.service';
     CatalogMerchandisingController,
     ProductFormTemplatesController,
     ProductFormDraftsController,
+    ProductStorefrontPreviewController,
   ],
   providers: [
     CatalogService,

@@ -71,7 +71,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/campaign-preview',
+        source: '/:preview(campaign-preview|product-preview)',
         headers: [
           { key: 'Cache-Control', value: 'private, no-store' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
