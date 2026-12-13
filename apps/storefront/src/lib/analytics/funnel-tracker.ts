@@ -7,13 +7,17 @@ import {
 } from '@/lib/analytics/analytics-consent';
 import {
   FUNNEL_EVENT_VERSION,
+  isComplementPlacement,
   projectFunnelEvent,
   type FunnelEvent,
   type FunnelEventInput,
+  type FunnelItem,
 } from '@/lib/analytics/funnel-contract';
+import { cartItemKey } from '@/lib/cart/cart-state';
 import { sendGrowthMeasurement } from '@/lib/analytics/growth-measurement';
 
 const SESSION_IDLE_MS = 30 * 60_000;
+const COMPLEMENT_PAYMENT_WINDOW_MS = 7 * 24 * 60 * 60_000;
 const ORDER_EVENT_RETENTION_MS = 90 * 24 * 60 * 60_000;
 const MAX_SESSION_EVENTS = 200;
 const MAX_ORDER_EVENTS = 500;
@@ -22,7 +26,7 @@ const LEGACY_PURCHASE_KEY = 'hamidian-analytics-purchase-v1:';
 const CAMPAIGN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Session = { id: string; lastActivity: number; events: FunnelEvent[] };
-type TrackOptions = Readonly<{ campaignId?: string; publish?: () => void }>;
+type TrackOptions = Readonly<{ campaignId?: string; publish?: (event: FunnelEvent) => void }>;
 
 function readSession(now: number): Session {
   const saved: Session | null = JSON.parse(
@@ -108,6 +112,56 @@ function eventId(input: FunnelEventInput, session: Session): string {
   return `v${FUNNEL_EVENT_VERSION}:${sessionId}:${input.name}:${list}:${entry}${items.join(',')}`;
 }
 
+function withComplementAttribution(
+  event: FunnelEvent,
+  session: Session,
+  orders: readonly FunnelEvent[],
+  consentSince: number,
+): FunnelEvent {
+  if (event.name !== 'order_submitted' && event.name !== 'purchase_confirmed') return event;
+  const submittedAt = Date.parse(event.occurredAt);
+  const added = new Map<string, FunnelItem>();
+
+  if (event.name === 'order_submitted') {
+    const cutoff = Math.max(consentSince, submittedAt - SESSION_IDLE_MS);
+    for (const prior of session.events) {
+      const time = Date.parse(prior.occurredAt);
+      if (prior.name !== 'add_to_cart' || time < cutoff || time > submittedAt) continue;
+      for (const item of prior.items) {
+        if (item.variantId) added.set(cartItemKey(item.variantId, item.platingType ?? null), item);
+      }
+    }
+  } else {
+    const submitted = orders.find(
+      (prior) => prior.name === 'order_submitted' && prior.orderId === event.orderId,
+    );
+    if (submitted?.name !== 'order_submitted') return event;
+    const time = Date.parse(submitted.occurredAt);
+    if (
+      time < consentSince ||
+      submittedAt < time ||
+      submittedAt - time > COMPLEMENT_PAYMENT_WINDOW_MS
+    )
+      return event;
+    for (const item of submitted.items) {
+      if (item.variantId) added.set(cartItemKey(item.variantId, item.platingType ?? null), item);
+    }
+  }
+
+  return {
+    ...event,
+    items: event.items.map((item) => {
+      const origin = item.variantId
+        ? added.get(cartItemKey(item.variantId, item.platingType ?? null))
+        : undefined;
+      return origin?.productId === item.productId &&
+        isComplementPlacement(origin.complementPlacement)
+        ? { ...item, complementPlacement: origin.complementPlacement }
+        : item;
+    }),
+  };
+}
+
 function storeEvent(input: FunnelEventInput, options: TrackOptions): boolean {
   const consentSince = analyticsConsentSince();
   if (consentSince === null) return false;
@@ -124,7 +178,7 @@ function storeEvent(input: FunnelEventInput, options: TrackOptions): boolean {
   }
 
   const session = readSession(now);
-  const event: FunnelEvent = {
+  let event: FunnelEvent = {
     ...input,
     version: FUNNEL_EVENT_VERSION,
     eventId: eventId(input, session),
@@ -143,6 +197,7 @@ function storeEvent(input: FunnelEventInput, options: TrackOptions): boolean {
       (entry) => Date.parse(entry.occurredAt) >= now - ORDER_EVENT_RETENTION_MS,
     );
     if (recent.some((entry) => entry.eventId === event.eventId)) return false;
+    event = withComplementAttribution(event, session, recent, consentSince);
     // Save the order key before publishing so a refresh or retry cannot send it again.
     window.localStorage.setItem(
       FUNNEL_ORDER_EVENTS_KEY,
@@ -174,7 +229,7 @@ function storeEvent(input: FunnelEventInput, options: TrackOptions): boolean {
     input.name !== 'purchase_confirmed' ||
     window.localStorage.getItem(`${LEGACY_PURCHASE_KEY}${input.orderId}`) !== 'sent'
   ) {
-    options.publish?.();
+    options.publish?.(event);
   }
   return true;
 }

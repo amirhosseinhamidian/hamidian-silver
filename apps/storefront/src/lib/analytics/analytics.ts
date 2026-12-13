@@ -10,6 +10,7 @@ export const ANALYTICS_CURRENCY = 'IRR';
 
 export type AnalyticsItem = Readonly<{
   item_id: string;
+  item_list_id?: string;
   item_name: string;
   item_brand?: string;
   item_category?: string;

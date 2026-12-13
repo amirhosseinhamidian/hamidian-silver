@@ -62,6 +62,13 @@ export class CatalogProductPriceReviewDto {
 }
 
 export class UpdateProductDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(24)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  complementProductIds?: string[];
+
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsEnum(ProductKind)
   kind?: ProductKind;

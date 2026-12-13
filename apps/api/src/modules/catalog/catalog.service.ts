@@ -66,6 +66,7 @@ import {
 import type { ProductIdentityCheckDto } from './dto/product-identity-check.dto';
 import { prepareProductSkus, type PreparedProduct } from './catalog-variant-sku';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
+import { readComplementCandidates, writeProductComplements } from './catalog-complements';
 import {
   activePublicationBaseline,
   preventPublicationRegression,
@@ -311,7 +312,8 @@ export class CatalogService {
         input.seoOgMediaId !== undefined ||
         input.seoNoIndex !== undefined ||
         input.variants.some(({ initialInventory }) => initialInventory !== undefined) ||
-        input.relatedProductIds?.some((id) => id.toLowerCase() === duplicateSourceId))
+        input.relatedProductIds?.some((id) => id.toLowerCase() === duplicateSourceId) ||
+        input.complementProductIds?.some((id) => id.toLowerCase() === duplicateSourceId))
     ) {
       throw new BadRequestException('تکثیر باید پیش‌نویس مستقل با کلید ثبت معتبر بسازد.');
     }
@@ -761,6 +763,9 @@ export class CatalogService {
       if (dto.relatedProductIds?.length) {
         await this.writeProductRelations(transaction, product.id, dto.relatedProductIds, false);
       }
+      if (dto.complementProductIds?.length) {
+        await writeProductComplements(transaction, product.id, dto.complementProductIds);
+      }
       if (publish) {
         requirePublication(await readProductPublication(transaction, product.id));
         await transaction.product.update({
@@ -1205,6 +1210,9 @@ export class CatalogService {
         await this.syncProductPlatingOptions(transaction, productId, dto.platingTypes);
       }
 
+      if (dto.complementProductIds !== undefined) {
+        await writeProductComplements(transaction, productId, dto.complementProductIds);
+      }
       await preventPublicationRegression(transaction, productId, baseline);
       return transaction.product.findUniqueOrThrow({
         where: { id: productId },
@@ -2799,7 +2807,10 @@ export class CatalogService {
   async listProductRelations(productId: string) {
     await this.requireProduct(productId);
     const relations = await this.prisma.productRelation.findMany({
-      where: { OR: [{ sourceProductId: productId }, { targetProductId: productId }] },
+      where: {
+        kind: 'RELATED',
+        OR: [{ sourceProductId: productId }, { targetProductId: productId }],
+      },
       orderBy: { createdAt: 'asc' },
       include: {
         sourceProduct: { select: { id: true, name: true, slug: true, status: true } },
@@ -2838,7 +2849,10 @@ export class CatalogService {
 
     if (replaceExisting) {
       await transaction.productRelation.deleteMany({
-        where: { OR: [{ sourceProductId: productId }, { targetProductId: productId }] },
+        where: {
+          kind: 'RELATED',
+          OR: [{ sourceProductId: productId }, { targetProductId: productId }],
+        },
       });
     }
     if (relatedProductIds.length > 0) {
@@ -2852,6 +2866,26 @@ export class CatalogService {
     }
 
     return relatedProductIds;
+  }
+
+  async listProductComplements(productId: string) {
+    await this.requireProduct(productId);
+    const relations = await this.prisma.productRelation.findMany({
+      where: { kind: 'COMPLEMENT', sourceProductId: productId, targetProduct: { deletedAt: null } },
+      orderBy: [{ priority: 'asc' }, { targetProductId: 'asc' }],
+      select: { targetProduct: { select: { id: true, name: true, slug: true, status: true } } },
+    });
+    return relations.map(({ targetProduct }) => targetProduct);
+  }
+
+  async listPublicComplements(sources: string[], excluded: string[]) {
+    const matches = await readComplementCandidates(this.prisma, sources, excluded);
+    const summaries = await this.publicProductSummariesByIds(matches.map(({ id }) => id));
+    const byId = new Map(summaries.map((product) => [product.id, product]));
+    return matches.flatMap(({ id, sourceSlug }) => {
+      const product = byId.get(id);
+      return product?.isAvailable ? [{ product, sourceSlug }] : [];
+    });
   }
 
   async listPublicRelatedProducts(slug: string, requestedPage: number, requestedPageSize: number) {

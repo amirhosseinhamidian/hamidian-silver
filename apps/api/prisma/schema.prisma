@@ -699,6 +699,8 @@ model Category {
   supplierSourceCategories SupplierSourceCategory[]
   seoUrls SeoUrlInventory[]
   productFormTemplates ProductFormTemplate[]
+  complementRulesAsSource ProductComplementRule[] @relation("ComplementRuleSource")
+  complementRulesAsTarget ProductComplementRule[] @relation("ComplementRuleTarget")
 
   @@index([parentId])
   @@index([imageId])
@@ -1079,16 +1081,43 @@ model GuideArticleBrand {
   @@map("guide_article_brands")
 }
 
+enum ProductRelationKind {
+  RELATED
+  COMPLEMENT
+}
+
 model ProductRelation {
+  kind            ProductRelationKind @default(RELATED)
   sourceProductId String   @db.Uuid
   targetProductId String   @db.Uuid
+  priority        Int      @default(0)
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   sourceProduct   Product  @relation("ProductRelationSource", fields: [sourceProductId], references: [id], onDelete: Cascade)
   targetProduct   Product  @relation("ProductRelationTarget", fields: [targetProductId], references: [id], onDelete: Cascade)
 
-  @@id([sourceProductId, targetProductId])
+  @@id([kind, sourceProductId, targetProductId])
   @@index([targetProductId])
   @@map("product_relations")
+}
+
+model ProductComplementRule {
+  id                         String   @id @default(uuid()) @db.Uuid
+  sourceCategoryId           String   @db.Uuid
+  targetCategoryId           String   @db.Uuid
+  priority                   Int      @default(0)
+  isActive                   Boolean  @default(true)
+  sourceAbsentAttributeCode  String?  @db.VarChar(64)
+  sourceOpeningAttributeCode String?  @db.VarChar(64)
+  targetWidthAttributeCode   String?  @db.VarChar(64)
+  requireKnownFit            Boolean  @default(false)
+  createdAt                  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime @updatedAt @db.Timestamptz(3)
+  sourceCategory             Category @relation("ComplementRuleSource", fields: [sourceCategoryId], references: [id], onDelete: Cascade)
+  targetCategory             Category @relation("ComplementRuleTarget", fields: [targetCategoryId], references: [id], onDelete: Cascade)
+
+  @@index([sourceCategoryId, isActive, priority])
+  @@index([targetCategoryId])
+  @@map("product_complement_rules")
 }
 
 model ProductAttribute {

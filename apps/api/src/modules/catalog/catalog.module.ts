@@ -21,6 +21,9 @@ import { ProductFormDraftsController } from './product-form-drafts.controller';
 import { ProductFormDraftsService } from './product-form-drafts.service';
 import { ProductStorefrontPreviewController } from './product-storefront-preview.controller';
 
+import { ProductComplementsController } from './product-complements.controller';
+import { ProductComplementRulesService } from './product-complement-rules.service';
+
 @Module({
   imports: [DatabaseModule, PromotionsModule],
   controllers: [
@@ -30,10 +33,12 @@ import { ProductStorefrontPreviewController } from './product-storefront-preview
     ProductFormTemplatesController,
     ProductFormDraftsController,
     ProductStorefrontPreviewController,
+    ProductComplementsController,
   ],
   providers: [
     CatalogService,
     CatalogCreationMaintenance,
+    ProductComplementRulesService,
     CatalogAttributesService,
     CatalogCategoriesService,
     CatalogMediaService,

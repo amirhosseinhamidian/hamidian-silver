@@ -3,24 +3,38 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
+import type { ComplementPlacement } from '@/lib/analytics/funnel-contract';
 import { measureCatalogProducts } from '@/lib/analytics/commerce-events';
 import type {
   PublicCatalogProductList,
   PublicCatalogProductSummary,
 } from '@/lib/catalog/public-catalog';
 
-type List = 'product_recommendations' | 'cart_recommendations' | 'campaign_recommendations';
+type List =
+  | 'product_recommendations'
+  | 'cart_recommendations'
+  | 'campaign_recommendations'
+  | ComplementPlacement;
 const titles: Record<List, string> = {
-  product_recommendations: 'پیشنهادهای مکمل این محصول',
-  cart_recommendations: 'پیشنهادهای مکمل سبد شما',
+  product_recommendations: 'محصولات مرتبط',
+  cart_recommendations: 'محصولات مرتبط با سبد شما',
   campaign_recommendations: 'پیشنهادهای مکمل',
+  product_complements: 'مکمل‌های این محصول',
+  cart_complements: 'مکمل‌های سبد خرید',
+  added_complements: 'مکمل‌های پیشنهادی',
 };
 
 export function RecommendationCards({
   list,
   items,
   children,
-}: Readonly<{ list: List; items: readonly PublicCatalogProductSummary[]; children?: ReactNode }>) {
+  renderAction,
+}: Readonly<{
+  list: List;
+  items: readonly PublicCatalogProductSummary[];
+  children?: ReactNode;
+  renderAction?: (item: PublicCatalogProductSummary) => ReactNode;
+}>) {
   const titleId = useId();
   const grid = useRef<HTMLUListElement>(null);
   const seen = useRef(new Set<string>());
@@ -60,6 +74,7 @@ export function RecommendationCards({
             key={product.id}
             product={product}
             recommendationId={product.id}
+            action={renderAction?.(product)}
             onSelect={() => measureCatalogProducts('select_item', list, [product])}
           />
         ))}
@@ -74,7 +89,7 @@ export function ProductRecommendations({
   sources,
   excluded = [],
 }: Readonly<{
-  list: Exclude<List, 'product_recommendations'>;
+  list: 'cart_recommendations' | 'campaign_recommendations';
   sources: readonly string[];
   excluded?: readonly string[];
 }>) {

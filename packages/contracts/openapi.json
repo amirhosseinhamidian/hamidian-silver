@@ -4580,6 +4580,137 @@
         ]
       }
     },
+    "/api/v1/catalog/products/{productId}/complements": {
+      "get": {
+        "operationId": "ProductComplementsController_product_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductComplementTargetDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
+        ]
+      }
+    },
+    "/api/v1/catalog/complement-rules": {
+      "get": {
+        "operationId": "ProductComplementsController_listRules_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductComplementRuleDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
+        ]
+      }
+    },
+    "/api/v1/catalog/complement-rules/{ruleId}": {
+      "put": {
+        "operationId": "ProductComplementsController_saveRule_v1",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductComplementRuleInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductComplementRuleDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
+        ]
+      }
+    },
+    "/api/v1/catalog/public/complements": {
+      "post": {
+        "operationId": "ProductComplementsController_recommend_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicComplementsQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicComplementDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
+        ]
+      }
+    },
     "/api/v1/promotions/public": {
       "get": {
         "operationId": "PromotionsController_listPublic_v1",
@@ -22623,6 +22754,15 @@
               "format": "uuid"
             }
           },
+          "complementProductIds": {
+            "uniqueItems": true,
+            "maxItems": 24,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -23183,6 +23323,15 @@
               "format": "uuid"
             }
           },
+          "complementProductIds": {
+            "uniqueItems": true,
+            "maxItems": 24,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -23587,6 +23736,15 @@
       "UpdateProductDto": {
         "type": "object",
         "properties": {
+          "complementProductIds": {
+            "uniqueItems": true,
+            "maxItems": 24,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -24808,6 +24966,172 @@
           "payload",
           "expectedVersion",
           "images"
+        ]
+      },
+      "ProductComplementTargetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "name",
+          "slug"
+        ]
+      },
+      "ProductComplementRuleDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          },
+          "sourceAbsentAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceOpeningAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetWidthAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "requireKnownFit": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priority": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "isActive",
+          "requireKnownFit",
+          "id",
+          "sourceCategoryId",
+          "targetCategoryId",
+          "priority"
+        ]
+      },
+      "ProductComplementRuleInputDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          },
+          "sourceAbsentAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceOpeningAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetWidthAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "requireKnownFit": {
+            "type": "boolean"
+          },
+          "sourceCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priority": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "isActive",
+          "requireKnownFit",
+          "sourceCategoryId",
+          "targetCategoryId",
+          "priority"
+        ]
+      },
+      "PublicComplementsQueryDto": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1,
+              "pattern": "^[^\\0]+$"
+            }
+          },
+          "excluded": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1,
+              "pattern": "^[^\\0]+$"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ]
+      },
+      "PublicComplementDto": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/PublicCatalogProductSummaryDto"
+          },
+          "sourceSlug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "sourceSlug"
         ]
       },
       "PublicPromotionDto": {

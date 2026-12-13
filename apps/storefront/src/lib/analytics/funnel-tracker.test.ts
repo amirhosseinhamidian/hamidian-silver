@@ -56,6 +56,60 @@ describe('funnel tracking', () => {
     expect(orderEvents()).toEqual([]);
   });
 
+  it('attributes only the same cart line and order from a recent consented complement add', async () => {
+    const complement = { ...item, complementPlacement: 'cart_complements' } as const;
+    const plated = { ...item, platingType: 'GOLD' } as const;
+    const alternate = { ...item, variantId: 'variant-54' };
+    const add = { name: 'add_to_cart', items: [complement] } as const;
+    expect(await trackFunnelEvent(add)).toBe(false);
+    setAnalyticsConsent(true);
+    await trackFunnelEvent(add);
+    await trackFunnelEvent({ name: 'add_to_cart', items: [plated, alternate] });
+
+    vi.setSystemTime(now.getTime() + 10 * 60_000);
+    const submission = {
+      name: 'order_submitted',
+      orderId: 'order-complement',
+      occurredAt: new Date().toISOString(),
+      items: [item, plated, alternate],
+    } as const;
+    expect(await trackFunnelEvent(submission)).toBe(true);
+    expect(await trackFunnelEvent({ ...submission, orderId: 'order-late-payment' })).toBe(true);
+    expect(orderEvents()[0]).toMatchObject({ items: [complement, plated, alternate] });
+
+    vi.setSystemTime(now.getTime() + 31 * 60_000);
+    await trackFunnelEvent({
+      ...submission,
+      orderId: 'order-old-add',
+      occurredAt: new Date().toISOString(),
+    });
+    expect(orderEvents()[2]).toMatchObject({ items: [item, plated, alternate] });
+    expect(JSON.stringify(orderEvents()[2])).not.toContain('complementPlacement');
+
+    window.sessionStorage.clear();
+    vi.setSystemTime(now.getTime() + 24 * 60 * 60_000);
+    const purchase = {
+      ...submission,
+      name: 'purchase_confirmed',
+      occurredAt: new Date().toISOString(),
+    } as const;
+    const publish = vi.fn();
+    expect(await trackFunnelEvent(purchase, { publish })).toBe(true);
+    expect(await trackFunnelEvent(purchase, { publish })).toBe(false);
+    expect(publish).toHaveBeenCalledOnce();
+    expect(publish.mock.calls[0][0].items).toEqual([complement, plated, alternate]);
+
+    vi.setSystemTime(now.getTime() + 8 * 24 * 60 * 60_000);
+    expect(
+      await trackFunnelEvent({
+        ...purchase,
+        orderId: 'order-late-payment',
+        occurredAt: new Date().toISOString(),
+      }),
+    ).toBe(true);
+    expect(JSON.stringify(orderEvents().at(-1))).not.toContain('complementPlacement');
+  });
+
   it('deduplicates a gift step and links only a recent consented gift product click', async () => {
     const gift = { version: 1, entrySource: 'homepage', preset: 'birthday' } as const;
     const step = { name: 'gift_step_done', gift: { ...gift, step: 2 } } as const;

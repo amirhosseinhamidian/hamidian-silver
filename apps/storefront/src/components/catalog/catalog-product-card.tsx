@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progress';
@@ -23,6 +24,7 @@ type CatalogProductCardProps = Readonly<{
   giftReason?: string;
   variant?: CatalogProductCardVariant;
   preview?: boolean;
+  action?: ReactNode;
 }>;
 
 export function CatalogProductCard({
@@ -38,6 +40,7 @@ export function CatalogProductCard({
   giftReason,
   variant = 'default',
   preview = false,
+  action,
 }: CatalogProductCardProps) {
   const gift = variant === 'gift';
   const ProductHeading = gift ? 'h3' : 'h2';
@@ -187,17 +190,23 @@ export function CatalogProductCard({
           />
         )}
         {!gift && (
-          <div className="sf-catalog-card__action mt-auto pt-3 sm:pt-4">
-            <ButtonLink
-              href={productHref}
-              prefetch={preview ? false : undefined}
-              onClick={onSelect}
-              variant="solid"
-              size="sm"
-              className="w-full sm:min-h-11 sm:px-5 sm:text-sm"
-            >
-              {product.isAvailable ? 'مشاهده و خرید' : 'مشاهده محصول'}
-            </ButtonLink>
+          <div
+            className={
+              action ? 'mt-auto pt-3 sm:pt-4' : 'sf-catalog-card__action mt-auto pt-3 sm:pt-4'
+            }
+          >
+            {action ?? (
+              <ButtonLink
+                href={productHref}
+                prefetch={preview ? false : undefined}
+                onClick={onSelect}
+                variant="solid"
+                size="sm"
+                className="w-full sm:min-h-11 sm:px-5 sm:text-sm"
+              >
+                {product.isAvailable ? 'مشاهده و خرید' : 'مشاهده محصول'}
+              </ButtonLink>
+            )}
           </div>
         )}
       </div>

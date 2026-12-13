@@ -1348,6 +1348,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/{productId}/complements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductComplementsController_product_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/complement-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductComplementsController_listRules_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/complement-rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProductComplementsController_saveRule_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/public/complements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductComplementsController_recommend_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/promotions/public": {
         parameters: {
             query?: never;
@@ -7363,6 +7427,7 @@ export interface components {
             /** Format: uuid */
             supplierImportDraftId?: string;
             relatedProductIds?: string[];
+            complementProductIds?: string[];
             name: string;
             slug: string;
             shortDescription?: string;
@@ -7498,6 +7563,7 @@ export interface components {
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             relatedProductIds?: string[];
+            complementProductIds?: string[];
             name: string;
             slug: string;
             shortDescription?: string;
@@ -7593,6 +7659,7 @@ export interface components {
             synchronizeSale?: boolean;
         };
         UpdateProductDto: {
+            complementProductIds?: string[];
             /** @enum {string} */
             kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** @enum {string} */
@@ -7869,6 +7936,48 @@ export interface components {
             duplicateFromId?: string;
             expectedVersion: number;
             images: components["schemas"]["ProductFormDraftImageDto"][];
+        };
+        ProductComplementTargetDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+            name: string;
+            slug: string;
+        };
+        ProductComplementRuleDto: {
+            isActive: boolean;
+            sourceAbsentAttributeCode?: string | null;
+            sourceOpeningAttributeCode?: string | null;
+            targetWidthAttributeCode?: string | null;
+            requireKnownFit: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceCategoryId: string;
+            /** Format: uuid */
+            targetCategoryId: string;
+            priority: number;
+        };
+        ProductComplementRuleInputDto: {
+            isActive: boolean;
+            sourceAbsentAttributeCode?: string | null;
+            sourceOpeningAttributeCode?: string | null;
+            targetWidthAttributeCode?: string | null;
+            requireKnownFit: boolean;
+            /** Format: uuid */
+            sourceCategoryId: string;
+            /** Format: uuid */
+            targetCategoryId: string;
+            priority: number;
+        };
+        PublicComplementsQueryDto: {
+            sources: string[];
+            excluded?: string[];
+        };
+        PublicComplementDto: {
+            product: components["schemas"]["PublicCatalogProductSummaryDto"];
+            sourceSlug: string;
         };
         PublicPromotionDto: {
             /** @enum {string} */
@@ -14665,6 +14774,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicCatalogProductDetailDto"];
+                };
+            };
+        };
+    };
+    ProductComplementsController_product_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComplementTargetDto"][];
+                };
+            };
+        };
+    };
+    ProductComplementsController_listRules_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComplementRuleDto"][];
+                };
+            };
+        };
+    };
+    ProductComplementsController_saveRule_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductComplementRuleInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComplementRuleDto"];
+                };
+            };
+        };
+    };
+    ProductComplementsController_recommend_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicComplementsQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicComplementDto"][];
                 };
             };
         };

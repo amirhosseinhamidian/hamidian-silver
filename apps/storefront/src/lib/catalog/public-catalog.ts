@@ -382,3 +382,17 @@ export async function getPublicRelatedProducts(
   assertSuccessfulResponse(result.response, result.data, 'related products');
   return result.data;
 }
+
+export async function getPublicComplements(
+  body: components['schemas']['PublicComplementsQueryDto'],
+  signal?: AbortSignal,
+) {
+  const client = createPublicCatalogClient();
+  const result = await client.POST('/api/v1/catalog/public/complements', {
+    body,
+    signal,
+    cache: 'no-store',
+  });
+  assertSuccessfulResponse(result.response, result.data, 'complement products');
+  return result.data;
+}

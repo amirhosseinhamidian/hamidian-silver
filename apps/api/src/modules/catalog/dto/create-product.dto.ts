@@ -247,6 +247,13 @@ export class CreateProductDto {
   @IsUUID('4', { each: true })
   relatedProductIds?: string[];
 
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(24)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  complementProductIds?: string[];
+
   @IsString()
   @Length(1, 200)
   name!: string;

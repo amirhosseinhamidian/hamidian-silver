@@ -8,6 +8,7 @@ import { CartRecoveryPanel } from '@/components/cart/cart-recovery-panel';
 import { CartReviewNotice } from '@/components/cart/cart-review-notice';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { DiscountBadge } from '@/components/catalog/discount-badge';
+import { ComplementRecommendations } from '@/components/catalog/complement-recommendations';
 import { ProductRecommendations } from '@/components/catalog/product-recommendations';
 import { PlatingTypeIndicator } from '@/components/plating/plating-type-indicator';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -250,6 +251,10 @@ export default function CartPage() {
             </div>
           </div>
           <div className="contents lg:col-start-1 lg:row-start-2 lg:block lg:min-w-0">
+            <ComplementRecommendations
+              placement="cart_complements"
+              sources={items.map(({ productSlug }) => productSlug)}
+            />
             <ProductRecommendations
               list="cart_recommendations"
               sources={items.map(({ productSlug }) => productSlug)}

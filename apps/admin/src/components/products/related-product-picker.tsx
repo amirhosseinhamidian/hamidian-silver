@@ -41,20 +41,32 @@ export function RelatedProductPicker({
   initialSelectedIds,
   onSelectionChange,
   disabled = false,
+  complementIds,
 }: Readonly<{
   products: readonly ProductRelationCandidate[];
   initialSelectedIds: readonly string[];
   onSelectionChange?: (ids: readonly string[]) => void;
   disabled?: boolean;
+  complementIds?: readonly string[];
 }>) {
   const searchId = useId();
   const searchHintId = `${searchId}-hint`;
   const [query, setQuery] = useState('');
-  const [selectedIds, setSelectedIds] = useState<readonly string[]>(initialSelectedIds);
+  const [internalIds, setInternalIds] = useState<readonly string[]>(initialSelectedIds);
+  const complement = complementIds !== undefined;
+  const selectedIds = complementIds ?? internalIds;
+  const relationLabel = complement ? 'مکمل' : 'مرتبط';
+  const limitReached = complement && selectedIds.length >= 24;
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selectedProducts = useMemo(
-    () => products.filter(({ id }) => selectedIdSet.has(id)),
-    [products, selectedIdSet],
+    () =>
+      complement
+        ? selectedIds.flatMap((id) => {
+            const product = products.find((candidate) => candidate.id === id);
+            return product ? [product] : [];
+          })
+        : products.filter(({ id }) => selectedIdSet.has(id)),
+    [products, selectedIdSet, selectedIds, complement],
   );
   const normalizedQuery = normalizeSearch(query);
   const results = useMemo(() => {
@@ -73,19 +85,33 @@ export function RelatedProductPicker({
     const next = selectedIds.includes(productId)
       ? selectedIds.filter((id) => id !== productId)
       : [...selectedIds, productId];
-    setSelectedIds(next);
+    if (!complement) setInternalIds(next);
     onSelectionChange?.(next);
+  }
+
+  function move(productId: string, offset: number) {
+    const index = selectedIds.indexOf(productId);
+    const target = index + offset;
+    if (target < 0 || target >= selectedIds.length) return;
+    const reordered = [...selectedIds];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    onSelectionChange?.(reordered);
   }
 
   return (
     <div className="space-y-5">
       {selectedIds.map((productId) => (
-        <input key={productId} type="hidden" name="relatedProductIds" value={productId} />
+        <input
+          key={productId}
+          type="hidden"
+          name={complement ? 'complementProductIds' : 'relatedProductIds'}
+          value={productId}
+        />
       ))}
 
       <div>
         <label htmlFor={searchId} className="mb-2 block text-sm font-semibold">
-          جست‌وجوی محصولات
+          {complement ? 'جست‌وجوی محصولات مکمل' : 'جست‌وجوی محصولات'}
         </label>
         <Input
           id={searchId}
@@ -105,10 +131,10 @@ export function RelatedProductPicker({
       {selectedProducts.length > 0 ? (
         <div>
           <p className="mb-2 text-xs font-semibold text-[var(--admin-color-muted)]">
-            محصولات مرتبط انتخاب‌شده
+            محصولات {relationLabel} انتخاب‌شده
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
-            {selectedProducts.map((product) => (
+            {selectedProducts.map((product, index) => (
               <div
                 key={product.id}
                 className="flex items-center gap-3 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] p-2"
@@ -123,12 +149,36 @@ export function RelatedProductPicker({
                     {product.slug}
                   </span>
                 </span>
+                {complement ? (
+                  <div className="flex flex-col">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={disabled || index === 0}
+                      aria-label={`افزایش اولویت ${product.name}`}
+                      onClick={() => move(product.id, -1)}
+                    >
+                      ↑
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={disabled || index === selectedProducts.length - 1}
+                      aria-label={`کاهش اولویت ${product.name}`}
+                      onClick={() => move(product.id, 1)}
+                    >
+                      ↓
+                    </Button>
+                  </div>
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   disabled={disabled}
-                  aria-label={`حذف ${product.name} از محصولات مرتبط`}
+                  aria-label={`حذف ${product.name} از محصولات ${relationLabel}`}
                   onClick={() => toggle(product.id)}
                 >
                   حذف
@@ -139,7 +189,7 @@ export function RelatedProductPicker({
         </div>
       ) : (
         <p className="text-sm text-[var(--admin-color-muted)]">
-          هنوز محصول مرتبطی انتخاب نشده است.
+          {complement ? 'هنوز مکملی انتخاب نشده است.' : 'هنوز محصول مرتبطی انتخاب نشده است.'}
         </p>
       )}
 
@@ -157,11 +207,11 @@ export function RelatedProductPicker({
                   <button
                     key={product.id}
                     type="button"
-                    disabled={disabled}
+                    disabled={disabled || (!selected && limitReached)}
                     aria-pressed={selected}
                     aria-label={`${selected ? 'حذف' : 'افزودن'} ${product.name} ${
                       selected ? 'از' : 'به'
-                    } محصولات مرتبط`}
+                    } محصولات ${relationLabel}`}
                     onClick={() => toggle(product.id)}
                     className={`flex items-center gap-3 rounded-[var(--admin-radius-md)] border p-2 text-right transition-colors disabled:opacity-50 ${
                       selected

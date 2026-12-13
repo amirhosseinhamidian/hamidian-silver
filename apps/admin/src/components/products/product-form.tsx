@@ -335,6 +335,14 @@ export function ProductForm({
   const [relatedIds, setRelatedIds] = useState(
     savedSettings?.relatedIds ?? data.relatedProductIds ?? [],
   );
+  const sourceComplements = duplicate
+    ? (data.complementProductIds ?? []).filter((id) =>
+        data.products?.some((candidate) => candidate.id === id && id !== duplicate.sourceId),
+      )
+    : [];
+  const [complementIds, setComplementIds] = useState<readonly string[]>(
+    savedSettings?.complementIds ?? (duplicate ? [] : (data.complementProductIds ?? [])),
+  );
   const [platingTypes, setPlatingTypes] = useState<readonly string[]>(
     savedSettings?.platingTypes ?? product?.platingTypes ?? duplicate?.platingTypes ?? [],
   );
@@ -1125,6 +1133,7 @@ export function ProductForm({
         settings: {
           categoryIds: assignedCategoryIds,
           relatedIds,
+          complementIds,
           platingTypes,
           preferredCategoryId,
           purchaseMode,
@@ -1861,6 +1870,9 @@ export function ProductForm({
       platingTypes,
       purchaseMode,
       ...seoEditorPayload({ ...seo, canonicalPath }),
+      ...(!data.complementsFailed && (mode === 'edit' || complementIds.length)
+        ? { complementProductIds: complementIds }
+        : {}),
     };
 
     if (mode === 'create') {
@@ -2652,7 +2664,7 @@ export function ProductForm({
 
       <Card
         title="محصولات مرتبط"
-        description="برای اولویت دادن به یک پیشنهاد مکمل، محصول را با نام، اسلاگ یا SKU پیدا کنید. ارتباط دوطرفه است و پیشنهاد در صورت امکان خرید نمایش داده می‌شود."
+        description="برای پیشنهاد محصول مشابه یا جایگزین، با نام، اسلاگ یا SKU جست‌وجو کنید. این ارتباط در هر دو محصول نمایش داده می‌شود."
       >
         {(data.products ?? []).length ? (
           <RelatedProductPicker
@@ -2664,6 +2676,49 @@ export function ProductForm({
         ) : (
           <p className="text-sm text-[var(--admin-color-muted)]">
             محصول دیگری برای ارتباط‌سازی وجود ندارد.
+          </p>
+        )}
+      </Card>
+
+      <Card title="محصولات مکمل">
+        {data.complementsFailed ? (
+          <Alert tone="warning">فهرست مکمل‌ها دریافت نشد. برای ویرایش آن صفحه را تازه کنید.</Alert>
+        ) : (data.products ?? []).length ? (
+          <>
+            {sourceComplements.length > 0 ? (
+              <div className="mb-4 space-y-2 text-sm">
+                <p>مکمل‌های محصول مبدأ را پیش از انتقال بررسی کنید.</p>
+                <ul className="list-disc ps-5">
+                  {sourceComplements.map((id) => (
+                    <li key={id}>{data.products?.find((item) => item.id === id)?.name}</li>
+                  ))}
+                </ul>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    setComplementIds((current) =>
+                      [...new Set([...current, ...sourceComplements])].slice(0, 24),
+                    )
+                  }
+                >
+                  افزودن مکمل‌های مبدأ به پیش‌نویس
+                </Button>
+              </div>
+            ) : null}
+            <RelatedProductPicker
+              products={data.products ?? []}
+              initialSelectedIds={[]}
+              complementIds={complementIds}
+              onSelectionChange={setComplementIds}
+              disabled={pending || retryCreation}
+            />
+          </>
+        ) : (
+          <p className="text-sm text-[var(--admin-color-muted)]">
+            محصول دیگری برای انتخاب مکمل در دسترس نیست.
           </p>
         )}
       </Card>

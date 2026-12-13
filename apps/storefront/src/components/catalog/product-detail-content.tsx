@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ProductPurchaseWithComplements } from '@/components/cart/product-purchase-with-complements';
 import { ProductPurchasePanel } from '@/components/cart/product-purchase-panel';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { CatalogPrice } from '@/components/catalog/catalog-price';
@@ -196,12 +197,15 @@ export function ProductDetailContent({
           </div>
         ) : null}
 
-        <ProductPurchasePanel
-          key={initialVariantId}
-          product={product}
-          preview={preview}
-          initialVariantId={initialVariantId}
-        />
+        {preview ? (
+          <ProductPurchasePanel product={product} preview />
+        ) : (
+          <ProductPurchaseWithComplements
+            key={initialVariantId}
+            product={product}
+            initialVariantId={initialVariantId}
+          />
+        )}
 
         {features.length > 0 ? (
           <section

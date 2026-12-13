@@ -50,6 +50,8 @@ export type ProductFormData = Readonly<{
   sizeGroups: readonly CatalogSizeGroup[];
   products?: readonly ProductRelationCandidate[];
   relatedProductIds?: readonly string[];
+  complementProductIds?: readonly string[];
+  complementsFailed?: boolean;
 }>;
 
 export type ProductRelationCandidate = Readonly<{
@@ -212,33 +214,51 @@ export async function loadProductForm(
         parseAdminProduct,
       )
     : Promise.resolve({ data: null, failed: false } as CatalogResource<AdminProduct>);
-  const [product, brands, countries, categories, sizes, sizeGroups, products, relations] =
-    await Promise.all([
-      productRequest,
-      load(requestAdminCatalog('/api/v1/catalog/brands', token), (value) =>
-        activeReferences
-          ? (parseAdminBrands(value)?.filter(({ active }) => active) ?? null)
-          : parseCatalogLookups(value),
-      ),
-      load(requestAdminCatalog('/api/v1/catalog/countries', token), (value) =>
-        activeReferences
-          ? (parseAdminCountries(value)?.filter(({ active }) => active) ?? null)
-          : parseCatalogLookups(value),
-      ),
-      load(requestAdminCatalog('/api/v1/catalog/categories', token), parseAdminCategories),
-      load(requestAdminCatalog('/api/v1/catalog/sizes', token), parseCatalogSizes),
-      load(requestAdminCatalog('/api/v1/catalog/size-groups', token), parseCatalogSizeGroups),
-      loadProductRelationCandidates(token),
-      productId
-        ? load(
-            requestAdminCatalog(
-              `/api/v1/catalog/products/${encodeURIComponent(productId)}/relations`,
-              token,
-            ),
-            (value) => parseCatalogLookups(value),
-          )
-        : Promise.resolve({ data: [], failed: false } as CatalogResource<readonly CatalogLookup[]>),
-    ]);
+  const [
+    product,
+    brands,
+    countries,
+    categories,
+    sizes,
+    sizeGroups,
+    products,
+    relations,
+    complements,
+  ] = await Promise.all([
+    productRequest,
+    load(requestAdminCatalog('/api/v1/catalog/brands', token), (value) =>
+      activeReferences
+        ? (parseAdminBrands(value)?.filter(({ active }) => active) ?? null)
+        : parseCatalogLookups(value),
+    ),
+    load(requestAdminCatalog('/api/v1/catalog/countries', token), (value) =>
+      activeReferences
+        ? (parseAdminCountries(value)?.filter(({ active }) => active) ?? null)
+        : parseCatalogLookups(value),
+    ),
+    load(requestAdminCatalog('/api/v1/catalog/categories', token), parseAdminCategories),
+    load(requestAdminCatalog('/api/v1/catalog/sizes', token), parseCatalogSizes),
+    load(requestAdminCatalog('/api/v1/catalog/size-groups', token), parseCatalogSizeGroups),
+    loadProductRelationCandidates(token),
+    productId
+      ? load(
+          requestAdminCatalog(
+            `/api/v1/catalog/products/${encodeURIComponent(productId)}/relations`,
+            token,
+          ),
+          (value) => parseCatalogLookups(value),
+        )
+      : Promise.resolve({ data: [], failed: false } as CatalogResource<readonly CatalogLookup[]>),
+    productId
+      ? load(
+          requestAdminCatalog(
+            `/api/v1/catalog/products/${encodeURIComponent(productId)}/complements`,
+            token,
+          ),
+          parseCatalogLookups,
+        )
+      : Promise.resolve({ data: [], failed: false } as CatalogResource<readonly CatalogLookup[]>),
+  ]);
 
   if (
     product.failed ||
@@ -275,6 +295,8 @@ export async function loadProductForm(
     sizeGroups: sizeGroups.data,
     products: products.data.filter(({ id }) => id !== productId),
     relatedProductIds: relations.data.map(({ id }) => id),
+    complementProductIds: complements.data?.map(({ id }) => id),
+    complementsFailed: complements.failed,
   };
 }
 
@@ -371,4 +393,11 @@ export async function loadReferenceManagement(): Promise<ReferenceManagementData
     load(requestAdminCatalog('/api/v1/catalog/countries', token), parseAdminCountries),
   ]);
   return { brands, countries };
+}
+
+export async function loadProductComplementRules() {
+  const token = await accessToken();
+  return load(requestAdminCatalog('/api/v1/catalog/complement-rules', token), (data) =>
+    Array.isArray(data) ? (data as components['schemas']['ProductComplementRuleDto'][]) : null,
+  );
 }

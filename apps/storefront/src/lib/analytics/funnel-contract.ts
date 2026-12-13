@@ -1,4 +1,5 @@
 import type { components } from '@hamidian/contracts';
+import { isStorefrontPlatingType, type StorefrontPlatingType } from '@/lib/plating/presentation';
 
 export const FUNNEL_EVENT_VERSION = 1;
 export type GiftMeasurement = components['schemas']['GiftMeasurementDto'];
@@ -12,9 +13,19 @@ export type GiftStage =
   | 'gift_results'
   | 'gift_edit';
 
+export type ComplementPlacement = 'product_complements' | 'cart_complements' | 'added_complements';
+
+export function isComplementPlacement(value: unknown): value is ComplementPlacement {
+  return (
+    value === 'product_complements' || value === 'cart_complements' || value === 'added_complements'
+  );
+}
+
 export type FunnelItem = Readonly<{
   productId: string;
   variantId?: string;
+  platingType?: StorefrontPlatingType;
+  complementPlacement?: ComplementPlacement;
   quantity?: number;
 }>;
 
@@ -26,7 +37,8 @@ export type CatalogList =
   | 'product_recommendations'
   | 'cart_recommendations'
   | 'campaign_recommendations'
-  | 'gift_finder';
+  | 'gift_finder'
+  | ComplementPlacement;
 
 type CatalogEvent = Readonly<{
   name: 'view_item_list' | 'select_item';
@@ -106,9 +118,13 @@ export function projectFunnelEvent(input: FunnelEventInput): FunnelEventInput | 
       ? input.items
           .slice(0, 100)
           .filter(({ productId }) => isIdentifier(productId))
-          .map(({ productId, variantId, quantity }) => ({
+          .map(({ productId, variantId, platingType, quantity, complementPlacement }) => ({
             productId,
             ...(variantId && isIdentifier(variantId) ? { variantId } : {}),
+            ...(isStorefrontPlatingType(platingType) ? { platingType } : {}),
+            ...(input.name === 'add_to_cart' && isComplementPlacement(complementPlacement)
+              ? { complementPlacement }
+              : {}),
             ...(quantity !== undefined && Number.isSafeInteger(quantity) && quantity > 0
               ? { quantity }
               : {}),

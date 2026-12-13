@@ -165,7 +165,20 @@ describe('ProductForm', () => {
         },
       ],
     };
-    const formData = { ...data, brands: [lookup] };
+    const complement = {
+      id: '10000000-0000-4000-8000-000000000077',
+      name: 'زنجیر همراه',
+      slug: 'companion-chain',
+      skus: [],
+      thumbnailUrl: null,
+      thumbnailAlt: null,
+    };
+    const formData = {
+      ...data,
+      brands: [lookup],
+      products: [complement],
+      complementProductIds: [complement.id],
+    };
     const duplicate = prepareProductDuplicate(
       source,
       formData,
@@ -207,6 +220,11 @@ describe('ProductForm', () => {
     fireEvent.submit(form);
     expect(screen.getByText('برند و کشور را در فرم بازبینی و تأیید کنید.')).toBeVisible();
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.querySelector('input[name="complementProductIds"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن مکمل‌های مبدأ به پیش‌نویس' }));
+    expect(container.querySelector('input[name="complementProductIds"]')).toHaveValue(
+      complement.id,
+    );
     fireEvent.click(container.querySelector('#duplicate-review-references')!);
     fireEvent.submit(form);
     const retry = await screen.findByText('پیگیری همان ثبت', { exact: true });
@@ -221,6 +239,7 @@ describe('ProductForm', () => {
       slug: 'similar-ring',
       brandId: lookup.id,
       defaultPlatingType: 'RHODIUM',
+      complementProductIds: [complement.id],
       platingTypes: ['GOLD'],
       seoTitle: source.seoTitle,
       typedAttributes: [{ code: fineness.code, expectedRevision: 0, value: { number: 925 } }],
@@ -1180,7 +1199,7 @@ describe('ProductForm', () => {
     expect(router.push).toHaveBeenCalledWith('/variants/product-1');
   });
 
-  it('searches related products with thumbnails and submits selected relations', async () => {
+  it('submits related and prioritized complement selections independently', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(
       new Response(JSON.stringify({ id: 'product-1' }), {
         status: 201,
@@ -1223,6 +1242,12 @@ describe('ProductForm', () => {
     expect(screen.getByRole('img', { name: 'گردنبند ماه' })).toBeInTheDocument();
     expect(screen.getByText('NECK-001', { exact: false })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'افزودن گردنبند ماه به محصولات مرتبط' }));
+    const complementSearch = screen.getByLabelText('جست‌وجوی محصولات مکمل');
+    fireEvent.change(complementSearch, { target: { value: 'ماه' } });
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن گردنبند ماه به محصولات مکمل' }));
+    fireEvent.change(complementSearch, { target: { value: 'خورشید' } });
+    fireEvent.click(screen.getByRole('button', { name: 'افزودن دستبند خورشید به محصولات مکمل' }));
+    fireEvent.click(screen.getByRole('button', { name: 'افزایش اولویت دستبند خورشید' }));
 
     fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
     fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'silver-ring' } });
@@ -1237,7 +1262,10 @@ describe('ProductForm', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(path).toBe('/api/catalog/products');
-    expect(JSON.parse(String(init.body))).toMatchObject({ relatedProductIds: ['related-1'] });
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      relatedProductIds: ['related-1'],
+      complementProductIds: ['related-2', 'related-1'],
+    });
   });
 
   it('distinguishes blank stock from zero and blocks invalid quantities before publishing', async () => {

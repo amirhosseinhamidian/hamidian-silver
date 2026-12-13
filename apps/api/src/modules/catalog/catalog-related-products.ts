@@ -23,7 +23,8 @@ export async function readRelatedProductPage(
         THEN relation."targetProductId" ELSE relation."sourceProductId" END AS id,
         MIN(relation."createdAt") AS manual_at
       FROM "product_relations" relation
-      WHERE ${product.id}::uuid IN (relation."sourceProductId", relation."targetProductId")
+      WHERE relation.kind = 'RELATED'
+        AND ${product.id}::uuid IN (relation."sourceProductId", relation."targetProductId")
       GROUP BY 1
     ),
     active_categories AS (

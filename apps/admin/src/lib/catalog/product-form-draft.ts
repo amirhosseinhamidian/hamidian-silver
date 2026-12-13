@@ -30,6 +30,7 @@ export type DraftPayload = {
     referencesReviewed: boolean;
     status: string;
     relatedIds: readonly string[];
+    complementIds?: readonly string[];
     platingTypes: readonly string[];
   };
   attributes: EditableProductAttribute[];

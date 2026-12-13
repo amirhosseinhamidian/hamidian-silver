@@ -106,7 +106,11 @@ export function assertProductFormDraftSnapshot(
     !shape(payload, sections) ||
     !shape(payload.main, mainFields) ||
     !strings(payload.main, mainFields) ||
-    !shape(payload.settings, [...settingsFields, ...settingsLists, ...settingsFlags]) ||
+    !shape(
+      payload.settings,
+      [...settingsFields, ...settingsLists, ...settingsFlags],
+      ['complementIds'],
+    ) ||
     !strings(payload.settings, settingsFields) ||
     !settingsFlags.every(
       (key) => typeof (payload.settings as Record<string, unknown>)[key] === 'boolean',
@@ -114,6 +118,8 @@ export function assertProductFormDraftSnapshot(
     !settingsLists.every((key) =>
       list((payload.settings as Record<string, unknown>)[key], (value) => text(value, 120)),
     ) ||
+    (payload.settings.complementIds !== undefined &&
+      !list(payload.settings.complementIds, (value) => text(value, 120), 24)) ||
     !list(
       payload.attributes,
       (item) => shape(item, ['id', 'key', 'value']) && strings(item, ['id', 'key', 'value']),

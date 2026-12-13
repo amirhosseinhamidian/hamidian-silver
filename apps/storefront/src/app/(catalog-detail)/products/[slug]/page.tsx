@@ -6,6 +6,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 
 import { ProductViewAnalytics } from '@/components/analytics/conversion-trackers';
 import { ProductDetailContent } from '@/components/catalog/product-detail-content';
+import { ComplementRecommendations } from '@/components/catalog/complement-recommendations';
 import { RelatedProductsSection } from '@/components/catalog/related-products-section';
 import { RelatedKnowledgeSection } from '@/components/guide/related-knowledge-section';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -149,6 +150,8 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
             </Link>
           </aside>
         ) : null}
+
+        <ComplementRecommendations placement="product_complements" sources={[product.slug]} />
 
         {relatedProducts && (
           <RelatedProductsSection productSlug={product.slug} initial={relatedProducts} />

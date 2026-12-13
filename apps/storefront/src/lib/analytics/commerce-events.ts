@@ -9,10 +9,14 @@ import {
 import type { CatalogList } from '@/lib/analytics/funnel-contract';
 import { trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
 import type { PublicCatalogProductSummary } from '@/lib/catalog/public-catalog';
+import type { StorefrontPlatingType } from '@/lib/plating/presentation';
 
 export type CommerceItemInput = Readonly<{
   itemId: string;
   itemName: string;
+  itemListId?: CatalogList;
+  variantId?: string;
+  platingType?: StorefrontPlatingType;
   brand?: string | null;
   category?: string | null;
   variant?: string | null;
@@ -32,6 +36,7 @@ export function toAnalyticsItem(item: CommerceItemInput): AnalyticsItem {
   return {
     item_id: item.itemId,
     item_name: item.itemName,
+    ...(item.itemListId ? { item_list_id: item.itemListId } : {}),
     ...(item.brand ? { item_brand: item.brand } : {}),
     ...(item.category ? { item_category: item.category } : {}),
     ...(item.variant ? { item_variant: item.variant } : {}),
