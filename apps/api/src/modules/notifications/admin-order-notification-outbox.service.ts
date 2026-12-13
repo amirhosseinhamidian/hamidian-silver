@@ -4,9 +4,27 @@ import type { Prisma } from '../../generated/prisma/client';
 import { AdminMessageChannel } from '../../generated/prisma/enums';
 import { ROLE_CODES } from '../authorization/rbac.constants';
 
+export const PAYMENT_RECONCILIATION_EVENT_PREFIX = 'payment-reconciliation:';
+
 @Injectable()
 export class AdminOrderNotificationOutboxService {
-  async enqueueOrder(transaction: Prisma.TransactionClient, orderId: string): Promise<void> {
+  enqueueOrder(transaction: Prisma.TransactionClient, orderId: string): Promise<void> {
+    return this.enqueue(transaction, orderId);
+  }
+
+  enqueuePaymentReconciliation(
+    transaction: Prisma.TransactionClient,
+    orderId: string,
+    attemptId: string,
+  ): Promise<void> {
+    return this.enqueue(transaction, orderId, `${PAYMENT_RECONCILIATION_EVENT_PREFIX}${attemptId}`);
+  }
+
+  private async enqueue(
+    transaction: Prisma.TransactionClient,
+    orderId: string,
+    eventKey?: string,
+  ): Promise<void> {
     const recipients = await transaction.adminMessageRecipient.findMany({
       where: {
         OR: [{ telegramChatId: { not: null } }, { baleChatId: { not: null } }],
@@ -35,6 +53,7 @@ export class AdminOrderNotificationOutboxService {
               recipientUserId: recipient.userId,
               channel: AdminMessageChannel.TELEGRAM,
               chatIdSnapshot: recipient.telegramChatId,
+              ...(eventKey ? { eventKey } : {}),
             },
           ]
         : []),
@@ -45,6 +64,7 @@ export class AdminOrderNotificationOutboxService {
               recipientUserId: recipient.userId,
               channel: AdminMessageChannel.BALE,
               chatIdSnapshot: recipient.baleChatId,
+              ...(eventKey ? { eventKey } : {}),
             },
           ]
         : []),

@@ -63,6 +63,22 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   mellat: 'بانک ملت',
 };
 
+const INQUIRY_OUTCOMES: Readonly<Record<string, string>> = {
+  CONFIRMED: 'پرداخت تأیید شد',
+  RECONCILIATION_REQUIRED: 'پرداخت تأیید شد و به مغایرت‌گیری رفت',
+  UNSUCCESSFUL: 'شکست قطعی درگاه',
+  UNCONFIRMED: 'نتیجهٔ درگاه نامشخص است',
+  ERROR: 'بررسی کامل نشد',
+};
+
+const TELEGRAM_STATUSES: Readonly<Record<string, string>> = {
+  PENDING: 'در صف',
+  PROCESSING: 'در حال ارسال',
+  FAILED: 'خطای ارسال',
+  SENT: 'ارسال‌شده',
+  SKIPPED: 'ردشده',
+};
+
 function providerLabel(provider: string): string {
   return PROVIDER_LABELS[provider] ?? toPersianDigits(provider);
 }
@@ -98,6 +114,16 @@ function DetailRows({ rows }: Readonly<{ rows: readonly (readonly [string, strin
 
 function TransactionDetails({ attempt }: Readonly<{ attempt: AdminPaymentAttempt }>) {
   const recoveryActor = attempt.initiationRecoveryResolvedBy;
+  const inquiry = attempt.lastGatewayInquiry;
+  const telegram = Object.entries(attempt.telegramDeliveryCounts ?? {})
+    .map(
+      ([status, count]) => `${TELEGRAM_STATUSES[status] ?? status} (${formatAdminInteger(count)})`,
+    )
+    .join('، ');
+  const verifiedNeedsReview = attempt.status === 'RECONCILIATION_REQUIRED' && attempt.verifiedAt;
+  const duplicatePayment =
+    verifiedNeedsReview &&
+    ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(attempt.payment.status);
   const recoveryActorName = recoveryActor
     ? [recoveryActor.firstName, recoveryActor.lastName].filter(Boolean).join(' ') ||
       formatAdminPhone(recoveryActor.phone)
@@ -117,7 +143,13 @@ function TransactionDetails({ attempt }: Readonly<{ attempt: AdminPaymentAttempt
       {paymentAttemptNeedsReview(attempt) ? (
         <Alert
           tone="warning"
-          title="نیازمند بررسی عملیاتی"
+          title={
+            duplicatePayment
+              ? 'پرداخت موفقِ اضافی برای سفارش'
+              : verifiedNeedsReview
+                ? 'پرداخت تأییدشده و سفارش نیازمند بررسی'
+                : 'نیازمند بررسی عملیاتی'
+          }
           action={
             <ButtonLink
               href={attempt.reconciliation ? '/reconciliations' : '/payments'}
@@ -149,6 +181,21 @@ function TransactionDetails({ attempt }: Readonly<{ attempt: AdminPaymentAttempt
           ['زمان ایجاد', formatAdminDateTime(attempt.createdAt)],
           ['آخرین تغییر', formatAdminDateTime(attempt.updatedAt)],
           ['زمان تأیید', attempt.verifiedAt ? formatAdminDateTime(attempt.verifiedAt) : 'ثبت نشده'],
+          [
+            'آخرین استعلام',
+            inquiry ? formatAdminDateTime(inquiry.completedAt ?? inquiry.startedAt) : 'ثبت نشده',
+          ],
+          ...(inquiry
+            ? [
+                [
+                  'نتیجهٔ استعلام',
+                  inquiry.outcome
+                    ? (INQUIRY_OUTCOMES[inquiry.outcome] ?? inquiry.outcome)
+                    : 'نتیجه ثبت نشده',
+                ] as const,
+              ]
+            : []),
+          ['اعلان تلگرام', telegram || 'ارسالی ثبت نشده'],
         ]}
       />
 

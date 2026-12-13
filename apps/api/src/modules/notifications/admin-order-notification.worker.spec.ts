@@ -209,6 +209,29 @@ describe('AdminOrderNotificationWorker Telegram image fallback', () => {
 });
 
 describe('AdminOrderNotificationWorker', () => {
+  it('sends a reconciliation warning without order fulfilment details and records delivery', async () => {
+    const { worker, prisma, sender } = createWorker({
+      eventKey: 'payment-reconciliation:attempt-1',
+    });
+
+    await worker.dispatchPending();
+
+    expect(prisma.order.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: 'order-1' },
+      select: { orderNumber: true },
+    });
+    expect(sender.send).toHaveBeenCalledWith(
+      AdminMessageChannel.TELEGRAM,
+      '123456789',
+      '⚠️ پرداخت تأییدشدهٔ سفارش HS-TEST برای بررسی مالی ثبت شد.\nhttps://admin.hamidian.shop/reconciliations',
+      {},
+    );
+    expect(prisma.adminOrderNotificationDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: NotificationOutboxStatus.SENT }),
+      }),
+    );
+  });
   it('sends the first ordered product primary image with the admin message', async () => {
     const delivery = {
       id: 'delivery-1',

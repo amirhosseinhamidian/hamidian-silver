@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DomainException } from '../../common/errors/domain-exception';
@@ -41,6 +42,7 @@ import {
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 import { PAYMENT_GATEWAY_CODES } from './payment-gateway.constants';
 import { isPaymentInitiationUnknownError } from './payment-initiation-unknown.error';
+import { firstGatewayInquiryAt } from './payment-gateway-inquiry-policy';
 import {
   PAYMENT_GATEWAY,
   type InitiateGatewayPaymentInput,
@@ -262,6 +264,9 @@ export class PaymentsService {
         paymentUrl: initiated.paymentUrl,
         status: PaymentAttemptStatus.REDIRECTED,
         failureMessage: null,
+        ...(context.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH
+          ? { nextGatewayInquiryAt: firstGatewayInquiryAt(new Date()) }
+          : {}),
       },
     });
 
@@ -345,6 +350,13 @@ export class PaymentsService {
       throw new DomainException(ErrorCode.PAYMENT_NOT_FOUND, 'Payment attempt was not found.');
     }
 
+    if (!attempt.authority || attempt.authority !== authority) {
+      throw new DomainException(
+        ErrorCode.PAYMENT_CALLBACK_INVALID,
+        'Payment authority does not match.',
+      );
+    }
+
     if (attempt.status === PaymentAttemptStatus.VERIFIED) {
       return {
         success: true,
@@ -372,13 +384,6 @@ export class PaymentsService {
       };
     }
 
-    if (!attempt.authority || attempt.authority !== authority) {
-      throw new DomainException(
-        ErrorCode.PAYMENT_CALLBACK_INVALID,
-        'Payment authority does not match.',
-      );
-    }
-
     const gatewayInput: VerifyGatewayPaymentInput & {
       callbackData?: Record<string, string>;
     } = {
@@ -398,6 +403,13 @@ export class PaymentsService {
 
     if (!verification.success) {
       this.assertGatewayFailureResult(verification.code, verification.message);
+
+      if (
+        attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH &&
+        !verification.definitiveFailure
+      ) {
+        throw new ServiceUnavailableException('نتیجهٔ پرداخت در حال بررسی است.');
+      }
 
       // A verification error does not itself prove the provider never collected funds.
       if (
@@ -1192,6 +1204,7 @@ export class PaymentsService {
 
       let attempt = await readAttempt();
       if (
+        attempt?.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH ||
         attempt?.payment.order.campaignQuotaRestricted ||
         attempt?.payment.order.walletAppliedToman ||
         attempt?.payment.order.referralCheckoutAttributionId
@@ -1235,7 +1248,16 @@ export class PaymentsService {
         throw new ConflictException('Card-to-card receipt metadata is incomplete.');
       }
 
-      if (attempt.status !== expectedStatus) {
+      const verifiedAfterFailure =
+        !isManualReceipt &&
+        attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH &&
+        attempt.status === PaymentAttemptStatus.FAILED &&
+        attempt.initiationRecoveryResolution !== 'GATEWAY_EXPIRED' &&
+        !order.campaignQuotaRestricted &&
+        !order.walletAppliedToman &&
+        !order.referralCheckoutAttributionId;
+
+      if (attempt.status !== expectedStatus && !verifiedAfterFailure) {
         if (isManualReceipt) {
           throw new ConflictException(`Payment attempt reached ${attempt.status}.`);
         }
@@ -1247,7 +1269,21 @@ export class PaymentsService {
         );
       }
 
-      if (order.status !== OrderStatus.PENDING_PAYMENT) {
+      const restoreExpiredOrder =
+        !isManualReceipt &&
+        order.status === OrderStatus.EXPIRED &&
+        attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH &&
+        (Boolean(attempt.nextGatewayInquiryAt) || attempt.gatewayInquiryCount > 0) &&
+        attempt.payment.status === PaymentStatus.CANCELLED &&
+        !attempt.payment.refundedAmountToman &&
+        !attempt.payment.refundAllocatedToman &&
+        !order.campaignQuotaRestricted &&
+        !order.walletAppliedToman &&
+        !order.referralCheckoutAttributionId &&
+        order.items.length > 0 &&
+        order.items.every((item) => !item.supplierIdSnapshot && !item.platingType);
+
+      if (order.status !== OrderStatus.PENDING_PAYMENT && !restoreExpiredOrder) {
         if (isManualReceipt) {
           throw new ConflictException(`Order reached ${order.status}.`);
         }
@@ -1261,7 +1297,9 @@ export class PaymentsService {
 
       const expectedPaymentStatus = isManualReceipt
         ? PaymentStatus.AWAITING_REVIEW
-        : PaymentStatus.PENDING;
+        : restoreExpiredOrder
+          ? PaymentStatus.CANCELLED
+          : PaymentStatus.PENDING;
 
       if (attempt.payment.status !== expectedPaymentStatus) {
         if (isManualReceipt) {
@@ -1290,12 +1328,31 @@ export class PaymentsService {
         );
       }
 
+      if (restoreExpiredOrder) {
+        const newerOrder = await transaction.order.findFirst({
+          where: {
+            userId: order.userId,
+            createdAt: { gt: order.createdAt },
+            status: { notIn: [OrderStatus.EXPIRED, OrderStatus.CANCELLED] },
+          },
+          select: { id: true },
+        });
+        if (newerOrder) {
+          return this.recordPaymentReconciliationInTransaction(
+            transaction,
+            attempt.id,
+            referenceId,
+            'Gateway verified payment after expiration and a newer order requires review.',
+          );
+        }
+      }
+
       await assertReferralPayment(transaction, order);
       const paidAt = new Date();
       const claimed = await transaction.order.updateMany({
         where: {
           id: order.id,
-          status: OrderStatus.PENDING_PAYMENT,
+          status: order.status,
         },
         data: {
           status: OrderStatus.PAID,
@@ -1317,15 +1374,25 @@ export class PaymentsService {
 
       if (order.campaignQuotaRestricted) await captureCampaignQuota(transaction, order.id);
       await this.walletCheckout?.capture(transaction, order);
-      await this.commitReservedInventory(transaction, order.warehouseId, order.id, order.items);
+      await this.commitInventory(
+        transaction,
+        order.warehouseId,
+        order.id,
+        order.items,
+        restoreExpiredOrder,
+      );
 
       await transaction.orderStatusHistory.create({
         data: {
           orderId: order.id,
           actorUserId: null,
-          fromStatus: OrderStatus.PENDING_PAYMENT,
+          fromStatus: order.status,
           toStatus: OrderStatus.PAID,
-          reason: isManualReceipt ? 'Card-to-card receipt approved' : 'Payment verified',
+          reason: isManualReceipt
+            ? 'Card-to-card receipt approved'
+            : restoreExpiredOrder
+              ? 'Late payment verified and available inventory secured'
+              : 'Payment verified',
         },
       });
 
@@ -1659,6 +1726,11 @@ export class PaymentsService {
         providerReference: referenceId,
       },
     });
+    await this.adminOrderOutbox?.enqueuePaymentReconciliation(
+      transaction,
+      attempt.payment.orderId,
+      attempt.id,
+    );
 
     return {
       success: true,
@@ -1752,13 +1824,30 @@ export class PaymentsService {
     });
   }
 
-  private async commitReservedInventory(
+  private async commitInventory(
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
     items: Array<{ variantId: string; quantity: number }>,
+    restoreExpiredOrder: boolean,
   ): Promise<void> {
-    const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items);
+    const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items, {
+      requirePurchasable: restoreExpiredOrder,
+    });
+
+    const releasedInventory = restoreExpiredOrder
+      ? await transaction.inventoryMovement.findMany({
+          where: { referenceType: 'ORDER', referenceId: orderId },
+          select: { inventoryId: true, type: true, onHandDelta: true, reservedDelta: true },
+        })
+      : [];
+    if (restoreExpiredOrder && releasedInventory.some(({ onHandDelta }) => onHandDelta !== 0)) {
+      throw new ConflictException(
+        'Late payment order has already changed stock and requires review.',
+      );
+    }
+
+    const consumedReleaseIds = new Set<string>();
 
     for (const [variantId, quantity] of quantitiesByVariant) {
       const inventory = await transaction.inventory.findUnique({
@@ -1770,12 +1859,39 @@ export class PaymentsService {
         },
       });
 
-      if (!inventory || inventory.reserved < quantity || inventory.onHand < quantity) {
+      if (!inventory) throw new ConflictException('Order inventory is no longer available.');
+      if (restoreExpiredOrder) {
+        const movements = releasedInventory.filter(
+          ({ inventoryId }) => inventoryId === inventory.id,
+        );
+        const reservedDelta = movements.reduce(
+          (total, movement) => total + movement.reservedDelta,
+          0,
+        );
+        const released = movements.reduce(
+          (total, movement) =>
+            movement.type === InventoryMovementType.RELEASE
+              ? total - movement.reservedDelta
+              : total,
+          0,
+        );
+        if (
+          reservedDelta !== 0 ||
+          released !== quantity ||
+          inventory.onHand - inventory.reserved < quantity
+        ) {
+          throw new ConflictException(
+            'Late payment stock release or availability requires review.',
+          );
+        }
+        consumedReleaseIds.add(inventory.id);
+      } else if (inventory.reserved < quantity || inventory.onHand < quantity) {
         throw new ConflictException('Reserved inventory is inconsistent.');
       }
 
       const nextOnHand = inventory.onHand - quantity;
-      const nextReserved = inventory.reserved - quantity;
+      const reservationDelta = restoreExpiredOrder ? 0 : -quantity;
+      const nextReserved = inventory.reserved + reservationDelta;
       const updated = await transaction.inventory.updateMany({
         where: {
           id: inventory.id,
@@ -1798,14 +1914,20 @@ export class PaymentsService {
           actorUserId: null,
           type: InventoryMovementType.SALE,
           onHandDelta: -quantity,
-          reservedDelta: -quantity,
+          reservedDelta: reservationDelta,
           onHandAfter: nextOnHand,
           reservedAfter: nextReserved,
-          reason: 'Payment verified',
+          reason: restoreExpiredOrder ? 'Late payment verified' : 'Payment verified',
           referenceType: 'ORDER',
           referenceId: orderId,
         },
       });
+    }
+    if (
+      restoreExpiredOrder &&
+      releasedInventory.some(({ inventoryId }) => !consumedReleaseIds.has(inventoryId))
+    ) {
+      throw new ConflictException('Late payment stock configuration changed and requires review.');
     }
   }
 

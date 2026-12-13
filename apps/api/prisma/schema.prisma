@@ -3059,10 +3059,13 @@ model PaymentAttempt {
   initiationRecoveryNote             String?                @db.VarChar(400)
   initiationRecoveryResolvedByUserId String?                @db.Uuid
   initiationRecoveryResolvedAt       DateTime?              @db.Timestamptz(3)
+  nextGatewayInquiryAt               DateTime?              @db.Timestamptz(3)
+  gatewayInquiryCount                Int                    @default(0)
   createdAt                          DateTime               @default(now()) @db.Timestamptz(3)
   updatedAt                          DateTime               @updatedAt @db.Timestamptz(3)
   payment                            Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   reconciliation                     PaymentReconciliation?
+  gatewayInquiries                   PaymentGatewayInquiry[]
   initiationRecoveryResolvedBy       User?                  @relation("PaymentInitiationRecoveryResolver", fields: [initiationRecoveryResolvedByUserId], references: [id], onDelete: Restrict)
   receiptVerifiedBy                  User?                  @relation("PaymentReceiptVerifier", fields: [receiptVerifiedByUserId], references: [id], onDelete: Restrict)
 
@@ -3075,6 +3078,26 @@ model PaymentAttempt {
   @@index([initiationRecoveryResolvedByUserId])
   @@index([initiationRecoveryResolvedAt])
   @@map("payment_attempts")
+}
+
+enum PaymentGatewayInquiryOutcome {
+  CONFIRMED
+  RECONCILIATION_REQUIRED
+  UNSUCCESSFUL
+  UNCONFIRMED
+  ERROR
+}
+
+model PaymentGatewayInquiry {
+  paymentAttemptId String                        @db.Uuid
+  sequence         Int
+  startedAt        DateTime                      @db.Timestamptz(3)
+  completedAt      DateTime?                     @db.Timestamptz(3)
+  outcome          PaymentGatewayInquiryOutcome?
+  paymentAttempt   PaymentAttempt                @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+
+  @@id([paymentAttemptId, sequence])
+  @@map("payment_gateway_inquiries")
 }
 
 enum PaymentReconciliationStatus {
@@ -3341,6 +3364,7 @@ model AdminMessageRecipient {
 model AdminOrderNotificationDelivery {
   id              String                   @id @default(uuid()) @db.Uuid
   orderId         String                   @db.Uuid
+  eventKey        String                   @default("ORDER_RECEIVED") @db.VarChar(100)
   recipientUserId String                   @db.Uuid
   channel         AdminMessageChannel
   chatIdSnapshot  String                   @db.VarChar(32)
@@ -3355,7 +3379,7 @@ model AdminOrderNotificationDelivery {
   order           Order                    @relation(fields: [orderId], references: [id], onDelete: Restrict)
   recipient       User                     @relation("AdminOrderNotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
 
-  @@unique([orderId, recipientUserId, channel])
+  @@unique([orderId, eventKey, recipientUserId, channel], map: "admin_order_notification_deliveries_order_event_recipient_key")
   @@index([status, nextAttemptAt])
   @@index([recipientUserId, createdAt])
   @@index([claimedAt])

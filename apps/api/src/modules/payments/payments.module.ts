@@ -7,6 +7,7 @@ import { ZibalPaymentGateway } from './adapters/zibal-payment.gateway';
 import { IranDargahPaymentGateway } from './adapters/irandargah-payment.gateway';
 import { PAYMENT_GATEWAY } from './payment-gateway.port';
 import { PaymentGatewaySettingsController } from './payment-gateway-settings.controller';
+import { PaymentGatewayInquiryWorker } from './payment-gateway-inquiry.worker';
 import { PAYMENT_GATEWAY_REGISTRY, PaymentGatewayRegistry } from './payment-gateway.registry';
 import { MellatPaymentCallbackController } from './mellat-payment-callback.controller';
 import { MellatPaymentRedirectController } from './mellat-payment-redirect.controller';
@@ -40,6 +41,7 @@ import { CardToCardAccountsService } from './card-to-card-accounts.service';
   ],
   providers: [
     PaymentsService,
+    PaymentGatewayInquiryWorker,
     ZarinpalPaymentGateway,
     ZibalPaymentGateway,
     IranDargahPaymentGateway,

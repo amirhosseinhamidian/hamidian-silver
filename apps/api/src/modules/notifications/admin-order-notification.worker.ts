@@ -7,6 +7,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { formatAdminOrderMessage } from './admin-order-message.formatter';
 import { AdminMessageSender } from './admin-message.sender';
+import { PAYMENT_RECONCILIATION_EVENT_PREFIX } from './admin-order-notification-outbox.service';
 
 const MAX_ATTEMPTS = 8;
 const DEFAULT_BATCH_SIZE = 50;
@@ -100,6 +101,7 @@ export class AdminOrderNotificationWorker {
           delivery.chatIdSnapshot,
           delivery.attempts,
           delivery.lastError,
+          delivery.eventKey,
         );
       }
     } catch (error) {
@@ -116,6 +118,7 @@ export class AdminOrderNotificationWorker {
     chatId: string,
     previousAttempts: number,
     previousError: string | null,
+    eventKey: string,
   ): Promise<void> {
     const claimedAt = new Date();
     const staleBefore = new Date(claimedAt.getTime() - this.staleMs);
@@ -150,106 +153,21 @@ export class AdminOrderNotificationWorker {
     if (claimed.count !== 1) return;
 
     try {
-      const order = await this.prisma.order.findUniqueOrThrow({
-        where: { id: orderId },
-        select: {
-          id: true,
-          orderNumber: true,
-          createdAt: true,
-          merchandiseTotalToman: true,
-          platingTotalToman: true,
-          discountTotalToman: true,
-          shippingTotalToman: true,
-          taxTotalToman: true,
-          grandTotalToman: true,
-
-          payment: {
-            select: {
-              status: true,
-            },
-          },
-
-          customerNote: true,
-          shippingCarrierNameSnapshot: true,
-
-          user: {
-            select: {
-              phone: true,
-              firstName: true,
-              lastName: true,
-            },
-          },
-
-          shippingAddress: true,
-
-          items: {
-            orderBy: { createdAt: 'asc' },
-            select: {
-              productNameSnapshot: true,
-              variantNameSnapshot: true,
-              skuSnapshot: true,
-              sizeLabelSnapshot: true,
-              platingType: true,
-              quantity: true,
-              lineTotalToman: true,
-
-              variant: {
-                select: {
-                  product: {
-                    select: {
-                      media: {
-                        where: {
-                          media: {
-                            deletedAt: null,
-                          },
-                        },
-                        orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
-                        take: 1,
-                        select: {
-                          media: {
-                            select: {
-                              storageKey: true,
-                            },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-
-      if (
-        order.payment?.status !== PaymentStatus.PAID &&
-        order.payment?.status !== PaymentStatus.AWAITING_REVIEW
-      ) {
-        throw new Error(
-          `Admin order notification is not ready at ${order.payment?.status ?? 'NO_PAYMENT'}.`,
+      if (eventKey?.startsWith(PAYMENT_RECONCILIATION_EVENT_PREFIX)) {
+        const order = await this.prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          select: { orderNumber: true },
+        });
+        const url = new URL('/reconciliations', this.adminOrigin);
+        await this.sender.send(
+          channel,
+          chatId,
+          `⚠️ پرداخت تأییدشدهٔ سفارش ${order.orderNumber} برای بررسی مالی ثبت شد.\n${url}`,
+          {},
         );
+      } else {
+        await this.sendOrderNotification(orderId, channel, chatId, previousAttempts, previousError);
       }
-
-      // Continue without an image after repeated Telegram image-fetch errors.
-      const textFallback = this.shouldUseTextFallback(channel, previousAttempts + 1, previousError);
-
-      // Select the first ordered product with an available primary image.
-      // The variant relation can be null for historical order items.
-      const primaryStorageKey = order.items.find(
-        (item) => item.variant?.product.media[0]?.media.storageKey,
-      )?.variant?.product.media[0]?.media.storageKey;
-
-      const imageUrl = primaryStorageKey ? this.publicMediaUrl.resolve(primaryStorageKey) : null;
-
-      const sendOptions = imageUrl && !textFallback ? { imageUrl } : {};
-
-      await this.sender.send(
-        channel,
-        chatId,
-        formatAdminOrderMessage(order, this.adminOrigin),
-        sendOptions,
-      );
 
       await this.prisma.adminOrderNotificationDelivery.updateMany({
         where: {
@@ -266,9 +184,7 @@ export class AdminOrderNotificationWorker {
       });
     } catch (error) {
       const attemptCount = previousAttempts + 1;
-
       const textFallback = this.shouldUseTextFallback(channel, attemptCount, previousError);
-
       const errorMessage = this.errorMessage(error);
 
       await this.prisma.adminOrderNotificationDelivery.updateMany({
@@ -290,6 +206,115 @@ export class AdminOrderNotificationWorker {
 
       this.logger.warn(`Admin order notification ${deliveryId} failed: ${errorMessage}`);
     }
+  }
+
+  private async sendOrderNotification(
+    orderId: string,
+    channel: Parameters<AdminMessageSender['send']>[0],
+    chatId: string,
+    previousAttempts: number,
+    previousError: string | null,
+  ): Promise<void> {
+    const order = await this.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        id: true,
+        orderNumber: true,
+        createdAt: true,
+        merchandiseTotalToman: true,
+        platingTotalToman: true,
+        discountTotalToman: true,
+        shippingTotalToman: true,
+        taxTotalToman: true,
+        grandTotalToman: true,
+
+        payment: {
+          select: {
+            status: true,
+          },
+        },
+
+        customerNote: true,
+        shippingCarrierNameSnapshot: true,
+
+        user: {
+          select: {
+            phone: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+
+        shippingAddress: true,
+
+        items: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            productNameSnapshot: true,
+            variantNameSnapshot: true,
+            skuSnapshot: true,
+            sizeLabelSnapshot: true,
+            platingType: true,
+            quantity: true,
+            lineTotalToman: true,
+
+            variant: {
+              select: {
+                product: {
+                  select: {
+                    media: {
+                      where: {
+                        media: {
+                          deletedAt: null,
+                        },
+                      },
+                      orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+                      take: 1,
+                      select: {
+                        media: {
+                          select: {
+                            storageKey: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (
+      order.payment?.status !== PaymentStatus.PAID &&
+      order.payment?.status !== PaymentStatus.AWAITING_REVIEW
+    ) {
+      throw new Error(
+        `Admin order notification is not ready at ${order.payment?.status ?? 'NO_PAYMENT'}.`,
+      );
+    }
+
+    // Continue without an image after repeated Telegram image-fetch errors.
+    const textFallback = this.shouldUseTextFallback(channel, previousAttempts + 1, previousError);
+
+    // Select the first ordered product with an available primary image.
+    // The variant relation can be null for historical order items.
+    const primaryStorageKey = order.items.find(
+      (item) => item.variant?.product.media[0]?.media.storageKey,
+    )?.variant?.product.media[0]?.media.storageKey;
+
+    const imageUrl = primaryStorageKey ? this.publicMediaUrl.resolve(primaryStorageKey) : null;
+
+    const sendOptions = imageUrl && !textFallback ? { imageUrl } : {};
+
+    await this.sender.send(
+      channel,
+      chatId,
+      formatAdminOrderMessage(order, this.adminOrigin),
+      sendOptions,
+    );
   }
 
   private shouldUseTextFallback(
