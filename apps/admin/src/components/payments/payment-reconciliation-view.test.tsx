@@ -141,4 +141,60 @@ describe('PaymentReconciliationView', () => {
     expect(screen.queryByRole('button', { name: 'رفع مغایرت' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'جزئیات' })).toHaveLength(1);
   });
+
+  it('previews the exact order before enabling recovery', async () => {
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          dryRun: true,
+          stock: [{ variantId: 'variant-1', required: 1, available: 4 }],
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ success: true, alreadyVerified: false }));
+    render(
+      <PaymentReconciliationView
+        reconciliations={[reconciliation({ provider: 'irandargah' })]}
+        failed={false}
+        canWrite
+        canRecover
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'جزئیات' }));
+    fireEvent.click(screen.getByRole('button', { name: 'پیش‌نمایش بازیابی' }));
+    const endpoint = '/api/payments/reconciliations/reconciliation-1/recover-order';
+    const binding = {
+      expectedAttemptId: 'attempt-1',
+      expectedOrderNumber: 'HS-1701',
+      expectedAmountToman: 2_500_000,
+    };
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      endpoint,
+      expect.objectContaining({
+        body: JSON.stringify({ dryRun: true, ...binding }),
+      }),
+    );
+    const apply = await screen.findByRole('button', { name: 'تأیید و بازیابی سفارش' });
+    expect(apply).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /وجه برگشت یا استرداد نشده/ }));
+    fireEvent.change(screen.getByLabelText(/یادداشت بررسی و بازیابی/), {
+      target: { value: 'شواهد درگاه بررسی شد.' },
+    });
+    fireEvent.click(apply);
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      endpoint,
+      expect.objectContaining({
+        body: JSON.stringify({
+          dryRun: false,
+          ...binding,
+          noExternalRefundConfirmed: true,
+          resolutionNote: 'شواهد درگاه بررسی شد.',
+        }),
+      }),
+    );
+  });
 });

@@ -109,6 +109,29 @@ export class IranDargahPaymentGateway implements PaymentGateway {
       },
       `verification-${input.authority}`,
     );
+    if (payload.success !== true && this.responseCode(payload) === '-33') {
+      return this.readPaymentRejection(input.authority, expectedAmount);
+    }
+    return this.parseVerification(payload, input.authority, expectedAmount);
+  }
+
+  async readVerification(input: VerifyGatewayPaymentInput): Promise<VerifyGatewayPaymentResult> {
+    this.assertConfigured();
+    if (this.sandbox) {
+      throw new ServiceUnavailableException(
+        'IranDargah sandbox does not support verification lookup.',
+      );
+    }
+    const expectedAmount = this.parseRialAmount(input.amountRial);
+    const payload = await this.request(`/v2/verifications/${encodeURIComponent(input.authority)}`);
+    return this.parseVerification(payload, input.authority, expectedAmount);
+  }
+
+  private parseVerification(
+    payload: IranDargahResponse,
+    authority: string,
+    expectedAmount: number,
+  ): VerifyGatewayPaymentResult {
     const verification = payload.data?.verification;
     const reference = verification?.ref_id;
     const validReference =
@@ -121,17 +144,14 @@ export class IranDargahPaymentGateway implements PaymentGateway {
       !verification ||
       !validReference
     ) {
-      const code = this.responseCode(payload);
-      if (code === '-33') return this.readPaymentRejection(input.authority, expectedAmount);
-
       return {
         success: false,
-        code,
+        code: this.responseCode(payload),
         message: this.responseMessage(payload, 'IranDargah could not verify the payment.'),
       };
     }
 
-    if (verification.authority !== input.authority) {
+    if (verification.authority !== authority) {
       return {
         success: false,
         code: 'AUTHORITY_MISMATCH',

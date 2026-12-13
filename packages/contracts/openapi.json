@@ -12248,6 +12248,46 @@
         ]
       }
     },
+    "/api/v1/payments/reconciliations/{reconciliationId}/recover-order": {
+      "patch": {
+        "operationId": "PaymentReconciliationController_recoverOrder_v1",
+        "parameters": [
+          {
+            "name": "reconciliationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverReconciledOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PaymentReconciliation"
+        ]
+      }
+    },
     "/api/v1/payments/reconciliations/{reconciliationId}/resolve-external-refund": {
       "patch": {
         "operationId": "PaymentReconciliationController_resolveExternalRefund_v1",
@@ -34388,6 +34428,41 @@
         },
         "required": [
           "resolution"
+        ]
+      },
+      "RecoverReconciledOrderDto": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "expectedAttemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedOrderNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "expectedAmountToman": {
+            "type": "number",
+            "minimum": 1
+          },
+          "noExternalRefundConfirmed": {
+            "type": "boolean"
+          },
+          "resolutionNote": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "dryRun",
+          "expectedAttemptId",
+          "expectedOrderNumber",
+          "expectedAmountToman"
         ]
       },
       "ResolvePaymentReconciliationDto": {

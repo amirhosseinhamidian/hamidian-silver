@@ -4388,6 +4388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/reconciliations/{reconciliationId}/recover-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PaymentReconciliationController_recoverOrder_v1"];
+        trace?: never;
+    };
     "/api/v1/payments/reconciliations/{reconciliationId}/resolve-external-refund": {
         parameters: {
             query?: never;
@@ -10214,6 +10230,15 @@ export interface components {
             /** Format: uri */
             paymentUrl?: string;
             note?: string;
+        };
+        RecoverReconciledOrderDto: {
+            dryRun: boolean;
+            /** Format: uuid */
+            expectedAttemptId: string;
+            expectedOrderNumber: string;
+            expectedAmountToman: number;
+            noExternalRefundConfirmed?: boolean;
+            resolutionNote?: string;
         };
         ResolvePaymentReconciliationDto: {
             externalRefundReference: string;
@@ -19564,6 +19589,31 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    PaymentReconciliationController_recoverOrder_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reconciliationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverReconciledOrderDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

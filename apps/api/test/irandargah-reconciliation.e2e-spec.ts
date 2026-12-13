@@ -35,6 +35,7 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
       return { authority: attemptId, paymentUrl: 'https://payments.example.test/stub' };
     },
     verify,
+    readVerification: verify,
   };
   const outbox = new NotificationOutboxService();
   const adminOutbox = new AdminOrderNotificationOutboxService();
@@ -249,6 +250,102 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
       }),
     ).resolves.toBe(1);
     await expectStock(racing.inventory.id, 0, 0);
+
+    const historical = await place(7, 4);
+    await db.paymentAttempt.update({
+      where: { id: historical.attempt.attemptId },
+      data: { nextGatewayInquiryAt: null },
+    });
+    await expiration.expireOrder(historical.order.id, new Date(Date.now() + 60 * 60_000));
+    await expect(
+      payments.verifyCallback(historical.attempt.attemptId, historical.attempt.attemptId),
+    ).resolves.toMatchObject({ reconciliationRequired: true });
+    const reconciliation = await db.paymentReconciliation.findUniqueOrThrow({
+      where: { paymentAttemptId: historical.attempt.attemptId },
+      include: { paymentAttempt: true },
+    });
+    const target = {
+      expectedAttemptId: historical.attempt.attemptId,
+      expectedOrderNumber: historical.order.orderNumber,
+      expectedAmountToman: historical.order.grandTotalToman,
+    };
+    const apply = {
+      ...target,
+      dryRun: false,
+      noExternalRefundConfirmed: true,
+      resolutionNote: 'Test-only provider evidence and inventory review.',
+    };
+    await expect(
+      payments.recoverReconciledOrder(reconciliation.id, administrator.id, {
+        ...apply,
+        noExternalRefundConfirmed: false,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    verify.mockImplementationOnce(async () => ({
+      success: true,
+      referenceId: 'different-reference',
+    }));
+    await expect(
+      payments.recoverReconciledOrder(reconciliation.id, administrator.id, {
+        ...target,
+        dryRun: true,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      payments.recoverReconciledOrder(reconciliation.id, administrator.id, {
+        ...target,
+        dryRun: true,
+      }),
+    ).resolves.toMatchObject({
+      dryRun: true,
+      currentOrderStatus: 'EXPIRED',
+      currentPaymentStatus: 'RECONCILIATION_REQUIRED',
+      stock: [{ required: 1, available: 4 }],
+    });
+    await expectStock(historical.inventory.id, 4, 0);
+    await expect(
+      db.paymentReconciliation.findUniqueOrThrow({ where: { id: reconciliation.id } }),
+    ).resolves.toMatchObject({ status: 'OPEN', resolvedAt: null });
+
+    await db.inventory.update({ where: { id: historical.inventory.id }, data: { reserved: 4 } });
+    await expect(
+      payments.recoverReconciledOrder(reconciliation.id, administrator.id, apply),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      db.order.findUniqueOrThrow({ where: { id: historical.order.id } }),
+    ).resolves.toMatchObject({ status: 'EXPIRED', paidAt: null });
+    await expectStock(historical.inventory.id, 4, 4);
+    await db.inventory.update({ where: { id: historical.inventory.id }, data: { reserved: 0 } });
+
+    const repeated = await Promise.all([
+      payments.recoverReconciledOrder(reconciliation.id, administrator.id, apply),
+      payments.recoverReconciledOrder(reconciliation.id, administrator.id, apply),
+    ]);
+    expect(
+      repeated.map((result) => 'alreadyVerified' in result && result.alreadyVerified).sort(),
+    ).toEqual([false, true]);
+    await expectStock(historical.inventory.id, 3, 0);
+    await expect(
+      db.order.findUniqueOrThrow({ where: { id: historical.order.id } }),
+    ).resolves.toMatchObject({ status: 'PAID', paidAt: reconciliation.paymentAttempt.verifiedAt });
+    await expect(
+      db.paymentReconciliation.findUniqueOrThrow({ where: { id: reconciliation.id } }),
+    ).resolves.toMatchObject({
+      status: 'RESOLVED',
+      resolution: 'ORDER_RECOVERED',
+      resolvedByUserId: administrator.id,
+      externalReference: null,
+    });
+    await expect(
+      db.inventoryMovement.count({
+        where: { referenceId: historical.order.id, type: 'SALE', actorUserId: administrator.id },
+      }),
+    ).resolves.toBe(1);
+    await expect(
+      db.adminOrderNotificationDelivery.count({
+        where: { orderId: historical.order.id, eventKey: 'ORDER_RECEIVED' },
+      }),
+    ).resolves.toBe(1);
   } finally {
     await close();
   }

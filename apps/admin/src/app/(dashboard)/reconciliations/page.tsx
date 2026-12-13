@@ -23,7 +23,14 @@ export default async function ReconciliationsPage() {
           رفع‌شده را مشاهده کنید.
         </p>
       </header>
-      <PaymentReconciliationView {...data} canWrite={user.permissions.includes('finance.write')} />
+      <PaymentReconciliationView
+        {...data}
+        canWrite={user.permissions.includes('finance.write')}
+        canRecover={
+          user.permissions.includes('finance.write') &&
+          user.permissions.includes('orders.status.write')
+        }
+      />
     </main>
   );
 }

@@ -3107,6 +3107,7 @@ enum PaymentReconciliationStatus {
 
 enum PaymentReconciliationResolution {
   REFUNDED_EXTERNALLY
+  ORDER_RECOVERED
 }
 
 model PaymentReconciliation {

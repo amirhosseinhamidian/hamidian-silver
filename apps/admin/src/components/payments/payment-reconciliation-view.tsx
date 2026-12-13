@@ -16,6 +16,7 @@ import { FormField } from '@/components/ui/form-field';
 import { MobileDataCard } from '@/components/ui/mobile-data-card';
 import { ResponsiveDataView } from '@/components/ui/responsive-data-view';
 import { Select } from '@/components/ui/select';
+import { ReconciledOrderRecovery } from './reconciled-order-recovery';
 import type { PaymentReconciliation } from '@/lib/payments/payment-operations-model';
 import {
   formatAdminDateTime,
@@ -30,6 +31,7 @@ type Props = Readonly<{
   reconciliations: readonly PaymentReconciliation[];
   failed: boolean;
   canWrite: boolean;
+  canRecover?: boolean;
 }>;
 
 type StatusFilter = 'all' | PaymentReconciliation['status'];
@@ -114,7 +116,13 @@ function DetailRows({ rows }: Readonly<{ rows: readonly (readonly [string, strin
   );
 }
 
-function ReconciliationDetails({ row }: Readonly<{ row: PaymentReconciliation }>) {
+function ReconciliationDetails({
+  row,
+  onRecovered,
+}: Readonly<{
+  row: PaymentReconciliation;
+  onRecovered?: () => void;
+}>) {
   return (
     <div className="space-y-4">
       <Alert tone={row.status === 'OPEN' ? 'warning' : 'success'} title="علت ثبت مغایرت">
@@ -152,7 +160,9 @@ function ReconciliationDetails({ row }: Readonly<{ row: PaymentReconciliation }>
                 'نتیجه',
                 row.resolution === 'REFUNDED_EXTERNALLY'
                   ? 'بازپرداخت خارجی تأیید شد'
-                  : (row.resolution ?? 'ثبت نشده'),
+                  : row.resolution === 'ORDER_RECOVERED'
+                    ? 'سفارش بازیابی شد'
+                    : (row.resolution ?? 'ثبت نشده'),
               ],
               ['مرجع خارجی', row.externalReference ?? 'ثبت نشده'],
               ['اپراتور', actorLabel(row.resolvedBy)],
@@ -161,6 +171,13 @@ function ReconciliationDetails({ row }: Readonly<{ row: PaymentReconciliation }>
             ]}
           />
         </Card>
+      ) : null}
+      {onRecovered &&
+      row.status === 'OPEN' &&
+      row.provider === 'irandargah' &&
+      row.detectedOrderStatus === 'EXPIRED' &&
+      row.paymentAttempt.payment.order.status === 'EXPIRED' ? (
+        <ReconciledOrderRecovery row={row} onRecovered={onRecovered} />
       ) : null}
     </div>
   );
@@ -201,7 +218,12 @@ function mutationErrorMessage(status: number) {
   return 'رفع مغایرت انجام نشد. دوباره تلاش کنید.';
 }
 
-export function PaymentReconciliationView({ reconciliations, failed, canWrite }: Props) {
+export function PaymentReconciliationView({
+  reconciliations,
+  failed,
+  canWrite,
+  canRecover,
+}: Props) {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
@@ -214,6 +236,13 @@ export function PaymentReconciliationView({ reconciliations, failed, canWrite }:
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  function onRecovered() {
+    setDesktopDetails(null);
+    setMobileDetailsId(null);
+    setSuccess('سفارش بازیابی شد و مغایرت در سابقه ثبت شد.');
+    router.refresh();
+  }
 
   const providers = useMemo(
     () => [...new Set(reconciliations.map((row) => row.provider))],
@@ -477,7 +506,9 @@ export function PaymentReconciliationView({ reconciliations, failed, canWrite }:
               { label: 'شناسایی', value: formatAdminDateTime(row.createdAt) },
             ]}
             detailsTitle={`مغایرت سفارش ${toPersianDigits(row.paymentAttempt.payment.order.orderNumber)}`}
-            details={<ReconciliationDetails row={row} />}
+            details={
+              <ReconciliationDetails row={row} onRecovered={canRecover ? onRecovered : undefined} />
+            }
             detailsFooter={
               row.status === 'OPEN' && canWrite ? (
                 <Button className="w-full" onClick={() => openResolution(row)}>
@@ -504,7 +535,10 @@ export function PaymentReconciliationView({ reconciliations, failed, canWrite }:
               ) : undefined
             }
           >
-            <ReconciliationDetails row={desktopDetails} />
+            <ReconciliationDetails
+              row={desktopDetails}
+              onRecovered={canRecover ? onRecovered : undefined}
+            />
           </DialogContent>
         ) : null}
       </Dialog>

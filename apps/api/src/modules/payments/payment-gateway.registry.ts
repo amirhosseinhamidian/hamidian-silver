@@ -94,6 +94,14 @@ export class PaymentGatewayRegistry implements PaymentGateway {
     return gateway.verify(input);
   }
 
+  readVerification(input: VerifyGatewayPaymentInput): Promise<VerifyGatewayPaymentResult> {
+    const gateway = this.resolveConfiguredGateway(this.requireProvider(input.provider));
+    if (!gateway.readVerification) {
+      throw new ServiceUnavailableException('The gateway does not support verification lookup.');
+    }
+    return gateway.readVerification(input);
+  }
+
   async listAvailableGateways() {
     const settings = await this.listGatewaySettings();
 

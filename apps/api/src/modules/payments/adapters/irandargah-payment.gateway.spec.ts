@@ -129,6 +129,25 @@ describe('IranDargahPaymentGateway', () => {
     ).resolves.toEqual({ success: true, referenceId: '123456789' });
   });
 
+  it('reads an existing verified payment without issuing a verification request', async () => {
+    fetchSpy.mockResolvedValue(
+      Response.json({
+        success: true,
+        status_code: 200,
+        data: { verification: { ref_id: 'REF-1', authority: 'AUTH', amount: 250000 } },
+      }),
+    );
+    const gateway = createGateway(false, `idg_live_${'a'.repeat(32)}`);
+    await expect(
+      gateway.readVerification({ authority: 'AUTH', amountRial: '250000' }),
+    ).resolves.toEqual({ success: true, referenceId: 'REF-1' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://ipg.irandargah.com/v2/verifications/AUTH',
+      expect.objectContaining({ method: 'GET', body: undefined }),
+    );
+  });
+
   it.each([
     { status_code: 201, authority: 'AUTH' },
     { status_code: 200, authority: undefined },

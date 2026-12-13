@@ -58,6 +58,14 @@ const operations: readonly CriticalOperation[] = [
     invoke: () => forwardRefundMutation(request(), '/api/v1/finance/refunds/refund-1/confirm'),
   },
   {
+    name: 'expired order payment recovery',
+    invoke: () =>
+      forwardPaymentOperation(
+        request(),
+        '/api/v1/payments/reconciliations/reconciliation-1/recover-order',
+      ),
+  },
+  {
     name: 'inventory adjustment',
     invoke: () => forwardInventoryMutation(request(), '/api/v1/inventory/stock/adjust', 'POST'),
   },
