@@ -1,11 +1,13 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OrderManagementView } from '@/components/orders/order-management-view';
 import type { AdminOrder } from '@/lib/orders/orders-model';
+import type { PaymentReconciliation } from '@/lib/payments/payment-operations-model';
 
+const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: refreshMock }),
 }));
 
 const order: AdminOrder = {
@@ -99,7 +101,130 @@ const order: AdminOrder = {
   ],
 };
 
+const reconciliation: PaymentReconciliation = {
+  id: 'reconciliation-1',
+  provider: 'irandargah',
+  providerReference: 'REF-123',
+  amountToman: order.grandTotalToman,
+  detectedOrderStatus: 'EXPIRED',
+  reason: 'پرداخت پس از انقضای سفارش تأیید شد',
+  status: 'OPEN',
+  resolution: null,
+  externalReference: null,
+  resolutionNote: null,
+  resolvedAt: null,
+  resolvedBy: null,
+  createdAt: order.createdAt,
+  updatedAt: order.updatedAt,
+  paymentAttempt: {
+    id: 'attempt-1',
+    provider: 'irandargah',
+    authority: 'AUTH-123',
+    providerReference: 'REF-123',
+    amountToman: order.grandTotalToman,
+    status: 'RECONCILIATION_REQUIRED',
+    verifiedAt: order.updatedAt,
+    payment: {
+      id: 'payment-1',
+      status: 'RECONCILIATION_REQUIRED',
+      amountToman: order.grandTotalToman,
+      order: { id: order.id, orderNumber: order.orderNumber, status: 'EXPIRED' },
+    },
+  },
+};
+
 describe('OrderManagementView', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    refreshMock.mockClear();
+  });
+
+  it('previews and recovers a matched payment from order details with an audit note', async () => {
+    const note = 'پرداخت و نبود استرداد بررسی شد.';
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([reconciliation]))
+      .mockResolvedValueOnce(
+        Response.json({
+          dryRun: true,
+          stock: [{ variantId: 'v1', required: 2, available: 4 }],
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ success: true }))
+      .mockResolvedValueOnce(
+        Response.json([
+          {
+            ...reconciliation,
+            status: 'RESOLVED',
+            resolution: 'ORDER_RECOVERED',
+            resolutionNote: note,
+          },
+        ]),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <OrderManagementView
+        orders={[{ ...order, status: 'EXPIRED' }]}
+        failed={false}
+        canReadReconciliations
+        canRecoverPayment
+      />,
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'مشاهده' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' }));
+    expect(await dialog.findByText('مغایرت باز')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/orders/order-1/payment-reconciliations',
+      expect.anything(),
+    );
+    expect(dialog.getByRole('link', { name: 'مشاهده در مغایرت‌گیری مالی' })).toHaveAttribute(
+      'href',
+      '/reconciliations?orderId=order-1',
+    );
+
+    fireEvent.click(dialog.getByRole('button', { name: 'پیش‌نمایش بازیابی' }));
+    const submit = await dialog.findByRole('button', { name: 'تأیید و بازیابی سفارش' });
+    fireEvent.click(dialog.getByRole('checkbox', { name: /وجه برگشت یا استرداد نشده/ }));
+    expect(submit).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText(/یادداشت بررسی و بازیابی/), { target: { value: note } });
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(screen.getByText(note)).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'پیش‌نمایش بازیابی' })).not.toBeInTheDocument();
+    expect(refreshMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/payments/reconciliations/reconciliation-1/recover-order',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({
+          dryRun: false,
+          expectedAttemptId: 'attempt-1',
+          expectedOrderNumber: 'HS-1234',
+          expectedAmountToman: order.grandTotalToman,
+          noExternalRefundConfirmed: true,
+          resolutionNote: note,
+        }),
+      }),
+    );
+  });
+
+  it('shows reconciliation in mobile order details with read-only finance access', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([reconciliation])));
+    render(<OrderManagementView orders={[order]} failed={false} canReadReconciliations />);
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'کارت‌های سفارش' })).getByRole('button', {
+        name: 'مشاهده جزئیات و عملیات',
+      }),
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' }));
+    expect(await dialog.findByText('مغایرت باز')).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: 'پیش‌نمایش بازیابی' })).not.toBeInTheDocument();
+  });
+
   it('renders operational KPIs, a chart, desktop table and mobile cards', () => {
     render(<OrderManagementView orders={[order]} failed={false} />);
     expect(screen.getByRole('img', { name: /توزیع وضعیت سفارش‌ها/ })).toBeInTheDocument();

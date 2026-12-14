@@ -5,7 +5,12 @@ import { ProductVariantManager } from '@/components/products/product-variant-man
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
-import { loadProductForm, loadProductTypedAttributes } from '@/lib/catalog/catalog-data';
+import {
+  loadProductForm,
+  loadProductGiftOptions,
+  loadProductTypedAttributes,
+} from '@/lib/catalog/catalog-data';
+import { productGiftFields } from '@/lib/catalog/product-gift-options';
 import { loadProductInventoryAccess } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { parseProductTemplateChoice } from '@/lib/catalog/product-form-templates';
@@ -27,12 +32,21 @@ export default async function ProductVariantsPage({
     permissions: ['catalog.write'],
     returnTo: `/variants/${productId}${template ? `?template=${template}` : ''}`,
   });
-  const [data, attributes, inventory] = await Promise.all([
+  const [data, attributes, inventory, giftOptions] = await Promise.all([
     loadProductForm(productId),
     loadProductTypedAttributes(productId),
     loadProductInventoryAccess(user.permissions),
+    loadProductGiftOptions(),
   ]);
   if (!data?.product) notFound();
+  const giftFields = productGiftFields(
+    giftOptions.data,
+    (attributes.data ?? []).map(({ definition }) => definition),
+    data.product.categories.map(({ id }) => id),
+    new Map(
+      data.categories.filter(({ active }) => active).map((category) => [category.id, category]),
+    ),
+  );
 
   return (
     <main className="admin-container py-6 sm:py-8 lg:py-10">
@@ -67,6 +81,7 @@ export default async function ProductVariantsPage({
         productId={productId}
         items={attributes.data ?? []}
         failed={attributes.failed}
+        giftFields={giftFields}
       />
     </main>
   );

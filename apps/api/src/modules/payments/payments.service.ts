@@ -37,6 +37,11 @@ import { OrderFinanceService } from '../finance/order-finance.service';
 import { AdminOrderNotificationOutboxService } from '../notifications/admin-order-notification-outbox.service';
 import { NotificationOutboxService } from '../notifications/notification-outbox.service';
 import {
+  hasRestrictedOrderFunding,
+  IRANDARGAH_RESERVATION_WINDOW_MS,
+  MAX_STANDARD_ORDER_RESERVATION_MS,
+} from '../orders/order-reservation-policy';
+import {
   assertReferralPayment,
   reacquireReferralCheckout,
   releaseReferralCheckoutAfterFailure,
@@ -84,6 +89,7 @@ type InitiationContext = {
   campaignQuotaRestricted?: boolean;
   walletAppliedToman?: number;
   referralCheckoutAttributionId?: string | null;
+  reservationCapAt?: Date;
 };
 
 type HistoricalRecovery = {
@@ -214,10 +220,12 @@ export class PaymentsService {
       };
     }
 
-    if (!context.isNew && context.status === PaymentAttemptStatus.CREATED) {
+    if (!context.isNew) {
       throw new DomainException(
         ErrorCode.PAYMENT_FAILED,
-        'Payment attempt is still being initialized.',
+        context.status === PaymentAttemptStatus.CREATED
+          ? 'Payment attempt is still being initialized.'
+          : 'This payment attempt does not have an available redirect.',
       );
     }
 
@@ -264,7 +272,8 @@ export class PaymentsService {
 
     this.assertGatewayInitiationResult(initiated);
 
-    const persisted = await this.prisma.paymentAttempt.updateMany({
+    const now = new Date();
+    const redirectUpdate = {
       where: {
         id: context.attemptId,
         status: PaymentAttemptStatus.CREATED,
@@ -275,12 +284,56 @@ export class PaymentsService {
         status: PaymentAttemptStatus.REDIRECTED,
         failureMessage: null,
         ...(context.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH
-          ? { nextGatewayInquiryAt: firstGatewayInquiryAt(new Date()) }
+          ? { nextGatewayInquiryAt: firstGatewayInquiryAt(now) }
           : {}),
       },
-    });
+    } satisfies Prisma.PaymentAttemptUpdateManyArgs;
+
+    const reservationCapAt = context.reservationCapAt;
+    const persisted = reservationCapAt
+      ? await this.prisma.$transaction(async (transaction) => {
+          await lockOrderRowForUpdate(transaction, orderId);
+          const startedAt = new Date();
+          const deadline = new Date(+startedAt + IRANDARGAH_RESERVATION_WINDOW_MS);
+          const order = await transaction.order.findFirst({
+            where: {
+              id: orderId,
+              status: OrderStatus.PENDING_PAYMENT,
+              reservationExpiresAt: { gt: startedAt },
+              payment: { is: { status: PaymentStatus.PENDING } },
+            },
+            select: { reservationExpiresAt: true },
+          });
+          const canRedirect = Boolean(order && deadline <= reservationCapAt);
+          // Keep the provider identity even if the order expired during the network call.
+          const saved = await transaction.paymentAttempt.updateMany({
+            ...redirectUpdate,
+            data: canRedirect
+              ? redirectUpdate.data
+              : {
+                  ...redirectUpdate.data,
+                  status: PaymentAttemptStatus.FAILED,
+                  failureCode: 'ORDER_RESERVATION_UNAVAILABLE',
+                  failureMessage: 'The payment URL was not issued because the reservation expired.',
+                },
+          });
+          if (saved.count === 1 && canRedirect && order && order.reservationExpiresAt < deadline) {
+            await transaction.order.update({
+              where: { id: orderId },
+              data: { reservationExpiresAt: deadline },
+            });
+          }
+          return { ...saved, canRedirect };
+        })
+      : { ...(await this.prisma.paymentAttempt.updateMany(redirectUpdate)), canRedirect: true };
 
     if (persisted.count === 1) {
+      if (!persisted.canRedirect) {
+        throw new DomainException(
+          ErrorCode.PAYMENT_FAILED,
+          'مهلت رزرو برای ادامهٔ پرداخت کافی نیست.',
+        );
+      }
       return {
         attemptId: context.attemptId,
         status: PaymentAttemptStatus.REDIRECTED,
@@ -1094,6 +1147,7 @@ export class PaymentsService {
           status: true,
           grandTotalToman: true,
           reservationExpiresAt: true,
+          createdAt: true,
           campaignQuotaRestricted: true,
           walletAppliedToman: true,
           referralCheckoutAttributionId: true,
@@ -1194,6 +1248,17 @@ export class PaymentsService {
         };
       }
 
+      const reservationCapAt =
+        provider === PAYMENT_GATEWAY_CODES.IRANDARGAH && !hasRestrictedOrderFunding(order)
+          ? new Date(+order.createdAt + MAX_STANDARD_ORDER_RESERVATION_MS)
+          : undefined;
+      if (reservationCapAt && +reservationCapAt < Date.now() + IRANDARGAH_RESERVATION_WINDOW_MS) {
+        throw new DomainException(
+          ErrorCode.PAYMENT_FAILED,
+          'مهلت رزرو برای شروع پرداخت تازه کافی نیست.',
+        );
+      }
+
       await this.prepareOrderFunding(transaction, order);
       const attempt = await transaction.paymentAttempt.create({
         data: {
@@ -1216,6 +1281,7 @@ export class PaymentsService {
         campaignQuotaRestricted: order.campaignQuotaRestricted,
         walletAppliedToman: order.walletAppliedToman,
         referralCheckoutAttributionId: order.referralCheckoutAttributionId,
+        reservationCapAt,
       };
     });
   }

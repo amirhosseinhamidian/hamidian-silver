@@ -50,8 +50,10 @@ describe('PaymentsService multi-gateway routing', () => {
           orderNumber: 'HS-TEST',
           status: 'PENDING_PAYMENT',
           grandTotalToman: 1_000_000,
-          reservationExpiresAt: new Date(Date.now() + 60_000),
+          reservationExpiresAt: new Date(Date.now() + 25 * 60_000),
+          createdAt: new Date(),
         }),
+        update: jest.fn().mockResolvedValue({}),
       },
       payment: {
         upsert: jest.fn().mockResolvedValue({
@@ -62,6 +64,7 @@ describe('PaymentsService multi-gateway routing', () => {
         }),
       },
       paymentAttempt: {
+        updateMany: prisma.paymentAttempt.updateMany,
         findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({
           id: attemptId,
@@ -89,7 +92,7 @@ describe('PaymentsService multi-gateway routing', () => {
       idempotencyKey: 'checkout-irandargah-001',
     });
 
-    expect(transaction.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(transaction.$queryRaw).toHaveBeenCalledTimes(2);
     expect(transaction.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       transaction.order.findFirst.mock.invocationCallOrder[0],
     );

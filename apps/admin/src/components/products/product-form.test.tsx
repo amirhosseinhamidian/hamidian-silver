@@ -739,10 +739,16 @@ describe('ProductForm', () => {
       target: { value: 'دوست' },
     });
     expect(screen.queryByRole('checkbox', { name: 'مادر' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'دوست' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'انتخاب همهٔ نتایج جست‌وجو' }));
+    expect(screen.getByRole('checkbox', { name: 'دوست' })).toBeChecked();
     fireEvent.change(screen.getByLabelText('جست‌وجو در گیرنده هدیه'), { target: { value: '' } });
-    for (const label of ['مادر', 'تولد', 'ازدواج', 'مینیمال', 'کلاسیک']) {
-      fireEvent.click(screen.getByRole('checkbox', { name: label }));
+    expect(screen.getByRole('checkbox', { name: 'مادر' })).not.toBeChecked();
+    for (const label of ['گیرنده هدیه', 'مناسبت هدیه', 'سبک هدیه']) {
+      fireEvent.click(
+        within(screen.getByRole('group', { name: label })).getByRole('checkbox', {
+          name: 'انتخاب همهٔ گزینه‌ها',
+        }),
+      );
     }
     expect(screen.queryByText(/اطلاعات هدیه‌یاب کامل نیست/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '1800000' } });
@@ -829,7 +835,13 @@ describe('ProductForm', () => {
     expect(screen.getByText(/خارج از دسترس: گزینهٔ غیرفعال/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('اطلاعات قدیمی مخاطب محصول'));
     expect(screen.getByRole('checkbox', { name: 'بانوان' })).toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'دوست' }));
+    const recipientGroup = within(screen.getByRole('group', { name: 'گیرنده هدیه' }));
+    const selectAll = recipientGroup.getByRole('checkbox', { name: 'انتخاب همهٔ گزینه‌ها' });
+    fireEvent.click(selectAll);
+    fireEvent.click(selectAll);
+    expect(recipientGroup.getByRole('checkbox', { name: 'مادر' })).not.toBeChecked();
+    expect(screen.getByText(/خارج از دسترس: گزینهٔ غیرفعال/)).toBeInTheDocument();
+    fireEvent.click(selectAll);
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره تغییرات' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     const [path, second] = fetchMock.mock.calls[1] as [string, RequestInit];
@@ -841,7 +853,7 @@ describe('ProductForm', () => {
         code: 'gift-recipient',
         definitionVersion: 1,
         expectedRevision: 1,
-        value: { optionCodes: ['mother', 'hidden', 'friend'] },
+        value: { optionCodes: ['hidden', 'mother', 'friend'] },
       },
     ]);
   }, 10000);
@@ -1536,34 +1548,40 @@ describe('ProductForm', () => {
     fireEvent.change(input, {
       target: {
         value:
-          'عيار نقره： ٩۲5 در هزار\nگیرنده هدیه: دوست؛ مادر\nنحوه نگهداری: دور از رطوبت\nنوشته نامعتبر\nکیفیت ساخت:',
+          'عيار نقره： ٩۲5 در هزار\nگیرنده هدیه: دوست؛ مادر\nنحوه نگهداری: دور از رطوبت\nنوشته نامعتبر\nکیفیت ساخت:\nفرم حلقه‌ها: بیضی',
       },
     });
     const preview = screen.getByRole('button', { name: 'پیش‌نمایش تغییرات ویژگی‌ها' });
     fireEvent.click(preview);
-    const result = () => within(screen.getByRole('region', { name: /پیش‌نمایش ۵ سطر/ }));
+    const result = () => within(screen.getByRole('region', { name: /پیش‌نمایش ۶ سطر/ }));
     expect(result().getByText(/سطر ۱.*جایگزینی/)).toBeInTheDocument();
     expect(result().getByText(/سطر ۳.*ناشناخته/)).toBeInTheDocument();
     expect(result().getByText(/سطر ۴.*ناسازگار/)).toBeInTheDocument();
     expect(result().getByText(/سطر ۵.*ناسازگار/)).toBeInTheDocument();
     expect(result().getByRole('checkbox', { name: 'تأیید جایگزینی' })).not.toBeChecked();
-    expect(result().getByRole('checkbox', { name: 'ثبت به‌عنوان مشخصات متنی' })).not.toBeChecked();
+    const optionalText = () =>
+      result().getAllByRole('checkbox', { name: 'ثبت به‌عنوان مشخصات متنی' });
+    expect(optionalText()).toHaveLength(2);
+    for (const checkbox of optionalText()) expect(checkbox).not.toBeChecked();
     expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('۹۵۰');
     expect(screen.getByRole('checkbox', { name: 'مادر' })).not.toBeChecked();
     expect(fetchMock).not.toHaveBeenCalled();
 
+    fireEvent.click(result().getByRole('checkbox', { name: /^انتخاب همهٔ مشخصات متنی/ }));
+    for (const checkbox of optionalText()) expect(checkbox).toBeChecked();
+    expect(result().getByRole('checkbox', { name: 'تأیید جایگزینی' })).not.toBeChecked();
     fireEvent.click(result().getByRole('checkbox', { name: 'تأیید جایگزینی' }));
-    fireEvent.click(result().getByRole('checkbox', { name: 'ثبت به‌عنوان مشخصات متنی' }));
     fireEvent.click(result().getByRole('button', { name: /اعمال موارد انتخاب‌شده به فرم/ }));
     expect(screen.getByLabelText(/عیار نقره/)).toHaveValue('925');
     expect(screen.getByRole('checkbox', { name: 'مادر' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'دوست' })).toBeChecked();
     expect(screen.getByLabelText(/مقدار ویژگی ۱/)).toHaveValue('دست‌ساز');
     expect(screen.getByLabelText(/مقدار ویژگی ۲/)).toHaveValue('دور از رطوبت');
+    expect(screen.getByLabelText(/مقدار ویژگی ۳/)).toHaveValue('بیضی');
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(preview);
-    expect(result().getAllByText(/بدون تغییر/)).toHaveLength(3);
+    expect(result().getAllByText(/بدون تغییر/)).toHaveLength(4);
     expect(result().getByRole('button', { name: /اعمال موارد انتخاب‌شده به فرم/ })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
     fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'quick-ring' } });
@@ -1578,6 +1596,7 @@ describe('ProductForm', () => {
     expect(payload.attributes).toEqual([
       { key: 'کیفیت ساخت', value: 'دست‌ساز', sortOrder: 1 },
       { key: 'نحوه نگهداری', value: 'دور از رطوبت', sortOrder: 2 },
+      { key: 'فرم حلقه‌ها', value: 'بیضی', sortOrder: 3 },
     ]);
     expect(payload.typedAttributes).toEqual([
       {
@@ -1672,6 +1691,10 @@ describe('ProductForm', () => {
     expect((screen.getByLabelText('نمونهٔ قالب PF/1') as HTMLTextAreaElement).value).toMatch(
       /^PF\/1/u,
     );
+    fireEvent.click(screen.getByText('پرامپت آمادهٔ هوش مصنوعی'));
+    expect(
+      (screen.getByLabelText('پرامپت قالب PF/1 برای هوش مصنوعی') as HTMLTextAreaElement).value,
+    ).toContain('[تنوع variant-1]');
     const input = screen.getByLabelText('متن کامل محصول');
     fireEvent.change(input, {
       target: {
@@ -1716,7 +1739,7 @@ describe('ProductForm', () => {
         name: 'جایگزینی مقادیر فعلی را طبق پیش‌نمایش تأیید می‌کنم',
       }),
     );
-    fireEvent.click(result().getByRole('checkbox', { name: 'ثبت به‌عنوان مشخصات متنی' }));
+    fireEvent.click(result().getByRole('checkbox', { name: /^انتخاب همهٔ مشخصات متنی/ }));
     fireEvent.click(apply());
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/نام محصول/)).toHaveValue('انگشتر آذر');

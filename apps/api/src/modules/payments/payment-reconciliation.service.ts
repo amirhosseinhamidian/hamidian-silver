@@ -10,6 +10,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
+import type { ListPaymentReconciliationsQueryDto } from './dto/list-payment-reconciliations-query.dto';
 
 @Injectable()
 export class PaymentReconciliationService {
@@ -18,13 +19,12 @@ export class PaymentReconciliationService {
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
   ) {}
 
-  list(status?: PaymentReconciliationStatus) {
+  list({ status, orderId }: ListPaymentReconciliationsQueryDto = {}) {
     return this.prisma.paymentReconciliation.findMany({
-      where: status
-        ? {
-            status,
-          }
-        : undefined,
+      where: {
+        ...(status && { status }),
+        ...(orderId && { paymentAttempt: { payment: { orderId } } }),
+      },
       orderBy: {
         createdAt: 'desc',
       },

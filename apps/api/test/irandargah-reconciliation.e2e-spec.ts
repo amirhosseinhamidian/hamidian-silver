@@ -7,6 +7,7 @@ import { NotificationOutboxService } from '../src/modules/notifications/notifica
 import type { CreateOrderDto } from '../src/modules/orders/dto/create-order.dto';
 import { OrderExpirationService } from '../src/modules/orders/order-expiration.service';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { PaymentReconciliationService } from '../src/modules/payments/payment-reconciliation.service';
 import { PaymentGatewayInquiryWorker } from '../src/modules/payments/payment-gateway-inquiry.worker';
 import type {
   PaymentGateway,
@@ -29,11 +30,13 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
       referenceId: `test-reference-${authority}`,
     }),
   );
+  const initiate = jest.fn(async ({ attemptId }: { attemptId: string }) => ({
+    authority: attemptId,
+    paymentUrl: 'https://payments.example.test/stub',
+  }));
   const gateway: PaymentGateway = {
     providerCode: 'irandargah',
-    async initiate({ attemptId }) {
-      return { authority: attemptId, paymentUrl: 'https://payments.example.test/stub' };
-    },
+    initiate,
     verify,
     readVerification: verify,
   };
@@ -58,6 +61,7 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
     new PromotionsService(db, config),
   );
   const expiration = new OrderExpirationService(db);
+  const reconciliations = new PaymentReconciliationService(db);
   const worker = new PaymentGatewayInquiryWorker(db, payments);
   const otherWorker = new PaymentGatewayInquiryWorker(db, payments);
 
@@ -106,8 +110,8 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
       };
       const quote = await orders.quotePrice(user.id, body);
       const order = await orders.createOrder(user.id, { ...body, quoteToken: quote.quoteToken });
-      const init = () =>
-        payments.initiateOrderPayment(user.id, order.id, { idempotencyKey: randomUUID() });
+      const init = (idempotencyKey = randomUUID()) =>
+        payments.initiateOrderPayment(user.id, order.id, { idempotencyKey });
       const attempt = await init();
       return { user, order, inventory, attempt, init };
     }
@@ -264,6 +268,10 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
       where: { paymentAttemptId: historical.attempt.attemptId },
       include: { paymentAttempt: true },
     });
+    await expect(
+      reconciliations.list({ orderId: historical.order.id, status: 'OPEN' }),
+    ).resolves.toMatchObject([{ id: reconciliation.id }]);
+    await expect(reconciliations.list({ orderId: racing.order.id })).resolves.toEqual([]);
     const target = {
       expectedAttemptId: historical.attempt.attemptId,
       expectedOrderNumber: historical.order.orderNumber,
@@ -337,6 +345,12 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
       externalReference: null,
     });
     await expect(
+      reconciliations.list({ orderId: historical.order.id, status: 'OPEN' }),
+    ).resolves.toEqual([]);
+    await expect(reconciliations.list({ orderId: historical.order.id })).resolves.toMatchObject([
+      { id: reconciliation.id, status: 'RESOLVED', resolutionNote: apply.resolutionNote },
+    ]);
+    await expect(
       db.inventoryMovement.count({
         where: { referenceId: historical.order.id, type: 'SALE', actorUserId: administrator.id },
       }),
@@ -346,6 +360,63 @@ it('retries uncertain payment, serializes inquiry claims and preserves stock and
         where: { orderId: historical.order.id, eventKey: 'ORDER_RECEIVED' },
       }),
     ).resolves.toBe(1);
+    const renewing = await place(8);
+    const baseTime = new Date();
+    expect(+new Date(renewing.order.reservationExpiresAt) - +baseTime).toBeGreaterThan(24 * 60_000);
+    const oldDeadline = new Date(+baseTime + 48_000);
+    await db.order.update({
+      where: { id: renewing.order.id },
+      data: { reservationExpiresAt: oldDeadline },
+    });
+    initiate.mockRejectedValueOnce(new Error('test gateway creation rejected'));
+    await expect(renewing.init()).rejects.toThrow('test gateway creation rejected');
+    let order = await db.order.findUniqueOrThrow({ where: { id: renewing.order.id } });
+    expect(order.reservationExpiresAt).toEqual(oldDeadline);
+
+    const key = randomUUID();
+    const freshAttempt = await renewing.init(key);
+    order = await db.order.findUniqueOrThrow({ where: { id: renewing.order.id } });
+    const renewedDeadline = order.reservationExpiresAt;
+    expect(+renewedDeadline - +baseTime).toBeGreaterThanOrEqual(22 * 60_000);
+    await expect(renewing.init(key)).resolves.toEqual(freshAttempt);
+    await expect(db.order.findUniqueOrThrow({ where: { id: order.id } })).resolves.toMatchObject({
+      reservationExpiresAt: renewedDeadline,
+    });
+    await expect(expiration.expireOrder(order.id, oldDeadline)).resolves.toBe(false);
+    await expectStock(renewing.inventory.id, 1, 1);
+    await payments.verifyCallback(freshAttempt.attemptId, freshAttempt.attemptId);
+    await expectStock(renewing.inventory.id, 0, 0);
+
+    const capped = await place(9);
+    await db.order.update({
+      where: { id: capped.order.id },
+      data: { createdAt: new Date(Date.now() - 29 * 60_000) },
+    });
+    const calls = initiate.mock.calls.length;
+    await expect(capped.init()).rejects.toMatchObject({ code: 'PAYMENT_FAILED' });
+    expect(initiate).toHaveBeenCalledTimes(calls);
+
+    const expiresDuringRequest = await place(10);
+    initiate.mockImplementationOnce(async ({ attemptId }) => {
+      await expiration.expireOrder(
+        expiresDuringRequest.order.id,
+        new Date(Date.now() + 60 * 60_000),
+      );
+      return { authority: attemptId, paymentUrl: 'https://payments.example.test/stub' };
+    });
+    const lateKey = randomUUID();
+    await expect(expiresDuringRequest.init(lateKey)).rejects.toMatchObject({
+      code: 'PAYMENT_FAILED',
+    });
+    await expect(
+      db.paymentAttempt.findUniqueOrThrow({ where: { idempotencyKey: lateKey } }),
+    ).resolves.toMatchObject({
+      authority: expect.any(String),
+      status: 'FAILED',
+      failureCode: 'ORDER_RESERVATION_UNAVAILABLE',
+      nextGatewayInquiryAt: expect.any(Date),
+    });
+    await expectStock(expiresDuringRequest.inventory.id, 1, 0);
   } finally {
     await close();
   }

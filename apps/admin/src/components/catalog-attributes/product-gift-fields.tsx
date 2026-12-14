@@ -65,24 +65,41 @@ function GiftField({
               onValueChange={(value) => onChange(value ? [value] : [])}
             />
           ) : (
-            <div className="grid max-h-44 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
-              {shown.map((option) => (
+            <>
+              {shown.length > 0 ? (
                 <Checkbox
-                  key={option.code}
-                  id={`product-gift-${code}-${option.code}`}
-                  label={option.label}
-                  checked={selection.includes(option.code)}
+                  label={term ? 'انتخاب همهٔ نتایج جست‌وجو' : 'انتخاب همهٔ گزینه‌ها'}
+                  checked={shown.every(({ code }) => selection.includes(code))}
                   disabled={disabled || deleted}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const shownCodes = new Set(shown.map(({ code }) => code));
                     onChange(
                       event.currentTarget.checked
-                        ? [...selection, option.code]
-                        : selection.filter((value) => value !== option.code),
-                    )
-                  }
+                        ? [...new Set([...selection, ...shownCodes])]
+                        : selection.filter((code) => !shownCodes.has(code)),
+                    );
+                  }}
                 />
-              ))}
-            </div>
+              ) : null}
+              <div className="grid max-h-44 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
+                {shown.map((option) => (
+                  <Checkbox
+                    key={option.code}
+                    id={`product-gift-${code}-${option.code}`}
+                    label={option.label}
+                    checked={selection.includes(option.code)}
+                    disabled={disabled || deleted}
+                    onChange={(event) =>
+                      onChange(
+                        event.currentTarget.checked
+                          ? [...selection, option.code]
+                          : selection.filter((value) => value !== option.code),
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            </>
           )}
           {shown.length === 0 ? (
             <p role="status" className="text-xs">

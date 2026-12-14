@@ -15,6 +15,7 @@ import {
   type AttributeDefinition,
   type ProductTypedAttribute,
 } from '@/lib/catalog/catalog-attribute-model';
+import { cn } from '@/lib/ui/cn';
 
 export type TypedFieldInput = Readonly<{ text: string; legacyValue?: string }>;
 
@@ -26,6 +27,7 @@ type Props = Readonly<{
   reviewSourceValues?: boolean;
   errors: Readonly<Record<string, string>>;
   disabled: boolean;
+  className?: string;
   onChange: (code: string, input: TypedFieldInput) => void;
 }>;
 
@@ -37,6 +39,7 @@ export function ProductAttributeFields({
   reviewSourceValues = false,
   errors,
   disabled,
+  className,
   onChange,
 }: Props) {
   const legacyByCode = new Map<string, Set<string>>();
@@ -60,6 +63,7 @@ export function ProductAttributeFields({
       : extra
     ).push(definition);
   }
+  if (!definitions.length) return null;
 
   const render = (definition: AttributeDefinition) => {
     const { code, kind, label, options, unit } = definition;
@@ -220,7 +224,7 @@ export function ProductAttributeFields({
   };
 
   return (
-    <>
+    <div className={cn('space-y-4', className)}>
       {primary.length > 0 ? (
         <div className="grid gap-4 md:grid-cols-2">{primary.map(render)}</div>
       ) : null}
@@ -232,6 +236,6 @@ export function ProductAttributeFields({
           <div className="mt-3 grid gap-4 md:grid-cols-2">{extra.map(render)}</div>
         </details>
       ) : null}
-    </>
+    </div>
   );
 }

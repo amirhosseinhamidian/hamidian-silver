@@ -327,7 +327,7 @@ export function previewProductAttributeRows(
     return {
       ...row,
       status: 'unknown',
-      message: 'در Registry یا فرم معادل ندارد. ثبت به‌صورت مشخصات متنی اختیاری است.',
+      message: 'این ویژگی فیلد ساختاریافته ندارد. می‌توانید آن را به مشخصات متنی اضافه کنید.',
       proposed: row.value,
       change: { kind: 'text' },
     };

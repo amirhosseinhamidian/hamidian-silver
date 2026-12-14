@@ -2728,21 +2728,33 @@ export function ProductForm({
         title="ویژگی‌های محصول"
         description="ویژگی‌های دسته و مشخصات متنی محصول در این بخش ثبت می‌شوند."
         action={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={pending || attributes.length >= MAX_PRODUCT_TEXT_ATTRIBUTES}
-            onClick={() => {
-              setLegacyOpen(true);
-              setAttributes((current) => [
-                ...current,
-                { id: createAttributeId(), key: '', value: '' },
-              ]);
-            }}
-          >
-            افزودن ویژگی متنی
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={pending || attributes.length >= MAX_PRODUCT_TEXT_ATTRIBUTES}
+              onClick={() => {
+                setLegacyOpen(true);
+                setAttributes((current) => [
+                  ...current,
+                  { id: createAttributeId(), key: '', value: '' },
+                ]);
+              }}
+            >
+              افزودن ویژگی متنی
+            </Button>
+            <ButtonLink
+              href="/catalog-attributes"
+              target="_blank"
+              rel="noopener"
+              variant="outline"
+              size="sm"
+              aria-label="مدیریت تعریف‌ها و گزینه‌ها (در زبانهٔ جدید)"
+            >
+              مدیریت تعریف‌ها و گزینه‌ها
+            </ButtonLink>
+          </div>
         }
       >
         {!attributesFailed ? (
@@ -2756,6 +2768,7 @@ export function ProductForm({
           <Alert tone="danger">دریافت ویژگی‌های کاتالوگ انجام نشد. صفحه را تازه کنید.</Alert>
         ) : (
           <ProductAttributeFields
+            className="mt-4"
             definitions={templateDefinitions}
             stored={storedTyped}
             inputs={typedInputs}
@@ -2767,7 +2780,7 @@ export function ProductForm({
           />
         )}
         {!attributesFailed && giftOptions !== undefined ? (
-          <div id="product-publication-gift" tabIndex={-1}>
+          <div id="product-publication-gift" tabIndex={-1} className="mt-4">
             <ProductGiftFields
               fields={giftFields}
               settings={giftOptions}

@@ -45,6 +45,10 @@ export function ProductAttributeQuickInput({
     ({ change }) => change?.kind === 'text' && !change.id,
   ).length;
   const overLimit = newTextCount > Math.max(0, snapshot?.freeTextSlots ?? 0);
+  const optionalTextLines =
+    snapshot?.rows
+      .filter(({ change, status }) => change?.kind === 'text' && status === 'unknown')
+      .map(({ line }) => line) ?? [];
 
   function review() {
     setError('');
@@ -120,25 +124,45 @@ export function ProductAttributeQuickInput({
             <h4 id={titleId} className="text-sm font-bold" aria-live="polite">
               پیش‌نمایش {formatAdminInteger(snapshot.rows.length)} سطر
             </h4>
+            {optionalTextLines.length ? (
+              <div className="space-y-2">
+                <Checkbox
+                  label="انتخاب همهٔ مشخصات متنی"
+                  description="ویژگی‌های بدون فیلد ساختاریافته به ردیف‌های قابل ویرایش کلید و مقدار اضافه می‌شوند."
+                  checked={optionalTextLines.every((line) => selected.includes(line))}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setSelected((current) =>
+                      checked
+                        ? [...new Set([...current, ...optionalTextLines])]
+                        : current.filter((line) => !optionalTextLines.includes(line)),
+                    );
+                  }}
+                />
+              </div>
+            ) : null}
             <ol className="grid gap-2">
               {snapshot.rows.map((row) => (
                 <li
                   key={row.line}
                   className="min-w-0 space-y-1 break-words rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-3 text-sm [overflow-wrap:anywhere]"
                 >
-                  <p className="font-semibold">
-                    سطر {formatAdminInteger(row.line)} · <bdi>{row.key || 'بدون کلید'}</bdi> ·{' '}
-                    {statusLabels[row.status]}
-                  </p>
+                  <div className="grid gap-1 sm:grid-cols-2 sm:gap-3">
+                    <p className="font-semibold">
+                      سطر {formatAdminInteger(row.line)} · <bdi>{row.key || 'بدون کلید'}</bdi> ·{' '}
+                      {statusLabels[row.status]}
+                    </p>
+                    {row.value ? (
+                      <p>
+                        مقدار <bdi>{row.proposed ?? row.value}</bdi>
+                      </p>
+                    ) : null}
+                  </div>
                   {row.label && row.label !== row.key ? <p>ویژگی فرم «{row.label}»</p> : null}
                   {row.previous !== undefined ? (
                     <p>
                       مقدار فعلی <bdi>{row.previous || 'خالی'}</bdi>
-                    </p>
-                  ) : null}
-                  {row.value ? (
-                    <p>
-                      مقدار پیشنهادی <bdi>{row.proposed ?? row.value}</bdi>
                     </p>
                   ) : null}
                   {row.message ? (

@@ -50,8 +50,11 @@ import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CreateOrderAddressDto, CreateOrderDto, CreateOrderItemDto } from './dto/create-order.dto';
 import { AdminListOrdersQueryDto, ListOrdersQueryDto } from './dto/list-orders-query.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
-
-const RESERVATION_TTL_MINUTES = 15;
+import {
+  FUNDED_ORDER_RESERVATION_MS,
+  hasRestrictedOrderFunding,
+  STANDARD_ORDER_RESERVATION_MS,
+} from './order-reservation-policy';
 
 const LEGACY_CANCELLATION_REASON_TRANSLATIONS = new Map<string, string>([
   ['cancelled by customer', 'لغو سفارش توسط مشتری'],
@@ -506,7 +509,15 @@ export class OrdersService {
       } = totals;
       const orderId = quote?.orderId ?? randomUUID();
       const orderNumber = `HS-${orderId.replaceAll('-', '').slice(0, 16).toUpperCase()}`;
-      const inventoryExpiresAt = Date.now() + RESERVATION_TTL_MINUTES * 60 * 1000;
+      const campaignQuotaRestricted = Boolean(promotion?.quotaAllocations?.length);
+      const reservationDuration = hasRestrictedOrderFunding({
+        campaignQuotaRestricted,
+        walletAppliedToman: wallet?.amountToman,
+        referralCheckoutAttributionId: referral?.attributionId,
+      })
+        ? FUNDED_ORDER_RESERVATION_MS
+        : STANDARD_ORDER_RESERVATION_MS;
+      const inventoryExpiresAt = Date.now() + reservationDuration;
       const reservationExpiresAt = new Date(
         referral
           ? Math.min(inventoryExpiresAt, Date.parse(referral.expiresAt))

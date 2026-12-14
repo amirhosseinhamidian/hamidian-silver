@@ -19,7 +19,7 @@ export class PaymentReconciliationController {
   @Get()
   @RequirePermissions(PERMISSION_CODES.FINANCE_READ)
   list(@Query() query: ListPaymentReconciliationsQueryDto) {
-    return this.reconciliationService.list(query.status);
+    return this.reconciliationService.list(query);
   }
 
   @Patch(':reconciliationId/recover-order')

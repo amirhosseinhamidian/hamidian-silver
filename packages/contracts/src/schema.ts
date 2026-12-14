@@ -19582,6 +19582,7 @@ export interface operations {
     PaymentReconciliationController_list_v1: {
         parameters: {
             query?: {
+                orderId?: string;
                 status?: "RESOLVED" | "OPEN";
             };
             header?: never;

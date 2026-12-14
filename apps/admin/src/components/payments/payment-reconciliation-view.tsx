@@ -17,7 +17,10 @@ import { MobileDataCard } from '@/components/ui/mobile-data-card';
 import { ResponsiveDataView } from '@/components/ui/responsive-data-view';
 import { Select } from '@/components/ui/select';
 import { ReconciledOrderRecovery } from './reconciled-order-recovery';
-import type { PaymentReconciliation } from '@/lib/payments/payment-operations-model';
+import {
+  isReconciledOrderRecoveryCandidate,
+  type PaymentReconciliation,
+} from '@/lib/payments/payment-operations-model';
 import {
   formatAdminDateTime,
   formatAdminInteger,
@@ -172,11 +175,7 @@ function ReconciliationDetails({
           />
         </Card>
       ) : null}
-      {onRecovered &&
-      row.status === 'OPEN' &&
-      row.provider === 'irandargah' &&
-      row.detectedOrderStatus === 'EXPIRED' &&
-      row.paymentAttempt.payment.order.status === 'EXPIRED' ? (
+      {onRecovered && isReconciledOrderRecoveryCandidate(row) ? (
         <ReconciledOrderRecovery row={row} onRecovered={onRecovered} />
       ) : null}
     </div>

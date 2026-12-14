@@ -8,7 +8,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import type { ProductPastePlan } from '@/lib/catalog/product-paste-preview';
-import { PRODUCT_PASTE_EXAMPLE } from '@/lib/catalog/product-paste-template';
+import {
+  PRODUCT_PASTE_AI_PROMPT,
+  PRODUCT_PASTE_EXAMPLE,
+} from '@/lib/catalog/product-paste-template';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 const statuses: Record<ProductPastePlan['rows'][number]['status'], string> = {
@@ -31,6 +34,7 @@ export function ProductPaste({
   const titleId = useId();
   const previewButton = useRef<HTMLButtonElement>(null);
   const example = useRef<HTMLTextAreaElement>(null);
+  const prompt = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [plan, setPlan] = useState<ProductPastePlan | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -44,14 +48,14 @@ export function ProductPaste({
   const changeCount = changes.length + textChanges.length;
   const overflow = textChanges.length > Math.max(0, plan?.freeTextSlots ?? 0);
 
-  async function copyExample() {
+  async function copy(text: string, field: HTMLTextAreaElement | null, label: string) {
     try {
-      await navigator.clipboard.writeText(PRODUCT_PASTE_EXAMPLE);
-      setCopyMessage('نمونه کپی شد.');
+      await navigator.clipboard.writeText(text);
+      setCopyMessage(`${label} کپی شد.`);
     } catch {
-      example.current?.focus();
-      example.current?.select();
-      setCopyMessage('متن نمونه انتخاب شد. برای کپی از Ctrl+C یا Command+C استفاده کنید.');
+      field?.focus();
+      field?.select();
+      setCopyMessage(`متن ${label} انتخاب شد. برای کپی از Ctrl+C یا Command+C استفاده کنید.`);
     }
   }
 
@@ -91,15 +95,38 @@ export function ProductPaste({
           rows={7}
           value={PRODUCT_PASTE_EXAMPLE}
         />
-        <Button type="button" variant="outline" size="sm" onClick={() => void copyExample()}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void copy(PRODUCT_PASTE_EXAMPLE, example.current, 'نمونه')}
+        >
           کپی نمونه
         </Button>
-        {copyMessage ? (
-          <p role="status" className="text-sm">
-            {copyMessage}
-          </p>
-        ) : null}
       </details>
+      <details className="space-y-2">
+        <summary className="cursor-pointer text-sm font-semibold">پرامپت آمادهٔ هوش مصنوعی</summary>
+        <Textarea
+          ref={prompt}
+          aria-label="پرامپت قالب PF/1 برای هوش مصنوعی"
+          readOnly
+          rows={7}
+          value={PRODUCT_PASTE_AI_PROMPT}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void copy(PRODUCT_PASTE_AI_PROMPT, prompt.current, 'پرامپت')}
+        >
+          کپی پرامپت
+        </Button>
+      </details>
+      {copyMessage ? (
+        <p role="status" className="text-sm">
+          {copyMessage}
+        </p>
+      ) : null}
       <FormField
         id="product-full-paste"
         label="متن کامل محصول"
@@ -141,6 +168,19 @@ export function ProductPaste({
           <h2 id={titleId} aria-live="polite" className="font-bold">
             پیش‌نمایش ورود یکجا · {formatAdminInteger(changeCount)} تغییر
           </h2>
+          {plan.optionalText.length > 0 ? (
+            <Checkbox
+              label="انتخاب همهٔ مشخصات متنی"
+              description="برای افزودن مشخصاتی که فیلد ساختاریافته ندارند."
+              checked={plan.optionalText.every(({ line }) => selectedText.includes(line))}
+              disabled={disabled}
+              onChange={(event) =>
+                setSelectedText(
+                  event.currentTarget.checked ? plan.optionalText.map(({ line }) => line) : [],
+                )
+              }
+            />
+          ) : null}
           {plan.rows.length ? (
             <ol className="grid gap-2 sm:grid-cols-2">
               {plan.rows.map((row, index) => (

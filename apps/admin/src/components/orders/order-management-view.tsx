@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useMemo, useState } from 'react';
 
 import { OrderOperations } from '@/components/orders/order-operations';
+import { OrderPaymentReconciliations } from '@/components/orders/order-payment-reconciliations';
 import { PaymentReceiptReview } from '@/components/orders/payment-receipt-review';
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
@@ -41,7 +42,16 @@ type OrderManagementViewProps = Readonly<{
   failed: boolean;
   canUpdateStatus?: boolean;
   canCancel?: boolean;
+  canReadReconciliations?: boolean;
+  canRecoverPayment?: boolean;
   initialOrderId?: string;
+}>;
+
+type OrderDetailsAccess = Readonly<{
+  canUpdateStatus: boolean;
+  canCancel: boolean;
+  canReadReconciliations: boolean;
+  canRecoverPayment: boolean;
 }>;
 
 const orderStatusPresentation: Record<AdminOrderStatus, { label: string; tone: BadgeTone }> = {
@@ -244,11 +254,9 @@ function OrderDetails({
   order,
   canUpdateStatus,
   canCancel,
-}: Readonly<{
-  order: AdminOrder;
-  canUpdateStatus: boolean;
-  canCancel: boolean;
-}>) {
+  canReadReconciliations,
+  canRecoverPayment,
+}: Readonly<{ order: AdminOrder }> & OrderDetailsAccess) {
   const latestAttempt = order.payment?.attempts[0];
   const isAwaitingCardToCardReview =
     order.payment?.status === 'AWAITING_REVIEW' &&
@@ -276,6 +284,14 @@ function OrderDetails({
           </Badge>
         ) : null}
       </div>
+
+      {canReadReconciliations && order.payment ? (
+        <OrderPaymentReconciliations
+          key={order.id}
+          orderId={order.id}
+          canRecover={canRecoverPayment}
+        />
+      ) : null}
 
       <OrderOperations order={order} canUpdateStatus={canUpdateStatus} canCancel={canCancel} />
 
@@ -446,17 +462,15 @@ function OrderDetails({
 
 function OrderDetailsSheet({
   order,
-  canUpdateStatus,
-  canCancel,
   triggerLabel = 'مشاهده',
   defaultOpen = false,
+  ...access
 }: Readonly<{
   order: AdminOrder;
-  canUpdateStatus: boolean;
-  canCancel: boolean;
   triggerLabel?: string;
   defaultOpen?: boolean;
-}>) {
+}> &
+  OrderDetailsAccess) {
   return (
     <BottomSheet defaultOpen={defaultOpen}>
       <BottomSheetTrigger asChild>
@@ -469,7 +483,7 @@ function OrderDetailsSheet({
         description={`ثبت‌شده در ${formatAdminDateTime(order.createdAt)}`}
         height="full"
       >
-        <OrderDetails order={order} canUpdateStatus={canUpdateStatus} canCancel={canCancel} />
+        <OrderDetails order={order} {...access} />
       </BottomSheetContent>
     </BottomSheet>
   );
@@ -477,13 +491,8 @@ function OrderDetailsSheet({
 
 function OrderMobileCard({
   order,
-  canUpdateStatus,
-  canCancel,
-}: Readonly<{
-  order: AdminOrder;
-  canUpdateStatus: boolean;
-  canCancel: boolean;
-}>) {
+  ...access
+}: Readonly<{ order: AdminOrder }> & OrderDetailsAccess) {
   return (
     <MobileDataCard
       eyebrow={toPersianDigits(order.orderNumber)}
@@ -501,9 +510,7 @@ function OrderMobileCard({
       ]}
       detailsTitle={`سفارش ${toPersianDigits(order.orderNumber)}`}
       detailsDescription={`مشتری: ${order.customer.name ?? formatAdminPhone(order.customer.phone)}`}
-      details={
-        <OrderDetails order={order} canUpdateStatus={canUpdateStatus} canCancel={canCancel} />
-      }
+      details={<OrderDetails order={order} {...access} />}
     />
   );
 }
@@ -513,12 +520,15 @@ export function OrderManagementView({
   failed,
   canUpdateStatus = false,
   canCancel = false,
+  canReadReconciliations = false,
+  canRecoverPayment = false,
   initialOrderId,
 }: OrderManagementViewProps) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [attentionFilter, setAttentionFilter] = useState('all');
+  const detailsAccess = { canUpdateStatus, canCancel, canReadReconciliations, canRecoverPayment };
 
   const activeCount = orders.filter((order) =>
     ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED'].includes(order.status),
@@ -611,8 +621,7 @@ export function OrderManagementView({
       cell: (order) => (
         <OrderDetailsSheet
           order={order}
-          canUpdateStatus={canUpdateStatus}
-          canCancel={canCancel}
+          {...detailsAccess}
           defaultOpen={order.id === initialOrderId}
         />
       ),
@@ -759,13 +768,7 @@ export function OrderManagementView({
         </FilterBar>
         <ResponsiveDataView
           mobileLabel="کارت‌های سفارش"
-          renderMobileCard={(order) => (
-            <OrderMobileCard
-              order={order}
-              canUpdateStatus={canUpdateStatus}
-              canCancel={canCancel}
-            />
-          )}
+          renderMobileCard={(order) => <OrderMobileCard order={order} {...detailsAccess} />}
           caption="جدول سفارش‌ها"
           columns={columns}
           rows={filteredOrders}

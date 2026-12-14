@@ -12219,6 +12219,15 @@
         "operationId": "PaymentReconciliationController_list_v1",
         "parameters": [
           {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
