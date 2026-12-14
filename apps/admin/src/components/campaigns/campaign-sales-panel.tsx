@@ -34,6 +34,7 @@ export function CampaignSalesPanel({
         rule={rule}
         rateTargets={rateTargets}
         allowPercentageOverrides={campaign.kind === 'FESTIVAL'}
+        allowFixedPrice={campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES'}
         editable={canWrite && campaign.status === 'DRAFT'}
       />
       <CampaignQuotaEditor

@@ -1,0 +1,122 @@
+import { BadRequestException } from '@nestjs/common';
+import { isNonNegativeTomanInt } from '../../common/toman';
+import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
+import { campaignBasePriceSelect, effectiveCampaignPrice } from '../pricing/campaign-base-price';
+import { committedDiscount, discountBudget, promotionUsage } from '../promotions/promotion-budget';
+import { isPromotionTarget } from '../promotions/promotion-engine';
+import { chooseV2Promotion, type V2PromotionCandidate } from '../promotions/promotion-engine-v2';
+import { normalizeCoupon } from '../promotions/promotions.service';
+import type {
+  CampaignSimulationDto,
+  CampaignSimulationInputDto,
+} from './dto/campaign-operations.dto';
+
+export async function simulateV2Campaign(
+  tx: Prisma.TransactionClient,
+  campaign: Campaign,
+  rule: CampaignPromotion | null,
+  input: CampaignSimulationInputDto,
+): Promise<CampaignSimulationDto> {
+  if (campaign.managementPurpose !== 'SALES')
+    throw new BadRequestException('Choose a version 2 sales offer to simulate campaign pricing.');
+
+  const slugs = [...new Set(input.items.map(({ slug }) => slug))];
+  const products = await tx.product.findMany({
+    where: { slug: { in: slugs }, status: 'ACTIVE', deletedAt: null },
+    select: {
+      ...campaignBasePriceSelect,
+      slug: true,
+      categories: {
+        where: { category: { isActive: true, deletedAt: null } },
+        select: { categoryId: true },
+      },
+    },
+  });
+  const bySlug = new Map(products.map((product) => [product.slug, product]));
+  const lines = input.items.map(({ slug, variantId, quantity }) => {
+    const product = bySlug.get(slug);
+    if (!product) throw new BadRequestException('Choose available products for the sample basket.');
+    const variant = variantId
+      ? product.variants.find(({ id }) => id === variantId.toLowerCase())
+      : product.variants[0];
+    if (!variant || (!variantId && product.variants.length !== 1))
+      throw new BadRequestException('Choose the active variant for each version 2 sample line.');
+    const { ordinaryToman, baseToman } = effectiveCampaignPrice(
+      product,
+      variant,
+      product.variants.length,
+    );
+    if (ordinaryToman === null || ordinaryToman <= 0)
+      throw new BadRequestException('The variant has no valid ordinary sale price.');
+    return {
+      productId: product.id,
+      variantId: variant.id,
+      categoryIds: product.categories.map(({ categoryId }) => categoryId),
+      quantity,
+      unitSalePriceToman: ordinaryToman,
+      campaignBasePriceToman: baseToman,
+    };
+  });
+  if (new Set(lines.map(({ variantId }) => variantId)).size !== lines.length)
+    throw new BadRequestException('Include each sample variant only once.');
+
+  const merchandiseToman = lines.reduce(
+    (sum, line) => sum + line.quantity * line.unitSalePriceToman,
+    0,
+  );
+  if (!isNonNegativeTomanInt(merchandiseToman + input.shippingToman))
+    throw new BadRequestException('The sample basket total exceeds the allowed amount.');
+
+  const extraIds = [
+    ...new Set((input.candidateCampaignIds ?? []).map((id) => id.toLowerCase())),
+  ].filter((id) => id !== campaign.id);
+  const others = extraIds.length
+    ? await tx.campaign.findMany({
+        where: {
+          id: { in: extraIds },
+          activityVersion: 2,
+          managementPurpose: 'SALES',
+          status: { not: 'ENDED' },
+          archivedAt: null,
+        },
+        include: { promotion: true },
+      })
+    : [];
+  if (extraIds.length !== others.length)
+    throw new BadRequestException('Choose available version 2 sales offers for the sample basket.');
+  const candidates: V2PromotionCandidate[] = [];
+  for (const offer of [{ ...campaign, promotion: rule }, ...others]) {
+    if (!offer.promotion) continue;
+    const usage = await promotionUsage(tx, offer.id);
+    if (offer.promotion.maxUses !== null && usage._count._all >= offer.promotion.maxUses) continue;
+    candidates.push({
+      ...offer.promotion,
+      campaign: offer,
+      remainingToman: discountBudget(offer) - committedDiscount(usage),
+    });
+  }
+  const selected = chooseV2Promotion(candidates, lines, {
+    shippingToman: input.shippingToman,
+    hasPaidOrder: input.hasPaidOrder,
+    coupon: normalizeCoupon(input.couponCode),
+  });
+  const merchandiseDiscountToman = selected?.merchandiseDiscountToman ?? 0;
+  const shippingDiscountToman = selected?.shippingDiscountToman ?? 0;
+  return {
+    selectedCampaignId: selected?.campaignId ?? null,
+    merchandiseToman,
+    eligibleSubtotalToman:
+      selected?.eligibleSubtotalToman ??
+      lines
+        .filter((line) => isPromotionTarget(campaign, line))
+        .reduce((sum, line) => sum + line.unitSalePriceToman * line.quantity, 0),
+    shippingToman: input.shippingToman,
+    merchandiseDiscountToman,
+    shippingDiscountToman,
+    payableToman:
+      merchandiseToman + input.shippingToman - merchandiseDiscountToman - shippingDiscountToman,
+    reason: selected
+      ? null
+      : 'No eligible offer improves the ordinary price for the sample basket.',
+  };
+}

@@ -57,7 +57,12 @@ export async function campaignBudget(
   const committedReferralRewardToman = usage?._sum.referralRewardToman ?? 0;
   const remainingDiscountToman = Math.max(
     0,
-    discountBudgetToman - (usage ? committedCampaignIncentives(usage) : 0),
+    discountBudgetToman -
+      (campaign.activityVersion === 2
+        ? committedDiscountToman
+        : usage
+          ? committedCampaignIncentives(usage)
+          : 0),
   );
   const usedOrders = usage?._count._all ?? 0;
   const remainingUses = rule?.maxUses == null ? null : Math.max(0, rule.maxUses - usedOrders);
@@ -84,6 +89,7 @@ export async function campaignBudget(
       if (rule.maxDiscountToman > remainingDiscountToman)
         warnings.push('The remaining budget can reduce the discount below its per-order cap.');
       if (
+        campaign.activityVersion !== 2 &&
         rule.kind === 'PERCENT' &&
         (rule.value > rule.maxDiscountBps ||
           readPercentageOverrides(rule.percentageOverrides).some(

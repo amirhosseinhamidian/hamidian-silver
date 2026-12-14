@@ -36,6 +36,7 @@ const labels: Record<Rule['kind'], string> = {
   THRESHOLD: 'مبلغ ثابت پس از حداقل خرید',
   BUNDLE: 'بستهٔ ترکیبی',
   FREE_SHIPPING: 'ارسال رایگان',
+  FIXED_PRICE: 'قیمت ویژه',
 };
 const promotionServerFields = {
   'This coupon is already in use.': {
@@ -63,12 +64,14 @@ export function CampaignPromotionEditor({
   rule,
   editable,
   allowPercentageOverrides,
+  allowFixedPrice = false,
   rateTargets = [],
 }: {
   id: string;
   rule: Rule | null;
   editable: boolean;
   allowPercentageOverrides: boolean;
+  allowFixedPrice?: boolean;
   rateTargets?: components['schemas']['PromotionRateTargetDto'][];
 }) {
   const router = useRouter();
@@ -293,7 +296,9 @@ export function CampaignPromotionEditor({
                 value={kind}
                 disabled={busy}
                 onValueChange={(value) => setKind(value as Rule['kind'])}
-                options={Object.entries(labels).map(([value, label]) => ({ value, label }))}
+                options={Object.entries(labels)
+                  .filter(([value]) => value !== 'FIXED_PRICE' || allowFixedPrice)
+                  .map(([value, label]) => ({ value, label }))}
               />
             )}
           </FormField>
@@ -319,7 +324,13 @@ export function CampaignPromotionEditor({
             kind !== 'FREE_SHIPPING' && (
               <FormField
                 id="promotion-amount"
-                label={kind === 'BUNDLE' ? 'تخفیف هر بسته (تومان)' : 'مبلغ تخفیف (تومان)'}
+                label={
+                  kind === 'FIXED_PRICE'
+                    ? 'قیمت نهایی هر واحد (تومان)'
+                    : kind === 'BUNDLE'
+                      ? 'تخفیف هر بسته (تومان)'
+                      : 'مبلغ تخفیف (تومان)'
+                }
                 hint="مبلغ باید بیشتر از صفر باشد."
                 error={errorFor('amount')}
                 required

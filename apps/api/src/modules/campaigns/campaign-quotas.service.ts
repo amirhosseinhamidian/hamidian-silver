@@ -64,6 +64,8 @@ export class CampaignQuotasService {
         throw new BadRequestException(
           'Advertising campaigns use a separate advertising budget and destination.',
         );
+      if (campaign.kind === 'FESTIVAL' && campaign.activityVersion === 2)
+        throw new BadRequestException('Configure the quota on a linked sales offer.');
       if (!product) throw new NotFoundException('Product not found.');
       const rule = campaign.promotion;
       const target = {

@@ -13,6 +13,7 @@ import {
   IsUUID,
   Length,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -155,6 +156,11 @@ export class CampaignProductOptionsDto {
 }
 
 export class CampaignBasketLineDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  variantId?: string;
+
   @IsString()
   @Length(1, 220)
   slug!: string;
@@ -173,6 +179,21 @@ export class CampaignBasketLineDto {
 }
 
 export class CampaignSimulationInputDto {
+  @ApiPropertyOptional({ type: String, isArray: true, maxItems: 9 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(9)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  candidateCampaignIds?: string[];
+
+  @ApiPropertyOptional({ type: String, maxLength: 32 })
+  @IsOptional()
+  @Type(() => Object)
+  @IsString()
+  @MaxLength(32)
+  couponCode?: string;
+
   @Type(() => Object)
   @IsInt()
   @Min(1)
@@ -182,7 +203,10 @@ export class CampaignSimulationInputDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(10)
-  @ArrayUnique((line: CampaignBasketLineDto | null) => line?.slug)
+  @ArrayUnique(
+    (line: CampaignBasketLineDto | null) =>
+      line && `${line.slug}/${line.variantId?.toLowerCase() ?? ''}`,
+  )
   @ValidateNested({ each: true })
   @Type(() => CampaignBasketLineDto)
   items!: CampaignBasketLineDto[];
@@ -199,6 +223,9 @@ export class CampaignSimulationInputDto {
 }
 
 export class CampaignSimulationDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  selectedCampaignId?: string | null;
+
   merchandiseToman!: number;
   eligibleSubtotalToman!: number;
   shippingToman!: number;

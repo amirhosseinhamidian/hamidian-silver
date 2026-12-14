@@ -2,6 +2,7 @@ import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
 import type { CatalogCampaignOfferDto, CampaignCondition } from './dto/promotion.dto';
 import { calculatePromotion, isPromotionTarget, type PromotionLine } from './promotion-engine';
+import { calculateV2Promotion } from './promotion-engine-v2';
 
 type ProductTarget = Pick<PromotionLine, 'productId' | 'categoryIds' | 'variantId'>;
 
@@ -29,6 +30,7 @@ export function selectCatalogPromotion(
   target: ProductTarget,
   regularToman: number | null,
   blockedCampaignId?: string,
+  previewV2?: { campaignBasePriceToman: number | null },
 ): CatalogCampaignOfferDto | null {
   if (regularToman === null || regularToman === 0 || !isNonNegativeTomanInt(regularToman))
     return null;
@@ -61,7 +63,11 @@ export function selectCatalogPromotion(
       price: null,
     };
     const automatic = !rule.couponCode && rule.campaign.audience === 'ALL_CUSTOMERS';
-    const amounts = automatic ? calculatePromotion(rule, [line], 0, rule.remainingToman) : null;
+    const amounts = !automatic
+      ? null
+      : previewV2
+        ? calculateV2Promotion(rule, [{ ...line, ...previewV2 }], 0, rule.remainingToman)
+        : calculatePromotion(rule, [line], 0, rule.remainingToman);
     if (conditions.length) {
       conditional ??= offer;
       // Match Checkout priority if this order-level rule already applies to one unit.

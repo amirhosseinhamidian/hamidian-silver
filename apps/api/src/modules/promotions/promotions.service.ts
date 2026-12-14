@@ -20,6 +20,7 @@ import {
 } from './promotion-engine';
 import {
   committedCampaignIncentives,
+  committedDiscount,
   countedPromotionOrders,
   discountBudget,
   promotionUsage,
@@ -32,6 +33,7 @@ import type {
   SavePromotionDto,
 } from './dto/promotion.dto';
 import { selectCatalogPromotion } from './promotion-presentation';
+import { effectiveCampaignPrice, hasValidCampaignBase } from '../pricing/campaign-base-price';
 
 export function normalizeCoupon(value: string | undefined | null) {
   const coupon = value?.trim().toUpperCase() || null;
@@ -148,6 +150,13 @@ export class PromotionsService {
           throw new BadRequestException(
             'Advertising campaigns use a separate advertising budget and destination.',
           );
+        if (campaign.kind === 'FESTIVAL' && campaign.activityVersion === 2)
+          throw new BadRequestException('Configure the promotion on a linked sales offer.');
+        if (
+          input.kind === 'FIXED_PRICE' &&
+          (campaign.activityVersion !== 2 || campaign.managementPurpose !== 'SALES')
+        )
+          throw new BadRequestException('A fixed offer price requires a version 2 sales offer.');
         if ((campaign.promotion?.version ?? 0) !== input.expectedVersion) {
           throw new ConflictException('The promotion changed. Reload the campaign.');
         }
@@ -359,7 +368,11 @@ export class PromotionsService {
     if (!previewCampaignId && this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false)
       return [];
     const candidates = await reader.campaignPromotion.findMany({
-      where: { campaign: previewCampaignId ? { id: previewCampaignId } : this.activeCampaign(now) },
+      where: {
+        campaign: previewCampaignId
+          ? { id: previewCampaignId, activityVersion: null }
+          : this.activeCampaign(now),
+      },
       orderBy: [{ priority: 'desc' }, { campaignId: 'asc' }],
       select: {
         couponCode: true,
@@ -430,6 +443,7 @@ export class PromotionsService {
               name: true,
               status: true,
               salePriceToman: true,
+              campaignBasePriceToman: true,
               categories: {
                 where: { category: { isActive: true, deletedAt: null } },
                 select: { categoryId: true },
@@ -437,7 +451,14 @@ export class PromotionsService {
               variants: {
                 where: { deletedAt: null },
                 orderBy: { sku: 'asc' },
-                select: { id: true, name: true, sku: true, salePriceToman: true, isActive: true },
+                select: {
+                  id: true,
+                  name: true,
+                  sku: true,
+                  salePriceToman: true,
+                  campaignBasePriceToman: true,
+                  isActive: true,
+                },
               },
             },
           }),
@@ -445,8 +466,10 @@ export class PromotionsService {
         if (!campaign || !product) throw new NotFoundException('Campaign or product not found.');
         const rule = campaign.promotion;
         const usage = rule ? await promotionUsage(tx, campaignId) : null;
+        const v2 = campaign.activityVersion === 2;
         const remainingToman =
-          discountBudget(campaign) - (usage ? committedCampaignIncentives(usage) : 0);
+          discountBudget(campaign) -
+          (usage ? (v2 ? committedDiscount(usage) : committedCampaignIncentives(usage)) : 0);
         const candidates =
           rule && (rule.maxUses === null || (usage?._count._all ?? 0) < rule.maxUses)
             ? [{ ...rule, campaign, remainingToman }]
@@ -455,32 +478,39 @@ export class PromotionsService {
           productId: product.id,
           categoryIds: product.categories.map(({ categoryId }) => categoryId),
         };
-        const row = (
-          variantId: string | null,
-          label: string,
-          active: boolean,
-          regularToman: number | null,
-        ) => ({
-          variantId,
-          label,
-          active,
-          regularToman,
-          offer: selectCatalogPromotion(candidates, { ...target, variantId }, regularToman),
-        });
+        const activeVariantCount = product.variants.filter(({ isActive }) => isActive).length;
+        const row = (variant?: (typeof product.variants)[number]) => {
+          const variantId = variant?.id ?? null;
+          const { ordinaryToman, baseToman } = effectiveCampaignPrice(
+            product,
+            variant,
+            activeVariantCount,
+          );
+          const active = product.status === 'ACTIVE' && (variant?.isActive ?? true);
+          return {
+            variantId,
+            label: variant ? variantLabel(variant) : 'قیمت پیش‌فرض',
+            active,
+            regularToman: ordinaryToman,
+            ...(v2
+              ? {
+                  campaignBasePriceToman: baseToman,
+                  campaignBasePriceValid: hasValidCampaignBase(ordinaryToman, baseToman),
+                }
+              : {}),
+            offer: selectCatalogPromotion(
+              v2 && !active ? [] : candidates,
+              { ...target, variantId },
+              ordinaryToman,
+              undefined,
+              v2 ? { campaignBasePriceToman: baseToman } : undefined,
+            ),
+          };
+        };
         return {
           productId: product.id,
           name: product.name,
-          prices: [
-            row(null, 'قیمت پیش‌فرض', product.status === 'ACTIVE', product.salePriceToman),
-            ...product.variants.map((variant) =>
-              row(
-                variant.id,
-                variantLabel(variant),
-                product.status === 'ACTIVE' && variant.isActive,
-                variant.salePriceToman ?? product.salePriceToman,
-              ),
-            ),
-          ],
+          prices: [row(), ...product.variants.map((variant) => row(variant))],
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -583,6 +613,7 @@ export class PromotionsService {
 
   private activeCampaign(now: Date): Prisma.CampaignWhereInput {
     return {
+      activityVersion: null,
       status: 'ACTIVE',
       startsAt: { lte: now },
       endsAt: { gt: now },

@@ -206,10 +206,28 @@ export interface paths {
         get: operations["CampaignsController_detail_v1"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Discard an unused version 2 draft while preserving its audit history. */
+        delete: operations["CampaignsController_discardDraft_v1"];
         options?: never;
         head?: never;
         patch: operations["CampaignsController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignsController_relatedActivities_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set draft relationships. Omitted fields are kept and null detaches a link. */
+        patch: operations["CampaignsController_updateRelationships_v1"];
         trace?: never;
     };
     "/api/v1/campaigns/{id}/simulation": {
@@ -3236,6 +3254,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pricing/products/{productId}/campaign-base-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PricingController_getCampaignBasePrices_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PricingController_setCampaignBasePrice_v1"];
+        trace?: never;
+    };
     "/api/v1/plating/rates": {
         parameters: {
             query?: never;
@@ -6151,6 +6185,12 @@ export interface components {
             kind: "LEGACY" | "MARKETING" | "FESTIVAL";
             /** @enum {string} */
             managementPurpose?: "SALES";
+            /** @enum {number} */
+            activityVersion?: 2;
+            /** @enum {string} */
+            activityRole?: "FESTIVAL" | "SALES" | "MARKETING" | "LEGACY";
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
             /** @enum {string} */
             status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
@@ -6228,11 +6268,11 @@ export interface components {
             hasMore: boolean;
         };
         CampaignMarketingSettingsDto: {
-            destinationPath: string;
             /** Format: uuid */
             relatedFestivalId?: string | null;
             /** Format: uuid */
             relatedSalesCampaignId?: string | null;
+            destinationPath: string;
         };
         CampaignBudgetDto: {
             committedReferralRewardToman?: number;
@@ -6259,6 +6299,12 @@ export interface components {
             kind: "LEGACY" | "MARKETING" | "FESTIVAL";
             /** @enum {string} */
             managementPurpose?: "SALES";
+            /** @enum {number} */
+            activityVersion?: 2;
+            /** @enum {string} */
+            activityRole?: "FESTIVAL" | "SALES" | "MARKETING" | "LEGACY";
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
             /** @enum {string} */
             status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
@@ -6298,7 +6344,43 @@ export interface components {
             endsTehran: string;
             revision: number;
         };
+        CampaignRelatedActivityDto: {
+            /** @enum {string} */
+            kind: "LEGACY" | "MARKETING" | "FESTIVAL";
+            /** @enum {string} */
+            managementPurpose?: "SALES";
+            /** @enum {number} */
+            activityVersion?: 2;
+            /** @enum {string} */
+            activityRole?: "FESTIVAL" | "SALES" | "MARKETING" | "LEGACY";
+            /** Format: uuid */
+            salesFestivalId?: string | null;
+            salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            relationships: ("FESTIVAL_OWNER" | "FESTIVAL_VIA_SALES" | "SALES_OFFER" | "MARKETING_FESTIVAL_TARGET" | "MARKETING_SALES_TARGET" | "DIRECT_MARKETING" | "MARKETING_VIA_SALES")[];
+            id: string;
+            slug: string;
+            name: string;
+            ownerId: string;
+            startsTehran: string;
+            endsTehran: string;
+            revision: number;
+        };
+        CampaignRelatedActivitiesDto: {
+            items: components["schemas"]["CampaignRelatedActivityDto"][];
+            page: number;
+            hasMore: boolean;
+        };
         CreateCampaignDto: {
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
             channel?: string;
             productSlugs: string[];
@@ -6310,6 +6392,8 @@ export interface components {
             mediaId?: string | null;
             ctaPath?: string | null;
             ctaLabel?: string | null;
+            /** @enum {number} */
+            activityVersion?: 2;
             /** @enum {string} */
             kind?: "MARKETING" | "FESTIVAL";
             /** @enum {string} */
@@ -6328,6 +6412,8 @@ export interface components {
             bannerPriority: number;
         };
         UpdateCampaignDto: {
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
             channel?: string;
             productSlugs: string[];
@@ -6352,18 +6438,42 @@ export interface components {
             bannerEnabled: boolean;
             bannerPriority: number;
         };
+        CampaignRelationshipsUpdateDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            /** Format: uuid */
+            salesFestivalId?: string | null;
+            /** Format: uuid */
+            relatedFestivalId?: string | null;
+            /** Format: uuid */
+            relatedSalesCampaignId?: string | null;
+            expectedRevision: number;
+        };
+        CampaignDraftCommandDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            expectedRevision: number;
+        };
         CampaignBasketLineDto: {
+            /** Format: uuid */
+            variantId?: string;
             slug: string;
             quantity: number;
             unitSalePriceToman: number;
         };
         CampaignSimulationInputDto: {
+            candidateCampaignIds?: string[];
+            couponCode?: string;
             items: components["schemas"]["CampaignBasketLineDto"][];
             expectedRevision: number;
             shippingToman: number;
             hasPaidOrder: boolean;
         };
         CampaignSimulationDto: {
+            /** Format: uuid */
+            selectedCampaignId?: string | null;
             reason: string | null;
             merchandiseToman: number;
             eligibleSubtotalToman: number;
@@ -7997,7 +8107,7 @@ export interface components {
         };
         PublicPromotionDto: {
             /** @enum {string} */
-            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING";
+            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING" | "FIXED_PRICE";
             productIds: string[];
             categoryIds: string[];
             /** Format: date-time */
@@ -8018,7 +8128,7 @@ export interface components {
         };
         SavePromotionDto: {
             /** @enum {string} */
-            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING";
+            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING" | "FIXED_PRICE";
             percentageOverrides?: components["schemas"]["PromotionPercentageOverrideDto"][];
             bundleProductSlugs: string[];
             couponCode?: string | null;
@@ -8043,6 +8153,8 @@ export interface components {
             rateTargets?: components["schemas"]["PromotionRateTargetDto"][];
         };
         CampaignProductPriceRowDto: {
+            campaignBasePriceToman?: number | null;
+            campaignBasePriceValid?: boolean;
             variantId: string | null;
             regularToman: number | null;
             offer: components["schemas"]["CatalogCampaignOfferDto"] | null;
@@ -9728,6 +9840,24 @@ export interface components {
             salePriceToman: number;
             compareAtPriceToman?: number | null;
             reason?: string;
+        };
+        CampaignBasePriceRowDto: {
+            /** Format: uuid */
+            variantId: string | null;
+            ordinaryToman: number | null;
+            baseToman: number | null;
+            valid: boolean;
+        };
+        ProductCampaignBasePricesDto: {
+            product: components["schemas"]["CampaignBasePriceRowDto"];
+            variants: components["schemas"]["CampaignBasePriceRowDto"][];
+        };
+        SetCampaignBasePriceDto: {
+            /** Format: uuid */
+            variantId?: string;
+            baseToman: number | null;
+            expectedBaseToman: number | null;
+            reason: string;
         };
         SetPlatingRateDto: {
             pricePerGramToman: number;
@@ -12223,6 +12353,8 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                festivalId?: string;
+                activityVersion?: 2;
                 view?: "festivals" | "sales" | "marketing";
                 q?: string;
                 status?: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
@@ -12387,6 +12519,38 @@ export interface operations {
             };
         };
     };
+    CampaignsController_discardDraft_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignDraftCommandDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
+            };
+            /** @description Stale revision, reused request ID, or a draft with dependencies. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CampaignsController_update_v1: {
         parameters: {
             query?: never;
@@ -12409,6 +12573,61 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CampaignSummaryDto"];
                 };
+            };
+        };
+    };
+    CampaignsController_relatedActivities_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRelatedActivitiesDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_updateRelationships_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignRelationshipsUpdateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
+            };
+            /** @description Stale revision, reused request ID, or incompatible relationships. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -17880,6 +18099,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                };
+            };
+        };
+    };
+    PricingController_getCampaignBasePrices_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductCampaignBasePricesDto"];
+                };
+            };
+        };
+    };
+    PricingController_setCampaignBasePrice_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCampaignBasePriceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignBasePriceRowDto"];
                 };
             };
         };

@@ -86,6 +86,7 @@ export function calculatePromotion(
   shippingToman: number,
   budgetRemainingToman: number,
 ) {
+  if (rule.kind === 'FIXED_PRICE') return null;
   const subtotal = eligible.reduce(
     (total, line) => total + line.unitSalePriceToman * line.quantity,
     0,

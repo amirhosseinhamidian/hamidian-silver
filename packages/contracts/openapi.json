@@ -289,6 +289,26 @@
             }
           },
           {
+            "name": "festivalId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "activityVersion",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "enum": [
+                2
+              ]
+            }
+          },
+          {
             "name": "view",
             "required": false,
             "in": "query",
@@ -714,6 +734,131 @@
             }
           }
         },
+        "tags": [
+          "Campaigns"
+        ]
+      },
+      "delete": {
+        "operationId": "CampaignsController_discardDraft_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignDraftCommandDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSummaryDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, reused request ID, or a draft with dependencies."
+          }
+        },
+        "summary": "Discard an unused version 2 draft while preserving its audit history.",
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/relationships": {
+      "get": {
+        "operationId": "CampaignsController_relatedActivities_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRelatedActivitiesDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ]
+      },
+      "patch": {
+        "operationId": "CampaignsController_updateRelationships_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignRelationshipsUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSummaryDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, reused request ID, or incompatible relationships."
+          }
+        },
+        "summary": "Set draft relationships. Omitted fields are kept and null detaches a link.",
         "tags": [
           "Campaigns"
         ]
@@ -9703,6 +9848,74 @@
         ]
       }
     },
+    "/api/v1/pricing/products/{productId}/campaign-base-price": {
+      "get": {
+        "operationId": "PricingController_getCampaignBasePrices_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductCampaignBasePricesDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pricing"
+        ]
+      },
+      "patch": {
+        "operationId": "PricingController_setCampaignBasePrice_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCampaignBasePriceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignBasePriceRowDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pricing"
+        ]
+      }
+    },
     "/api/v1/plating/rates": {
       "get": {
         "operationId": "PlatingController_listRates_v1",
@@ -17160,6 +17373,26 @@
               "SALES"
             ]
           },
+          "activityVersion": {
+            "type": "number",
+            "enum": [
+              2
+            ]
+          },
+          "activityRole": {
+            "enum": [
+              "FESTIVAL",
+              "SALES",
+              "MARKETING",
+              "LEGACY"
+            ],
+            "type": "string"
+          },
+          "salesFestivalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "salesDetails": {
             "$ref": "#/components/schemas/SalesCampaignListDetailsDto"
           },
@@ -17478,11 +17711,6 @@
       "CampaignMarketingSettingsDto": {
         "type": "object",
         "properties": {
-          "destinationPath": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
-          },
           "relatedFestivalId": {
             "type": "string",
             "nullable": true,
@@ -17492,6 +17720,11 @@
             "type": "string",
             "nullable": true,
             "format": "uuid"
+          },
+          "destinationPath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
           }
         },
         "required": [
@@ -17589,6 +17822,26 @@
             "enum": [
               "SALES"
             ]
+          },
+          "activityVersion": {
+            "type": "number",
+            "enum": [
+              2
+            ]
+          },
+          "activityRole": {
+            "enum": [
+              "FESTIVAL",
+              "SALES",
+              "MARKETING",
+              "LEGACY"
+            ],
+            "type": "string"
+          },
+          "salesFestivalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
           },
           "salesDetails": {
             "$ref": "#/components/schemas/SalesCampaignListDetailsDto"
@@ -17760,9 +18013,153 @@
           "revision"
         ]
       },
+      "CampaignRelatedActivityDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "LEGACY",
+              "MARKETING",
+              "FESTIVAL"
+            ],
+            "type": "string"
+          },
+          "managementPurpose": {
+            "type": "string",
+            "enum": [
+              "SALES"
+            ]
+          },
+          "activityVersion": {
+            "type": "number",
+            "enum": [
+              2
+            ]
+          },
+          "activityRole": {
+            "enum": [
+              "FESTIVAL",
+              "SALES",
+              "MARKETING",
+              "LEGACY"
+            ],
+            "type": "string"
+          },
+          "salesFestivalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "salesDetails": {
+            "$ref": "#/components/schemas/SalesCampaignListDetailsDto"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "APPROVED",
+              "SCHEDULED",
+              "ACTIVE",
+              "PAUSED",
+              "ENDED"
+            ],
+            "type": "string"
+          },
+          "archivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "relationships": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FESTIVAL_OWNER",
+                "FESTIVAL_VIA_SALES",
+                "SALES_OFFER",
+                "MARKETING_FESTIVAL_TARGET",
+                "MARKETING_SALES_TARGET",
+                "DIRECT_MARKETING",
+                "MARKETING_VIA_SALES"
+              ]
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "startsTehran": {
+            "type": "string"
+          },
+          "endsTehran": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "archivedAt",
+          "startsAt",
+          "endsAt",
+          "relationships",
+          "id",
+          "slug",
+          "name",
+          "ownerId",
+          "startsTehran",
+          "endsTehran",
+          "revision"
+        ]
+      },
+      "CampaignRelatedActivitiesDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignRelatedActivityDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "hasMore"
+        ]
+      },
       "CreateCampaignDto": {
         "type": "object",
         "properties": {
+          "salesFestivalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "marketing": {
             "$ref": "#/components/schemas/CampaignMarketingSettingsDto"
           },
@@ -17819,6 +18216,12 @@
             "nullable": true,
             "minLength": 1,
             "maxLength": 80
+          },
+          "activityVersion": {
+            "enum": [
+              2
+            ],
+            "type": "number"
           },
           "kind": {
             "enum": [
@@ -17909,6 +18312,11 @@
       "UpdateCampaignDto": {
         "type": "object",
         "properties": {
+          "salesFestivalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "marketing": {
             "$ref": "#/components/schemas/CampaignMarketingSettingsDto"
           },
@@ -18033,9 +18441,74 @@
           "bannerPriority"
         ]
       },
+      "CampaignRelationshipsUpdateDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "salesFestivalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "relatedFestivalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "relatedSalesCampaignId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "requestId",
+          "reason",
+          "expectedRevision"
+        ]
+      },
+      "CampaignDraftCommandDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "requestId",
+          "reason",
+          "expectedRevision"
+        ]
+      },
       "CampaignBasketLineDto": {
         "type": "object",
         "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "slug": {
             "type": "string",
             "minLength": 1,
@@ -18061,6 +18534,19 @@
       "CampaignSimulationInputDto": {
         "type": "object",
         "properties": {
+          "candidateCampaignIds": {
+            "uniqueItems": true,
+            "maxItems": 9,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "couponCode": {
+            "type": "string",
+            "maxLength": 32
+          },
           "items": {
             "uniqueItems": true,
             "minItems": 1,
@@ -18093,6 +18579,11 @@
       "CampaignSimulationDto": {
         "type": "object",
         "properties": {
+          "selectedCampaignId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
           "reason": {
             "type": "string",
             "nullable": true
@@ -25192,7 +25683,8 @@
               "FIXED",
               "THRESHOLD",
               "BUNDLE",
-              "FREE_SHIPPING"
+              "FREE_SHIPPING",
+              "FIXED_PRICE"
             ],
             "type": "string"
           },
@@ -25278,7 +25770,8 @@
               "FIXED",
               "THRESHOLD",
               "BUNDLE",
-              "FREE_SHIPPING"
+              "FREE_SHIPPING",
+              "FIXED_PRICE"
             ],
             "type": "string"
           },
@@ -25403,6 +25896,13 @@
       "CampaignProductPriceRowDto": {
         "type": "object",
         "properties": {
+          "campaignBasePriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "campaignBasePriceValid": {
+            "type": "boolean"
+          },
           "variantId": {
             "type": "string",
             "nullable": true
@@ -32453,6 +32953,82 @@
         },
         "required": [
           "salePriceToman"
+        ]
+      },
+      "CampaignBasePriceRowDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "ordinaryToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "baseToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "variantId",
+          "ordinaryToman",
+          "baseToman",
+          "valid"
+        ]
+      },
+      "ProductCampaignBasePricesDto": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/CampaignBasePriceRowDto"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignBasePriceRowDto"
+            }
+          }
+        },
+        "required": [
+          "product",
+          "variants"
+        ]
+      },
+      "SetCampaignBasePriceDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseToman": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedBaseToman": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "baseToman",
+          "expectedBaseToman",
+          "reason"
         ]
       },
       "SetPlatingRateDto": {

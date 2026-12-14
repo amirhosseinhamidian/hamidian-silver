@@ -199,6 +199,12 @@ export class CampaignProductPriceQueryDto {
 }
 
 export class CampaignProductPriceRowDto {
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  campaignBasePriceToman?: number | null;
+
+  @ApiPropertyOptional({ type: Boolean })
+  campaignBasePriceValid?: boolean;
+
   @ApiProperty({ type: String, nullable: true })
   variantId!: string | null;
 

@@ -7,12 +7,22 @@ import {
 import type { Prisma } from '../../generated/prisma/client';
 import { ProductStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import { attachHumanAuditEvent } from '../audit/audit-event';
+import { attachHumanAuditEvent, sanitizeAuditText } from '../audit/audit-event';
 import {
   activePublicationBaseline,
   preventPublicationRegression,
 } from '../catalog/catalog-publication';
 import { isSaatYekSource } from '../supplier-imports/supplier-source-policy';
+import {
+  campaignBasePriceSelect,
+  effectiveCampaignPrice,
+  hasValidCampaignBase,
+} from './campaign-base-price';
+import type {
+  CampaignBasePriceRowDto,
+  ProductCampaignBasePricesDto,
+  SetCampaignBasePriceDto,
+} from './dto/campaign-base-price.dto';
 import { CreateSupplierSourceDto } from './dto/create-supplier-source.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { SetProductSupplierDto } from './dto/set-product-supplier.dto';
@@ -547,6 +557,107 @@ export class PricingService {
       }
       throw error;
     }
+  }
+
+  async getCampaignBasePrices(productId: string): Promise<ProductCampaignBasePricesDto> {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: campaignBasePriceSelect,
+    });
+    if (!product) throw new NotFoundException('Product was not found.');
+    const row = (variant?: (typeof product.variants)[number]) => {
+      const { ordinaryToman, baseToman } = effectiveCampaignPrice(
+        product,
+        variant,
+        product.variants.length,
+      );
+      return {
+        variantId: variant?.id ?? null,
+        ordinaryToman,
+        baseToman,
+        valid: hasValidCampaignBase(ordinaryToman, baseToman),
+      };
+    };
+    return { product: row(), variants: product.variants.map(row) };
+  }
+
+  async setCampaignBasePrice(
+    productId: string,
+    dto: SetCampaignBasePriceDto,
+    actorUserId: string,
+  ): Promise<CampaignBasePriceRowDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const products = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "products" WHERE id = ${productId}::uuid AND "deletedAt" IS NULL FOR UPDATE
+      `;
+      if (!products.length) throw new NotFoundException('Product was not found.');
+      await tx.$queryRaw`
+        SELECT id FROM "product_variants"
+        WHERE "productId" = ${productId}::uuid AND "deletedAt" IS NULL AND "isActive"
+        ORDER BY id FOR UPDATE
+      `;
+      const product = await tx.product.findUniqueOrThrow({
+        where: { id: productId },
+        select: campaignBasePriceSelect,
+      });
+      const requestedVariantId = dto.variantId?.toLowerCase();
+      const variant = product.variants.find(({ id }) => id === requestedVariantId);
+      if (requestedVariantId && !variant)
+        throw new NotFoundException('Active variant was not found.');
+      if (variant && product.variants.length === 1)
+        throw new BadRequestException('Set the campaign base price on the single-variant product.');
+      const { ordinaryToman, baseToman } = effectiveCampaignPrice(
+        product,
+        variant,
+        product.variants.length,
+      );
+      if (baseToman !== dto.expectedBaseToman)
+        throw new ConflictException('The campaign base price changed. Reload the product.');
+      const soleOrdinary =
+        product.variants.length === 1
+          ? effectiveCampaignPrice(product, product.variants[0], 1).ordinaryToman
+          : ordinaryToman;
+      const minimumBaseToman = Math.max(ordinaryToman ?? 0, soleOrdinary ?? 0);
+      if (dto.baseToman !== null && !hasValidCampaignBase(minimumBaseToman, dto.baseToman))
+        throw new BadRequestException(
+          'The campaign base price must be at least the ordinary sale price.',
+        );
+      const result = {
+        variantId: variant?.id ?? null,
+        ordinaryToman,
+        baseToman: dto.baseToman,
+        valid: hasValidCampaignBase(ordinaryToman, dto.baseToman),
+      };
+      if (baseToman === dto.baseToman) return result;
+
+      const data = { campaignBasePriceToman: dto.baseToman };
+      if (variant) await tx.productVariant.update({ where: { id: variant.id }, data });
+      else await tx.product.update({ where: { id: productId }, data });
+      await tx.campaignBasePriceHistory.create({
+        data: {
+          productId,
+          variantId: result.variantId,
+          actorUserId,
+          previousToman: baseToman,
+          newToman: dto.baseToman,
+          ordinaryToman: minimumBaseToman || null,
+          reason: sanitizeAuditText(dto.reason, 500),
+        },
+      });
+      return attachHumanAuditEvent(result, {
+        title: `مبنای قیمت کمپین برای «${product.name}» تغییر کرد.`,
+        entityName: product.name,
+        operationType: 'PRICE_CHANGE',
+        changes: [
+          {
+            field: 'campaignBasePriceToman',
+            label: 'قیمت پایهٔ کمپین',
+            before: baseToman,
+            after: dto.baseToman,
+          },
+        ],
+      });
+    });
   }
 
   async listPriceHistory(productId: string) {

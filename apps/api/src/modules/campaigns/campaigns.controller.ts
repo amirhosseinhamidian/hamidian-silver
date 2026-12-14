@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -10,7 +11,12 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+} from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import { Public } from '../auth/public.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
@@ -28,9 +34,12 @@ import {
 } from './dto/campaign-operations.dto';
 import {
   CampaignDetailDto,
+  CampaignDraftCommandDto,
   CampaignListDto,
   CampaignListQueryDto,
   CampaignPageQueryDto,
+  CampaignRelatedActivitiesDto,
+  CampaignRelationshipsUpdateDto,
   CampaignSummaryDto,
   CampaignTransitionDto,
   CreateCampaignDto,
@@ -107,6 +116,16 @@ export class CampaignsController {
     return this.campaigns.detail(id, query.page ?? 1);
   }
 
+  @Get(':id/relationships')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: CampaignRelatedActivitiesDto })
+  relatedActivities(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: CampaignPageQueryDto,
+  ): Promise<CampaignRelatedActivitiesDto> {
+    return this.campaigns.relatedActivities(id, query.page ?? 1);
+  }
+
   @Post()
   @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
   @ApiCreatedResponse({ type: CampaignSummaryDto })
@@ -126,6 +145,40 @@ export class CampaignsController {
     @CurrentPrincipal() actor: AuthenticatedPrincipal,
   ): Promise<CampaignSummaryDto> {
     return this.campaigns.update(id, input, actor.userId);
+  }
+
+  @Patch(':id/relationships')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOperation({
+    summary: 'Set draft relationships. Omitted fields are kept and null detaches a link.',
+  })
+  @ApiOkResponse({ type: CampaignSummaryDto })
+  @ApiConflictResponse({
+    description: 'Stale revision, reused request ID, or incompatible relationships.',
+  })
+  updateRelationships(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CampaignRelationshipsUpdateDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ): Promise<CampaignSummaryDto> {
+    return this.campaigns.updateRelationships(id, input, actor.userId);
+  }
+
+  @Delete(':id')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOperation({
+    summary: 'Discard an unused version 2 draft while preserving its audit history.',
+  })
+  @ApiOkResponse({ type: CampaignSummaryDto })
+  @ApiConflictResponse({
+    description: 'Stale revision, reused request ID, or a draft with dependencies.',
+  })
+  discardDraft(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CampaignDraftCommandDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ): Promise<CampaignSummaryDto> {
+    return this.campaigns.discardDraft(id, input, actor.userId);
   }
 
   @Post(':id/simulation')

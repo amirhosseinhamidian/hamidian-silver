@@ -35,14 +35,7 @@ function Trimmed() {
   );
 }
 
-export class CampaignMarketingSettingsDto {
-  @ApiProperty({ type: String, maxLength: 1000 })
-  @Trimmed()
-  @Type(() => Object)
-  @IsString()
-  @Length(1, 1000)
-  destinationPath!: string;
-
+class CampaignMarketingRelationshipsDto {
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   @IsOptional()
   @IsUUID('4')
@@ -54,7 +47,21 @@ export class CampaignMarketingSettingsDto {
   relatedSalesCampaignId?: string | null;
 }
 
+export class CampaignMarketingSettingsDto extends CampaignMarketingRelationshipsDto {
+  @ApiProperty({ type: String, maxLength: 1000 })
+  @Trimmed()
+  @Type(() => Object)
+  @IsString()
+  @Length(1, 1000)
+  destinationPath!: string;
+}
+
 export class CampaignDraftDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  salesFestivalId?: string | null;
+
   @ApiPropertyOptional({ type: () => CampaignMarketingSettingsDto })
   @IsOptional()
   @Type(() => CampaignMarketingSettingsDto)
@@ -169,6 +176,12 @@ export class CampaignDraftDto {
 }
 
 export class CreateCampaignDto extends CampaignDraftDto {
+  @ApiPropertyOptional({ type: Number, enum: [2] })
+  @IsOptional()
+  @Type(() => Object)
+  @IsIn([2])
+  activityVersion?: 2;
+
   @ApiPropertyOptional({ enum: [CampaignKind.MARKETING, CampaignKind.FESTIVAL] })
   @IsOptional()
   @Type(() => Object)
@@ -242,12 +255,59 @@ export class CampaignPageQueryDto {
   page?: number;
 }
 
+export class CampaignDraftCommandDto {
+  @Type(() => Object)
+  @IsInt()
+  @Min(1)
+  expectedRevision!: number;
+
+  @ApiProperty({ type: String, format: 'uuid' })
+  @Type(() => Object)
+  @IsUUID('4')
+  requestId!: string;
+
+  @ApiProperty({ type: String, minLength: 1, maxLength: 500 })
+  @Trimmed()
+  @Type(() => Object)
+  @IsString()
+  @Length(1, 500)
+  reason!: string;
+}
+
+export class CampaignRelationshipsUpdateDto extends CampaignDraftCommandDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  salesFestivalId?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  relatedFestivalId?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  relatedSalesCampaignId?: string | null;
+}
+
 const campaignListViews = ['festivals', 'sales', 'marketing'] as const;
 export type CampaignListView = (typeof campaignListViews)[number];
 const campaignListSorts = ['newest', 'oldest'] as const;
 const salesListKinds = ['offers', 'existing'] as const;
 
 export class CampaignListQueryDto extends CampaignPageQueryDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  festivalId?: string;
+
+  @ApiPropertyOptional({ type: Number, enum: [2] })
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn([2])
+  activityVersion?: 2;
+
   @ApiPropertyOptional({ enum: [...campaignListViews] })
   @IsOptional()
   @IsIn(campaignListViews)
@@ -305,6 +365,20 @@ export class SalesCampaignListDetailsDto {
   quotaProducts!: number;
 }
 
+const campaignActivityRoles = ['FESTIVAL', 'SALES', 'MARKETING', 'LEGACY'] as const;
+export type CampaignActivityRole = (typeof campaignActivityRoles)[number];
+
+const campaignRelationshipKinds = [
+  'FESTIVAL_OWNER',
+  'FESTIVAL_VIA_SALES',
+  'SALES_OFFER',
+  'MARKETING_FESTIVAL_TARGET',
+  'MARKETING_SALES_TARGET',
+  'DIRECT_MARKETING',
+  'MARKETING_VIA_SALES',
+] as const;
+export type CampaignRelationshipKind = (typeof campaignRelationshipKinds)[number];
+
 export class CampaignSummaryDto {
   id!: string;
   slug!: string;
@@ -316,6 +390,15 @@ export class CampaignSummaryDto {
 
   @ApiPropertyOptional({ enum: CampaignManagementPurpose })
   managementPurpose?: CampaignManagementPurpose;
+
+  @ApiPropertyOptional({ type: Number, enum: [2] })
+  activityVersion?: 2;
+
+  @ApiPropertyOptional({ enum: [...campaignActivityRoles] })
+  activityRole?: CampaignActivityRole;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  salesFestivalId?: string | null;
 
   @ApiPropertyOptional({ type: () => SalesCampaignListDetailsDto })
   salesDetails?: SalesCampaignListDetailsDto;
@@ -351,12 +434,24 @@ export class CampaignRevisionDto {
   snapshot!: object;
 }
 
-export class CampaignListDto {
-  @ApiProperty({ type: () => CampaignSummaryDto, isArray: true })
-  items!: CampaignSummaryDto[];
-
+class CampaignListPageDto {
   page!: number;
   hasMore!: boolean;
+}
+
+export class CampaignListDto extends CampaignListPageDto {
+  @ApiProperty({ type: () => CampaignSummaryDto, isArray: true })
+  items!: CampaignSummaryDto[];
+}
+
+export class CampaignRelatedActivityDto extends CampaignSummaryDto {
+  @ApiProperty({ enum: [...campaignRelationshipKinds], isArray: true })
+  relationships!: CampaignRelationshipKind[];
+}
+
+export class CampaignRelatedActivitiesDto extends CampaignListPageDto {
+  @ApiProperty({ type: () => CampaignRelatedActivityDto, isArray: true })
+  items!: CampaignRelatedActivityDto[];
 }
 
 export class CampaignDetailDto extends CampaignSummaryDto {

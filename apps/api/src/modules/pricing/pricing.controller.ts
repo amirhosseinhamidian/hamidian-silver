@@ -1,8 +1,14 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
+import {
+  CampaignBasePriceRowDto,
+  ProductCampaignBasePricesDto,
+  SetCampaignBasePriceDto,
+} from './dto/campaign-base-price.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { CreateSupplierSourceDto } from './dto/create-supplier-source.dto';
 import { SetProductSupplierDto } from './dto/set-product-supplier.dto';
@@ -105,5 +111,25 @@ export class PricingController {
   @RequirePermissions(PERMISSION_CODES.PRICING_READ)
   listPriceHistory(@Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string) {
     return this.pricingService.listPriceHistory(productId);
+  }
+
+  @Get('products/:productId/campaign-base-price')
+  @RequirePermissions(PERMISSION_CODES.PRICING_READ)
+  @ApiOkResponse({ type: ProductCampaignBasePricesDto })
+  getCampaignBasePrices(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+  ) {
+    return this.pricingService.getCampaignBasePrices(productId);
+  }
+
+  @Patch('products/:productId/campaign-base-price')
+  @RequirePermissions(PERMISSION_CODES.PRICING_WRITE)
+  @ApiOkResponse({ type: CampaignBasePriceRowDto })
+  setCampaignBasePrice(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @Body() dto: SetCampaignBasePriceDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.pricingService.setCampaignBasePrice(productId, dto, principal.userId);
   }
 }

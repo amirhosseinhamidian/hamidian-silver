@@ -23,6 +23,7 @@ model User {
   sessions                            AuthSession[]
   inventoryMovements                  InventoryMovement[]              @relation("InventoryMovementActor")
   priceChanges                        ProductPriceHistory[]            @relation("ProductPriceHistoryActor")
+  campaignBasePriceChanges            CampaignBasePriceHistory[]
   platingRateChanges                  PlatingRateHistory[]             @relation("PlatingRateHistoryActor")
   orders                              Order[]
   savedCarts                         SavedCart[]
@@ -852,6 +853,7 @@ model Product {
   primaryCategoryId String?               @db.Uuid
   salePriceToman               Int?
   compareAtPriceToman          Int?
+  campaignBasePriceToman       Int?
   createdAt        DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime              @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?             @db.Timestamptz(3)
@@ -866,6 +868,7 @@ model Product {
   typedAttributeValues CatalogProductAttributeValue[]
   suppliers        ProductSupplier[]
   priceHistory     ProductPriceHistory[]
+  campaignBasePriceHistory CampaignBasePriceHistory[]
   stockNotificationSubscriptions StockNotificationSubscription[]
   homepagePopularFeature HomepagePopularProduct?
   catalogMerchandising CatalogMerchandisingEntry?
@@ -1304,6 +1307,7 @@ model ProductVariant {
   lengthMm                       Int?
   salePriceToman                 Int?
   compareAtPriceToman            Int?
+  campaignBasePriceToman         Int?
   isActive                       Boolean                         @default(true)
   inventoryMode                  VariantInventoryMode            @default(OWN)
   createdAt                      DateTime                        @default(now()) @db.Timestamptz(3)
@@ -1315,6 +1319,7 @@ model ProductVariant {
   platingEligible                Boolean                         @default(false)
   platingOptions                 ProductPlatingOption[]
   orderItems                     OrderItem[]
+  campaignBasePriceHistory       CampaignBasePriceHistory[]
   stockNotificationSubscriptions StockNotificationSubscription[]
   bundleComponents               ProductVariantComponent[]       @relation("BundleVariantComponents")
   componentOf                    ProductVariantComponent[]       @relation("ComponentVariantUsages")
@@ -1727,6 +1732,26 @@ model ProductPriceHistory {
   @@map("product_price_history")
 }
 
+model CampaignBasePriceHistory {
+  id            String          @id @default(uuid()) @db.Uuid
+  productId     String          @db.Uuid
+  variantId     String?         @db.Uuid
+  actorUserId   String          @db.Uuid
+  previousToman Int?
+  newToman      Int?
+  ordinaryToman Int?
+  reason        String          @db.VarChar(500)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  product       Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant       ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  actor         User            @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@index([variantId])
+  @@index([actorUserId])
+  @@map("campaign_base_price_history")
+}
+
 enum PlatingType {
   GOLD
   ROSE_GOLD
@@ -1957,6 +1982,7 @@ model Campaign {
   trackingId              String               @unique @db.VarChar(64)
   kind                    CampaignKind         @default(LEGACY)
   managementPurpose       CampaignManagementPurpose?
+  activityVersion         Int?
   status                  CampaignStatus       @default(DRAFT)
   archivedAt              DateTime?            @db.Timestamptz(3)
   allProducts             Boolean
@@ -1969,6 +1995,7 @@ model Campaign {
   marketingDestinationPath String? @db.VarChar(1000)
   relatedFestivalId       String? @db.Uuid
   relatedSalesCampaignId  String? @db.Uuid
+  salesFestivalId         String? @db.Uuid
   audience                CampaignAudience     @default(ALL_CUSTOMERS)
   message                 String               @db.VarChar(500)
   bannerEnabled           Boolean              @default(false)
@@ -1990,12 +2017,15 @@ model Campaign {
   festivalMarketing       Campaign[] @relation("MarketingFestival")
   relatedSalesCampaign    Campaign? @relation("MarketingSales", fields: [relatedSalesCampaignId], references: [id], onDelete: SetNull)
   salesMarketing          Campaign[] @relation("MarketingSales")
+  salesFestival           Campaign? @relation("FestivalSales", fields: [salesFestivalId], references: [id], onDelete: Restrict)
+  festivalSales           Campaign[] @relation("FestivalSales")
   quotas CampaignQuota[]
 
   @@index([status, startsAt])
   @@index([status, endsAt])
   @@index([relatedFestivalId])
   @@index([relatedSalesCampaignId])
+  @@index([salesFestivalId])
   @@map("campaigns")
 }
 
@@ -2005,6 +2035,7 @@ enum PromotionKind {
   THRESHOLD
   BUNDLE
   FREE_SHIPPING
+  FIXED_PRICE
 }
 
 enum CampaignLandingMode {
