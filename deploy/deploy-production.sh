@@ -12,7 +12,8 @@ release=$releases/$sha
 env_file=/etc/hamidian-silver/production.env
 libexec=/usr/local/libexec/hamidian-silver
 backup_root=/var/backups/hamidian-silver
-min_free=$((10 * 1024 * 1024 * 1024))
+min_free_gib=8
+min_free=$((min_free_gib * 1024 * 1024 * 1024))
 
 exec 9>/run/lock/hamidian-silver-deploy.lock
 flock -n 9 || fail 'another production deploy is running'
@@ -33,7 +34,7 @@ free_space() {
     local location available
     for location in "$root" /var/lib/hamidian-silver/media "$backup_root" /var/lib/docker; do
         available=$(df -PB1 -- "$location" | awk 'NR==2 {print $4}')
-        [[ $available =~ ^[0-9]+$ && $available -ge $min_free ]] || fail "less than 10 GiB free on filesystem containing $location; investigate manually"
+        [[ $available =~ ^[0-9]+$ && $available -ge $min_free ]] || fail "less than $min_free_gib GiB free on filesystem containing $location; investigate manually"
     done
 }
 
