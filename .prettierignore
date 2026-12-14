@@ -10,3 +10,6 @@ apps/api/src/generated/prisma/
 apps/api/prisma/migrations/
 packages/contracts/openapi.json
 packages/contracts/src/schema.ts
+
+# Preserve the approved roadmap verbatim.
+docs/roadmaps/Hamidian_Product_Registration_Management_v2_FA.md

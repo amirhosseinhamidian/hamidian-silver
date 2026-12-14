@@ -11,11 +11,13 @@ export function CampaignReportPeriod({
   from,
   to,
   children,
+  onValidSubmit,
 }: {
   path: string;
   from: string;
   to: string;
   children?: ReactNode;
+  onValidSubmit?: (values: FormData) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +33,9 @@ export function CampaignReportPeriod({
     ) {
       event.preventDefault();
       setError('بازه‌ای از روز آغاز تا پایان انتخاب کنید. بازه می‌تواند حداکثر ۹۲ روز باشد.');
+    } else if (onValidSubmit) {
+      event.preventDefault();
+      onValidSubmit(values);
     }
   }
 

@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { FaInstagram, FaTelegramPlane } from 'react-icons/fa';
 import { FiMail, FiMapPin, FiPhone } from 'react-icons/fi';
+import { giftEntryHref } from '@/lib/catalog/gift-finder';
 
 export type StorefrontFooterContent = Readonly<{
   galleryName?: string | null;
@@ -18,6 +19,7 @@ export type StorefrontFooterContent = Readonly<{
 
 type StorefrontFooterProps = Readonly<{
   content?: StorefrontFooterContent | null;
+  giftFinderEnabled?: boolean;
 }>;
 
 const storefrontLinks = [
@@ -25,7 +27,6 @@ const storefrontLinks = [
   { label: 'برندها', href: '/brands' },
   { label: 'جدیدترین‌ها', href: '/products?sort=newest' },
   { label: 'دانستنی‌ها', href: '/guide' },
-  { label: 'راهنمای انتخاب هدیه', href: '/gift-finder' },
 ] as const;
 
 const informationLinks = [
@@ -48,7 +49,7 @@ function toPersianDigits(value: string): string {
   return value.replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)] ?? digit);
 }
 
-export function StorefrontFooter({ content }: StorefrontFooterProps) {
+export function StorefrontFooter({ content, giftFinderEnabled = true }: StorefrontFooterProps) {
   const galleryName = content?.galleryName?.trim() || 'گالری حمیدیان';
   const about = content?.about?.trim();
   const address = content?.address?.trim();
@@ -102,6 +103,17 @@ export function StorefrontFooter({ content }: StorefrontFooterProps) {
                 </Link>
               </li>
             ))}
+            {giftFinderEnabled && (
+              <li>
+                <Link
+                  prefetch={false}
+                  href={giftEntryHref('footer')}
+                  className="transition-opacity hover:opacity-55"
+                >
+                  راهنمای انتخاب هدیه
+                </Link>
+              </li>
+            )}
           </ul>
         </nav>
 

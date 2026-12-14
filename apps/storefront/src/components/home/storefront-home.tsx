@@ -4,7 +4,14 @@ import { FiCheckCircle, FiCreditCard, FiPackage, FiShield } from 'react-icons/fi
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
 import { HomepageHero } from '@/components/home/homepage-hero';
-import type { PublicHomepage, PublicHomepageFeaturedCategory } from '@/lib/home/public-homepage';
+import { HomepageGiftFinder } from '@/components/home/homepage-gift-finder';
+import { HomepageGiftFinderSection } from '@/components/home/homepage-gift-finder-section';
+import { HomepageGiftIdeas } from '@/components/home/homepage-gift-ideas';
+import type {
+  PublicHomepage,
+  PublicHomepageFeaturedCategory,
+  PublicHomepageGiftFinder,
+} from '@/lib/home/public-homepage';
 
 type StorefrontHomeProps = Readonly<{
   homepage: PublicHomepage;
@@ -14,9 +21,12 @@ function SectionHeading({
   id,
   title,
   href,
-}: Readonly<{ id?: string; title: string; href?: string }>) {
+  compact = false,
+}: Readonly<{ id?: string; title: string; href?: string; compact?: boolean }>) {
   return (
-    <div className="mb-8 flex items-end justify-between gap-4 sm:mb-10">
+    <div
+      className={`flex items-end justify-between gap-4 ${compact ? 'mb-3 sm:mb-5' : 'mb-8 sm:mb-10'}`}
+    >
       <h2 id={id} className="text-lg font-medium sm:text-3xl">
         {title}
       </h2>
@@ -29,6 +39,16 @@ function SectionHeading({
         </Link>
       ) : null}
     </div>
+  );
+}
+
+function GiftIdeas({ presets }: Readonly<{ presets: PublicHomepageGiftFinder['presets'] }>) {
+  if (!presets.length) return null;
+  return (
+    <section aria-labelledby="homepage-gift-ideas-title" className="mt-5 sm:mt-6">
+      <SectionHeading id="homepage-gift-ideas-title" title="ایده‌هایی برای انتخاب هدیه" compact />
+      <HomepageGiftIdeas presets={presets} />
+    </section>
   );
 }
 
@@ -107,6 +127,13 @@ export function StorefrontHome({ homepage }: StorefrontHomeProps) {
       </section>
 
       <CategoryPair categories={firstCategories} />
+
+      {homepage.giftFinderIntro?.enabled && (
+        <HomepageGiftFinderSection>
+          <HomepageGiftFinder intro={homepage.giftFinderIntro} />
+          <GiftIdeas presets={homepage.giftFinderIntro.presets} />
+        </HomepageGiftFinderSection>
+      )}
 
       {homepage.popularProducts.length > 0 ? (
         <section

@@ -24,6 +24,7 @@ import {
   type CatalogSort,
   type PublicCatalogFacets,
 } from '@/lib/catalog/catalog-filter-state';
+import { giftEntryHref } from '@/lib/catalog/gift-finder';
 
 const number = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
 const defaultScope: CatalogFacetScope = {};
@@ -95,6 +96,7 @@ type Props = Readonly<{
   fallbackSources?: Readonly<Record<string, string>>;
   prioritizeFirstImage?: boolean;
   filtersEnabled?: boolean;
+  giftFinderEnabled?: boolean;
 }>;
 
 export function CatalogFacetedListing({
@@ -105,6 +107,7 @@ export function CatalogFacetedListing({
   fallbackSources,
   prioritizeFirstImage = false,
   filtersEnabled = true,
+  giftFinderEnabled = false,
 }: Props) {
   const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -288,6 +291,13 @@ export function CatalogFacetedListing({
                 ) : null
               }
             />
+          )}
+          {giftFinderEnabled && filters.q && listing.total === 0 && !listing.invalidFilters && (
+            <div className="mt-3 text-center">
+              <ButtonLink href={giftEntryHref('empty-search')} prefetch={false} variant="outline">
+                برای پیدا کردن هدیه کمک بگیرید
+              </ButtonLink>
+            </div>
           )}
         </section>
       </div>

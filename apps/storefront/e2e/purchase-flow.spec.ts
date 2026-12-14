@@ -8,6 +8,7 @@ test.beforeEach(async ({ request }) => {
 });
 
 test('OTP → product → cart → checkout → card-to-card receipt', async ({ page, request }) => {
+  let giftFinderVisitId: string;
   const funnelNames = () =>
     page.evaluate(() => {
       const session = JSON.parse(
@@ -46,6 +47,23 @@ test('OTP → product → cart → checkout → card-to-card receipt', async ({ 
         return response.json();
       })
       .toContain('view_item');
+  });
+
+  await test.step('follow a gift recommendation in the same visit', async () => {
+    await page.goto('/gift-finder?gift_source=homepage&preset=mother');
+    await page
+      .getByRole('region', { name: 'بهترین انتخاب‌ها برای شما' })
+      .getByRole('link', { name: 'انگشتر نقره حمیدیان' })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/products\/silver-ring/);
+    giftFinderVisitId = await page.evaluate(() => {
+      const session = JSON.parse(
+        window.sessionStorage.getItem('hamidian-funnel-session-v1') ?? '{}',
+      );
+      return session.id;
+    });
+    expect(giftFinderVisitId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   await test.step('sign in with OTP', async () => {
@@ -93,6 +111,7 @@ test('OTP → product → cart → checkout → card-to-card receipt', async ({ 
       growthDevice: expect.stringMatching(/^(desktop|mobile|tablet)$/),
       attribution: {
         version: 1,
+        giftFinderVisitId,
         touches: [{ source: 'newsletter', medium: 'email', campaign: 'winter-sale' }],
       },
     });

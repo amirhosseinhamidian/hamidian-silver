@@ -544,7 +544,8 @@ export function SupplierProductImportsView({
                           <ButtonLink href={`/products/${draft.product.id}/edit`} size="sm">
                             ویرایش محصول ساخته‌شده
                           </ButtonLink>
-                        ) : draft.status !== 'REJECTED' ? (
+                        ) : canWrite &&
+                          (draft.status === 'PENDING_REVIEW' || draft.status === 'REVIEWED') ? (
                           <ButtonLink
                             href={`/products/new?importDraftId=${encodeURIComponent(draft.id)}`}
                             size="sm"

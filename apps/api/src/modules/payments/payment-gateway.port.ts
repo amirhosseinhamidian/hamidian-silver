@@ -38,4 +38,6 @@ export interface PaymentGateway {
   initiate(input: InitiateGatewayPaymentInput): Promise<InitiateGatewayPaymentResult>;
 
   verify(input: VerifyGatewayPaymentInput): Promise<VerifyGatewayPaymentResult>;
+
+  readVerification?(input: VerifyGatewayPaymentInput): Promise<VerifyGatewayPaymentResult>;
 }

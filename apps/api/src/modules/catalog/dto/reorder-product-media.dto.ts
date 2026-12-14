@@ -1,4 +1,4 @@
-import { ArrayMinSize, ArrayUnique, IsArray, IsUUID } from 'class-validator';
+import { ArrayMinSize, ArrayUnique, IsArray, IsOptional, IsUUID } from 'class-validator';
 
 export class ReorderProductMediaDto {
   @IsArray()
@@ -6,4 +6,10 @@ export class ReorderProductMediaDto {
   @ArrayUnique()
   @IsUUID('4', { each: true })
   mediaIds!: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  expectedMediaIds?: string[];
 }

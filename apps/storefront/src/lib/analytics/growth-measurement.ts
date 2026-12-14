@@ -13,18 +13,30 @@ export function growthDevice(): 'desktop' | 'mobile' | 'tablet' | undefined {
   return /Mobile|iPhone|iPod/i.test(userAgent) ? 'mobile' : 'desktop';
 }
 
-export function sendGrowthMeasurement(event: FunnelEvent): void {
+export function sendGrowthMeasurement(
+  event: FunnelEvent,
+  recentGiftProducts: ReadonlySet<string>,
+): void {
   if ('orderId' in event || typeof window.navigator.sendBeacon !== 'function') return;
   const device = growthDevice();
   if (!device) return;
   try {
     const touch = attributionForOrder()?.touches.at(-1);
+    const products = [
+      ...new Set('items' in event ? event.items.map(({ productId }) => productId) : []),
+    ];
+    if (event.name === 'begin_checkout' && recentGiftProducts.size)
+      products.sort(
+        (a, b) => Number(recentGiftProducts.has(b)) - Number(recentGiftProducts.has(a)),
+      );
     const payload = {
       id: window.crypto.randomUUID(),
       visitId: event.sessionId,
+      occurredAt: event.occurredAt,
       stage: event.name,
       device,
-      productSlugs: [...new Set(event.items.map(({ productId }) => productId))].slice(0, 24),
+      productSlugs: products.slice(0, 24),
+      ...('gift' in event && event.gift ? { gift: event.gift } : {}),
       source: touch?.source,
       medium: touch?.medium,
       campaign: touch?.campaign,

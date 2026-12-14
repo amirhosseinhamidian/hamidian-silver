@@ -60,41 +60,49 @@ describe('supplier imports model', () => {
     ).toEqual(expect.objectContaining({ supported: false }));
   });
 
-  it('parses a review draft without treating supplier retail price as a sale price', () => {
-    expect(
-      parseSupplierImportDrafts([
-        {
-          id: 'draft-1',
-          sourceProductKey: '10611820',
-          sourceUrl: 'https://bsjsilver.com/product/10611820-item',
-          sourceSku: '10611820',
-          title: 'دستبند نقره',
-          description: null,
-          sourceCategory: 'دستبند',
-          supplierRetailPriceToman: 24_638_000,
-          weightGrams: '13.780',
-          attributes: [{ key: 'نوع آبکاری', value: 'رادیوم' }],
-          imageUrls: ['https://bsjsilver.com/images/item.jpg'],
-          status: 'PENDING_REVIEW',
-          lastCrawledAt: '2026-09-27T10:00:00.000Z',
-          updatedAt: '2026-09-27T10:00:00.000Z',
-          supplierSource: {
-            id: 'source-1',
-            name: 'سایت اصلی',
-            hostname: 'bsjsilver.com',
-            supplier: { name: 'بی‌اس‌جی', code: 'BSJ' },
+  it.each([
+    [true, 'category-1'],
+    [false, null],
+  ] as const)(
+    'uses only an active supplier category mapping (%s)',
+    (isActive, catalogCategoryId) => {
+      expect(
+        parseSupplierImportDrafts([
+          {
+            id: 'draft-1',
+            sourceProductKey: '10611820',
+            sourceUrl: 'https://bsjsilver.com/product/10611820-item',
+            sourceSku: '10611820',
+            title: 'دستبند نقره',
+            description: null,
+            sourceCategory: 'دستبند',
+            sourceCategoryRecord: { catalogCategoryId: 'category-1', isActive },
+            supplierRetailPriceToman: 24_638_000,
+            weightGrams: '13.780',
+            attributes: [{ key: 'نوع آبکاری', value: 'رادیوم' }],
+            imageUrls: ['https://bsjsilver.com/images/item.jpg'],
+            status: 'PENDING_REVIEW',
+            lastCrawledAt: '2026-09-27T10:00:00.000Z',
+            updatedAt: '2026-09-27T10:00:00.000Z',
+            supplierSource: {
+              id: 'source-1',
+              name: 'سایت اصلی',
+              hostname: 'bsjsilver.com',
+              supplier: { name: 'بی‌اس‌جی', code: 'BSJ' },
+            },
+            reviewedBy: null,
           },
-          reviewedBy: null,
-        },
-      ])?.[0],
-    ).toEqual(
-      expect.objectContaining({
-        supplierRetailPriceToman: 24_638_000,
-        weightGrams: 13.78,
-        status: 'PENDING_REVIEW',
-      }),
-    );
-  });
+        ])?.[0],
+      ).toEqual(
+        expect.objectContaining({
+          supplierRetailPriceToman: 24_638_000,
+          catalogCategoryId,
+          weightGrams: 13.78,
+          status: 'PENDING_REVIEW',
+        }),
+      );
+    },
+  );
 
   it('rejects malformed draft records', () => {
     expect(parseSupplierImportDrafts([{ id: 'draft-1' }])).toBeNull();

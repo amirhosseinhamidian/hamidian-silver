@@ -27,6 +27,13 @@ export type AdminPaymentAttempt = Readonly<{
   failureCode: string | null;
   failureMessage: string | null;
   verifiedAt: string | null;
+  nextGatewayInquiryAt?: string | null;
+  lastGatewayInquiry?: Readonly<{
+    startedAt: string;
+    completedAt: string | null;
+    outcome: string | null;
+  }> | null;
+  telegramDeliveryCounts?: Readonly<Record<string, number>>;
   initiationRecoveryResolution: string | null;
   initiationRecoveryNote: string | null;
   initiationRecoveryResolvedAt: string | null;
@@ -134,6 +141,8 @@ function paymentAttempt(value: unknown): AdminPaymentAttempt | null {
   const payment = record(source?.payment);
   const order = record(payment?.order);
   const reconciliation = record(source?.reconciliation);
+  const inquiry = record(source?.lastGatewayInquiry);
+  const inquiryStartedAt = date(inquiry?.startedAt);
   const customer = actor(order?.user);
   const recoveryActor = nullableActor(source?.initiationRecoveryResolvedBy);
   const id = text(source?.id);
@@ -198,6 +207,15 @@ function paymentAttempt(value: unknown): AdminPaymentAttempt | null {
     failureCode: nullableText(source.failureCode),
     failureMessage: nullableText(source.failureMessage),
     verifiedAt: nullableDate(source.verifiedAt),
+    nextGatewayInquiryAt: nullableDate(source.nextGatewayInquiryAt),
+    lastGatewayInquiry: inquiryStartedAt
+      ? {
+          startedAt: inquiryStartedAt,
+          completedAt: nullableDate(inquiry?.completedAt),
+          outcome: nullableText(inquiry?.outcome),
+        }
+      : null,
+    telegramDeliveryCounts: countMap(source.telegramDeliveryCounts) ?? {},
     initiationRecoveryResolution: nullableText(source.initiationRecoveryResolution),
     initiationRecoveryNote: nullableText(source.initiationRecoveryNote),
     initiationRecoveryResolvedAt: nullableDate(source.initiationRecoveryResolvedAt),
@@ -259,6 +277,11 @@ export function parsePaymentAttemptPage(value: unknown): AdminPaymentAttemptPage
 export function paymentAttemptNeedsReview(attempt: AdminPaymentAttempt, now = Date.now()): boolean {
   return (
     attempt.status === 'RECONCILIATION_REQUIRED' ||
+    (attempt.status === 'REDIRECTED' &&
+      !attempt.nextGatewayInquiryAt &&
+      Boolean(attempt.lastGatewayInquiry) &&
+      attempt.lastGatewayInquiry?.outcome !== 'CONFIRMED' &&
+      attempt.lastGatewayInquiry?.outcome !== 'UNSUCCESSFUL') ||
     (attempt.status === 'CREATED' && now - new Date(attempt.createdAt).getTime() >= 5 * 60 * 1000)
   );
 }

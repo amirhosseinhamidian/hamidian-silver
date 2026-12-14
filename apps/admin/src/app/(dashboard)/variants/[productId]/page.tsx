@@ -5,26 +5,48 @@ import { ProductVariantManager } from '@/components/products/product-variant-man
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
-import { loadProductForm, loadProductTypedAttributes } from '@/lib/catalog/catalog-data';
+import {
+  loadProductForm,
+  loadProductGiftOptions,
+  loadProductTypedAttributes,
+} from '@/lib/catalog/catalog-data';
+import { productGiftFields } from '@/lib/catalog/product-gift-options';
+import { loadProductInventoryAccess } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
+import { parseProductTemplateChoice } from '@/lib/catalog/product-form-templates';
 
 type ProductVariantsPageProps = Readonly<{
   params: Promise<{ productId: string }>;
+  searchParams: Promise<{ template?: string }>;
 }>;
 
 export const dynamic = 'force-dynamic';
 
-export default async function ProductVariantsPage({ params }: ProductVariantsPageProps) {
+export default async function ProductVariantsPage({
+  params,
+  searchParams,
+}: ProductVariantsPageProps) {
   const { productId } = await params;
-  await requireAdminSession({
+  const template = parseProductTemplateChoice((await searchParams).template);
+  const user = await requireAdminSession({
     permissions: ['catalog.write'],
-    returnTo: `/variants/${productId}`,
+    returnTo: `/variants/${productId}${template ? `?template=${template}` : ''}`,
   });
-  const [data, attributes] = await Promise.all([
+  const [data, attributes, inventory, giftOptions] = await Promise.all([
     loadProductForm(productId),
     loadProductTypedAttributes(productId),
+    loadProductInventoryAccess(user.permissions),
+    loadProductGiftOptions(),
   ]);
   if (!data?.product) notFound();
+  const giftFields = productGiftFields(
+    giftOptions.data,
+    (attributes.data ?? []).map(({ definition }) => definition),
+    data.product.categories.map(({ id }) => id),
+    new Map(
+      data.categories.filter(({ active }) => active).map((category) => [category.id, category]),
+    ),
+  );
 
   return (
     <main className="admin-container py-6 sm:py-8 lg:py-10">
@@ -40,6 +62,9 @@ export default async function ProductVariantsPage({ params }: ProductVariantsPag
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {template ? (
+            <ButtonLink href={`/products/new?template=${template}`}>افزودن محصول بعدی</ButtonLink>
+          ) : null}
           <ButtonLink href="/variants" variant="outline">
             بازگشت به تنوع‌ها
           </ButtonLink>
@@ -50,12 +75,13 @@ export default async function ProductVariantsPage({ params }: ProductVariantsPag
       </header>
 
       <div className="mt-6">
-        <ProductVariantManager product={data.product} sizes={data.sizes} />
+        <ProductVariantManager product={data.product} sizes={data.sizes} inventory={inventory} />
       </div>
       <ProductTypedAttributes
         productId={productId}
         items={attributes.data ?? []}
         failed={attributes.failed}
+        giftFields={giftFields}
       />
     </main>
   );

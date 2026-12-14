@@ -309,7 +309,10 @@ export function parseSupplierImportDrafts(
         item?.sourceAvailability === 'IN_STOCK' || item?.sourceAvailability === 'OUT_OF_STOCK'
           ? item.sourceAvailability
           : 'UNKNOWN',
-      catalogCategoryId: text(sourceCategoryRecord?.catalogCategoryId),
+      catalogCategoryId:
+        sourceCategoryRecord?.isActive === false
+          ? null
+          : text(sourceCategoryRecord?.catalogCategoryId),
       weightGrams: number(item?.weightGrams),
       attributes: attributes as readonly AdminSupplierImportAttribute[],
       imageUrls,

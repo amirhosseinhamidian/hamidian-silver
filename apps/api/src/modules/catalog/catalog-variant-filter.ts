@@ -75,6 +75,29 @@ export function buildCatalogProductStockSql(requirePublishedComponents = false) 
 
 export const catalogProductStockSql = buildCatalogProductStockSql();
 
+export async function readCheckoutVariantStock(
+  prisma: Pick<PrismaService, '$queryRaw'>,
+  productId: string,
+) {
+  const stockVariantIds = Prisma.sql`
+    SELECT id FROM "product_variants" WHERE "productId" = ${productId}::uuid
+    UNION
+    SELECT recipe."componentVariantId" FROM "product_variant_components" recipe
+    JOIN "product_variants" bundle ON bundle.id = recipe."bundleVariantId"
+    WHERE bundle."productId" = ${productId}::uuid
+  `;
+  const rows = await prisma.$queryRaw<{ id: string; quantity: bigint }[]>`
+    WITH ${buildCatalogStockCte(true, stockVariantIds)}
+    SELECT variant.id, ${buildCatalogVariantStockSql(true)} AS quantity
+    FROM "products" product
+    JOIN "product_variants" variant ON variant."productId" = product.id
+    ${catalogVariantStockJoins}
+    WHERE product.id = ${productId}::uuid AND product.status = 'ACTIVE' AND product."deletedAt" IS NULL
+      ${catalogActiveVariantCriteria}
+  `;
+  return new Map(rows.map(({ id, quantity }) => [id, Number(quantity)]));
+}
+
 export async function readMatchingCatalogVariants(
   prisma: Pick<PrismaService, '$queryRaw'>,
   { sizeId, minLengthMm, maxLengthMm }: CatalogVariantFilter,

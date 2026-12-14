@@ -130,6 +130,18 @@ const guideArticle = {
 } satisfies PublicGuideArticle;
 
 describe('storefront structured data', () => {
+  it.each([null, 'https://other.example/products/ring', '/categories/rings'])(
+    'uses the current product URL when the configured Canonical is %s',
+    (seoCanonicalPath) => {
+      expect(
+        buildProductStructuredData({ ...product, seoCanonicalPath }, settings, origin),
+      ).toMatchObject({
+        '@id': 'https://silver.example/products/silver-ring#product',
+        url: 'https://silver.example/products/silver-ring',
+        offers: { url: 'https://silver.example/products/silver-ring' },
+      });
+    },
+  );
   it('builds Article and FAQPage markup from safe structured guide content', () => {
     expect(buildGuideArticleStructuredData(guideArticle, settings, origin)).toMatchObject({
       '@type': 'Article',

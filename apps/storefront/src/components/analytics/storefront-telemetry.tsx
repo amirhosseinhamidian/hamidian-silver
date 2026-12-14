@@ -6,7 +6,8 @@ import { GoogleAnalytics } from './analytics-consent';
 import { AttributionLanding } from './attribution-landing';
 
 export function StorefrontTelemetry({ measurementId }: { measurementId: string | null }) {
-  if (usePathname() === '/campaign-preview') return null;
+  const pathname = usePathname();
+  if (pathname === '/campaign-preview' || pathname === '/product-preview') return null;
   return (
     <>
       <Suspense fallback={null}>

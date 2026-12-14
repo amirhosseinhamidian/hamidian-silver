@@ -2,6 +2,7 @@ import 'server-only';
 
 import { cookies } from 'next/headers';
 
+import type { AdminPermission } from '@/lib/auth/access-control';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { requestAdminCatalog, readJsonResponse } from '@/lib/catalog/catalog-api';
 import {
@@ -19,6 +20,27 @@ export type InventoryManagementData = Readonly<{
   itemsFailed: boolean;
 }>;
 
+export async function loadInventoryWarehouses(
+  token?: string,
+): Promise<readonly AdminWarehouse[] | null> {
+  const sessionToken = token ?? (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  if (!sessionToken) throw new Error('Authenticated admin session is required.');
+  try {
+    const response = await requestAdminCatalog('/api/v1/inventory/warehouses', sessionToken);
+    return response.ok ? parseWarehouses(await readJsonResponse(response)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadProductInventoryAccess(permissions: readonly AdminPermission[]) {
+  if (!permissions.includes('inventory.read')) return undefined;
+  return {
+    warehouses: await loadInventoryWarehouses(),
+    canWrite: permissions.includes('inventory.write'),
+  };
+}
+
 export async function loadInventoryManagement(
   requestedWarehouseId?: string,
 ): Promise<InventoryManagementData> {
@@ -26,17 +48,7 @@ export async function loadInventoryManagement(
   if (!token) throw new Error('Authenticated admin session is required.');
 
   try {
-    const response = await requestAdminCatalog('/api/v1/inventory/warehouses', token);
-    if (!response.ok) {
-      return {
-        warehouses: [],
-        items: [],
-        selectedWarehouseId: null,
-        warehousesFailed: true,
-        itemsFailed: false,
-      };
-    }
-    const warehouses = parseWarehouses(await readJsonResponse(response));
+    const warehouses = await loadInventoryWarehouses(token);
     if (!warehouses) {
       return {
         warehouses: [],

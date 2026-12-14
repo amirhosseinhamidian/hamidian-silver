@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PublicGuideArticleSummary } from '@/lib/guide/public-guide';
 import type { PublicSeoSitemap } from '@/lib/seo/public-sitemap-source';
 import { buildStorefrontSitemap } from '@/lib/seo/sitemap';
+
+vi.mock('@/lib/catalog/public-gift-finder-settings', () => ({
+  getManagedGiftFinder: vi.fn(),
+}));
 
 const origin = new URL('https://silver.example');
 
@@ -90,6 +94,16 @@ function sitemapSources(): PublicSeoSitemap {
 }
 
 describe('buildStorefrontSitemap', () => {
+  it('includes only the clean gift finder URL when the tool is enabled', () => {
+    for (const giftFinderEnabled of [true, false]) {
+      const sitemap = buildStorefrontSitemap({ ...sitemapSources(), giftFinderEnabled }, origin);
+      const giftUrls = sitemap.filter(({ url }) => url.includes('/gift-finder'));
+      expect(giftUrls).toEqual(
+        giftFinderEnabled ? [{ url: 'https://silver.example/gift-finder' }] : [],
+      );
+    }
+  });
+
   it('includes indexable knowledge articles, their canonical and preferred image', () => {
     const guideArticles = [
       {

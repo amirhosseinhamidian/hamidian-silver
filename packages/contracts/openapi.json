@@ -2016,6 +2016,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "checkoutStockOnly",
+            "required": false,
+            "in": "query",
+            "description": "Include live availability from the checkout warehouse for each variant.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2028,6 +2037,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": ""
           },
           "404": {
             "description": ""
@@ -3153,6 +3165,37 @@
         ]
       }
     },
+    "/api/v1/catalog/variant-sku-suggestions": {
+      "post": {
+        "operationId": "CatalogController_suggestVariantSkus_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSkuSuggestionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSkuSuggestionsResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/products": {
       "post": {
         "operationId": "CatalogController_createProduct_v1",
@@ -3255,6 +3298,108 @@
         ]
       }
     },
+    "/api/v1/catalog/products/identity-check": {
+      "post": {
+        "operationId": "CatalogController_checkProductIdentity_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductIdentityCheckDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductIdentityCheckResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/publication-quality": {
+      "post": {
+        "operationId": "CatalogController_previewPublication_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewProductPublicationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPublicationQualityDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/duplicates": {
+      "post": {
+        "operationId": "CatalogController_duplicateProduct_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateProductDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/products/{productId}/media": {
       "post": {
         "operationId": "CatalogController_uploadProductMedia_v1",
@@ -3294,6 +3439,129 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/media/{mediaId}": {
+      "post": {
+        "operationId": "CatalogController_replaceProductMedia_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "altText": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
+      "patch": {
+        "operationId": "CatalogController_updateProductMedia_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductMediaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
+      "delete": {
+        "operationId": "CatalogController_removeProductMedia_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mediaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": ""
           }
         },
@@ -3434,6 +3702,36 @@
         ]
       }
     },
+    "/api/v1/catalog/products/{productId}/publication-quality": {
+      "get": {
+        "operationId": "CatalogController_getPublicationQuality_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPublicationQualityDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/products/{productId}/variants": {
       "post": {
         "operationId": "CatalogController_createProductVariant_v1",
@@ -3467,6 +3765,56 @@
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
+      "patch": {
+        "operationId": "CatalogController_bulkUpdateProductVariants_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUpdateProductVariantsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkUpdateProductVariantsResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid variant values or repeated row."
+          },
+          "403": {
+            "description": "Catalog write permission required."
+          },
+          "404": {
+            "description": "Product or one of its variants was not found."
+          },
+          "409": {
+            "description": "A variant changed after the form was loaded."
           }
         },
         "tags": [
@@ -3581,76 +3929,6 @@
         ]
       }
     },
-    "/api/v1/catalog/products/{productId}/media/{mediaId}": {
-      "patch": {
-        "operationId": "CatalogController_updateProductMedia_v1",
-        "parameters": [
-          {
-            "name": "productId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "mediaId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateProductMediaDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Catalog"
-        ]
-      },
-      "delete": {
-        "operationId": "CatalogController_removeProductMedia_v1",
-        "parameters": [
-          {
-            "name": "productId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "mediaId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Catalog"
-        ]
-      }
-    },
     "/api/v1/catalog/attribute-definitions": {
       "get": {
         "operationId": "CatalogAttributesController_listDefinitions_v1",
@@ -3694,6 +3972,40 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CatalogAttributeDefinitionDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CatalogAttributes"
+        ]
+      }
+    },
+    "/api/v1/catalog/gift-attribute-assignments": {
+      "post": {
+        "operationId": "CatalogAttributesController_assignGiftOption_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GiftAttributeAssignmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GiftAttributeAssignmentResultDto"
+                  }
                 }
               }
             }
@@ -3754,6 +4066,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "includeOutOfScope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -3890,6 +4210,504 @@
         },
         "tags": [
           "CatalogMerchandising"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-templates": {
+      "get": {
+        "operationId": "ProductFormTemplatesController_list_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormTemplatePageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormTemplates"
+        ]
+      },
+      "post": {
+        "operationId": "ProductFormTemplatesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProductFormTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormTemplateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormTemplates"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-templates/{id}": {
+      "patch": {
+        "operationId": "ProductFormTemplatesController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductFormTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormTemplateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormTemplates"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-drafts": {
+      "get": {
+        "operationId": "ProductFormDraftsController_list_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-drafts/{draftId}": {
+      "get": {
+        "operationId": "ProductFormDraftsController_get_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      },
+      "put": {
+        "operationId": "ProductFormDraftsController_save_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProductFormDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductFormDraftsController_remove_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-drafts/{draftId}/images/{uploadId}": {
+      "get": {
+        "operationId": "ProductFormDraftsController_image_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/avif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductFormDrafts"
+        ]
+      }
+    },
+    "/api/v1/catalog/product-form-drafts/{draftId}/storefront-preview": {
+      "get": {
+        "operationId": "ProductStorefrontPreviewController_formVersion_v1",
+        "parameters": [
+          {
+            "name": "draftId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFormDraftSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductStorefrontPreview"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/storefront-preview": {
+      "get": {
+        "operationId": "ProductStorefrontPreviewController_product_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCatalogProductDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductStorefrontPreview"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/complements": {
+      "get": {
+        "operationId": "ProductComplementsController_product_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductComplementTargetDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
+        ]
+      }
+    },
+    "/api/v1/catalog/complement-rules": {
+      "get": {
+        "operationId": "ProductComplementsController_listRules_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductComplementRuleDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
+        ]
+      }
+    },
+    "/api/v1/catalog/complement-rules/{ruleId}": {
+      "put": {
+        "operationId": "ProductComplementsController_saveRule_v1",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductComplementRuleInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductComplementRuleDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
+        ]
+      }
+    },
+    "/api/v1/catalog/public/complements": {
+      "post": {
+        "operationId": "ProductComplementsController_recommend_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicComplementsQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicComplementDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductComplements"
         ]
       }
     },
@@ -7678,6 +8496,120 @@
         ]
       }
     },
+    "/api/v1/growth-attribution/gift-finder": {
+      "get": {
+        "operationId": "GrowthAttributionController_readGiftPerformance_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "First included calendar day in Asia/Tehran.",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Last included calendar day in Asia/Tehran.",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "entrySource",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "direct",
+                "homepage",
+                "desktop-menu",
+                "mobile-menu",
+                "catalog",
+                "empty-search",
+                "footer",
+                "article",
+                "quick-route"
+              ]
+            }
+          },
+          {
+            "name": "device",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "desktop",
+                "mobile",
+                "tablet"
+              ]
+            }
+          },
+          {
+            "name": "dimension",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "entrySource",
+                "preset",
+                "recipient",
+                "occasion",
+                "budgetBand",
+                "category",
+                "style"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftPerformanceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reporting period or filters."
+          }
+        },
+        "tags": [
+          "GrowthAttribution"
+        ]
+      }
+    },
     "/api/v1/growth-attribution/measurement": {
       "post": {
         "operationId": "GrowthAttributionController_measure_v1",
@@ -7944,6 +8876,15 @@
           {
             "name": "warehouseId",
             "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
             "in": "query",
             "schema": {
               "format": "uuid",
@@ -11278,6 +12219,15 @@
         "operationId": "PaymentReconciliationController_list_v1",
         "parameters": [
           {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -11290,6 +12240,46 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PaymentReconciliation"
+        ]
+      }
+    },
+    "/api/v1/payments/reconciliations/{reconciliationId}/recover-order": {
+      "patch": {
+        "operationId": "PaymentReconciliationController_recoverOrder_v1",
+        "parameters": [
+          {
+            "name": "reconciliationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverReconciledOrderDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -12880,6 +13870,117 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicSiteSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteSettings"
+        ]
+      }
+    },
+    "/api/v1/site-settings/public/gift-finder": {
+      "get": {
+        "operationId": "SiteSettingsController_getPublicGiftFinderSettings_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGiftFinderSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteSettings"
+        ]
+      }
+    },
+    "/api/v1/site-settings/public/gift-finder/recommendations": {
+      "post": {
+        "operationId": "SiteSettingsController_recommendGifts_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GiftFinderRecommendationsQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftFinderRecommendationsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SiteSettings"
+        ]
+      }
+    },
+    "/api/v1/site-settings/gift-finder": {
+      "get": {
+        "operationId": "SiteSettingsController_getGiftFinderSettings_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGiftFinderSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SiteSettings"
+        ]
+      },
+      "put": {
+        "operationId": "SiteSettingsController_updateGiftFinderSettings_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGiftFinderSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGiftFinderSettingsDto"
                 }
               }
             }
@@ -14921,6 +16022,198 @@
         },
         "tags": [
           "SupplierImports"
+        ]
+      }
+    },
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}": {
+      "post": {
+        "operationId": "ProductImageUploadsController_uploadLocal_v1",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImageUploadResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductImageUploadsController_cancel_v1",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelProductImageUploadResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
+        ]
+      }
+    },
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}/supplier": {
+      "post": {
+        "operationId": "ProductImageUploadsController_uploadSupplier_v1",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "uploadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierProductImageUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductImageUploadResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
+        ]
+      }
+    },
+    "/api/v1/catalog/products/{productId}/media-uploads": {
+      "post": {
+        "operationId": "ProductImageUploadsController_attach_v1",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachProductImageUploadsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProductGalleryImageResultDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ProductImageUploads"
         ]
       }
     },
@@ -20374,6 +21667,10 @@
               }
             ]
           },
+          "checkoutAvailableQuantity": {
+            "type": "number",
+            "minimum": 0
+          },
           "inventoryMode": {
             "enum": [
               "OWN",
@@ -20525,6 +21822,15 @@
           },
           "value": {
             "$ref": "#/components/schemas/CatalogAttributeValueDto"
+          },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "replacesTextKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "code": {
             "type": "string"
@@ -21227,10 +22533,85 @@
           }
         }
       },
-      "ProductVariantComponentInputDto": {
+      "CatalogSkuSuggestionsDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "count"
+        ]
+      },
+      "CatalogSkuSuggestionsResultDto": {
+        "type": "object",
+        "properties": {
+          "skus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "skus"
+        ]
+      },
+      "CreateProductMediaDto": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "staged": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "altText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "mediaId"
+        ]
+      },
+      "ProductInitialInventoryDto": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreateProductFormComponentDto": {
         "type": "object",
         "properties": {
           "componentSku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "componentDraftRowId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
@@ -21241,17 +22622,28 @@
           }
         },
         "required": [
-          "componentSku",
           "quantity"
         ]
       },
-      "CreateProductVariantDto": {
+      "CreateProductFormVariantDto": {
         "type": "object",
         "properties": {
+          "initialInventory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductInitialInventoryDto"
+              }
+            ]
+          },
           "sku": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "skuSuggestion": {
+            "type": "string"
           },
           "name": {
             "type": "string",
@@ -21289,42 +22681,19 @@
             ],
             "type": "string"
           },
+          "draftRowId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
           "components": {
-            "uniqueItems": true,
             "maxItems": 20,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProductVariantComponentInputDto"
+              "$ref": "#/components/schemas/CreateProductFormComponentDto"
             }
           }
-        },
-        "required": [
-          "sku"
-        ]
-      },
-      "CreateProductMediaDto": {
-        "type": "object",
-        "properties": {
-          "mediaId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "sortOrder": {
-            "type": "number",
-            "minimum": 0
-          },
-          "isPrimary": {
-            "type": "boolean"
-          },
-          "altText": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          }
-        },
-        "required": [
-          "mediaId"
-        ]
+        }
       },
       "ProductAttributeInputDto": {
         "type": "object",
@@ -21350,9 +22719,68 @@
           "sortOrder"
         ]
       },
+      "ProductTypedAttributeInputDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "definitionVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "value": {
+            "$ref": "#/components/schemas/CatalogAttributeValueDto"
+          },
+          "legacyValue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "clear": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "definitionVersion",
+          "expectedRevision"
+        ]
+      },
       "CreateProductDto": {
         "type": "object",
         "properties": {
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "برای ثبت موجودی اولیه الزامی است."
+          },
+          "media": {
+            "uniqueItems": true,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateProductMediaDto"
+            }
+          },
+          "mediaSessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "formDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "formDraftVersion": {
+            "type": "number",
+            "minimum": 1
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -21365,6 +22793,24 @@
           "supplierImportDraftId": {
             "type": "string",
             "format": "uuid"
+          },
+          "relatedProductIds": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "complementProductIds": {
+            "uniqueItems": true,
+            "maxItems": 24,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           "name": {
             "type": "string",
@@ -21477,14 +22923,7 @@
             "minItems": 1,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CreateProductVariantDto"
-            }
-          },
-          "media": {
-            "uniqueItems": true,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CreateProductMediaDto"
+              "$ref": "#/components/schemas/CreateProductFormVariantDto"
             }
           },
           "attributes": {
@@ -21493,6 +22932,14 @@
             "items": {
               "$ref": "#/components/schemas/ProductAttributeInputDto"
             }
+          },
+          "typedAttributes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
+            }
           }
         },
         "required": [
@@ -21500,6 +22947,561 @@
           "name",
           "slug",
           "sizeMode",
+          "variants"
+        ]
+      },
+      "ProductIdentityCheckDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierImportDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 220
+          },
+          "skus": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "SimilarProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "exact": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "score",
+          "name",
+          "slug",
+          "exact"
+        ]
+      },
+      "ProductIdentityCheckResultDto": {
+        "type": "object",
+        "properties": {
+          "similarProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarProductDto"
+            }
+          },
+          "conflictingSkus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slugConflict": {
+            "type": "boolean"
+          },
+          "supplierConflict": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "similarProducts",
+          "conflictingSkus",
+          "slugConflict",
+          "supplierConflict"
+        ]
+      },
+      "PublicationComponentDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "variantId",
+          "quantity"
+        ]
+      },
+      "PublicationVariantDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "sku": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "inventoryMode": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "COMPONENTS"
+            ]
+          },
+          "sizeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "weightGrams": {
+            "type": "number"
+          },
+          "lengthMm": {
+            "type": "number"
+          },
+          "salePriceToman": {
+            "type": "number"
+          },
+          "compareAtPriceToman": {
+            "type": "number"
+          },
+          "stockWarehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stockQuantity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "components": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationComponentDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "active",
+          "inventoryMode",
+          "components"
+        ]
+      },
+      "PreviewProductPublicationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 220
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 220
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JEWELRY",
+              "ACCESSORY",
+              "OTHER",
+              "WATCH"
+            ]
+          },
+          "sizeMode": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "FREE_SIZE",
+              "SIZED"
+            ]
+          },
+          "purchaseMode": {
+            "type": "string",
+            "enum": [
+              "SIMPLE",
+              "COMPOSITE"
+            ]
+          },
+          "categoryIds": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "primaryCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierImportDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "salePriceToman": {
+            "type": "number"
+          },
+          "compareAtPriceToman": {
+            "type": "number"
+          },
+          "primaryImageCount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 12
+          },
+          "variants": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationVariantDto"
+            }
+          },
+          "typedAttributes": {
+            "maxItems": 128,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "sizeMode",
+          "purchaseMode",
+          "categoryIds",
+          "primaryImageCount",
+          "variants",
+          "typedAttributes"
+        ]
+      },
+      "PublicationIssueDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string"
+          },
+          "attributeCode": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "target",
+          "message"
+        ]
+      },
+      "ProductPublicationQualityDto": {
+        "type": "object",
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationIssueDto"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationIssueDto"
+            }
+          },
+          "completed": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "blockers",
+          "warnings",
+          "completed",
+          "total",
+          "percent"
+        ]
+      },
+      "DuplicateProductVariantDto": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "skuSuggestion": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "sizeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "weightGrams": {
+            "type": "number",
+            "minimum": 0
+          },
+          "lengthMm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "salePriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "inventoryMode": {
+            "enum": [
+              "OWN",
+              "COMPONENTS"
+            ],
+            "type": "string"
+          },
+          "draftRowId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "components": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateProductFormComponentDto"
+            }
+          }
+        }
+      },
+      "DuplicateProductDto": {
+        "type": "object",
+        "properties": {
+          "formDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "formDraftVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "kind": {
+            "enum": [
+              "JEWELRY",
+              "ACCESSORY",
+              "OTHER",
+              "WATCH"
+            ],
+            "type": "string"
+          },
+          "relatedProductIds": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "complementProductIds": {
+            "uniqueItems": true,
+            "maxItems": 24,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 220
+          },
+          "shortDescription": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "seoTitle": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "seoDescription": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "purchaseMode": {
+            "enum": [
+              "SIMPLE",
+              "COMPOSITE"
+            ],
+            "type": "string"
+          },
+          "sizeMode": {
+            "enum": [
+              "NONE",
+              "FREE_SIZE",
+              "SIZED"
+            ],
+            "type": "string"
+          },
+          "defaultPlatingType": {
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "platingTypes": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "GOLD",
+                "ROSE_GOLD",
+                "RHODIUM"
+              ]
+            }
+          },
+          "brandId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "salePriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "categoryIds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "primaryCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attributes": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductAttributeInputDto"
+            }
+          },
+          "typedAttributes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variants": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateProductVariantDto"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "slug",
+          "sizeMode",
+          "idempotencyKey",
           "variants"
         ]
       },
@@ -21518,6 +23520,163 @@
         },
         "required": [
           "relatedProductIds"
+        ]
+      },
+      "ProductVariantComponentInputDto": {
+        "type": "object",
+        "properties": {
+          "componentSku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "componentSku",
+          "quantity"
+        ]
+      },
+      "CreateProductVariantDto": {
+        "type": "object",
+        "properties": {
+          "initialInventory": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductInitialInventoryDto"
+              }
+            ]
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "skuSuggestion": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "sizeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "weightGrams": {
+            "type": "number",
+            "minimum": 0
+          },
+          "lengthMm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "salePriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "minimum": 0
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "inventoryMode": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "COMPONENTS"
+            ]
+          },
+          "components": {
+            "uniqueItems": true,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariantComponentInputDto"
+            }
+          }
+        }
+      },
+      "BulkProductVariantRowDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lengthMm": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "salePriceToman": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "compareAtPriceToman": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "weightGrams": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9999999.999
+          }
+        },
+        "required": [
+          "variantId",
+          "expectedUpdatedAt"
+        ]
+      },
+      "BulkUpdateProductVariantsDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkProductVariantRowDto"
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ]
+      },
+      "BulkUpdateProductVariantsResultDto": {
+        "type": "object",
+        "properties": {
+          "updatedVariantIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "updatedVariantIds"
         ]
       },
       "UpdateProductVariantDto": {
@@ -21580,9 +23739,61 @@
           }
         }
       },
+      "CatalogSingleVariantPriceReviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedUpdatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "expectedUpdatedAt"
+        ]
+      },
+      "CatalogProductPriceReviewDto": {
+        "type": "object",
+        "properties": {
+          "expectedSalePriceToman": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "expectedCompareAtPriceToman": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "singleVariant": {
+            "$ref": "#/components/schemas/CatalogSingleVariantPriceReviewDto"
+          },
+          "synchronizeSale": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedSalePriceToman",
+          "expectedCompareAtPriceToman"
+        ]
+      },
       "UpdateProductDto": {
         "type": "object",
         "properties": {
+          "complementProductIds": {
+            "uniqueItems": true,
+            "maxItems": 24,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -21682,6 +23893,9 @@
             "nullable": true,
             "minimum": 0
           },
+          "priceReview": {
+            "$ref": "#/components/schemas/CatalogProductPriceReviewDto"
+          },
           "categoryIds": {
             "uniqueItems": true,
             "type": "array",
@@ -21700,6 +23914,24 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProductAttributeInputDto"
+            }
+          },
+          "typedAttributes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTypedAttributeInputDto"
+            }
+          },
+          "acknowledgedOutOfScopeAttributeCodes": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
             }
           }
         }
@@ -21731,6 +23963,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "expectedMediaIds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -21740,6 +23980,11 @@
       "UpdateProductMediaDto": {
         "type": "object",
         "properties": {
+          "expectedAltText": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
           "altText": {
             "type": "string",
             "nullable": true,
@@ -21808,6 +24053,22 @@
           "isRequired": {
             "type": "boolean"
           },
+          "showInProductForm": {
+            "type": "boolean"
+          },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "legacyTextKeys": {
+            "uniqueItems": true,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
+          },
           "options": {
             "maxItems": 64,
             "type": "array",
@@ -21875,6 +24136,90 @@
           "excludedCategoryIds"
         ]
       },
+      "GiftAttributeAssignmentItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "productId"
+        ]
+      },
+      "GiftAttributeAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "gift-recipient",
+              "gift-occasion",
+              "gift-style"
+            ],
+            "type": "string"
+          },
+          "definitionVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "optionCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "products": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftAttributeAssignmentItemDto"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "definitionVersion",
+          "optionCode",
+          "preview",
+          "products"
+        ]
+      },
+      "GiftAttributeAssignmentResultDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "saved",
+              "unchanged",
+              "existing_value",
+              "not_applicable",
+              "not_found",
+              "stale"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "status"
+        ]
+      },
       "CreateCatalogAttributeDto": {
         "type": "object",
         "properties": {
@@ -21910,6 +24255,22 @@
           },
           "isRequired": {
             "type": "boolean"
+          },
+          "showInProductForm": {
+            "type": "boolean"
+          },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "legacyTextKeys": {
+            "uniqueItems": true,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
           },
           "options": {
             "maxItems": 64,
@@ -22011,6 +24372,22 @@
           },
           "isRequired": {
             "type": "boolean"
+          },
+          "showInProductForm": {
+            "type": "boolean"
+          },
+          "showOnProductPage": {
+            "type": "boolean"
+          },
+          "legacyTextKeys": {
+            "uniqueItems": true,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
           },
           "options": {
             "maxItems": 64,
@@ -22217,6 +24594,593 @@
           "pinned",
           "weight",
           "expectedRevision"
+        ]
+      },
+      "ProductFormTemplateAttributeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "definitionVersion": {
+            "type": "number",
+            "minimum": 1
+          },
+          "defaultValue": {
+            "$ref": "#/components/schemas/CatalogAttributeValueDto"
+          }
+        },
+        "required": [
+          "code",
+          "definitionVersion"
+        ]
+      },
+      "ProductFormTemplateDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "sizeGroupId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "defaultPlatingType": {
+            "nullable": true,
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "attributes": {
+            "uniqueItems": true,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateAttributeDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "isActive",
+          "isDefault",
+          "attributes"
+        ]
+      },
+      "ProductFormTemplatePageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "SaveProductFormTemplateDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "sizeGroupId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "defaultPlatingType": {
+            "nullable": true,
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "attributes": {
+            "uniqueItems": true,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateAttributeDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "isActive",
+          "isDefault",
+          "attributes"
+        ]
+      },
+      "UpdateProductFormTemplateDto": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "sizeGroupId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "defaultPlatingType": {
+            "nullable": true,
+            "enum": [
+              "GOLD",
+              "ROSE_GOLD",
+              "RHODIUM"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "attributes": {
+            "uniqueItems": true,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormTemplateAttributeDto"
+            }
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "title",
+          "isActive",
+          "isDefault",
+          "attributes",
+          "expectedRevision"
+        ]
+      },
+      "ProductFormDraftSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "version",
+          "updatedAt",
+          "expiresAt"
+        ]
+      },
+      "ProductFormDraftPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormDraftSummaryDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ]
+      },
+      "ProductFormDraftImageDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "local",
+              "supplier"
+            ],
+            "type": "string"
+          },
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "altText": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "sourceIndex": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 11
+          },
+          "sourceImageUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ]
+      },
+      "ProductFormDraftDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormDraftImageDto"
+            }
+          },
+          "supplierDraftId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "duplicateFromId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "seoImage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminCatalogMediaDto"
+              }
+            ]
+          },
+          "schemaVersion": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "payload",
+          "images",
+          "supplierDraftId",
+          "duplicateFromId",
+          "productId",
+          "schemaVersion",
+          "title",
+          "version",
+          "updatedAt",
+          "expiresAt"
+        ]
+      },
+      "SaveProductFormDraftDto": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "enum": [
+              1
+            ],
+            "type": "number"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "supplierDraftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "duplicateFromId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2000000000
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFormDraftImageDto"
+            }
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "payload",
+          "expectedVersion",
+          "images"
+        ]
+      },
+      "ProductComplementTargetDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "name",
+          "slug"
+        ]
+      },
+      "ProductComplementRuleDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          },
+          "sourceAbsentAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceOpeningAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetWidthAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "requireKnownFit": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priority": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "isActive",
+          "requireKnownFit",
+          "id",
+          "sourceCategoryId",
+          "targetCategoryId",
+          "priority"
+        ]
+      },
+      "ProductComplementRuleInputDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          },
+          "sourceAbsentAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceOpeningAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetWidthAttributeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "requireKnownFit": {
+            "type": "boolean"
+          },
+          "sourceCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetCategoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priority": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "isActive",
+          "requireKnownFit",
+          "sourceCategoryId",
+          "targetCategoryId",
+          "priority"
+        ]
+      },
+      "PublicComplementsQueryDto": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1,
+              "pattern": "^[^\\0]+$"
+            }
+          },
+          "excluded": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1,
+              "pattern": "^[^\\0]+$"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ]
+      },
+      "PublicComplementDto": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/PublicCatalogProductSummaryDto"
+          },
+          "sourceSlug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "product",
+          "sourceSlug"
         ]
       },
       "PublicPromotionDto": {
@@ -28197,6 +31161,254 @@
           "medium"
         ]
       },
+      "GiftPerformanceCountsDto": {
+        "type": "object",
+        "properties": {
+          "views": {
+            "type": "number"
+          },
+          "entryClicks": {
+            "type": "number"
+          },
+          "entries": {
+            "type": "number"
+          },
+          "visits": {
+            "type": "number"
+          },
+          "startedVisits": {
+            "type": "number"
+          },
+          "resultVisits": {
+            "type": "number"
+          },
+          "emptyVisits": {
+            "type": "number"
+          },
+          "editedVisits": {
+            "type": "number"
+          },
+          "productClicks": {
+            "type": "number"
+          },
+          "productVisits": {
+            "type": "number"
+          },
+          "productViewVisits": {
+            "type": "number"
+          },
+          "cartVisits": {
+            "type": "number"
+          },
+          "checkoutVisits": {
+            "type": "number"
+          },
+          "confirmedOrders": {
+            "type": "number"
+          },
+          "cancelledOrders": {
+            "type": "number"
+          },
+          "receivedReturns": {
+            "type": "number"
+          },
+          "collectedToman": {
+            "type": "number"
+          },
+          "refundedToman": {
+            "type": "number"
+          },
+          "netToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "views",
+          "entryClicks",
+          "entries",
+          "visits",
+          "startedVisits",
+          "resultVisits",
+          "emptyVisits",
+          "editedVisits",
+          "productClicks",
+          "productVisits",
+          "productViewVisits",
+          "cartVisits",
+          "checkoutVisits",
+          "confirmedOrders",
+          "cancelledOrders",
+          "receivedReturns",
+          "collectedToman",
+          "refundedToman",
+          "netToman"
+        ]
+      },
+      "GiftPerformanceStepDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "number"
+          },
+          "viewed": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "step",
+          "viewed",
+          "completed"
+        ]
+      },
+      "GiftPerformanceBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "visits": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "visits"
+        ]
+      },
+      "GiftPerformanceDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/GrowthRevenuePeriodDto"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/GiftPerformanceCountsDto"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPerformanceStepDto"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPerformanceBreakdownDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "period",
+          "counts",
+          "steps",
+          "items",
+          "page",
+          "limit",
+          "total"
+        ]
+      },
+      "GiftMeasurementDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "enum": [
+              1
+            ],
+            "type": "number"
+          },
+          "list": {
+            "type": "string",
+            "enum": [
+              "gift_finder"
+            ]
+          },
+          "entrySource": {
+            "enum": [
+              "direct",
+              "homepage",
+              "desktop-menu",
+              "mobile-menu",
+              "catalog",
+              "empty-search",
+              "footer",
+              "article",
+              "quick-route"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "number"
+          },
+          "budgetBand": {
+            "enum": [
+              "open",
+              "under-3m",
+              "3m-to-5m",
+              "5m-to-10m",
+              "over-10m"
+            ],
+            "type": "string"
+          },
+          "selectedProductId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "preset": {
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "empty": {
+            "type": "boolean"
+          },
+          "recipient": {
+            "type": "string",
+            "maxLength": 74,
+            "pattern": "^(?:recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "categoryIds": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "styles": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        },
+        "required": [
+          "version",
+          "entrySource"
+        ]
+      },
       "GrowthMeasurementDto": {
         "type": "object",
         "properties": {
@@ -28208,13 +31420,27 @@
             "type": "string",
             "format": "uuid"
           },
+          "occurredAt": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "format": "date-time"
+          },
           "stage": {
             "enum": [
               "view_item_list",
               "select_item",
               "view_item",
               "add_to_cart",
-              "begin_checkout"
+              "begin_checkout",
+              "gift_entry_view",
+              "gift_entry_click",
+              "gift_entry",
+              "gift_start",
+              "gift_step_view",
+              "gift_step_done",
+              "gift_results",
+              "gift_edit"
             ],
             "type": "string"
           },
@@ -28227,7 +31453,6 @@
             "type": "string"
           },
           "productSlugs": {
-            "minItems": 1,
             "maxItems": 24,
             "type": "array",
             "items": {
@@ -28235,6 +31460,9 @@
               "maxLength": 180,
               "minLength": 1
             }
+          },
+          "gift": {
+            "$ref": "#/components/schemas/GiftMeasurementDto"
           },
           "source": {
             "type": "string",
@@ -28311,6 +31539,31 @@
           }
         }
       },
+      "ExpectedInventoryDto": {
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "onHand": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "reserved": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "updatedAt",
+          "onHand",
+          "reserved"
+        ]
+      },
       "AdjustStockDto": {
         "type": "object",
         "properties": {
@@ -28331,6 +31584,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/ExpectedInventoryDto"
           }
         },
         "required": [
@@ -29331,6 +32591,11 @@
             "items": {
               "$ref": "#/components/schemas/AttributionTouchDto"
             }
+          },
+          "giftFinderVisitId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Consented gift-finder visit, when available."
           }
         },
         "required": [
@@ -31172,6 +34437,41 @@
         },
         "required": [
           "resolution"
+        ]
+      },
+      "RecoverReconciledOrderDto": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "expectedAttemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedOrderNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "expectedAmountToman": {
+            "type": "number",
+            "minimum": 1
+          },
+          "noExternalRefundConfirmed": {
+            "type": "boolean"
+          },
+          "resolutionNote": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "dryRun",
+          "expectedAttemptId",
+          "expectedOrderNumber",
+          "expectedAmountToman"
         ]
       },
       "ResolvePaymentReconciliationDto": {
@@ -33353,6 +36653,9 @@
       "PublicSiteSettingsDto": {
         "type": "object",
         "properties": {
+          "giftFinderEnabled": {
+            "type": "boolean"
+          },
           "headerCategories": {
             "type": "array",
             "items": {
@@ -33504,6 +36807,863 @@
           "baleUrl"
         ]
       },
+      "GiftOptionDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mediaUrl": {
+            "type": "string"
+          },
+          "mediaAlt": {
+            "type": "string"
+          },
+          "mediaMimeType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ]
+      },
+      "GiftOptionGroupsDto": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOptionDto"
+            }
+          },
+          "occasion": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOptionDto"
+            }
+          },
+          "category": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOptionDto"
+            }
+          },
+          "style": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOptionDto"
+            }
+          }
+        },
+        "required": [
+          "recipient",
+          "occasion",
+          "category",
+          "style"
+        ]
+      },
+      "GiftBudgetBandDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "minToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "maxToman": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "minToman",
+          "maxToman",
+          "enabled"
+        ]
+      },
+      "GiftOccasionPriorityDto": {
+        "type": "object",
+        "properties": {
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74,
+            "pattern": "^(?:recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "occasion",
+          "priority"
+        ]
+      },
+      "GiftPresetMediaDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "altText": {
+            "type": "string",
+            "nullable": true
+          },
+          "mimeType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "altText",
+          "mimeType"
+        ]
+      },
+      "PublicGiftPresetDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74,
+            "pattern": "^(?:recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "pattern": "^[^\\s\\p{Cc}](?:[^\\p{Cc}]*[^\\s\\p{Cc}])?$"
+          },
+          "style": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "minToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "maxToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "media": {
+            "$ref": "#/components/schemas/GiftPresetMediaDto"
+          }
+        },
+        "required": [
+          "slug",
+          "title"
+        ]
+      },
+      "PublicGiftFinderSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "options": {
+            "$ref": "#/components/schemas/GiftOptionGroupsDto"
+          },
+          "budgetBands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftBudgetBandDto"
+            }
+          },
+          "priorities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOccasionPriorityDto"
+            }
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicGiftPresetDto"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "options",
+          "budgetBands",
+          "priorities"
+        ]
+      },
+      "GiftFinderRecommendationsQueryDto": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74,
+            "pattern": "^(recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "categories": {
+            "uniqueItems": true,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 180,
+              "minLength": 1,
+              "pattern": "^[^\\s\\p{Cc}](?:[^\\p{Cc}]*[^\\s\\p{Cc}])?$"
+            }
+          },
+          "styles": {
+            "uniqueItems": true,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            }
+          },
+          "minBudget": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "budget": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "page": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 1
+          },
+          "sort": {
+            "enum": [
+              "relevance",
+              "price-asc",
+              "price-desc"
+            ],
+            "type": "string",
+            "description": "Defaults to relevance."
+          }
+        }
+      },
+      "GiftFinderReasonDto": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "enum": [
+              "recipient",
+              "occasion",
+              "style"
+            ],
+            "type": "string"
+          },
+          "match": {
+            "enum": [
+              "direct",
+              "mapped"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "match",
+          "label"
+        ]
+      },
+      "GiftFinderRecommendationDto": {
+        "type": "object",
+        "properties": {
+          "matchingVariants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCatalogMatchingVariantDto"
+            }
+          },
+          "shortDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoCanonicalPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoNoIndex": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "salePriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "defaultSalePriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "defaultCompareAtPriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "campaignOffer": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CatalogCampaignOfferDto"
+              }
+            ]
+          },
+          "campaignQuota": {
+            "$ref": "#/components/schemas/PublicCampaignQuotaDto"
+          },
+          "compareAtPriceToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "sizeMode": {
+            "enum": [
+              "NONE",
+              "FREE_SIZE",
+              "SIZED"
+            ],
+            "type": "string"
+          },
+          "brand": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogBrandDto"
+              }
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCatalogCategoryDto"
+            }
+          },
+          "primaryMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogMediaDto"
+              }
+            ]
+          },
+          "section": {
+            "enum": [
+              "best",
+              "economical",
+              "other"
+            ],
+            "type": "string"
+          },
+          "match": {
+            "enum": [
+              "matched",
+              "nearby",
+              "neutral"
+            ],
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftFinderReasonDto"
+            }
+          },
+          "matchedVariantId": {
+            "type": "string"
+          },
+          "matchedPriceToman": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "availableQuantity": {
+            "type": "number"
+          },
+          "isAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shortDescription",
+          "salePriceToman",
+          "compareAtPriceToman",
+          "sizeMode",
+          "brand",
+          "categories",
+          "primaryMedia",
+          "section",
+          "match",
+          "reasons",
+          "matchedVariantId",
+          "matchedPriceToman",
+          "id",
+          "name",
+          "slug",
+          "availableQuantity",
+          "isAvailable"
+        ]
+      },
+      "GiftFinderRecommendationsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftFinderRecommendationDto"
+            }
+          },
+          "suggestedBudget": {
+            "type": "number",
+            "nullable": true
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "suggestedBudget",
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
+        ]
+      },
+      "GiftOptionSettingDto": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "enum": [
+              "recipient",
+              "occasion",
+              "category",
+              "style"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "pattern": "^\\S+$"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "mediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "categoryIds": {
+            "uniqueItems": true,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "group",
+          "value",
+          "enabled"
+        ]
+      },
+      "GiftPresetDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9999
+          },
+          "mediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74,
+            "pattern": "^(?:recipient:)?[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "pattern": "^[^\\s\\p{Cc}](?:[^\\p{Cc}]*[^\\s\\p{Cc}])?$"
+          },
+          "style": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "minToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "maxToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "enabled",
+          "order"
+        ]
+      },
+      "GiftFinderConfigurationDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "budgetBands": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftBudgetBandDto"
+            }
+          },
+          "options": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOptionSettingDto"
+            }
+          },
+          "priorities": {
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOccasionPriorityDto"
+            }
+          },
+          "presets": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPresetDto"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "budgetBands",
+          "options",
+          "priorities"
+        ]
+      },
+      "AdminGiftFinderSettingsDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/GiftFinderConfigurationDto"
+          },
+          "availableOptions": {
+            "$ref": "#/components/schemas/GiftOptionGroupsDto"
+          },
+          "presetMedia": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPresetMediaDto"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "configuration",
+          "availableOptions"
+        ]
+      },
+      "UpdateGiftFinderSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "budgetBands": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftBudgetBandDto"
+            }
+          },
+          "options": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOptionSettingDto"
+            }
+          },
+          "priorities": {
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftOccasionPriorityDto"
+            }
+          },
+          "presets": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GiftPresetDto"
+            }
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "enabled",
+          "budgetBands",
+          "options",
+          "priorities",
+          "expectedRevision"
+        ]
+      },
+      "PublicHomepageGiftIdeaDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "media": {
+            "$ref": "#/components/schemas/GiftPresetMediaDto"
+          }
+        },
+        "required": [
+          "slug",
+          "title"
+        ]
+      },
+      "PublicHomepageGiftFinderDto": {
+        "type": "object",
+        "properties": {
+          "eyebrow": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "\\S"
+          },
+          "actionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          },
+          "desktopMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogMediaDto"
+              }
+            ]
+          },
+          "mobileMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCatalogMediaDto"
+              }
+            ]
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicHomepageGiftIdeaDto"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "title",
+          "description",
+          "actionLabel",
+          "desktopMedia",
+          "mobileMedia",
+          "presets"
+        ]
+      },
       "PublicHomepageHeroSlideDto": {
         "type": "object",
         "properties": {
@@ -33650,6 +37810,15 @@
       "PublicHomepageDto": {
         "type": "object",
         "properties": {
+          "giftFinderIntro": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicHomepageGiftFinderDto"
+              }
+            ]
+          },
           "primaryHeroSlides": {
             "type": "array",
             "items": {
@@ -34085,6 +38254,82 @@
           "mimeType"
         ]
       },
+      "AdminHomepageGiftFinderDto": {
+        "type": "object",
+        "properties": {
+          "eyebrow": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "desktopMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "mobileMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "desktopMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminHomepageHeroMediaDto"
+              }
+            ]
+          },
+          "mobileMedia": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminHomepageHeroMediaDto"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "\\S"
+          },
+          "actionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "desktopMedia",
+          "mobileMedia",
+          "enabled",
+          "title",
+          "description",
+          "actionLabel"
+        ]
+      },
       "AdminHomepageHeroSlideDto": {
         "type": "object",
         "properties": {
@@ -34172,6 +38417,9 @@
       "AdminHomepageDto": {
         "type": "object",
         "properties": {
+          "giftFinderIntro": {
+            "$ref": "#/components/schemas/AdminHomepageGiftFinderDto"
+          },
           "primaryHeroSlides": {
             "type": "array",
             "items": {
@@ -34231,6 +38479,62 @@
           "manufacturerCountriesEnabled"
         ]
       },
+      "UpdateHomepageGiftFinderDto": {
+        "type": "object",
+        "properties": {
+          "eyebrow": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "desktopMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "mobileMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "\\S"
+          },
+          "actionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "enabled",
+          "title",
+          "description",
+          "actionLabel"
+        ]
+      },
       "UpdateHomepageHeroSlideDto": {
         "type": "object",
         "properties": {
@@ -34283,6 +38587,15 @@
       "UpdateHomepageDto": {
         "type": "object",
         "properties": {
+          "giftFinderIntro": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateHomepageGiftFinderDto"
+              }
+            ]
+          },
           "primaryHeroSlides": {
             "maxItems": 10,
             "type": "array",
@@ -37405,6 +41718,165 @@
             ]
           }
         }
+      },
+      "ProductImageUploadResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "expiresAt"
+        ]
+      },
+      "SupplierProductImageUploadDto": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "index": {
+            "type": "number",
+            "minimum": 0
+          },
+          "sourceImageUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "draftId",
+          "index"
+        ]
+      },
+      "CancelProductImageUploadResultDto": {
+        "type": "object",
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelled"
+        ]
+      },
+      "ProductGalleryImageUploadDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replaceMediaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "altText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "AttachProductImageUploadsDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedMediaIds": {
+            "uniqueItems": true,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "images": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductGalleryImageUploadDto"
+            }
+          }
+        },
+        "required": [
+          "sessionId",
+          "idempotencyKey",
+          "expectedMediaIds",
+          "images"
+        ]
+      },
+      "ProductGalleryImageResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "format": "uri"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "altText": {
+            "type": "string",
+            "nullable": true
+          },
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "originalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "width": {
+            "type": "number",
+            "nullable": true
+          },
+          "height": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "mimeType",
+          "altText",
+          "isPrimary",
+          "sortOrder",
+          "sizeBytes",
+          "originalName",
+          "width",
+          "height"
+        ]
       },
       "AdminManagedUserRoleDto": {
         "type": "object",

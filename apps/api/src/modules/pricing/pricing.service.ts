@@ -4,8 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client';
+import { ProductStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import {
+  activePublicationBaseline,
+  preventPublicationRegression,
+} from '../catalog/catalog-publication';
 import { isSaatYekSource } from '../supplier-imports/supplier-source-policy';
 import { CreateSupplierSourceDto } from './dto/create-supplier-source.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
@@ -13,6 +19,7 @@ import { SetProductSupplierDto } from './dto/set-product-supplier.dto';
 import { SetSalePriceDto } from './dto/set-sale-price.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { UpdateSupplierSourceDto } from './dto/update-supplier-source.dto';
+import { recordProductPriceHistory } from './product-price-history';
 
 @Injectable()
 export class PricingService {
@@ -423,7 +430,7 @@ export class PricingService {
   }
 
   async setSalePrice(productId: string, dto: SetSalePriceDto, actorUserId: string) {
-    return this.prisma.$transaction(async (transaction) => {
+    const change = async (transaction: Prisma.TransactionClient) => {
       const product = await transaction.product.findFirst({
         where: {
           id: productId,
@@ -433,6 +440,7 @@ export class PricingService {
           id: true,
           salePriceToman: true,
           compareAtPriceToman: true,
+          status: true,
         },
       });
 
@@ -473,17 +481,18 @@ export class PricingService {
         });
       }
 
-      await transaction.productPriceHistory.create({
-        data: {
-          productId,
-          changedByUserId: actorUserId,
-          previousPriceToman: product.salePriceToman,
-          newPriceToman: dto.salePriceToman,
-          previousCompareAtPriceToman: product.compareAtPriceToman,
-          newCompareAtPriceToman: compareAtPriceToman,
-          reason: dto.reason,
-        },
-      });
+      const baseline =
+        product.status === ProductStatus.ACTIVE
+          ? await activePublicationBaseline(transaction, productId, product.status)
+          : null;
+      await recordProductPriceHistory(
+        transaction,
+        productId,
+        product,
+        { salePriceToman: dto.salePriceToman, compareAtPriceToman },
+        actorUserId,
+        dto.reason,
+      );
 
       const updated = await transaction.product.update({
         where: {
@@ -505,6 +514,7 @@ export class PricingService {
         product.salePriceToman === null ? 'بدون قیمت' : `${product.salePriceToman} تومان`;
       const nextPriceLabel =
         updated.salePriceToman === null ? 'بدون قیمت' : `${updated.salePriceToman} تومان`;
+      await preventPublicationRegression(transaction, productId, baseline);
       return attachHumanAuditEvent(updated, {
         title: `قیمت فروش ${updated.name} از ${previousPriceLabel} به ${nextPriceLabel} تغییر کرد.`,
         operationType: 'PRICE_CHANGE',
@@ -528,7 +538,15 @@ export class PricingService {
               ]),
         ],
       });
-    });
+    };
+    try {
+      return await this.prisma.$transaction(change, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error && error.code === 'P2034') {
+        throw new ConflictException('قیمت هم‌زمان تغییر کرد. صفحه را تازه کنید.');
+      }
+      throw error;
+    }
   }
 
   async listPriceHistory(productId: string) {

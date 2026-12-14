@@ -63,7 +63,23 @@ export function OrderFunnelAnalytics({
   useEffect(() => {
     for (const { event, purchase } of records) {
       void trackFunnelEvent(event, {
-        publish: purchase ? () => trackPurchase(purchase) : undefined,
+        publish: purchase
+          ? (tracked) => {
+              if (tracked.name !== 'purchase_confirmed') return;
+              trackPurchase({
+                ...purchase,
+                items: purchase.items.map((item) => ({
+                  ...item,
+                  itemListId: tracked.items.find(
+                    ({ productId, variantId, platingType }) =>
+                      productId === item.itemId &&
+                      variantId === item.variantId &&
+                      platingType === item.platingType,
+                  )?.complementPlacement,
+                })),
+              });
+            }
+          : undefined,
       });
     }
   }, [records]);

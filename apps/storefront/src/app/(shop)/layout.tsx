@@ -46,6 +46,7 @@ export default async function ShopLayout({ children }: ShopLayoutProps) {
         campaignCountdown={campaignCountdown}
         campaignNavigation={campaignNavigation}
         navigationCategories={settings.headerCategories}
+        giftFinderEnabled={settings.giftFinderEnabled}
         footerContent={{
           galleryName: settings.galleryName,
           about: settings.footerAbout,

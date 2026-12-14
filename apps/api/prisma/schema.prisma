@@ -77,6 +77,7 @@ model User {
   supplierProductImportsImported      SupplierProductImportDraft[]       @relation("SupplierProductImportImporter")
   supplierCrawlRunsArchived           SupplierCrawlRun[]                  @relation("SupplierCrawlRunArchiver")
   supplierSourceChangesAcknowledged   SupplierProductSourceChange[]       @relation("SupplierSourceChangeAcknowledger")
+  productFormDrafts                   ProductFormDraft[]
   ownedCampaigns                      Campaign[]
   campaignRevisions                   CampaignRevision[]
   festivalThemeVersions               FestivalThemeVersion[]
@@ -477,6 +478,47 @@ model Media {
   @@map("media")
 }
 
+model ProductImageUpload {
+  id              String    @id @db.Uuid
+  actorId         String    @db.Uuid
+  sessionId       String    @db.Uuid
+  productId       String?   @db.Uuid
+  supplierDraftId String?   @db.Uuid
+  fingerprint     String?   @db.VarChar(64)
+  storageKey      String?   @db.VarChar(500)
+  originalName    String?   @db.VarChar(255)
+  mimeType        String?   @db.VarChar(100)
+  sizeBytes       Int?
+  cancelledAt     DateTime? @db.Timestamptz(3)
+  attachedAt      DateTime? @db.Timestamptz(3)
+  expiresAt       DateTime  @db.Timestamptz(3)
+
+  @@index([actorId, sessionId])
+  @@index([expiresAt])
+  @@map("product_image_uploads")
+}
+
+model ProductFormDraft {
+  id              String   @id @db.Uuid
+  ownerId         String   @db.Uuid
+  version         Int      @default(1)
+  schemaVersion   Int      @default(1)
+  title           String   @db.VarChar(220)
+  payload         Json
+  images          Json
+  supplierDraftId String?  @db.Uuid
+  duplicateFromId String?  @db.Uuid
+  productId       String?  @db.Uuid
+  deletedAt       DateTime? @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  expiresAt       DateTime @db.Timestamptz(3)
+  owner           User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, updatedAt, id])
+  @@index([expiresAt])
+  @@map("product_form_drafts")
+}
+
 model SiteSettings {
   id                  String   @id @default("site") @db.VarChar(32)
   headerCategoryIds   String[] @default([]) @db.Uuid
@@ -515,6 +557,9 @@ model SiteSettings {
   cartRecoveryRemindersEnabled Boolean @default(true)
   cartRecoveryIdleHours Int @default(24)
   cartRecoveryRetentionDays Int @default(14)
+  giftFinderConfiguration Json?
+  giftFinderRevision Int @default(0)
+  homepageGiftFinder Json?
   updatedByUserId     String?  @db.Uuid
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @updatedAt @db.Timestamptz(3)
@@ -653,6 +698,9 @@ model Category {
   guideArticles     GuideArticleCategory[]
   supplierSourceCategories SupplierSourceCategory[]
   seoUrls SeoUrlInventory[]
+  productFormTemplates ProductFormTemplate[]
+  complementRulesAsSource ProductComplementRule[] @relation("ComplementRuleSource")
+  complementRulesAsTarget ProductComplementRule[] @relation("ComplementRuleTarget")
 
   @@index([parentId])
   @@index([imageId])
@@ -736,10 +784,31 @@ model SizeGroup {
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
   deletedAt      DateTime? @db.Timestamptz(3)
   sizes          Size[]
+  productFormTemplates ProductFormTemplate[]
 
   @@index([isActive, sortOrder])
   @@index([deletedAt])
   @@map("size_groups")
+}
+
+model ProductFormTemplate {
+  id                 String     @id @default(uuid()) @db.Uuid
+  title              String     @db.VarChar(100)
+  categoryId         String?    @db.Uuid
+  sizeGroupId        String?    @db.Uuid
+  defaultPlatingType PlatingType?
+  attributes         Json       @default("[]")
+  isActive           Boolean    @default(true)
+  isDefault          Boolean    @default(false)
+  revision           Int        @default(1)
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+  category           Category?  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  sizeGroup          SizeGroup? @relation(fields: [sizeGroupId], references: [id], onDelete: Restrict)
+
+  @@index([categoryId])
+  @@index([sizeGroupId])
+  @@map("product_form_templates")
 }
 
 model Size {
@@ -1012,16 +1081,43 @@ model GuideArticleBrand {
   @@map("guide_article_brands")
 }
 
+enum ProductRelationKind {
+  RELATED
+  COMPLEMENT
+}
+
 model ProductRelation {
+  kind            ProductRelationKind @default(RELATED)
   sourceProductId String   @db.Uuid
   targetProductId String   @db.Uuid
+  priority        Int      @default(0)
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   sourceProduct   Product  @relation("ProductRelationSource", fields: [sourceProductId], references: [id], onDelete: Cascade)
   targetProduct   Product  @relation("ProductRelationTarget", fields: [targetProductId], references: [id], onDelete: Cascade)
 
-  @@id([sourceProductId, targetProductId])
+  @@id([kind, sourceProductId, targetProductId])
   @@index([targetProductId])
   @@map("product_relations")
+}
+
+model ProductComplementRule {
+  id                         String   @id @default(uuid()) @db.Uuid
+  sourceCategoryId           String   @db.Uuid
+  targetCategoryId           String   @db.Uuid
+  priority                   Int      @default(0)
+  isActive                   Boolean  @default(true)
+  sourceAbsentAttributeCode  String?  @db.VarChar(64)
+  sourceOpeningAttributeCode String?  @db.VarChar(64)
+  targetWidthAttributeCode   String?  @db.VarChar(64)
+  requireKnownFit            Boolean  @default(false)
+  createdAt                  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime @updatedAt @db.Timestamptz(3)
+  sourceCategory             Category @relation("ComplementRuleSource", fields: [sourceCategoryId], references: [id], onDelete: Cascade)
+  targetCategory             Category @relation("ComplementRuleTarget", fields: [targetCategoryId], references: [id], onDelete: Cascade)
+
+  @@index([sourceCategoryId, isActive, priority])
+  @@index([targetCategoryId])
+  @@map("product_complement_rules")
 }
 
 model ProductAttribute {
@@ -1090,6 +1186,9 @@ model CatalogAttributeVersion {
   source              CatalogAttributeSource
   isActive            Boolean @default(true)
   isRequired          Boolean @default(false)
+  showInProductForm   Boolean @default(true)
+  showOnProductPage   Boolean @default(false)
+  legacyTextKeys      String[] @default([]) @db.VarChar(100)
   sortOrder           Int @default(0)
   categoryIds         String[] @default([]) @db.Uuid
   excludedCategoryIds String[] @default([]) @db.Uuid
@@ -1180,6 +1279,19 @@ model HomepageManufacturerCountry {
   country   Country  @relation(fields: [countryId], references: [id], onDelete: Cascade)
 
   @@map("homepage_manufacturer_countries")
+}
+
+model CatalogCreationReceipt {
+  actorId     String   @db.Uuid
+  scope       String   @db.VarChar(64)
+  key         String   @db.Uuid
+  requestHash String   @db.VarChar(64)
+  response    Json?
+  expiresAt   DateTime @db.Timestamptz(3)
+
+  @@id([actorId, scope, key])
+  @@index([expiresAt])
+  @@map("catalog_creation_receipts")
 }
 
 model ProductVariant {
@@ -1770,6 +1882,7 @@ model Order {
   referralCheckoutReleasedAt DateTime?               @db.Timestamptz(3)
   referralCheckoutAttribution ReferralAttribution?   @relation("ReferralCheckoutOrders", fields: [referralCheckoutAttributionId], references: [id], onDelete: Restrict)
   growthDevice          String?                       @db.VarChar(12)
+  giftFinderVisitId     String?                       @db.Uuid
   returns               OrderReturn[]
   supplierCredits       SupplierCredit[]
   costEntries           OrderCostEntry[]
@@ -1790,6 +1903,7 @@ model Order {
   @@index([reservationExpiresAt])
   @@index([returnAuthorizedByUserId])
   @@index([shippingCarrierLogoMediaIdSnapshot])
+  @@index([giftFinderVisitId, createdAt])
   @@map("orders")
 }
 
@@ -2575,9 +2689,12 @@ model GrowthFunnelEvent {
   campaign     String?  @db.VarChar(96)
   campaignId   String?  @db.VarChar(64)
   productSlugs String[] @db.VarChar(180)
+  gift         Json?
+  occurredAt   DateTime? @db.Timestamptz(3)
   recordedAt   DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([recordedAt])
+  @@index([visitId, recordedAt])
   @@map("growth_funnel_events")
 }
 
@@ -2942,10 +3059,13 @@ model PaymentAttempt {
   initiationRecoveryNote             String?                @db.VarChar(400)
   initiationRecoveryResolvedByUserId String?                @db.Uuid
   initiationRecoveryResolvedAt       DateTime?              @db.Timestamptz(3)
+  nextGatewayInquiryAt               DateTime?              @db.Timestamptz(3)
+  gatewayInquiryCount                Int                    @default(0)
   createdAt                          DateTime               @default(now()) @db.Timestamptz(3)
   updatedAt                          DateTime               @updatedAt @db.Timestamptz(3)
   payment                            Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   reconciliation                     PaymentReconciliation?
+  gatewayInquiries                   PaymentGatewayInquiry[]
   initiationRecoveryResolvedBy       User?                  @relation("PaymentInitiationRecoveryResolver", fields: [initiationRecoveryResolvedByUserId], references: [id], onDelete: Restrict)
   receiptVerifiedBy                  User?                  @relation("PaymentReceiptVerifier", fields: [receiptVerifiedByUserId], references: [id], onDelete: Restrict)
 
@@ -2960,6 +3080,26 @@ model PaymentAttempt {
   @@map("payment_attempts")
 }
 
+enum PaymentGatewayInquiryOutcome {
+  CONFIRMED
+  RECONCILIATION_REQUIRED
+  UNSUCCESSFUL
+  UNCONFIRMED
+  ERROR
+}
+
+model PaymentGatewayInquiry {
+  paymentAttemptId String                        @db.Uuid
+  sequence         Int
+  startedAt        DateTime                      @db.Timestamptz(3)
+  completedAt      DateTime?                     @db.Timestamptz(3)
+  outcome          PaymentGatewayInquiryOutcome?
+  paymentAttempt   PaymentAttempt                @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+
+  @@id([paymentAttemptId, sequence])
+  @@map("payment_gateway_inquiries")
+}
+
 enum PaymentReconciliationStatus {
   OPEN
   RESOLVED
@@ -2967,6 +3107,7 @@ enum PaymentReconciliationStatus {
 
 enum PaymentReconciliationResolution {
   REFUNDED_EXTERNALLY
+  ORDER_RECOVERED
 }
 
 model PaymentReconciliation {
@@ -3224,6 +3365,7 @@ model AdminMessageRecipient {
 model AdminOrderNotificationDelivery {
   id              String                   @id @default(uuid()) @db.Uuid
   orderId         String                   @db.Uuid
+  eventKey        String                   @default("ORDER_RECEIVED") @db.VarChar(100)
   recipientUserId String                   @db.Uuid
   channel         AdminMessageChannel
   chatIdSnapshot  String                   @db.VarChar(32)
@@ -3238,7 +3380,7 @@ model AdminOrderNotificationDelivery {
   order           Order                    @relation(fields: [orderId], references: [id], onDelete: Restrict)
   recipient       User                     @relation("AdminOrderNotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
 
-  @@unique([orderId, recipientUserId, channel])
+  @@unique([orderId, eventKey, recipientUserId, channel], map: "admin_order_notification_deliveries_order_event_recipient_key")
   @@index([status, nextAttemptAt])
   @@index([recipientUserId, createdAt])
   @@index([claimedAt])

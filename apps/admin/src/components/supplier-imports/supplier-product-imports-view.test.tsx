@@ -121,6 +121,27 @@ describe('SupplierProductImportsView', () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  it.each([
+    { canWrite: false, status: 'PENDING_REVIEW' },
+    { canWrite: true, status: 'IMPORTED' },
+    { canWrite: true, status: 'REJECTED' },
+  ] as const)('does not open creation for an ineligible draft %j', ({ canWrite, status }) => {
+    render(
+      <SupplierProductImportsView
+        sources={[source]}
+        drafts={draftPage([{ ...draft, status }])}
+        categories={[]}
+        runs={runPage}
+        archivedRuns={runPage}
+        filters={filters}
+        failed={false}
+        canWrite={canWrite}
+      />,
+    );
+
+    expect(screen.queryByRole('link', { name: 'تکمیل و ساخت محصول' })).not.toBeInTheDocument();
+  });
+
   it('shows supplier retail data and saves reviewed draft edits', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: draft.id }), {

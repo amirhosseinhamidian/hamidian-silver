@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ProductStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { productGalleryOrder } from '../catalog/product-gallery-order';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 
 const sitemapMediaSelect = {
@@ -30,7 +31,7 @@ export class SeoSitemapService {
           categories: { select: { categoryId: true } },
           media: {
             where: { media: { deletedAt: null } },
-            orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+            orderBy: productGalleryOrder,
             take: 1,
             select: { media: { select: sitemapMediaSelect } },
           },

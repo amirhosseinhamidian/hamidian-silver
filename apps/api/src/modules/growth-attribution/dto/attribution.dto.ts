@@ -19,6 +19,12 @@ export class SessionAttributionDto {
 
   @ApiProperty({ type: () => AttributionTouchDto, isArray: true, maxItems: 32 })
   touches!: AttributionTouchDto[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Consented gift-finder visit, when available.',
+  })
+  giftFinderVisitId?: string;
 }
 
 export class CreateCampaignLinkDto {

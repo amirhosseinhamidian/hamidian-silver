@@ -1,8 +1,17 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { type FormEvent, type InputEvent, useId, useState } from 'react';
+import { type FormEvent, type InputEvent, useId, useRef, useState } from 'react';
 
+import { SavedVariantBatch } from '@/components/products/saved-variant-batch';
+import {
+  parseInitialStockQuantity,
+  ProductInitialStockFields,
+} from '@/components/products/product-initial-stock-fields';
+import {
+  ProductStockManager,
+  type ProductInventoryAccess,
+} from '@/components/products/product-stock-manager';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
@@ -16,6 +25,11 @@ import { MoneyInput } from '@/components/ui/money-input';
 import { MobileDataCard } from '@/components/ui/mobile-data-card';
 import { ResponsiveDataView } from '@/components/ui/responsive-data-view';
 import { Select } from '@/components/ui/select';
+import {
+  catalogCreationBody,
+  loadSkuSuggestions,
+  needsCatalogCreationRetry,
+} from '@/lib/catalog/catalog-creation-request';
 import type {
   AdminProduct,
   AdminProductVariant,
@@ -33,6 +47,7 @@ import {
 type ProductVariantManagerProps = Readonly<{
   product: AdminProduct;
   sizes: readonly CatalogSize[];
+  inventory?: ProductInventoryAccess;
 }>;
 
 function apiError(payload: unknown): string {
@@ -101,8 +116,11 @@ type VariantFormProps = Readonly<{
   product: AdminProduct;
   sizes: readonly CatalogSize[];
   variant?: AdminProductVariant;
+  inventory?: ProductInventoryAccess;
+  stockDisabled?: boolean;
   onSaved: () => void;
   onPendingChange: (pending: boolean) => void;
+  onRetryChange?: (retry: boolean) => void;
 }>;
 
 function VariantForm({
@@ -110,10 +128,14 @@ function VariantForm({
   product,
   sizes,
   variant,
+  inventory,
+  stockDisabled = false,
   onSaved,
   onPendingChange,
+  onRetryChange,
 }: VariantFormProps) {
   const router = useRouter();
+  const [reviewedChange, setReviewedChange] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inventoryMode, setInventoryMode] = useState<VariantInventoryMode>(
     variant?.inventoryMode ?? 'OWN',
@@ -127,8 +149,79 @@ function VariantForm({
     })),
   );
 
+  const [skuSuggestion, setSkuSuggestion] = useState('');
+  const [suggestingSku, setSuggestingSku] = useState(false);
+  const [skuError, setSkuError] = useState('');
+  const [stockQuantity, setStockQuantity] = useState('');
+  const [stockWarehouseId, setStockWarehouseId] = useState('');
+  const [stockError, setStockError] = useState<{ quantity?: string; warehouse?: string }>({});
+  const activeWarehouses = inventory?.canWrite
+    ? (inventory.warehouses?.filter(({ isActive }) => isActive) ?? [])
+    : [];
+  const stockWarehouse =
+    activeWarehouses.find(({ id }) => id === stockWarehouseId) ??
+    activeWarehouses.find(({ isDefault }) => isDefault);
+  const createAttempt = useRef<string | null>(null);
+  const saving = useRef(false);
+
+  async function previewSku() {
+    setSuggestingSku(true);
+    setSkuError('');
+    try {
+      const [code] = await loadSkuSuggestions(1);
+      setSkuSuggestion(code);
+    } catch (caught) {
+      setSkuError(caught instanceof Error ? caught.message : 'پیش‌نمایش SKU دریافت نشد.');
+    } finally {
+      setSuggestingSku(false);
+    }
+  }
+
+  async function persist(body: string) {
+    if (saving.current) return;
+    saving.current = true;
+    const endpoint = variant
+      ? `/api/catalog/products/${product.id}/variants/${variant.id}`
+      : `/api/catalog/products/${product.id}/variants`;
+    setError(null);
+    setSkuError('');
+    onPendingChange(true);
+    try {
+      const response = await fetch(endpoint, {
+        method: variant ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      const responsePayload = (await response.json().catch(() => null)) as { id?: unknown } | null;
+      if (!response.ok) {
+        if (!variant && !needsCatalogCreationRetry(response.status)) createAttempt.current = null;
+        const message = apiError(responsePayload);
+        if (message.startsWith('SKU «')) setSkuError(message);
+        throw new Error(message);
+      }
+      if (!variant && typeof responsePayload?.id !== 'string') {
+        throw new Error('شناسهٔ تنوع از پاسخ ثبت دریافت نشد.');
+      }
+      createAttempt.current = null;
+      onRetryChange?.(false);
+      onSaved();
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : apiError(null));
+      onRetryChange?.(Boolean(createAttempt.current));
+    } finally {
+      saving.current = false;
+      onPendingChange(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving.current) return;
+    if (createAttempt.current) {
+      await persist(createAttempt.current);
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     const sku = String(formData.get('sku') ?? '').trim();
     const name = String(formData.get('name') ?? '').trim();
@@ -138,7 +231,7 @@ function VariantForm({
     const salePriceToman = optionalNumber(formData, 'salePriceToman');
     const compareAtPriceToman = optionalNumber(formData, 'compareAtPriceToman');
 
-    if (!sku) return setError('SKU الزامی است.');
+    if (variant && !sku) return setSkuError('SKU الزامی است.');
     if (weightGrams === undefined || (weightGrams !== null && weightGrams < 0)) {
       return setError('وزن باید یک عدد مثبت با حداکثر سه رقم اعشار باشد.');
     }
@@ -181,17 +274,67 @@ function VariantForm({
       return setError('تعداد مصرف هر جزء باید یک عدد صحیح و حداقل یک باشد.');
     }
 
-    const payload: Record<string, unknown> = {
+    const isActive = formData.get('isActive') === 'on';
+    const currentRecipe =
+      variant?.components.map(({ sku: componentSku, quantity }) => ({ componentSku, quantity })) ??
+      [];
+    const recipeKey = (recipe: typeof currentRecipe) =>
+      JSON.stringify([...recipe].sort((a, b) => a.componentSku.localeCompare(b.componentSku)));
+    const recipeChanged =
+      !variant ||
+      inventoryMode !== variant.inventoryMode ||
+      recipeKey(normalizedComponents) !== recipeKey(currentRecipe);
+    const riskyChange =
+      variant &&
+      (variant.sku !== sku ||
+        recipeChanged ||
+        (variant.active && !isActive) ||
+        (product.sizeMode === 'SIZED' && selectedSizeId !== variant.size?.id));
+    const reviewKey = JSON.stringify([
       sku,
-      isActive: formData.get('isActive') === 'on',
+      selectedSizeId,
+      isActive,
       inventoryMode,
-      components: inventoryMode === 'COMPONENTS' ? normalizedComponents : [],
+      recipeKey(normalizedComponents),
+    ]);
+    if (riskyChange && reviewedChange !== reviewKey) {
+      setReviewedChange(reviewKey);
+      setError(null);
+      return;
+    }
+    const payload: Record<string, unknown> = {
+      ...(sku ? { sku } : skuSuggestion ? { skuSuggestion } : {}),
+      isActive,
+      ...(recipeChanged
+        ? { inventoryMode, components: inventoryMode === 'COMPONENTS' ? normalizedComponents : [] }
+        : {}),
       ...(product.sizeMode === 'SIZED'
         ? { sizeId: selectedSizeId }
         : variant
           ? { sizeId: null }
           : {}),
     };
+    if (!variant && inventoryMode === 'OWN') {
+      const quantity = parseInitialStockQuantity(stockQuantity);
+      const errors: typeof stockError = {};
+      if (quantity === null) errors.quantity = 'تعداد باید عدد صحیح از ۰ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ باشد.';
+      if (quantity === undefined && product.status === 'ACTIVE') {
+        errors.quantity =
+          'برای تنوع مستقل محصول منتشرشده، موجودی اولیه را مشخص کنید. صفر مجاز است.';
+      }
+      if (quantity != null && !stockWarehouse) errors.warehouse = 'یک انبار فعال انتخاب کنید.';
+      setStockError(errors);
+      if (errors.quantity || errors.warehouse) {
+        if (!activeWarehouses.length)
+          setError(
+            'برای افزودن تنوع مستقل به محصول منتشرشده، موجودی اولیه باید در یک انبار فعال و با مجوز انبار ثبت شود.',
+          );
+        return;
+      }
+      if (quantity != null && stockWarehouse) {
+        payload.initialInventory = { quantity, warehouseId: stockWarehouse.id };
+      }
+    }
     if (name) payload.name = name;
     else if (variant) payload.name = null;
     if (weightGrams !== null) payload.weightGrams = weightGrams;
@@ -202,27 +345,9 @@ function VariantForm({
     else if (variant) payload.salePriceToman = null;
     if (compareAtPriceToman !== null) payload.compareAtPriceToman = compareAtPriceToman;
     else if (variant) payload.compareAtPriceToman = null;
-    const endpoint = variant
-      ? `/api/catalog/products/${product.id}/variants/${variant.id}`
-      : `/api/catalog/products/${product.id}/variants`;
-
-    setError(null);
-    onPendingChange(true);
-    try {
-      const response = await fetch(endpoint, {
-        method: variant ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const responsePayload = (await response.json().catch(() => null)) as unknown;
-      if (!response.ok) throw new Error(apiError(responsePayload));
-      onSaved();
-      router.refresh();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : apiError(null));
-    } finally {
-      onPendingChange(false);
-    }
+    const body = variant ? JSON.stringify(payload) : catalogCreationBody(payload);
+    if (!variant) createAttempt.current = body;
+    await persist(body);
   }
 
   const sizeOptions = sizes
@@ -244,19 +369,54 @@ function VariantForm({
         </Alert>
       ) : null}
 
-      <FormField id={`${formId}-sku`} label="SKU" required>
+      {reviewedChange ? (
+        <Alert tone="warning">
+          تغییر SKU، سایز، وضعیت یا اجزای تنوع را بازبینی کنید. برای تأیید، دوباره «ذخیره تغییرات»
+          را بزنید.
+        </Alert>
+      ) : null}
+
+      <FormField
+        id={`${formId}-sku`}
+        label="SKU"
+        required={Boolean(variant)}
+        hint={
+          !variant ? (
+            skuSuggestion ? (
+              <>
+                پیشنهاد <bdi dir="ltr">{skuSuggestion}</bdi> · تخصیص نهایی هنگام ثبت
+              </>
+            ) : (
+              'خالی برای تولید خودکار'
+            )
+          ) : undefined
+        }
+        error={skuError}
+      >
         {(props) => (
           <Input
             {...props}
             name="sku"
             defaultValue={variant?.sku}
-            placeholder="مثلاً RING-052"
+            placeholder={variant ? 'مثلاً RING-052' : skuSuggestion || 'تولید خودکار'}
             dir="ltr"
             maxLength={100}
-            required
+            required={Boolean(variant)}
           />
         )}
       </FormField>
+      {!variant ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          loading={suggestingSku}
+          onClick={() => void previewSku()}
+        >
+          پیش‌نمایش SKU خودکار
+        </Button>
+      ) : null}
+
       <FormField id={`${formId}-name`} label="نام تنوع">
         {(props) => (
           <Input
@@ -429,6 +589,35 @@ function VariantForm({
           />
         )}
       </FormField>
+      {!variant && inventoryMode === 'OWN' && activeWarehouses.length > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ProductInitialStockFields
+            id={formId}
+            warehouses={activeWarehouses}
+            warehouse={stockWarehouse}
+            quantity={stockQuantity}
+            quantityError={stockError.quantity}
+            warehouseError={stockError.warehouse}
+            disabled={stockDisabled}
+            onWarehouseChange={(value) => {
+              setStockWarehouseId(value);
+              setStockError({});
+            }}
+            onQuantityChange={(value) => {
+              setStockQuantity(value);
+              setStockError({});
+            }}
+          />
+        </div>
+      ) : null}
+      {!variant &&
+      inventoryMode === 'OWN' &&
+      !activeWarehouses.length &&
+      product.status === 'ACTIVE' ? (
+        <p className="text-sm">
+          برای افزودن تنوع مستقل به محصول منتشرشده، مجوز انبار و یک انبار فعال لازم است.
+        </p>
+      ) : null}
       <Checkbox
         id={`${formId}-active`}
         name="isActive"
@@ -444,21 +633,29 @@ function VariantSheet({
   product,
   sizes,
   variant,
+  inventory,
   triggerLabel,
   triggerVariant = 'outline',
 }: Readonly<{
   product: AdminProduct;
   sizes: readonly CatalogSize[];
   variant?: AdminProductVariant;
+  inventory?: ProductInventoryAccess;
   triggerLabel: string;
   triggerVariant?: 'primary' | 'outline' | 'ghost';
 }>) {
   const formId = useId();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [retry, setRetry] = useState(false);
 
   return (
-    <BottomSheet open={open} onOpenChange={setOpen}>
+    <BottomSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (next || (!pending && !retry)) setOpen(next);
+      }}
+    >
       <BottomSheetTrigger asChild>
         <Button
           variant={triggerVariant}
@@ -470,14 +667,18 @@ function VariantSheet({
       </BottomSheetTrigger>
       <BottomSheetContent
         title={variant ? `ویرایش ${toPersianDigits(variant.sku)}` : 'افزودن تنوع جدید'}
-        description="SKU، سایز، وزن و وضعیت دسترسی این تنوع را مدیریت کنید."
+        description={
+          retry
+            ? 'پیگیری همان اطلاعات درخواست قبلی را دوباره می‌فرستد.'
+            : 'SKU، سایز، وزن و وضعیت دسترسی این تنوع را مدیریت کنید.'
+        }
         footer={
           <>
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={pending || retry}>
               انصراف
             </Button>
             <Button type="submit" form={formId} loading={pending}>
-              {variant ? 'ذخیره تغییرات' : 'افزودن تنوع'}
+              {retry ? 'پیگیری همان ثبت' : variant ? 'ذخیره تغییرات' : 'افزودن تنوع'}
             </Button>
           </>
         }
@@ -487,8 +688,11 @@ function VariantSheet({
           product={product}
           sizes={sizes}
           variant={variant}
+          inventory={inventory}
+          stockDisabled={pending || retry}
           onSaved={() => setOpen(false)}
           onPendingChange={setPending}
+          onRetryChange={setRetry}
         />
       </BottomSheetContent>
     </BottomSheet>
@@ -767,7 +971,7 @@ function SizeMobileCard({
   );
 }
 
-export function ProductVariantManager({ product, sizes }: ProductVariantManagerProps) {
+export function ProductVariantManager({ product, sizes, inventory }: ProductVariantManagerProps) {
   const variantColumns: readonly DataTableColumn<AdminProductVariant>[] = [
     {
       id: 'sku',
@@ -814,6 +1018,7 @@ export function ProductVariantManager({ product, sizes }: ProductVariantManagerP
           <VariantSheet
             product={product}
             sizes={sizes}
+            inventory={inventory}
             triggerLabel="افزودن تنوع"
             triggerVariant="primary"
           />
@@ -824,6 +1029,7 @@ export function ProductVariantManager({ product, sizes }: ProductVariantManagerP
             برای افزودن تنوع، ابتدا یک سایز فعال در بخش پایین صفحه بسازید.
           </Alert>
         ) : null}
+        <SavedVariantBatch product={product} />
         <ResponsiveDataView
           mobileLabel="کارت‌های تنوع محصول"
           renderMobileCard={(variant) => (
@@ -838,6 +1044,13 @@ export function ProductVariantManager({ product, sizes }: ProductVariantManagerP
           compact
         />
       </Card>
+      {inventory ? (
+        <ProductStockManager
+          productId={product.id}
+          revision={product.variants.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join(',')}
+          {...inventory}
+        />
+      ) : null}
     </div>
   );
 }

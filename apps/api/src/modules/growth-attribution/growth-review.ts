@@ -113,6 +113,7 @@ export async function readGrowthReviewPeriod(tx: Prisma.TransactionClient, perio
       SELECT NULLIF(COUNT(DISTINCT event."visitId"), 0) AS measured
       FROM "growth_funnel_events" event CROSS JOIN report_period
       WHERE event."recordedAt" >= starts_at AND event."recordedAt" < ends_before
+        AND event.stage NOT LIKE 'gift_%'
     )
     SELECT jsonb_build_object(
       'completePeriod', ends_before <= CURRENT_TIMESTAMP,

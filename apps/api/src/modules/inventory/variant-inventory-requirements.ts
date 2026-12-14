@@ -6,6 +6,7 @@ export type VariantQuantity = Readonly<{ variantId: string; quantity: number }>;
 
 type ResolveInventoryRequirementsOptions = Readonly<{
   requirePurchasable?: boolean;
+  lockProducts?: boolean;
 }>;
 
 function isPurchasable(variant: {
@@ -45,7 +46,7 @@ export async function resolveVariantInventoryRequirements(
   // Lightweight transaction adapters can omit catalog delegates for direct inventory operations.
   if (!transaction.productVariant?.findMany) return requested;
 
-  if (options.requirePurchasable && requested.size > 0) {
+  if (options.requirePurchasable && options.lockProducts !== false && requested.size > 0) {
     const variantIds = Prisma.join([...requested.keys()].map((id) => Prisma.sql`${id}::uuid`));
     // Serialize final reservation with watch retirement and recheck availability after acquiring the locks.
     await transaction.$queryRaw`

@@ -916,6 +916,22 @@ export interface paths {
         patch: operations["CatalogController_updateSize_v1"];
         trace?: never;
     };
+    "/api/v1/catalog/variant-sku-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_suggestVariantSkus_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products": {
         parameters: {
             query?: never;
@@ -926,6 +942,54 @@ export interface paths {
         get: operations["CatalogController_listProducts_v1"];
         put?: never;
         post: operations["CatalogController_createProduct_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/identity-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_checkProductIdentity_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/publication-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_previewPublication_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{productId}/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_duplicateProduct_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -946,6 +1010,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{productId}/media/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogController_replaceProductMedia_v1"];
+        delete: operations["CatalogController_removeProductMedia_v1"];
+        options?: never;
+        head?: never;
+        patch: operations["CatalogController_updateProductMedia_v1"];
         trace?: never;
     };
     "/api/v1/catalog/products/{productId}": {
@@ -980,6 +1060,22 @@ export interface paths {
         patch: operations["CatalogController_updateProductRelations_v1"];
         trace?: never;
     };
+    "/api/v1/catalog/products/{productId}/publication-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CatalogController_getPublicationQuality_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products/{productId}/variants": {
         parameters: {
             query?: never;
@@ -993,7 +1089,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["CatalogController_bulkUpdateProductVariants_v1"];
         trace?: never;
     };
     "/api/v1/catalog/products/{productId}/variants/{variantId}": {
@@ -1044,22 +1140,6 @@ export interface paths {
         patch: operations["CatalogController_reorderProductMedia_v1"];
         trace?: never;
     };
-    "/api/v1/catalog/products/{productId}/media/{mediaId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["CatalogController_removeProductMedia_v1"];
-        options?: never;
-        head?: never;
-        patch: operations["CatalogController_updateProductMedia_v1"];
-        trace?: never;
-    };
     "/api/v1/catalog/attribute-definitions": {
         parameters: {
             query?: never;
@@ -1070,6 +1150,22 @@ export interface paths {
         get: operations["CatalogAttributesController_listDefinitions_v1"];
         put?: never;
         post: operations["CatalogAttributesController_createDefinition_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/gift-attribute-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CatalogAttributesController_assignGiftOption_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1138,6 +1234,182 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["CatalogMerchandisingController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormTemplatesController_list_v1"];
+        put?: never;
+        post: operations["ProductFormTemplatesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ProductFormTemplatesController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormDraftsController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-drafts/{draftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormDraftsController_get_v1"];
+        put: operations["ProductFormDraftsController_save_v1"];
+        post?: never;
+        delete: operations["ProductFormDraftsController_remove_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-drafts/{draftId}/images/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductFormDraftsController_image_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/product-form-drafts/{draftId}/storefront-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductStorefrontPreviewController_formVersion_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{productId}/storefront-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductStorefrontPreviewController_product_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{productId}/complements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductComplementsController_product_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/complement-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProductComplementsController_listRules_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/complement-rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ProductComplementsController_saveRule_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/public/complements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductComplementsController_recommend_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/promotions/public": {
@@ -2398,6 +2670,22 @@ export interface paths {
         get: operations["GrowthAttributionController_readCosts_v1"];
         put?: never;
         post: operations["GrowthAttributionController_recordCost_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/growth-attribution/gift-finder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GrowthAttributionController_readGiftPerformance_v1"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4100,6 +4388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/reconciliations/{reconciliationId}/recover-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PaymentReconciliationController_recoverOrder_v1"];
+        trace?: never;
+    };
     "/api/v1/payments/reconciliations/{reconciliationId}/resolve-external-refund": {
         parameters: {
             query?: never;
@@ -4765,6 +5069,54 @@ export interface paths {
         };
         get: operations["SiteSettingsController_getPublicSettings_v1"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-settings/public/gift-finder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteSettingsController_getPublicGiftFinderSettings_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-settings/public/gift-finder/recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SiteSettingsController_recommendGifts_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site-settings/gift-finder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SiteSettingsController_getGiftFinderSettings_v1"];
+        put: operations["SiteSettingsController_updateGiftFinderSettings_v1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5486,6 +5838,54 @@ export interface paths {
         get: operations["SupplierImportsController_downloadDraftImage_v1"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductImageUploadsController_uploadLocal_v1"];
+        delete: operations["ProductImageUploadsController_cancel_v1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/image-uploads/{sessionId}/{uploadId}/supplier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductImageUploadsController_uploadSupplier_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/products/{productId}/media-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductImageUploadsController_attach_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6756,6 +7156,7 @@ export interface components {
             compareAtPriceToman: number | null;
             campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
             size: components["schemas"]["PublicCatalogSizeDto"] | null;
+            checkoutAvailableQuantity?: number;
             /** @enum {string} */
             inventoryMode: "OWN" | "COMPONENTS";
             platingOptions: components["schemas"]["PublicCatalogPlatingOptionDto"][];
@@ -6790,6 +7191,8 @@ export interface components {
             unit: "NONE" | "GRAM" | "MILLIMETER" | "SIZE" | "PER_MILLE" | "BAR";
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             value: components["schemas"]["CatalogAttributeValueDto"];
+            showOnProductPage?: boolean;
+            replacesTextKeys?: string[];
             code: string;
             label: string;
             definitionVersion: number;
@@ -6969,12 +7372,34 @@ export interface components {
             sortOrder?: number;
             isActive?: boolean;
         };
-        ProductVariantComponentInputDto: {
-            componentSku: string;
+        CatalogSkuSuggestionsDto: {
+            count: number;
+        };
+        CatalogSkuSuggestionsResultDto: {
+            skus: string[];
+        };
+        CreateProductMediaDto: {
+            /** Format: uuid */
+            mediaId: string;
+            staged?: boolean;
+            sortOrder?: number;
+            isPrimary?: boolean;
+            altText?: string;
+        };
+        ProductInitialInventoryDto: {
+            quantity?: number | null;
+            /** Format: uuid */
+            warehouseId?: string;
+        };
+        CreateProductFormComponentDto: {
+            componentSku?: string;
+            componentDraftRowId?: string;
             quantity: number;
         };
-        CreateProductVariantDto: {
-            sku: string;
+        CreateProductFormVariantDto: {
+            initialInventory?: components["schemas"]["ProductInitialInventoryDto"] | null;
+            sku?: string;
+            skuSuggestion?: string;
             name?: string;
             /** Format: uuid */
             sizeId?: string;
@@ -6985,25 +7410,40 @@ export interface components {
             isActive?: boolean;
             /** @enum {string} */
             inventoryMode?: "OWN" | "COMPONENTS";
-            components?: components["schemas"]["ProductVariantComponentInputDto"][];
-        };
-        CreateProductMediaDto: {
-            /** Format: uuid */
-            mediaId: string;
-            sortOrder?: number;
-            isPrimary?: boolean;
-            altText?: string;
+            draftRowId?: string;
+            components?: components["schemas"]["CreateProductFormComponentDto"][];
         };
         ProductAttributeInputDto: {
             key: string;
             value: string;
             sortOrder: number;
         };
+        ProductTypedAttributeInputDto: {
+            code: string;
+            definitionVersion: number;
+            expectedRevision: number;
+            value?: components["schemas"]["CatalogAttributeValueDto"];
+            legacyValue?: string;
+            clear?: boolean;
+        };
         CreateProductDto: {
+            /**
+             * Format: uuid
+             * @description برای ثبت موجودی اولیه الزامی است.
+             */
+            idempotencyKey?: string;
+            media?: components["schemas"]["CreateProductMediaDto"][];
+            /** Format: uuid */
+            mediaSessionId?: string;
+            /** Format: uuid */
+            formDraftId?: string;
+            formDraftVersion?: number;
             /** @enum {string} */
             kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** Format: uuid */
             supplierImportDraftId?: string;
+            relatedProductIds?: string[];
+            complementProductIds?: string[];
             name: string;
             slug: string;
             shortDescription?: string;
@@ -7032,12 +7472,182 @@ export interface components {
             categoryIds?: string[];
             /** Format: uuid */
             primaryCategoryId?: string;
-            variants: components["schemas"]["CreateProductVariantDto"][];
-            media?: components["schemas"]["CreateProductMediaDto"][];
+            variants: components["schemas"]["CreateProductFormVariantDto"][];
             attributes?: components["schemas"]["ProductAttributeInputDto"][];
+            typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
+        };
+        ProductIdentityCheckDto: {
+            /** Format: uuid */
+            productId?: string;
+            /** Format: uuid */
+            supplierImportDraftId?: string;
+            name: string;
+            slug: string;
+            skus?: string[];
+        };
+        SimilarProductDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+            score: number;
+            name: string;
+            slug: string;
+            exact: boolean;
+        };
+        ProductIdentityCheckResultDto: {
+            similarProducts: components["schemas"]["SimilarProductDto"][];
+            conflictingSkus: string[];
+            slugConflict: boolean;
+            supplierConflict: boolean;
+        };
+        PublicationComponentDto: {
+            variantId: string;
+            quantity: number;
+        };
+        PublicationVariantDto: {
+            id: string;
+            sku: string;
+            active: boolean;
+            /** @enum {string} */
+            inventoryMode: "OWN" | "COMPONENTS";
+            /** Format: uuid */
+            sizeId?: string;
+            weightGrams?: number;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            /** Format: uuid */
+            stockWarehouseId?: string;
+            stockQuantity?: number;
+            components: components["schemas"]["PublicationComponentDto"][];
+        };
+        PreviewProductPublicationDto: {
+            name: string;
+            slug: string;
+            /** @enum {string} */
+            kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
+            /** @enum {string} */
+            sizeMode: "NONE" | "FREE_SIZE" | "SIZED";
+            /** @enum {string} */
+            purchaseMode: "SIMPLE" | "COMPOSITE";
+            categoryIds: string[];
+            /** Format: uuid */
+            primaryCategoryId?: string;
+            /** Format: uuid */
+            supplierImportDraftId?: string;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            primaryImageCount: number;
+            variants: components["schemas"]["PublicationVariantDto"][];
+            typedAttributes: components["schemas"]["ProductTypedAttributeInputDto"][];
+        };
+        PublicationIssueDto: {
+            variantId?: string;
+            attributeCode?: string;
+            code: string;
+            target: string;
+            message: string;
+        };
+        ProductPublicationQualityDto: {
+            blockers: components["schemas"]["PublicationIssueDto"][];
+            warnings: components["schemas"]["PublicationIssueDto"][];
+            completed: number;
+            total: number;
+            percent: number;
+        };
+        DuplicateProductVariantDto: {
+            sku?: string;
+            skuSuggestion?: string;
+            name?: string;
+            /** Format: uuid */
+            sizeId?: string;
+            weightGrams?: number;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            isActive?: boolean;
+            /** @enum {string} */
+            inventoryMode?: "OWN" | "COMPONENTS";
+            draftRowId?: string;
+            components?: components["schemas"]["CreateProductFormComponentDto"][];
+        };
+        DuplicateProductDto: {
+            /** Format: uuid */
+            formDraftId?: string;
+            formDraftVersion?: number;
+            /** @enum {string} */
+            kind: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
+            relatedProductIds?: string[];
+            complementProductIds?: string[];
+            name: string;
+            slug: string;
+            shortDescription?: string;
+            description?: string;
+            seoTitle?: string;
+            seoDescription?: string;
+            /** @enum {string} */
+            purchaseMode?: "SIMPLE" | "COMPOSITE";
+            /** @enum {string} */
+            sizeMode: "NONE" | "FREE_SIZE" | "SIZED";
+            /** @enum {string} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM";
+            platingTypes?: ("GOLD" | "ROSE_GOLD" | "RHODIUM")[];
+            /** Format: uuid */
+            brandId?: string;
+            /** Format: uuid */
+            countryId?: string;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            categoryIds?: string[];
+            /** Format: uuid */
+            primaryCategoryId?: string;
+            attributes?: components["schemas"]["ProductAttributeInputDto"][];
+            typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
+            /** Format: uuid */
+            idempotencyKey: string;
+            variants: components["schemas"]["DuplicateProductVariantDto"][];
         };
         UpdateProductRelationsDto: {
             relatedProductIds: string[];
+        };
+        ProductVariantComponentInputDto: {
+            componentSku: string;
+            quantity: number;
+        };
+        CreateProductVariantDto: {
+            initialInventory?: components["schemas"]["ProductInitialInventoryDto"] | null;
+            sku?: string;
+            skuSuggestion?: string;
+            /** Format: uuid */
+            idempotencyKey?: string;
+            name?: string;
+            /** Format: uuid */
+            sizeId?: string;
+            weightGrams?: number;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            isActive?: boolean;
+            /** @enum {string} */
+            inventoryMode?: "OWN" | "COMPONENTS";
+            components?: components["schemas"]["ProductVariantComponentInputDto"][];
+        };
+        BulkProductVariantRowDto: {
+            /** Format: uuid */
+            variantId: string;
+            /** Format: date-time */
+            expectedUpdatedAt: string;
+            lengthMm?: number;
+            salePriceToman?: number;
+            compareAtPriceToman?: number;
+            weightGrams?: number;
+        };
+        BulkUpdateProductVariantsDto: {
+            rows: components["schemas"]["BulkProductVariantRowDto"][];
+        };
+        BulkUpdateProductVariantsResultDto: {
+            updatedVariantIds: string[];
         };
         UpdateProductVariantDto: {
             sku?: string;
@@ -7053,7 +7663,19 @@ export interface components {
             inventoryMode?: "OWN" | "COMPONENTS";
             components?: components["schemas"]["ProductVariantComponentInputDto"][];
         };
+        CatalogSingleVariantPriceReviewDto: {
+            /** Format: uuid */
+            id: string;
+            expectedUpdatedAt: string;
+        };
+        CatalogProductPriceReviewDto: {
+            expectedSalePriceToman: number | null;
+            expectedCompareAtPriceToman: number | null;
+            singleVariant?: components["schemas"]["CatalogSingleVariantPriceReviewDto"];
+            synchronizeSale?: boolean;
+        };
         UpdateProductDto: {
+            complementProductIds?: string[];
             /** @enum {string} */
             kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
             /** @enum {string} */
@@ -7077,10 +7699,13 @@ export interface components {
             countryId?: string | null;
             salePriceToman?: number | null;
             compareAtPriceToman?: number | null;
+            priceReview?: components["schemas"]["CatalogProductPriceReviewDto"];
             categoryIds?: string[];
             /** Format: uuid */
             primaryCategoryId?: string | null;
             attributes?: components["schemas"]["ProductAttributeInputDto"][];
+            typedAttributes?: components["schemas"]["ProductTypedAttributeInputDto"][];
+            acknowledgedOutOfScopeAttributeCodes?: string[];
         };
         UpdateProductStatusDto: {
             /** @enum {string} */
@@ -7088,8 +7713,10 @@ export interface components {
         };
         ReorderProductMediaDto: {
             mediaIds: string[];
+            expectedMediaIds?: string[];
         };
         UpdateProductMediaDto: {
+            expectedAltText?: string | null;
             altText?: string | null;
             isPrimary?: boolean;
             sortOrder?: number;
@@ -7106,6 +7733,9 @@ export interface components {
             /** @enum {string} */
             source: "MANUAL" | "VARIANT_SIZE" | "VARIANT_LENGTH" | "VARIANT_WEIGHT";
             isRequired?: boolean;
+            showInProductForm?: boolean;
+            showOnProductPage?: boolean;
+            legacyTextKeys?: string[];
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             legacyMappings: components["schemas"]["CatalogAttributeLegacyMappingDto"][];
             code: string;
@@ -7116,6 +7746,25 @@ export interface components {
             categoryIds: string[];
             excludedCategoryIds: string[];
         };
+        GiftAttributeAssignmentItemDto: {
+            /** Format: uuid */
+            productId: string;
+            expectedRevision?: number;
+        };
+        GiftAttributeAssignmentDto: {
+            /** @enum {string} */
+            code: "gift-recipient" | "gift-occasion" | "gift-style";
+            definitionVersion: number;
+            optionCode: string;
+            preview: boolean;
+            products: components["schemas"]["GiftAttributeAssignmentItemDto"][];
+        };
+        GiftAttributeAssignmentResultDto: {
+            productId: string;
+            revision?: number;
+            /** @enum {string} */
+            status: "ready" | "saved" | "unchanged" | "existing_value" | "not_applicable" | "not_found" | "stale";
+        };
         CreateCatalogAttributeDto: {
             /** @enum {string} */
             kind: "SELECT" | "NUMBER" | "RANGE" | "BOOLEAN" | "MULTI_SELECT";
@@ -7124,6 +7773,9 @@ export interface components {
             /** @enum {string} */
             source: "MANUAL" | "VARIANT_SIZE" | "VARIANT_LENGTH" | "VARIANT_WEIGHT";
             isRequired?: boolean;
+            showInProductForm?: boolean;
+            showOnProductPage?: boolean;
+            legacyTextKeys?: string[];
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             legacyMappings: components["schemas"]["CatalogAttributeLegacyMappingDto"][];
             code: string;
@@ -7141,6 +7793,9 @@ export interface components {
             /** @enum {string} */
             source: "MANUAL" | "VARIANT_SIZE" | "VARIANT_LENGTH" | "VARIANT_WEIGHT";
             isRequired?: boolean;
+            showInProductForm?: boolean;
+            showOnProductPage?: boolean;
+            legacyTextKeys?: string[];
             options: components["schemas"]["CatalogAttributeOptionDto"][];
             legacyMappings: components["schemas"]["CatalogAttributeLegacyMappingDto"][];
             expectedVersion: number;
@@ -7184,6 +7839,161 @@ export interface components {
             /** Format: date-time */
             endsAt?: string | null;
             expectedRevision: number;
+        };
+        ProductFormTemplateAttributeDto: {
+            code: string;
+            definitionVersion: number;
+            defaultValue?: components["schemas"]["CatalogAttributeValueDto"];
+        };
+        ProductFormTemplateDto: {
+            /** Format: uuid */
+            categoryId?: string | null;
+            /** Format: uuid */
+            sizeGroupId?: string | null;
+            /** @enum {string|null} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM" | null;
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            title: string;
+            isActive: boolean;
+            isDefault: boolean;
+            attributes: components["schemas"]["ProductFormTemplateAttributeDto"][];
+        };
+        ProductFormTemplatePageDto: {
+            items: components["schemas"]["ProductFormTemplateDto"][];
+            page: number;
+            limit: number;
+            total: number;
+        };
+        SaveProductFormTemplateDto: {
+            /** Format: uuid */
+            categoryId?: string | null;
+            /** Format: uuid */
+            sizeGroupId?: string | null;
+            /** @enum {string|null} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM" | null;
+            title: string;
+            isActive: boolean;
+            isDefault: boolean;
+            attributes: components["schemas"]["ProductFormTemplateAttributeDto"][];
+        };
+        UpdateProductFormTemplateDto: {
+            /** Format: uuid */
+            categoryId?: string | null;
+            /** Format: uuid */
+            sizeGroupId?: string | null;
+            /** @enum {string|null} */
+            defaultPlatingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM" | null;
+            title: string;
+            isActive: boolean;
+            isDefault: boolean;
+            attributes: components["schemas"]["ProductFormTemplateAttributeDto"][];
+            expectedRevision: number;
+        };
+        ProductFormDraftSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ProductFormDraftPageDto: {
+            items: components["schemas"]["ProductFormDraftSummaryDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        ProductFormDraftImageDto: {
+            /** @enum {string} */
+            kind: "local" | "supplier";
+            /** Format: uuid */
+            uploadId?: string;
+            id: string;
+            name: string;
+            altText?: string;
+            sourceIndex?: number;
+            sourceImageUrl?: string;
+        };
+        ProductFormDraftDto: {
+            /** Format: uuid */
+            id: string;
+            payload: {
+                [key: string]: unknown;
+            };
+            images: components["schemas"]["ProductFormDraftImageDto"][];
+            /** Format: uuid */
+            supplierDraftId: string | null;
+            /** Format: uuid */
+            duplicateFromId: string | null;
+            /** Format: uuid */
+            productId: string | null;
+            seoImage?: components["schemas"]["AdminCatalogMediaDto"] | null;
+            schemaVersion: number;
+            title: string;
+            version: number;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        SaveProductFormDraftDto: {
+            /** @enum {number} */
+            schemaVersion: 1;
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            supplierDraftId?: string;
+            /** Format: uuid */
+            duplicateFromId?: string;
+            expectedVersion: number;
+            images: components["schemas"]["ProductFormDraftImageDto"][];
+        };
+        ProductComplementTargetDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+            name: string;
+            slug: string;
+        };
+        ProductComplementRuleDto: {
+            isActive: boolean;
+            sourceAbsentAttributeCode?: string | null;
+            sourceOpeningAttributeCode?: string | null;
+            targetWidthAttributeCode?: string | null;
+            requireKnownFit: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceCategoryId: string;
+            /** Format: uuid */
+            targetCategoryId: string;
+            priority: number;
+        };
+        ProductComplementRuleInputDto: {
+            isActive: boolean;
+            sourceAbsentAttributeCode?: string | null;
+            sourceOpeningAttributeCode?: string | null;
+            targetWidthAttributeCode?: string | null;
+            requireKnownFit: boolean;
+            /** Format: uuid */
+            sourceCategoryId: string;
+            /** Format: uuid */
+            targetCategoryId: string;
+            priority: number;
+        };
+        PublicComplementsQueryDto: {
+            sources: string[];
+            excluded?: string[];
+        };
+        PublicComplementDto: {
+            product: components["schemas"]["PublicCatalogProductSummaryDto"];
+            sourceSlug: string;
         };
         PublicPromotionDto: {
             /** @enum {string} */
@@ -8599,16 +9409,78 @@ export interface components {
             source: string;
             medium: string;
         };
+        GiftPerformanceCountsDto: {
+            views: number;
+            entryClicks: number;
+            entries: number;
+            visits: number;
+            startedVisits: number;
+            resultVisits: number;
+            emptyVisits: number;
+            editedVisits: number;
+            productClicks: number;
+            productVisits: number;
+            productViewVisits: number;
+            cartVisits: number;
+            checkoutVisits: number;
+            confirmedOrders: number;
+            cancelledOrders: number;
+            receivedReturns: number;
+            collectedToman: number;
+            refundedToman: number;
+            netToman: number;
+        };
+        GiftPerformanceStepDto: {
+            step: number;
+            viewed: number;
+            completed: number;
+        };
+        GiftPerformanceBreakdownDto: {
+            value: string;
+            visits: number;
+        };
+        GiftPerformanceDto: {
+            period: components["schemas"]["GrowthRevenuePeriodDto"];
+            counts: components["schemas"]["GiftPerformanceCountsDto"];
+            steps: components["schemas"]["GiftPerformanceStepDto"][];
+            items: components["schemas"]["GiftPerformanceBreakdownDto"][];
+            page: number;
+            limit: number;
+            total: number;
+        };
+        GiftMeasurementDto: {
+            /** @enum {number} */
+            version: 1;
+            /** @enum {string} */
+            list?: "gift_finder";
+            /** @enum {string} */
+            entrySource: "direct" | "homepage" | "desktop-menu" | "mobile-menu" | "catalog" | "empty-search" | "footer" | "article" | "quick-route";
+            /** @enum {number} */
+            step?: 1 | 2 | 3;
+            /** @enum {string} */
+            budgetBand?: "open" | "under-3m" | "3m-to-5m" | "5m-to-10m" | "over-10m";
+            /** Format: uuid */
+            selectedProductId?: string;
+            preset?: string;
+            empty?: boolean;
+            recipient?: string;
+            occasion?: string;
+            categoryIds?: string[];
+            styles?: string[];
+        };
         GrowthMeasurementDto: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             visitId: string;
+            /** Format: date-time */
+            occurredAt?: string;
             /** @enum {string} */
-            stage: "view_item_list" | "select_item" | "view_item" | "add_to_cart" | "begin_checkout";
+            stage: "view_item_list" | "select_item" | "view_item" | "add_to_cart" | "begin_checkout" | "gift_entry_view" | "gift_entry_click" | "gift_entry" | "gift_start" | "gift_step_view" | "gift_step_done" | "gift_results" | "gift_edit";
             /** @enum {string} */
             device: "desktop" | "mobile" | "tablet";
             productSlugs: string[];
+            gift?: components["schemas"]["GiftMeasurementDto"];
             source?: string;
             medium?: string;
             campaign?: string;
@@ -8626,6 +9498,12 @@ export interface components {
             isDefault?: boolean;
             isActive?: boolean;
         };
+        ExpectedInventoryDto: {
+            /** Format: date-time */
+            updatedAt: string | null;
+            onHand: number;
+            reserved: number;
+        };
         AdjustStockDto: {
             /** Format: uuid */
             warehouseId: string;
@@ -8633,6 +9511,9 @@ export interface components {
             variantId: string;
             onHandDelta: number;
             reason?: string;
+            /** Format: uuid */
+            idempotencyKey?: string;
+            expected?: components["schemas"]["ExpectedInventoryDto"];
         };
         BulkSetStockDto: {
             /** Format: uuid */
@@ -8884,6 +9765,11 @@ export interface components {
             /** @enum {number} */
             version: 1;
             touches: components["schemas"]["AttributionTouchDto"][];
+            /**
+             * Format: uuid
+             * @description Consented gift-finder visit, when available.
+             */
+            giftFinderVisitId?: string;
         };
         CreateOrderAddressDto: {
             recipientName: string;
@@ -9344,6 +10230,15 @@ export interface components {
             /** Format: uri */
             paymentUrl?: string;
             note?: string;
+        };
+        RecoverReconciledOrderDto: {
+            dryRun: boolean;
+            /** Format: uuid */
+            expectedAttemptId: string;
+            expectedOrderNumber: string;
+            expectedAmountToman: number;
+            noExternalRefundConfirmed?: boolean;
+            resolutionNote?: string;
         };
         ResolvePaymentReconciliationDto: {
             externalRefundReference: string;
@@ -9908,6 +10803,7 @@ export interface components {
             altText: string | null;
         };
         PublicSiteSettingsDto: {
+            giftFinderEnabled?: boolean;
             headerCategories: components["schemas"]["PublicSiteSettingsHeaderCategoryDto"][];
             announcement: components["schemas"]["PublicSiteAnnouncementDto"];
             catalogHeroEnabled: boolean;
@@ -9937,6 +10833,182 @@ export interface components {
             seoHomeTitle?: string | null;
             seoHomeDescription?: string | null;
             seoHomeOgMedia?: components["schemas"]["PublicSiteSettingsMediaDto"] | null;
+        };
+        GiftOptionDto: {
+            value: string;
+            label: string;
+            categoryId?: string;
+            categoryIds?: string[];
+            mediaUrl?: string;
+            mediaAlt?: string;
+            mediaMimeType?: string;
+        };
+        GiftOptionGroupsDto: {
+            recipient: components["schemas"]["GiftOptionDto"][];
+            occasion: components["schemas"]["GiftOptionDto"][];
+            category: components["schemas"]["GiftOptionDto"][];
+            style: components["schemas"]["GiftOptionDto"][];
+        };
+        GiftBudgetBandDto: {
+            label: string;
+            minToman: number;
+            maxToman: number | null;
+            enabled: boolean;
+        };
+        GiftOccasionPriorityDto: {
+            occasion: string;
+            recipient?: string;
+            startsAt?: string;
+            endsAt?: string;
+            priority: number;
+        };
+        GiftPresetMediaDto: {
+            id: string;
+            url: string | null;
+            altText: string | null;
+            mimeType: string;
+        };
+        PublicGiftPresetDto: {
+            slug: string;
+            title: string;
+            recipient?: string;
+            occasion?: string;
+            category?: string;
+            style?: string;
+            minToman?: number;
+            maxToman?: number;
+            media?: components["schemas"]["GiftPresetMediaDto"];
+        };
+        PublicGiftFinderSettingsDto: {
+            enabled: boolean;
+            options: components["schemas"]["GiftOptionGroupsDto"];
+            budgetBands: components["schemas"]["GiftBudgetBandDto"][];
+            priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+            presets?: components["schemas"]["PublicGiftPresetDto"][];
+        };
+        GiftFinderRecommendationsQueryDto: {
+            recipient?: string;
+            occasion?: string;
+            categories?: string[];
+            styles?: string[];
+            minBudget?: number;
+            budget?: number;
+            /** @default 1 */
+            page: number;
+            /**
+             * @description Defaults to relevance.
+             * @enum {string}
+             */
+            sort?: "relevance" | "price-asc" | "price-desc";
+        };
+        GiftFinderReasonDto: {
+            /** @enum {string} */
+            group: "recipient" | "occasion" | "style";
+            /** @enum {string} */
+            match: "direct" | "mapped";
+            label: string;
+        };
+        GiftFinderRecommendationDto: {
+            matchingVariants?: components["schemas"]["PublicCatalogMatchingVariantDto"][];
+            shortDescription: string | null;
+            seoCanonicalPath?: string | null;
+            seoNoIndex?: boolean;
+            /** Format: date-time */
+            updatedAt?: string;
+            salePriceToman: number | null;
+            defaultSalePriceToman?: number | null;
+            defaultCompareAtPriceToman?: number | null;
+            campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
+            campaignQuota?: components["schemas"]["PublicCampaignQuotaDto"];
+            compareAtPriceToman: number | null;
+            /** @enum {string} */
+            sizeMode: "NONE" | "FREE_SIZE" | "SIZED";
+            brand: components["schemas"]["PublicCatalogBrandDto"] | null;
+            categories: components["schemas"]["PublicCatalogCategoryDto"][];
+            primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            /** @enum {string} */
+            section: "best" | "economical" | "other";
+            /** @enum {string} */
+            match: "matched" | "nearby" | "neutral";
+            reasons: components["schemas"]["GiftFinderReasonDto"][];
+            matchedVariantId: string;
+            matchedPriceToman: number;
+            id: string;
+            name: string;
+            slug: string;
+            availableQuantity: number;
+            isAvailable: boolean;
+        };
+        GiftFinderRecommendationsDto: {
+            items: components["schemas"]["GiftFinderRecommendationDto"][];
+            suggestedBudget: number | null;
+            page: number;
+            pageSize: number;
+            total: number;
+            totalPages: number;
+        };
+        GiftOptionSettingDto: {
+            /** @enum {string} */
+            group: "recipient" | "occasion" | "category" | "style";
+            value: string;
+            enabled: boolean;
+            order?: number;
+            /** Format: uuid */
+            mediaId?: string | null;
+            categoryIds?: string[];
+        };
+        GiftPresetDto: {
+            slug: string;
+            title: string;
+            enabled: boolean;
+            order: number;
+            /** Format: uuid */
+            mediaId?: string | null;
+            recipient?: string;
+            occasion?: string;
+            category?: string;
+            style?: string;
+            minToman?: number;
+            maxToman?: number;
+            startsAt?: string;
+            endsAt?: string;
+        };
+        GiftFinderConfigurationDto: {
+            enabled: boolean;
+            budgetBands: components["schemas"]["GiftBudgetBandDto"][];
+            options: components["schemas"]["GiftOptionSettingDto"][];
+            priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+            presets?: components["schemas"]["GiftPresetDto"][];
+        };
+        AdminGiftFinderSettingsDto: {
+            revision: number;
+            configuration: components["schemas"]["GiftFinderConfigurationDto"];
+            availableOptions: components["schemas"]["GiftOptionGroupsDto"];
+            presetMedia?: components["schemas"]["GiftPresetMediaDto"][];
+        };
+        UpdateGiftFinderSettingsDto: {
+            enabled: boolean;
+            budgetBands: components["schemas"]["GiftBudgetBandDto"][];
+            options: components["schemas"]["GiftOptionSettingDto"][];
+            priorities: components["schemas"]["GiftOccasionPriorityDto"][];
+            presets?: components["schemas"]["GiftPresetDto"][];
+            expectedRevision: number;
+        };
+        PublicHomepageGiftIdeaDto: {
+            slug: string;
+            title: string;
+            media?: components["schemas"]["GiftPresetMediaDto"];
+        };
+        PublicHomepageGiftFinderDto: {
+            eyebrow?: string | null;
+            note?: string | null;
+            enabled: boolean;
+            title: string;
+            description: string;
+            actionLabel: string;
+            desktopMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            mobileMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            presets: components["schemas"]["PublicHomepageGiftIdeaDto"][];
         };
         PublicHomepageHeroSlideDto: {
             title: string | null;
@@ -9969,6 +11041,7 @@ export interface components {
             isoCode: string;
         };
         PublicHomepageDto: {
+            giftFinderIntro?: components["schemas"]["PublicHomepageGiftFinderDto"] | null;
             primaryHeroSlides: components["schemas"]["PublicHomepageHeroSlideDto"][];
             secondaryHero: components["schemas"]["PublicHomepageHeroSlideDto"] | null;
             newProducts: components["schemas"]["PublicCatalogProductSummaryDto"][];
@@ -10061,6 +11134,20 @@ export interface components {
             id: string;
             mimeType: string;
         };
+        AdminHomepageGiftFinderDto: {
+            eyebrow?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            desktopMediaId?: string | null;
+            /** Format: uuid */
+            mobileMediaId?: string | null;
+            desktopMedia: components["schemas"]["AdminHomepageHeroMediaDto"] | null;
+            mobileMedia: components["schemas"]["AdminHomepageHeroMediaDto"] | null;
+            enabled: boolean;
+            title: string;
+            description: string;
+            actionLabel: string;
+        };
         AdminHomepageHeroSlideDto: {
             media: components["schemas"]["AdminHomepageHeroMediaDto"];
             /** Format: uuid */
@@ -10082,6 +11169,7 @@ export interface components {
             priority: number;
         };
         AdminHomepageDto: {
+            giftFinderIntro?: components["schemas"]["AdminHomepageGiftFinderDto"];
             primaryHeroSlides: components["schemas"]["AdminHomepageHeroSlideDto"][];
             secondaryHero: components["schemas"]["AdminHomepageHeroSlideDto"] | null;
             featuredCategories: components["schemas"]["AdminHomepageSelectionDto"][];
@@ -10091,6 +11179,18 @@ export interface components {
             /** Format: date-time */
             updatedAt: string | null;
             manufacturerCountriesEnabled: boolean;
+        };
+        UpdateHomepageGiftFinderDto: {
+            eyebrow?: string | null;
+            note?: string | null;
+            /** Format: uuid */
+            desktopMediaId?: string | null;
+            /** Format: uuid */
+            mobileMediaId?: string | null;
+            enabled: boolean;
+            title: string;
+            description: string;
+            actionLabel: string;
         };
         UpdateHomepageHeroSlideDto: {
             /** Format: uuid */
@@ -10105,6 +11205,7 @@ export interface components {
             isActive?: boolean;
         };
         UpdateHomepageDto: {
+            giftFinderIntro?: components["schemas"]["UpdateHomepageGiftFinderDto"] | null;
             primaryHeroSlides: components["schemas"]["UpdateHomepageHeroSlideDto"][];
             secondaryHero?: components["schemas"]["UpdateHomepageHeroSlideDto"] | null;
             categoryIds: string[];
@@ -10822,6 +11923,50 @@ export interface components {
             attributes?: components["schemas"]["SupplierImportAttributeDto"][];
             /** @enum {string} */
             status?: "PENDING_REVIEW" | "REVIEWED" | "REJECTED" | "IMPORTED";
+        };
+        ProductImageUploadResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        SupplierProductImageUploadDto: {
+            /** Format: uuid */
+            draftId: string;
+            index: number;
+            sourceImageUrl?: string;
+        };
+        CancelProductImageUploadResultDto: {
+            cancelled: boolean;
+        };
+        ProductGalleryImageUploadDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            replaceMediaId?: string;
+            altText?: string;
+        };
+        AttachProductImageUploadsDto: {
+            /** Format: uuid */
+            sessionId: string;
+            /** Format: uuid */
+            idempotencyKey: string;
+            expectedMediaIds: string[];
+            images: components["schemas"]["ProductGalleryImageUploadDto"][];
+        };
+        ProductGalleryImageResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            url: string | null;
+            mimeType: string;
+            altText: string | null;
+            isPrimary: boolean;
+            sortOrder: number;
+            sizeBytes: number;
+            originalName: string | null;
+            width: number | null;
+            height: number | null;
         };
         AdminManagedUserRoleDto: {
             /** @enum {string} */
@@ -11927,7 +13072,10 @@ export interface operations {
     };
     CatalogController_getPublicProduct_v1: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include live availability from the checkout warehouse for each variant. */
+                checkoutStockOnly?: boolean;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -11943,6 +13091,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicCatalogProductDetailDto"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {
@@ -12738,6 +13892,29 @@ export interface operations {
             };
         };
     };
+    CatalogController_suggestVariantSkus_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogSkuSuggestionsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSkuSuggestionsResultDto"];
+                };
+            };
+        };
+    };
     CatalogController_listProducts_v1: {
         parameters: {
             query?: {
@@ -12785,6 +13962,77 @@ export interface operations {
             };
         };
     };
+    CatalogController_checkProductIdentity_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductIdentityCheckDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductIdentityCheckResultDto"];
+                };
+            };
+        };
+    };
+    CatalogController_previewPublication_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewProductPublicationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPublicationQualityDto"];
+                };
+            };
+        };
+    };
+    CatalogController_duplicateProduct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateProductDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
     CatalogController_uploadProductMedia_v1: {
         parameters: {
             query?: never;
@@ -12805,6 +14053,78 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CatalogController_replaceProductMedia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    altText?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CatalogController_removeProductMedia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CatalogController_updateProductMedia_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductMediaDto"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12902,6 +14222,27 @@ export interface operations {
             };
         };
     };
+    CatalogController_getPublicationQuality_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPublicationQualityDto"];
+                };
+            };
+        };
+    };
     CatalogController_createProductVariant_v1: {
         parameters: {
             query?: never;
@@ -12924,6 +14265,59 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
+            };
+        };
+    };
+    CatalogController_bulkUpdateProductVariants_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkUpdateProductVariantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkUpdateProductVariantsResultDto"];
+                };
+            };
+            /** @description Invalid variant values or repeated row. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Catalog write permission required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Product or one of its variants was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A variant changed after the form was loaded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -12997,50 +14391,6 @@ export interface operations {
             };
         };
     };
-    CatalogController_removeProductMedia_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                productId: string;
-                mediaId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    CatalogController_updateProductMedia_v1: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                productId: string;
-                mediaId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateProductMediaDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     CatalogAttributesController_listDefinitions_v1: {
         parameters: {
             query?: never;
@@ -13083,6 +14433,29 @@ export interface operations {
             };
         };
     };
+    CatalogAttributesController_assignGiftOption_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftAttributeAssignmentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftAttributeAssignmentResultDto"][];
+                };
+            };
+        };
+    };
     CatalogAttributesController_updateDefinition_v1: {
         parameters: {
             query?: never;
@@ -13110,7 +14483,9 @@ export interface operations {
     };
     CatalogAttributesController_listProductValues_v1: {
         parameters: {
-            query?: never;
+            query?: {
+                includeOutOfScope?: boolean;
+            };
             header?: never;
             path: {
                 productId: string;
@@ -13197,6 +14572,321 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogMerchandisingDto"];
+                };
+            };
+        };
+    };
+    ProductFormTemplatesController_list_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormTemplatePageDto"];
+                };
+            };
+        };
+    };
+    ProductFormTemplatesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductFormTemplateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormTemplateDto"];
+                };
+            };
+        };
+    };
+    ProductFormTemplatesController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductFormTemplateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormTemplateDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_list_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormDraftPageDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_get_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormDraftDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductFormDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormDraftDto"];
+                };
+            };
+        };
+    };
+    ProductFormDraftsController_remove_v1: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProductFormDraftsController_image_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                    "image/avif": string;
+                };
+            };
+        };
+    };
+    ProductStorefrontPreviewController_formVersion_v1: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductFormDraftSummaryDto"];
+                };
+            };
+        };
+    };
+    ProductStorefrontPreviewController_product_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCatalogProductDetailDto"];
+                };
+            };
+        };
+    };
+    ProductComplementsController_product_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComplementTargetDto"][];
+                };
+            };
+        };
+    };
+    ProductComplementsController_listRules_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComplementRuleDto"][];
+                };
+            };
+        };
+    };
+    ProductComplementsController_saveRule_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductComplementRuleInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductComplementRuleDto"];
+                };
+            };
+        };
+    };
+    ProductComplementsController_recommend_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicComplementsQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicComplementDto"][];
                 };
             };
         };
@@ -15336,6 +17026,42 @@ export interface operations {
             };
         };
     };
+    GrowthAttributionController_readGiftPerformance_v1: {
+        parameters: {
+            query: {
+                /** @description First included calendar day in Asia/Tehran. */
+                from: string;
+                /** @description Last included calendar day in Asia/Tehran. */
+                to: string;
+                entrySource?: "direct" | "homepage" | "desktop-menu" | "mobile-menu" | "catalog" | "empty-search" | "footer" | "article" | "quick-route";
+                device?: "desktop" | "mobile" | "tablet";
+                dimension?: "entrySource" | "preset" | "recipient" | "occasion" | "budgetBand" | "category" | "style";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftPerformanceDto"];
+                };
+            };
+            /** @description Invalid reporting period or filters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GrowthAttributionController_measure_v1: {
         parameters: {
             query?: never;
@@ -15576,6 +17302,7 @@ export interface operations {
         parameters: {
             query: {
                 warehouseId: string;
+                productId?: string;
             };
             header?: never;
             path?: never;
@@ -17855,6 +19582,7 @@ export interface operations {
     PaymentReconciliationController_list_v1: {
         parameters: {
             query?: {
+                orderId?: string;
                 status?: "RESOLVED" | "OPEN";
             };
             header?: never;
@@ -17862,6 +19590,31 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    PaymentReconciliationController_recoverOrder_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reconciliationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverReconciledOrderDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -18940,6 +20693,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicSiteSettingsDto"];
+                };
+            };
+        };
+    };
+    SiteSettingsController_getPublicGiftFinderSettings_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicGiftFinderSettingsDto"];
+                };
+            };
+        };
+    };
+    SiteSettingsController_recommendGifts_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftFinderRecommendationsQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftFinderRecommendationsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SiteSettingsController_getGiftFinderSettings_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGiftFinderSettingsDto"];
+                };
+            };
+        };
+    };
+    SiteSettingsController_updateGiftFinderSettings_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGiftFinderSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGiftFinderSettingsDto"];
                 };
             };
         };
@@ -20081,6 +21936,110 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ProductImageUploadsController_uploadLocal_v1: {
+        parameters: {
+            query?: {
+                productId?: string;
+            };
+            header?: never;
+            path: {
+                sessionId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductImageUploadResultDto"];
+                };
+            };
+        };
+    };
+    ProductImageUploadsController_cancel_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelProductImageUploadResultDto"];
+                };
+            };
+        };
+    };
+    ProductImageUploadsController_uploadSupplier_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierProductImageUploadDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductImageUploadResultDto"];
+                };
+            };
+        };
+    };
+    ProductImageUploadsController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachProductImageUploadsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductGalleryImageResultDto"][];
+                };
             };
         };
     };

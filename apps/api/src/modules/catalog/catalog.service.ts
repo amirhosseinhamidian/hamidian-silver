@@ -1,14 +1,18 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { isNonNegativeInt32 } from '../../common/int32';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
+import { PRODUCT_MEDIA_LIMIT } from '../../config/media-storage';
 import { Prisma } from '../../generated/prisma/client';
 import {
   ProductKind,
@@ -21,6 +25,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { readPublicQuotas } from '../campaigns/campaign-quota';
+import { receiveInitialProductStock } from '../inventory/initial-product-stock';
 import {
   selectCatalogPromotion,
   type CatalogPromotionCandidate,
@@ -40,12 +45,45 @@ import {
   type CatalogFacetPageRow,
 } from './catalog-facets-query';
 import { CATALOG_RANKING_VERSION, isCommercialCatalogSort } from './catalog-ranking';
+import {
+  buildGiftFinderRecommendationsQuery,
+  type GiftFinderCriteria,
+  type GiftFinderPageRow,
+} from './gift-finder-recommendations-query';
 import { readRelatedProductPage } from './catalog-related-products';
+import { applyReviewedProductPrice } from './catalog-product-price-review';
+import { catalogCreation, isCatalogUniqueConflict } from './catalog-creation';
+import { productGalleryOrder } from './product-gallery-order';
+import {
+  assertProductSlugDoesNotUseAnotherRedirect,
+  checkProductIdentity,
+  PRODUCT_DUPLICATE_SLUG_MESSAGE,
+  resolveProductCanonicalOnSave,
+  retargetProductCanonicalReferences,
+  SUPPLIER_DRAFT_IMPORTED_MESSAGE,
+  validateProductSlug,
+} from './product-identity';
+import type { ProductIdentityCheckDto } from './dto/product-identity-check.dto';
+import { prepareProductSkus, type PreparedProduct } from './catalog-variant-sku';
 import { catalogHierarchyTransaction } from './catalog-hierarchy-transaction';
-import { CatalogAttributesService } from './catalog-attributes.service';
+import { readComplementCandidates, writeProductComplements } from './catalog-complements';
+import {
+  activePublicationBaseline,
+  preventPublicationRegression,
+  previewProductPublication,
+  readProductPublication,
+  requirePublication,
+} from './catalog-publication';
+import type { PreviewProductPublicationDto } from './dto/product-publication.dto';
+import {
+  CatalogAttributesService,
+  type CatalogAttributeReader,
+} from './catalog-attributes.service';
+import { normalizeLegacyAttributeValue } from './catalog-attribute-values';
 import {
   catalogProductStockSql,
   catalogStockCte,
+  readCheckoutVariantStock,
   readMatchingCatalogVariants,
   type MatchingCatalogVariants,
 } from './catalog-variant-filter';
@@ -59,6 +97,11 @@ import { CreateBrandDto } from './dto/create-brand.dto';
 import { AdminCatalogProductsQueryDto } from './dto/admin-catalog-products-query.dto';
 import { CreateCountryDto } from './dto/create-country.dto';
 import { CreateProductDto } from './dto/create-product.dto';
+import {
+  GIFT_FINDER_MAX_PAGE,
+  GIFT_FINDER_PAGE_SIZE,
+  type GiftFinderRecommendationsDto,
+} from './dto/gift-finder-recommendations.dto';
 import type {
   PublicCatalogFacetsQueryDto,
   PublicFacetedCatalogDto,
@@ -66,6 +109,8 @@ import type {
 import { PublicCatalogQueryDto, PublicCatalogSort } from './dto/public-catalog-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { PublicMediaUrlService } from './public-media-url.service';
+import { ProductImageUploadsService } from './product-image-uploads.service';
+import { claimProductFormDraft } from './product-form-drafts.service';
 import { catalogSearchMetricTerm, normalizeCatalogSearch } from './catalog-search';
 import { publicNamedSuggestionSql, publicSearchMatchesSql } from './catalog-search-query';
 
@@ -133,6 +178,30 @@ function promotionTarget(product: {
 }
 
 type CatalogPrice = { salePriceToman: number | null; compareAtPriceToman: number | null };
+type ProductTextAttribute = { key: string; value: string };
+
+function isProductTextAttribute(value: unknown): value is ProductTextAttribute {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'key' in value &&
+    typeof value.key === 'string' &&
+    'value' in value &&
+    typeof value.value === 'string'
+  );
+}
+
+function newProductTextKeys(
+  submitted: readonly ProductTextAttribute[],
+  historical: readonly ProductTextAttribute[],
+): string[] {
+  const textIdentity = ({ key, value }: ProductTextAttribute) =>
+    JSON.stringify([normalizeLegacyAttributeValue(key), value.trim()]);
+  const existing = new Set(historical.map(textIdentity));
+  return submitted
+    .filter((attribute) => !existing.has(textIdentity(attribute)))
+    .map(({ key }) => key);
+}
 
 function lowestCatalogPrice(product: CatalogPrice & { variants: readonly CatalogPrice[] }) {
   const prices = product.variants
@@ -158,7 +227,15 @@ export class CatalogService {
     private readonly publicMediaUrl: PublicMediaUrlService,
     @Optional() private readonly catalogAttributes?: CatalogAttributesService,
     @Optional() private readonly promotions?: PromotionsService,
+    @Optional() private readonly imageUploads?: ProductImageUploadsService,
   ) {}
+
+  private requireCatalogAttributes(): CatalogAttributesService {
+    if (!this.catalogAttributes) {
+      throw new InternalServerErrorException('Catalog attributes are unavailable.');
+    }
+    return this.catalogAttributes;
+  }
 
   async createBrand(dto: CreateBrandDto) {
     if (dto.imageId) {
@@ -204,12 +281,122 @@ export class CatalogService {
     });
   }
 
-  async createProduct(dto: CreateProductDto, actorUserId?: string) {
-    this.validateProductShape(dto);
-    assertEligibleProductKind(dto.kind);
-    const attributes = this.normalizeProductAttributes(dto.attributes);
+  async createProduct(
+    input: CreateProductDto,
+    actorUserId?: string,
+    canWriteInventory = false,
+    duplicateSourceId?: string,
+  ) {
+    validateProductSlug(input.slug);
+    const { idempotencyKey, ...request } = input;
+    const formDraftId = input.formDraftId?.toLowerCase();
+    const formDraftVersion = input.formDraftVersion;
+    if (
+      (formDraftId || formDraftVersion !== undefined) &&
+      (!formDraftId ||
+        !formDraftVersion ||
+        !actorUserId ||
+        !idempotencyKey ||
+        (input.mediaSessionId && input.mediaSessionId.toLowerCase() !== formDraftId))
+    ) {
+      throw new BadRequestException('شناسه و نسخهٔ پیش‌نویس برای ثبت معتبر نیست.');
+    }
+    if (
+      duplicateSourceId &&
+      (!idempotencyKey ||
+        input.status !== undefined ||
+        input.media !== undefined ||
+        input.mediaSessionId !== undefined ||
+        input.supplierImportDraftId !== undefined ||
+        input.seoCanonicalPath !== undefined ||
+        input.seoOgMediaId !== undefined ||
+        input.seoNoIndex !== undefined ||
+        input.variants.some(({ initialInventory }) => initialInventory !== undefined) ||
+        input.relatedProductIds?.some((id) => id.toLowerCase() === duplicateSourceId) ||
+        input.complementProductIds?.some((id) => id.toLowerCase() === duplicateSourceId))
+    ) {
+      throw new BadRequestException('تکثیر باید پیش‌نویس مستقل با کلید ثبت معتبر بسازد.');
+    }
+    const initial = prepareProductSkus(input, 0);
+    this.validateProductShape(initial);
+    assertEligibleProductKind(input.kind);
+    const attributes = this.normalizeProductAttributes(input.attributes);
+    const publish = input.status === ProductStatus.ACTIVE;
+    if (input.media?.some(({ staged }) => staged) && (!input.mediaSessionId || !idempotencyKey)) {
+      throw new BadRequestException('برای ثبت تصاویر موقت، نشست تصویر و کلید درخواست لازم است.');
+    }
+    const hasInitialStock = input.variants.some(
+      ({ initialInventory }) => initialInventory?.quantity != null,
+    );
+    if (hasInitialStock && (!actorUserId || !canWriteInventory)) {
+      throw new ForbiddenException('ثبت موجودی اولیه به مجوز ویرایش انبار نیاز دارد.');
+    }
+    if (hasInitialStock && !idempotencyKey) {
+      throw new BadRequestException('برای ثبت موجودی اولیه، کلید یکتای درخواست ثبت لازم است.');
+    }
+    for (const { inventoryMode, initialInventory } of input.variants) {
+      const quantity = initialInventory?.quantity;
+      if (quantity == null) continue;
+      if (inventoryMode === VariantInventoryMode.COMPONENTS) {
+        throw new BadRequestException('موجودی گزینهٔ ترکیبی از اجزای آن محاسبه می‌شود.');
+      }
+      if (!isNonNegativeInt32(quantity)) {
+        throw new BadRequestException('تعداد موجودی اولیه باید عدد صحیح نامنفی باشد.');
+      }
+    }
 
-    return catalogHierarchyTransaction(this.prisma, async (transaction) => {
+    const options = {
+      actorId: actorUserId,
+      scope: duplicateSourceId ? `product-duplicate:${duplicateSourceId}` : 'product',
+      key: idempotencyKey,
+      input: {
+        ...request,
+        variants: request.variants.map(({ initialInventory, ...variant }) => ({
+          ...variant,
+          ...(initialInventory?.quantity != null
+            ? {
+                initialInventory: {
+                  quantity: initialInventory.quantity,
+                  warehouseId: initialInventory.warehouseId?.toLowerCase(),
+                },
+              }
+            : {}),
+        })),
+      },
+      skus: input.variants.map(({ sku }) => sku),
+    };
+    return catalogCreation(this.prisma, options, async (transaction, attempt) => {
+      const dto = attempt === 0 ? initial : prepareProductSkus(input, attempt);
+      if (formDraftId && formDraftVersion && actorUserId) {
+        await claimProductFormDraft(
+          transaction,
+          formDraftId,
+          actorUserId,
+          formDraftVersion,
+          dto.supplierImportDraftId?.toLowerCase() ?? null,
+          duplicateSourceId ?? null,
+          (dto.media ?? []).map(({ mediaId, staged }) => (staged ? mediaId.toLowerCase() : '')),
+        );
+      }
+      let sourceAttributes: ProductTextAttribute[] = [];
+      if (duplicateSourceId) {
+        const source = await transaction.product.findFirst({
+          where: { id: duplicateSourceId, deletedAt: null },
+          select: {
+            kind: true,
+            categories: productCategorySlugsSelect,
+            supplierImportDraft: productProvenanceSelect,
+            attributes: { select: { key: true, value: true } },
+          },
+        });
+        if (!source) throw new NotFoundException('محصول مبدأ تکثیر در دسترس نیست.');
+        if (source.kind === ProductKind.WATCH) assertEligibleProductKind(source.kind);
+        assertEligibleProductProvenance(
+          source.supplierImportDraft,
+          source.categories.map(({ category }) => category),
+        );
+        sourceAttributes = source.attributes;
+      }
       if (dto.supplierImportDraftId) {
         if (!actorUserId) {
           throw new BadRequestException('Import actor is required.');
@@ -219,6 +406,7 @@ export class CatalogService {
           select: {
             status: true,
             productId: true,
+            attributes: true,
             supplierSource: { select: supplierSourceLifecycleSelect },
             sourceCategoryRecord: { select: { catalogCategory: { select: { slug: true } } } },
           },
@@ -226,8 +414,11 @@ export class CatalogService {
         if (!importDraft) {
           throw new NotFoundException('Supplier product import draft was not found.');
         }
+        sourceAttributes = Array.isArray(importDraft.attributes)
+          ? importDraft.attributes.filter(isProductTextAttribute)
+          : [];
         if (importDraft.productId || importDraft.status === SupplierProductImportStatus.IMPORTED) {
-          throw new BadRequestException('This supplier product draft was already imported.');
+          throw new BadRequestException(SUPPLIER_DRAFT_IMPORTED_MESSAGE);
         }
         if (importDraft.status === SupplierProductImportStatus.REJECTED) {
           throw new BadRequestException('A rejected supplier product draft cannot be imported.');
@@ -321,8 +512,15 @@ export class CatalogService {
         }
       }
 
-      const productMedia = dto.media ?? [];
-      const mediaIds = productMedia.map(({ mediaId }) => mediaId);
+      const productMedia = (dto.media ?? [])
+        .map((image, index) => ({ ...image, position: image.sortOrder ?? index }))
+        .sort(
+          (a, b) =>
+            Number(b.isPrimary === true) - Number(a.isPrimary === true) || a.position - b.position,
+        );
+      const mediaIds = productMedia
+        .filter(({ staged }) => !staged)
+        .map(({ mediaId }) => mediaId.toLowerCase());
 
       if (mediaIds.length > 0) {
         const media = await transaction.media.findMany({
@@ -367,6 +565,12 @@ export class CatalogService {
         throw new BadRequestException('Compare price must be greater than sale price.');
       }
 
+      await assertProductSlugDoesNotUseAnotherRedirect(transaction, dto.slug);
+      const seoCanonicalPath = await resolveProductCanonicalOnSave(
+        transaction,
+        dto.seoCanonicalPath,
+        dto.slug,
+      );
       const product = await transaction.product.create({
         data: {
           name: dto.name,
@@ -377,10 +581,10 @@ export class CatalogService {
           description: dto.description,
           seoTitle: dto.seoTitle?.trim() || null,
           seoDescription: dto.seoDescription?.trim() || null,
-          seoCanonicalPath: dto.seoCanonicalPath?.trim() || null,
+          seoCanonicalPath: seoCanonicalPath ?? null,
           seoNoIndex: dto.seoNoIndex ?? false,
           seoOgMediaId: dto.seoOgMediaId,
-          status: dto.status ?? ProductStatus.DRAFT,
+          status: publish ? ProductStatus.DRAFT : (dto.status ?? ProductStatus.DRAFT),
           kind: dto.kind,
           purchaseMode: dto.purchaseMode ?? ProductPurchaseMode.SIMPLE,
           sizeMode: dto.sizeMode,
@@ -422,11 +626,14 @@ export class CatalogService {
         (variant) =>
           (variant.inventoryMode ?? VariantInventoryMode.OWN) === VariantInventoryMode.COMPONENTS,
       );
+      const createdVariants =
+        hasInitialStock || compositeVariants.length > 0
+          ? await transaction.productVariant.findMany({
+              where: { productId: product.id, deletedAt: null },
+              select: { id: true, sku: true },
+            })
+          : [];
       if (compositeVariants.length > 0) {
-        const createdVariants = await transaction.productVariant.findMany({
-          where: { productId: product.id, deletedAt: null },
-          select: { id: true, sku: true },
-        });
         const variantBySku = new Map(
           createdVariants.map((variant) => [
             variant.sku.trim().toLocaleLowerCase('en-US'),
@@ -460,13 +667,27 @@ export class CatalogService {
       }
 
       if (productMedia.length > 0) {
+        const stagedIds = productMedia
+          .filter(({ staged }) => staged)
+          .map(({ mediaId }) => mediaId.toLowerCase());
+        if (stagedIds.length) {
+          if (!this.imageUploads || !actorUserId || !dto.mediaSessionId) {
+            throw new BadRequestException('نشست معتبر برای ثبت تصاویر الزامی است.');
+          }
+          await this.imageUploads.attach(
+            transaction,
+            stagedIds,
+            { actorId: actorUserId, sessionId: dto.mediaSessionId.toLowerCase() },
+            dto.supplierImportDraftId?.toLowerCase(),
+          );
+        }
         await transaction.productMedia.createMany({
-          data: productMedia.map((item) => ({
+          data: productMedia.map((item, index) => ({
             productId: product.id,
             mediaId: item.mediaId,
-            sortOrder: item.sortOrder ?? 0,
-            isPrimary: item.isPrimary ?? false,
-            altText: item.altText,
+            sortOrder: index,
+            isPrimary: index === 0,
+            altText: item.altText?.trim() || dto.name,
           })),
         });
       }
@@ -478,6 +699,15 @@ export class CatalogService {
             ...attribute,
           })),
         });
+      }
+
+      if (dto.typedAttributes !== undefined && (dto.typedAttributes.length || attributes.length)) {
+        await this.requireCatalogAttributes().writeFormValues(
+          transaction,
+          product.id,
+          dto.typedAttributes,
+          newProductTextKeys(attributes, sourceAttributes),
+        );
       }
 
       if (dto.supplierImportDraftId) {
@@ -507,6 +737,48 @@ export class CatalogService {
             'وضعیت پیش‌نویس یا منبع تغییر کرده است. صفحه را بازخوانی کنید.',
           );
         }
+      }
+
+      if (hasInitialStock && actorUserId) {
+        const idBySku = new Map(createdVariants.map(({ sku, id }) => [sku, id]));
+        const entries = dto.variants.flatMap(({ sku, initialInventory }) => {
+          if (initialInventory?.quantity == null) return [];
+          const variantId = idBySku.get(sku);
+          if (!variantId) throw new InternalServerErrorException('تنوع ثبت‌شده پیدا نشد.');
+          return [
+            {
+              variantId,
+              warehouseId: initialInventory.warehouseId?.toLowerCase(),
+              quantity: initialInventory.quantity,
+            },
+          ];
+        });
+        await receiveInitialProductStock(
+          transaction,
+          { type: 'PRODUCT_CREATION', id: product.id },
+          actorUserId,
+          entries,
+        );
+      }
+      if (dto.relatedProductIds?.length) {
+        await this.writeProductRelations(transaction, product.id, dto.relatedProductIds, false);
+      }
+      if (dto.complementProductIds?.length) {
+        await writeProductComplements(transaction, product.id, dto.complementProductIds);
+      }
+      if (publish) {
+        requirePublication(await readProductPublication(transaction, product.id));
+        await transaction.product.update({
+          where: { id: product.id },
+          data: { status: ProductStatus.ACTIVE },
+        });
+      }
+
+      if (formDraftId) {
+        await transaction.productFormDraft.update({
+          where: { id: formDraftId },
+          data: { productId: product.id, title: '', payload: {}, images: [] },
+        });
       }
 
       return transaction.product.findUniqueOrThrow({
@@ -564,6 +836,10 @@ export class CatalogService {
         originCountry: true,
       },
     });
+  }
+
+  checkProductIdentity(dto: ProductIdentityCheckDto) {
+    return checkProductIdentity(this.prisma, dto);
   }
 
   listCountries() {
@@ -675,7 +951,7 @@ export class CatalogService {
           },
         },
         media: {
-          orderBy: { sortOrder: 'asc' },
+          orderBy: productGalleryOrder,
           include: { media: true },
         },
         attributes: {
@@ -689,7 +965,7 @@ export class CatalogService {
     return this.withAdminMediaUrls(product);
   }
 
-  async updateProduct(productId: string, dto: UpdateProductDto) {
+  async updateProduct(productId: string, dto: UpdateProductDto, actorUserId?: string) {
     const attributes =
       dto.attributes === undefined ? undefined : this.normalizeProductAttributes(dto.attributes);
     const updated = await catalogHierarchyTransaction(this.prisma, async (transaction) => {
@@ -698,7 +974,9 @@ export class CatalogService {
         select: {
           id: true,
           slug: true,
+          seoCanonicalPath: true,
           kind: true,
+          status: true,
           categories: productCategorySlugsSelect,
           supplierImportDraft: productProvenanceSelect,
           purchaseMode: true,
@@ -710,6 +988,20 @@ export class CatalogService {
 
       if (!current) throw new NotFoundException('Product was not found.');
 
+      const affectsPublication =
+        dto.name !== undefined ||
+        dto.kind !== undefined ||
+        dto.slug !== undefined ||
+        dto.categoryIds !== undefined ||
+        dto.primaryCategoryId !== undefined ||
+        dto.salePriceToman !== undefined ||
+        dto.compareAtPriceToman !== undefined ||
+        dto.typedAttributes?.length ||
+        dto.purchaseMode !== undefined;
+      const baseline =
+        affectsPublication && current.status === ProductStatus.ACTIVE
+          ? await activePublicationBaseline(transaction, productId, current.status)
+          : null;
       if (dto.brandId) {
         const brand = await transaction.brand.findFirst({
           where: { id: dto.brandId, isActive: true, deletedAt: null },
@@ -791,7 +1083,32 @@ export class CatalogService {
         throw new BadRequestException('Compare price must be greater than sale price.');
       }
 
-      const nextSlug = dto.slug?.trim();
+      if (dto.priceReview) {
+        if (!actorUserId) throw new BadRequestException('ثبت‌کنندهٔ قیمت مشخص نیست.');
+        await applyReviewedProductPrice(
+          transaction,
+          productId,
+          current,
+          { salePriceToman, compareAtPriceToman },
+          dto.priceReview,
+          actorUserId,
+        );
+      }
+
+      const nextSlug = dto.slug === current.slug ? current.slug : dto.slug?.trim();
+      const slugChanged = nextSlug !== undefined && nextSlug !== current.slug;
+      if (slugChanged) {
+        validateProductSlug(nextSlug);
+        await assertProductSlugDoesNotUseAnotherRedirect(transaction, nextSlug, productId);
+      }
+      const seoCanonicalPath = await resolveProductCanonicalOnSave(
+        transaction,
+        dto.seoCanonicalPath === undefined && slugChanged
+          ? current.seoCanonicalPath
+          : dto.seoCanonicalPath,
+        nextSlug ?? current.slug,
+        current.slug,
+      );
 
       if (
         dto.purchaseMode === ProductPurchaseMode.SIMPLE &&
@@ -818,8 +1135,7 @@ export class CatalogService {
           seoTitle: dto.seoTitle === undefined ? undefined : dto.seoTitle?.trim() || null,
           seoDescription:
             dto.seoDescription === undefined ? undefined : dto.seoDescription?.trim() || null,
-          seoCanonicalPath:
-            dto.seoCanonicalPath === undefined ? undefined : dto.seoCanonicalPath?.trim() || null,
+          seoCanonicalPath,
           seoNoIndex: dto.seoNoIndex,
           seoOgMediaId: dto.seoOgMediaId,
           brandId: dto.brandId,
@@ -832,7 +1148,7 @@ export class CatalogService {
         },
       });
 
-      if (nextSlug && nextSlug !== current.slug) {
+      if (slugChanged) {
         await recordSeoSlugChange(
           transaction,
           SeoRedirectEntityType.PRODUCT,
@@ -840,9 +1156,18 @@ export class CatalogService {
           current.slug,
           nextSlug,
         );
+        await retargetProductCanonicalReferences(transaction, productId, nextSlug);
       }
 
       if (dto.categoryIds) {
+        if (dto.typedAttributes !== undefined) {
+          await this.requireCatalogAttributes().assertFormScopeChange(
+            transaction,
+            productId,
+            dto.categoryIds,
+            dto.acknowledgedOutOfScopeAttributeCodes ?? [],
+          );
+        }
         await transaction.productCategory.deleteMany({
           where: {
             productId,
@@ -855,6 +1180,21 @@ export class CatalogService {
             skipDuplicates: true,
           });
         }
+      }
+
+      if (dto.typedAttributes !== undefined && (dto.typedAttributes.length || attributes?.length)) {
+        const historical = attributes?.length
+          ? await transaction.productAttribute.findMany({
+              where: { productId },
+              select: { key: true, value: true },
+            })
+          : [];
+        await this.requireCatalogAttributes().writeFormValues(
+          transaction,
+          productId,
+          dto.typedAttributes,
+          newProductTextKeys(attributes ?? [], historical),
+        );
       }
 
       if (attributes !== undefined) {
@@ -870,6 +1210,10 @@ export class CatalogService {
         await this.syncProductPlatingOptions(transaction, productId, dto.platingTypes);
       }
 
+      if (dto.complementProductIds !== undefined) {
+        await writeProductComplements(transaction, productId, dto.complementProductIds);
+      }
+      await preventPublicationRegression(transaction, productId, baseline);
       return transaction.product.findUniqueOrThrow({
         where: { id: productId },
         include: {
@@ -889,9 +1233,24 @@ export class CatalogService {
           seoOgMedia: true,
         },
       });
+    }).catch((error: unknown) => {
+      if (isCatalogUniqueConflict(error, 'slug')) {
+        throw new ConflictException(PRODUCT_DUPLICATE_SLUG_MESSAGE);
+      }
+      throw error;
     });
 
     return this.withAdminMediaUrls(updated);
+  }
+
+  getPublicationQuality(productId: string) {
+    return catalogHierarchyTransaction(this.prisma, (reader) =>
+      readProductPublication(reader, productId),
+    );
+  }
+
+  previewPublication(dto: PreviewProductPublicationDto, canWriteInventory: boolean) {
+    return previewProductPublication(this.prisma, dto, canWriteInventory);
   }
 
   async updateProductStatus(productId: string, status: ProductStatus) {
@@ -902,6 +1261,7 @@ export class CatalogService {
           select: {
             id: true,
             kind: true,
+            status: true,
             categories: productCategorySlugsSelect,
             supplierImportDraft: productProvenanceSelect,
           },
@@ -912,6 +1272,9 @@ export class CatalogService {
           product.categories.map(({ category }) => category),
         );
         assertEligibleProductKind(product.kind);
+        if (product.status !== ProductStatus.ACTIVE) {
+          requirePublication(await readProductPublication(transaction, productId));
+        }
         return transaction.product.update({ where: { id: productId }, data: { status } });
       });
     }
@@ -1419,6 +1782,40 @@ export class CatalogService {
     return (await this.promotions?.catalogPromotions(reader, undefined, previewCampaignId)) ?? [];
   }
 
+  async searchGiftFinder(query: GiftFinderCriteria): Promise<GiftFinderRecommendationsDto> {
+    const page = query.page ?? 1;
+    return this.prisma.$transaction(
+      async (reader) => {
+        await reader.$executeRaw`SET LOCAL statement_timeout = '4s'`;
+        const [result] = await reader.$queryRaw<GiftFinderPageRow[]>(
+          buildGiftFinderRecommendationsQuery(query),
+        );
+        const listing = await this.hydrateFacetPage(
+          reader,
+          {
+            ...result,
+            invalidAttributeFilter: null,
+          },
+          page,
+          GIFT_FINDER_PAGE_SIZE,
+        );
+        const byId = new Map(result.items.map((item) => [item.id, item]));
+        return {
+          ...listing,
+          totalPages: Math.min(listing.totalPages, GIFT_FINDER_MAX_PAGE),
+          suggestedBudget: result.suggestedBudget,
+          items: listing.items.map((item) => {
+            const { matchedPriceToman, matchedVariantId, section, match, reasons } = byId.get(
+              item.id,
+            )!;
+            return { ...item, matchedPriceToman, matchedVariantId, section, match, reasons };
+          }),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10_000 },
+    );
+  }
+
   async readCampaignCollection(
     reader: CatalogPricingReader & Pick<PrismaService, '$queryRaw'>,
     query: PublicCatalogFacetsQueryDto,
@@ -1436,7 +1833,7 @@ export class CatalogService {
 
   private async hydrateFacetPage(
     reader: CatalogPricingReader,
-    result: CatalogFacetPageRow,
+    result: Pick<CatalogFacetPageRow, 'total' | 'items' | 'invalidAttributeFilter'>,
     page: number,
     pageSize: number,
     pricing?: CampaignCollectionPricing,
@@ -1597,9 +1994,7 @@ export class CatalogService {
                 },
               },
               media: {
-                orderBy: {
-                  sortOrder: 'asc',
-                },
+                orderBy: productGalleryOrder,
                 select: {
                   isPrimary: true,
                   altText: true,
@@ -1830,7 +2225,7 @@ export class CatalogService {
                 select: { category: { select: { id: true, isActive: true, deletedAt: true } } },
               },
               media: {
-                orderBy: { sortOrder: 'asc' },
+                orderBy: productGalleryOrder,
                 select: {
                   isPrimary: true,
                   altText: true,
@@ -1936,11 +2331,32 @@ export class CatalogService {
     };
   }
 
-  async getPublicProduct(slug: string) {
-    const product = await this.prisma.product.findFirst({
+  async getPublicProduct(slug: string, checkoutStockOnly = false) {
+    const scope = { slug };
+    return checkoutStockOnly
+      ? this.prisma.$transaction((reader) => this.readProductDetail(reader, scope, true), {
+          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        })
+      : this.readProductDetail(this.prisma, scope, false);
+  }
+
+  getDraftStorefrontPreview(productId: string) {
+    return this.prisma.$transaction(
+      (reader) => this.readProductDetail(reader, { draftProductId: productId }, false),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  private async readProductDetail(
+    reader: CatalogPricingReader & CatalogAttributeReader & Pick<PrismaService, '$queryRaw'>,
+    scope: { slug: string } | { draftProductId: string },
+    checkoutStockOnly: boolean,
+  ) {
+    const product = await reader.product.findFirst({
       where: {
-        slug,
-        status: ProductStatus.ACTIVE,
+        ...('slug' in scope
+          ? { slug: scope.slug, status: ProductStatus.ACTIVE }
+          : { id: scope.draftProductId, status: ProductStatus.DRAFT }),
         deletedAt: null,
       },
       select: {
@@ -2135,9 +2551,7 @@ export class CatalogService {
           },
         },
         media: {
-          orderBy: {
-            sortOrder: 'asc',
-          },
+          orderBy: productGalleryOrder,
           select: {
             isPrimary: true,
             altText: true,
@@ -2170,6 +2584,9 @@ export class CatalogService {
       throw new NotFoundException('Product was not found.');
     }
 
+    const checkoutStock = checkoutStockOnly
+      ? await readCheckoutVariantStock(reader, product.id)
+      : undefined;
     const variants = product.variants.map((variant) => {
       const availableQuantity = variantAvailableQuantity(variant, product.sizeMode);
       const weightGrams = variant.weightGrams;
@@ -2214,6 +2631,7 @@ export class CatalogService {
               }
             : null,
         availableQuantity,
+        ...(checkoutStock ? { checkoutAvailableQuantity: checkoutStock.get(variant.id) ?? 0 } : {}),
         isAvailable: availableQuantity > 0,
         inventoryMode: variant.inventoryMode,
         platingOptions,
@@ -2239,13 +2657,18 @@ export class CatalogService {
       ({ category }) =>
         category.id === product.primaryCategoryId && category.isActive && !category.deletedAt,
     )?.category.id;
-    const typedAttributes = await this.catalogAttributes?.listPublicValues(product.id);
-    const [promotions, quotas] = this.promotions
-      ? await Promise.all([
-          availableQuantity > 0 ? this.promotions.catalogPromotions(this.prisma) : undefined,
-          readPublicQuotas(this.prisma, [product.id]),
-        ])
-      : [];
+    const typedAttributes = await this.catalogAttributes?.listPublicValues(
+      product.id,
+      product.attributes.map(({ key }) => key),
+      reader,
+    );
+    const [promotions, quotas] =
+      'slug' in scope && this.promotions
+        ? await Promise.all([
+            availableQuantity > 0 ? this.promotions.catalogPromotions(reader) : undefined,
+            readPublicQuotas(reader, [product.id]),
+          ])
+        : [];
     const campaignQuota = quotas?.get(product.id);
     const target = promotionTarget(product);
 
@@ -2384,7 +2807,10 @@ export class CatalogService {
   async listProductRelations(productId: string) {
     await this.requireProduct(productId);
     const relations = await this.prisma.productRelation.findMany({
-      where: { OR: [{ sourceProductId: productId }, { targetProductId: productId }] },
+      where: {
+        kind: 'RELATED',
+        OR: [{ sourceProductId: productId }, { targetProductId: productId }],
+      },
       orderBy: { createdAt: 'asc' },
       include: {
         sourceProduct: { select: { id: true, name: true, slug: true, status: true } },
@@ -2398,33 +2824,67 @@ export class CatalogService {
   }
 
   async updateProductRelations(productId: string, relatedProductIds: string[]) {
+    return this.prisma.$transaction((transaction) =>
+      this.writeProductRelations(transaction, productId, relatedProductIds, true),
+    );
+  }
+
+  private async writeProductRelations(
+    transaction: Prisma.TransactionClient,
+    productId: string,
+    relatedProductIds: string[],
+    replaceExisting: boolean,
+  ) {
     if (relatedProductIds.includes(productId)) {
       throw new BadRequestException('A product cannot be related to itself.');
     }
 
-    return this.prisma.$transaction(async (transaction) => {
-      const products = await transaction.product.findMany({
-        where: { id: { in: [productId, ...relatedProductIds] }, deletedAt: null },
-        select: { id: true },
-      });
-      if (products.length !== relatedProductIds.length + 1) {
-        throw new NotFoundException('One or more products were not found.');
-      }
+    const products = await transaction.product.findMany({
+      where: { id: { in: [productId, ...relatedProductIds] }, deletedAt: null },
+      select: { id: true },
+    });
+    if (products.length !== relatedProductIds.length + 1) {
+      throw new NotFoundException('One or more products were not found.');
+    }
 
+    if (replaceExisting) {
       await transaction.productRelation.deleteMany({
-        where: { OR: [{ sourceProductId: productId }, { targetProductId: productId }] },
+        where: {
+          kind: 'RELATED',
+          OR: [{ sourceProductId: productId }, { targetProductId: productId }],
+        },
       });
-      if (relatedProductIds.length > 0) {
-        await transaction.productRelation.createMany({
-          data: relatedProductIds.map((relatedProductId) => {
-            const [sourceProductId, targetProductId] = [productId, relatedProductId].sort();
-            return { sourceProductId: sourceProductId!, targetProductId: targetProductId! };
-          }),
-          skipDuplicates: true,
-        });
-      }
+    }
+    if (relatedProductIds.length > 0) {
+      await transaction.productRelation.createMany({
+        data: relatedProductIds.map((relatedProductId) => {
+          const [sourceProductId, targetProductId] = [productId, relatedProductId].sort();
+          return { sourceProductId: sourceProductId!, targetProductId: targetProductId! };
+        }),
+        skipDuplicates: true,
+      });
+    }
 
-      return relatedProductIds;
+    return relatedProductIds;
+  }
+
+  async listProductComplements(productId: string) {
+    await this.requireProduct(productId);
+    const relations = await this.prisma.productRelation.findMany({
+      where: { kind: 'COMPLEMENT', sourceProductId: productId, targetProduct: { deletedAt: null } },
+      orderBy: [{ priority: 'asc' }, { targetProductId: 'asc' }],
+      select: { targetProduct: { select: { id: true, name: true, slug: true, status: true } } },
+    });
+    return relations.map(({ targetProduct }) => targetProduct);
+  }
+
+  async listPublicComplements(sources: string[], excluded: string[]) {
+    const matches = await readComplementCandidates(this.prisma, sources, excluded);
+    const summaries = await this.publicProductSummariesByIds(matches.map(({ id }) => id));
+    const byId = new Map(summaries.map((product) => [product.id, product]));
+    return matches.flatMap(({ id, sourceSlug }) => {
+      const product = byId.get(id);
+      return product?.isAvailable ? [{ product, sourceSlug }] : [];
     });
   }
 
@@ -2507,7 +2967,7 @@ export class CatalogService {
           },
         },
         media: {
-          orderBy: { sortOrder: 'asc' },
+          orderBy: productGalleryOrder,
           select: {
             isPrimary: true,
             altText: true,
@@ -2835,7 +3295,7 @@ export class CatalogService {
     }
   }
 
-  private validateProductShape(dto: CreateProductDto): void {
+  private validateProductShape(dto: PreparedProduct): void {
     if (dto.variants.length === 0) {
       throw new BadRequestException('A product must have at least one variant.');
     }
@@ -2862,6 +3322,12 @@ export class CatalogService {
       }
       if (inventoryMode === VariantInventoryMode.COMPONENTS && components.length === 0) {
         throw new BadRequestException('Composite options require at least one component.');
+      }
+      if (
+        new Set(components.map(({ componentSku }) => componentSku.toLowerCase())).size !==
+        components.length
+      ) {
+        throw new BadRequestException('یک تنوع نمی‌تواند چند بار جزء همان بسته باشد.');
       }
       for (const component of components) {
         const normalizedComponentSku = component.componentSku.trim().toLocaleLowerCase('en-US');
@@ -2891,7 +3357,19 @@ export class CatalogService {
       throw new BadRequestException('Only sized products can assign sizes to variants.');
     }
 
-    const primaryMediaCount = (dto.media ?? []).filter(({ isPrimary }) => isPrimary).length;
+    const images = dto.media ?? [];
+    if (images.length > PRODUCT_MEDIA_LIMIT) {
+      throw new BadRequestException(`A product can have at most ${PRODUCT_MEDIA_LIMIT} images.`);
+    }
+    const positions = images.flatMap(({ sortOrder }) => (sortOrder == null ? [] : [sortOrder]));
+    if (
+      positions.some((position) => !isNonNegativeInt32(position)) ||
+      new Set(positions).size !== positions.length ||
+      new Set(images.map(({ mediaId }) => mediaId.toLowerCase())).size !== images.length
+    ) {
+      throw new BadRequestException('شناسه و جایگاه تصاویر باید معتبر و یکتا باشند.');
+    }
+    const primaryMediaCount = images.filter(({ isPrimary }) => isPrimary).length;
 
     if (primaryMediaCount > 1) {
       throw new BadRequestException('A product can have only one primary media item.');

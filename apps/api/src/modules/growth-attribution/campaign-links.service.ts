@@ -9,7 +9,7 @@ import type { CampaignLinkDto, CreateCampaignLinkDto } from './dto/attribution.d
 const publicPath = /^\/(?:$|(?:products|categories|brands|guide)(?:\/[^/]+)?\/?$)/;
 const campaignLandingPath = /^\/campaigns\/[a-z0-9]+(?:-[a-z0-9]+)*\/?$/;
 const giftFinderPath = /^\/gift-finder\/?$/;
-const collectionSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const giftParameterSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const destinationParameters = new Set(['page', 'category', 'brand', 'country', 'sort']);
 
 export function parseCampaignDestination(origin: string, destination: string): URL {
@@ -34,7 +34,9 @@ export function parseCampaignDestination(origin: string, destination: string): U
     if (key.toLowerCase().startsWith('utm_'))
       throw new ConflictException('The destination already contains tracking parameters.');
     const supported = giftFinder
-      ? key === 'collection' && value.length <= 64 && collectionSlug.test(value)
+      ? ((key === 'collection' && value.length <= 64) ||
+          (key === 'preset' && value.length <= 48)) &&
+        giftParameterSlug.test(value)
       : destinationParameters.has(key) && (!landing || key === 'page');
     if (!supported || url.searchParams.getAll(key).length > 1) {
       throw new BadRequestException(

@@ -11,6 +11,7 @@ const {
   getPublicRelatedProducts,
   getPublicRelatedGuideArticles,
   getPublicSeoRedirect,
+  productPurchasePanel,
   permanentRedirect,
 } = vi.hoisted(() => ({
   getPublicCatalogProduct: vi.fn(),
@@ -20,6 +21,9 @@ const {
   ),
   getPublicRelatedGuideArticles: vi.fn(() => Promise.resolve([])),
   getPublicSeoRedirect: vi.fn(),
+  productPurchasePanel: vi
+    .fn<(props: { initialVariantId?: string }) => null>()
+    .mockReturnValue(null),
   permanentRedirect: vi.fn((destinationPath: string) => {
     throw new Error(`NEXT_REDIRECT:${destinationPath}`);
   }),
@@ -50,7 +54,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/components/cart/product-purchase-panel', () => ({
-  ProductPurchasePanel: () => null,
+  ProductPurchasePanel: productPurchasePanel,
 }));
 
 vi.mock('@/components/wishlist/wishlist-button', () => ({
@@ -87,6 +91,18 @@ const product: PublicCatalogProductDetail = {
 };
 
 describe('ProductDetailPage', () => {
+  it('passes the gift variant to the purchase panel and requests live checkout stock', async () => {
+    const variantId = '10000000-0000-4000-8000-000000000011';
+    getPublicCatalogProduct.mockResolvedValue(product);
+    render(
+      await ProductDetailPage({
+        params: Promise.resolve({ slug: product.slug }),
+        searchParams: Promise.resolve({ giftVariant: variantId }),
+      }),
+    );
+    expect(getPublicCatalogProduct).toHaveBeenLastCalledWith(product.slug, true);
+    expect(productPurchasePanel.mock.lastCall?.[0]).toMatchObject({ initialVariantId: variantId });
+  });
   it('shows only the numeric percentage beside discounted product prices', async () => {
     getPublicCatalogProduct.mockResolvedValue(product);
 
@@ -212,6 +228,47 @@ describe('ProductDetailPage', () => {
     expect(screen.getByText('۳٫۲۵ گرم')).toBeInTheDocument();
     expect(screen.getByText('۴٫۵ گرم')).toBeInTheDocument();
     expect(screen.queryByText('وابسته به سایز یا مدل انتخابی')).not.toBeInTheDocument();
+  });
+
+  it('displays opted-in structured values once while retaining unmatched historical text', async () => {
+    getPublicCatalogProduct.mockResolvedValue({
+      ...product,
+      attributes: [
+        { key: 'عيار نقره', value: 'متن قدیمی عیار', sortOrder: 1 },
+        { key: 'سابقهٔ محصول', value: 'متن تاریخی مستقل', sortOrder: 2 },
+      ],
+      typedAttributes: [
+        {
+          code: 'silver-fineness',
+          label: 'عیار نقره',
+          kind: 'NUMBER',
+          unit: 'PER_MILLE',
+          options: [],
+          definitionVersion: 1,
+          value: { number: 925, unit: 'PER_MILLE' },
+          showOnProductPage: true,
+          replacesTextKeys: ['عيار نقره'],
+        },
+        {
+          code: 'gift-recipient',
+          label: 'گیرنده هدیه',
+          kind: 'SELECT',
+          unit: 'NONE',
+          options: [{ code: 'friend', label: 'دوست' }],
+          definitionVersion: 1,
+          value: { optionCode: 'friend' },
+        },
+      ],
+    });
+    render(await ProductDetailPage({ params: Promise.resolve({ slug: product.slug }) }));
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'عیار نقره',
+      'سابقهٔ محصول',
+    ]);
+    expect(screen.getByText('۹۲۵ در هزار')).toBeInTheDocument();
+    expect(screen.getByText('متن تاریخی مستقل')).toBeInTheDocument();
+    expect(screen.queryByText('متن قدیمی عیار')).not.toBeInTheDocument();
+    expect(screen.queryByText('گیرنده هدیه')).not.toBeInTheDocument();
   });
 
   it('lists multiple necklace lengths and the included default plating as generated features', async () => {

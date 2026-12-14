@@ -33,6 +33,8 @@ import {
 import { GrowthRevenueService } from './growth-revenue.service';
 import { GrowthDashboardService } from './growth-dashboard.service';
 import { GrowthMeasurementService } from './growth-measurement.service';
+import { GiftPerformanceDto, GiftPerformanceQueryDto } from './dto/gift-performance.dto';
+import { GiftPerformanceService } from './gift-performance.service';
 
 @Controller('growth-attribution')
 export class GrowthAttributionController {
@@ -41,6 +43,7 @@ export class GrowthAttributionController {
     private readonly revenue: GrowthRevenueService,
     private readonly dashboard: GrowthDashboardService,
     private readonly measurement: GrowthMeasurementService,
+    private readonly giftPerformance: GiftPerformanceService,
   ) {}
 
   @Post('campaign-links')
@@ -97,6 +100,14 @@ export class GrowthAttributionController {
   @ApiCreatedResponse({ type: GrowthCostDto })
   recordCost(@Body() input: RecordGrowthCostDto) {
     return this.dashboard.recordCost(input);
+  }
+
+  @Get('gift-finder')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ, PERMISSION_CODES.FINANCE_READ)
+  @ApiOkResponse({ type: GiftPerformanceDto })
+  @ApiBadRequestResponse({ description: 'Invalid reporting period or filters.' })
+  readGiftPerformance(@Query() query: GiftPerformanceQueryDto) {
+    return this.giftPerformance.read(query);
   }
 
   @Post('measurement')

@@ -2,10 +2,13 @@ import { defineConfig, devices } from '@playwright/test';
 
 const storefrontOrigin = 'http://localhost:4310';
 const mockApiOrigin = 'http://127.0.0.1:4311';
+const adminOrigin = 'http://localhost:4312';
 const browserChannel = process.env.PLAYWRIGHT_BROWSER_CHANNEL?.trim() || 'chrome';
+const uiSmoke = process.env.PLAYWRIGHT_UI_SMOKE === '1';
 
 export default defineConfig({
   testDir: './e2e',
+  ...(uiSmoke ? { testMatch: '**/development-smoke.ts' } : {}),
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
@@ -25,13 +28,13 @@ export default defineConfig({
     {
       command: 'node e2e/support/mock-commerce-api.mjs',
       url: `${mockApiOrigin}/health`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: !uiSmoke && !process.env.CI,
       timeout: 30_000,
     },
     {
       command: 'pnpm dev --hostname localhost --port 4310',
       url: `${storefrontOrigin}/products/silver-ring`,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: !uiSmoke && !process.env.CI,
       timeout: 120_000,
       env: {
         HAMIDIAN_API_ORIGIN: mockApiOrigin,
@@ -43,6 +46,22 @@ export default defineConfig({
         NEXT_PUBLIC_GA_MEASUREMENT_ID: '',
       },
     },
+    ...(uiSmoke
+      ? [
+          {
+            command: 'pnpm exec next dev --hostname localhost --port 4312',
+            cwd: '../admin',
+            url: `${adminOrigin}/login`,
+            reuseExistingServer: false,
+            timeout: 120_000,
+            env: {
+              ADMIN_E2E: 'true',
+              HAMIDIAN_API_ORIGIN: mockApiOrigin,
+              NEXT_PUBLIC_STOREFRONT_URL: storefrontOrigin,
+            },
+          },
+        ]
+      : []),
   ],
   projects: [
     {

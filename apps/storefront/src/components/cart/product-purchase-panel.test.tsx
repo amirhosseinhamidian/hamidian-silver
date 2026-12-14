@@ -115,6 +115,46 @@ describe('ProductPurchasePanel', () => {
     );
   });
 
+  it('lets the customer buy the sole remaining variant after a gift link becomes stale', () => {
+    const remaining = { ...product.variants[0], checkoutAvailableQuantity: 1 };
+    render(
+      <ProductPurchasePanel
+        initialVariantId={product.variants[1].id}
+        product={{ ...product, variants: [remaining] }}
+      />,
+    );
+
+    expect(screen.getByText('تنوع پیشنهادی در حال حاضر قابل خرید نیست.')).toBeVisible();
+    fireEvent.click(screen.getAllByRole('button', { name: 'افزودن به سبد خرید' })[0]!);
+    expect(cartStoreMock.addItem).toHaveBeenCalledWith(
+      expect.objectContaining({ variantId: remaining.id }),
+    );
+  });
+
+  it('uses the matched variant and its current price when checkout stock is available', () => {
+    const matched = {
+      ...product.variants[1],
+      salePriceToman: 860_000,
+      checkoutAvailableQuantity: 1,
+    };
+    render(
+      <ProductPurchasePanel
+        initialVariantId={matched.id}
+        product={{
+          ...product,
+          variants: [{ ...product.variants[0], checkoutAvailableQuantity: 0 }, matched],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('radio', { name: '54' })).toBeChecked();
+    expect(screen.getAllByText(formatTomanPrice(860_000)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('button', { name: 'افزودن به سبد خرید' })[0]!);
+    expect(cartStoreMock.addItem).toHaveBeenCalledWith(
+      expect.objectContaining({ variantId: matched.id }),
+    );
+  });
+
   it('presents composite variants as product combinations and keeps the selected label in cart', () => {
     render(
       <ProductPurchasePanel

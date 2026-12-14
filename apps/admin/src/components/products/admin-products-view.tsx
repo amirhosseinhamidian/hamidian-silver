@@ -198,6 +198,15 @@ export function AdminProductsView({ data, filters, canWrite }: AdminProductsView
               <ButtonLink href={`/products/${product.id}/edit`} size="sm" variant="outline">
                 ویرایش
               </ButtonLink>
+              {product.kind !== 'WATCH' ? (
+                <ButtonLink
+                  href={`/products/new?duplicateFrom=${product.id}`}
+                  size="sm"
+                  variant="outline"
+                >
+                  تکثیر
+                </ButtonLink>
+              ) : null}
               <ProductStatusActions
                 productId={product.id}
                 productName={product.name}

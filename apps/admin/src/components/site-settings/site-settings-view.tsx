@@ -1,9 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { type Dispatch, type SetStateAction, useState } from 'react';
 
 import { OrderedSiteSelection } from '@/components/site-settings/ordered-site-selection';
+import { HomepageGiftFinderEditor } from '@/components/site-settings/homepage-gift-finder-editor';
 import { SiteMediaField } from '@/components/site-settings/site-media-field';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ import {
 import type { SiteSettingsData } from '@/lib/site-settings/site-settings-data';
 import type {
   AdminHomepageSettings,
+  AdminHomepageGiftFinder,
   AdminHomepageSlide,
   AdminSiteSettings,
   SiteAnnouncement,
@@ -151,13 +153,13 @@ function HeroSlideEditor({
   count: number;
   secondary?: boolean;
   disabled: boolean;
-  onChange: (slide: EditableSlide) => void;
+  onChange: (patch: Partial<EditableSlide>) => void;
   onMove?: (offset: -1 | 1) => void;
   onRemove: () => void;
 }>) {
   const title = secondary ? 'Hero دوم' : `اسلاید ${formatAdminInteger(index + 1)}`;
   const update = <Key extends keyof EditableSlide>(key: Key, value: EditableSlide[Key]) =>
-    onChange({ ...slide, [key]: value });
+    onChange({ [key]: value });
 
   return (
     <Card
@@ -205,8 +207,8 @@ function HeroSlideEditor({
             altText={slide.title ?? title}
             disabled={disabled}
             hint="نسخه دسکتاپ؛ ابعاد نمایشی فعلی Hero هوم حفظ می‌شود."
-            onUploaded={(media) => onChange({ ...slide, media, mediaId: media.id })}
-            onClear={() => onChange({ ...slide, media: null, mediaId: null })}
+            onUploaded={(media) => onChange({ media, mediaId: media.id })}
+            onClear={() => onChange({ media: null, mediaId: null })}
           />
           <SiteMediaField
             label={`${title} موبایل و تبلت`}
@@ -215,10 +217,8 @@ function HeroSlideEditor({
             disabled={disabled}
             aspect="mobile"
             hint="نسخه موبایل و تبلت؛ ابعاد نمایشی فعلی Hero هوم حفظ می‌شود."
-            onUploaded={(mobileMedia) =>
-              onChange({ ...slide, mobileMedia, mobileMediaId: mobileMedia.id })
-            }
-            onClear={() => onChange({ ...slide, mobileMedia: null, mobileMediaId: null })}
+            onUploaded={(mobileMedia) => onChange({ mobileMedia, mobileMediaId: mobileMedia.id })}
+            onClear={() => onChange({ mobileMedia: null, mobileMediaId: null })}
           />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -318,6 +318,9 @@ function HomepageSection({
   setHomepage,
   onSaveSettings,
   onSaveHomepage,
+  giftMediaUploading,
+  onGiftUploadChange,
+  onGiftIntroChange,
 }: Readonly<{
   settings: AdminSiteSettings;
   homepage: EditableHomepage;
@@ -325,18 +328,29 @@ function HomepageSection({
   canWrite: boolean;
   pending: string | null;
   setSettings: (settings: AdminSiteSettings) => void;
-  setHomepage: (homepage: EditableHomepage) => void;
+  setHomepage: Dispatch<SetStateAction<EditableHomepage | null>>;
   onSaveSettings: () => void;
   onSaveHomepage: () => void;
+  giftMediaUploading: boolean;
+  onGiftUploadChange: (uploading: boolean) => void;
+  onGiftIntroChange: (patch: Partial<AdminHomepageGiftFinder>) => void;
 }>) {
-  function updateSlide(index: number, slide: EditableSlide) {
-    setHomepage({
-      ...homepage,
-      primaryHeroSlides: homepage.primaryHeroSlides.map((candidate, candidateIndex) =>
-        candidateIndex === index ? slide : candidate,
-      ),
+  function updateSlide(id: string, patch: Partial<EditableSlide>, secondary = false) {
+    setHomepage((current) => {
+      if (!current) return current;
+      if (secondary) {
+        const slide = current.secondaryHero;
+        return slide?.id === id ? { ...current, secondaryHero: { ...slide, ...patch } } : current;
+      }
+      return {
+        ...current,
+        primaryHeroSlides: current.primaryHeroSlides.map((slide) =>
+          slide.id === id ? { ...slide, ...patch } : slide,
+        ),
+      };
     });
   }
+  const secondaryHero = homepage.secondaryHero;
   function moveSlide(index: number, offset: -1 | 1) {
     const target = index + offset;
     if (target < 0 || target >= homepage.primaryHeroSlides.length) return;
@@ -373,7 +387,7 @@ function HomepageSection({
                 index={index}
                 count={homepage.primaryHeroSlides.length}
                 disabled={!canWrite || pending !== null}
-                onChange={(next) => updateSlide(index, next)}
+                onChange={(patch) => updateSlide(slide.id, patch)}
                 onMove={(offset) => moveSlide(index, offset)}
                 onRemove={() =>
                   setHomepage({
@@ -391,14 +405,14 @@ function HomepageSection({
         </div>
       </Card>
 
-      {homepage.secondaryHero ? (
+      {secondaryHero ? (
         <HeroSlideEditor
-          slide={homepage.secondaryHero}
+          slide={secondaryHero}
           index={0}
           count={1}
           secondary
           disabled={!canWrite || pending !== null}
-          onChange={(secondaryHero) => setHomepage({ ...homepage, secondaryHero })}
+          onChange={(patch) => updateSlide(secondaryHero.id, patch, true)}
           onRemove={() => setHomepage({ ...homepage, secondaryHero: null })}
         />
       ) : (
@@ -479,10 +493,19 @@ function HomepageSection({
         </div>
       </Card>
 
+      {homepage.giftFinderIntro && (
+        <HomepageGiftFinderEditor
+          intro={homepage.giftFinderIntro}
+          disabled={!canWrite || pending !== null || giftMediaUploading}
+          onChange={onGiftIntroChange}
+          onUploadChange={onGiftUploadChange}
+        />
+      )}
+
       <div className="flex justify-end">
         <Button
           loading={pending === 'homepage'}
-          disabled={!canWrite || pending !== null}
+          disabled={!canWrite || pending !== null || giftMediaUploading}
           onClick={onSaveHomepage}
         >
           ذخیره تنظیمات صفحه اصلی
@@ -1200,6 +1223,7 @@ export function SiteSettingsView({
   const [settings, setSettings] = useState(data.settings);
   const [homepage, setHomepage] = useState(data.homepage ? editableHomepage(data.homepage) : null);
   const [pending, setPending] = useState<string | null>(null);
+  const [giftUploads, setGiftUploads] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
@@ -1278,6 +1302,7 @@ export function SiteSettingsView({
   }
 
   async function saveHomepage() {
+    if (giftUploads) return;
     const currentHomepage = homepage;
     if (!currentHomepage) {
       setError('اطلاعات صفحه اصلی برای ذخیره در دسترس نیست.');
@@ -1306,6 +1331,14 @@ export function SiteSettingsView({
       setError('برای فعال‌کردن سکشن کشورهای سازنده حداقل چهار کشور انتخاب کنید.');
       return;
     }
+    const intro = currentHomepage.giftFinderIntro;
+    if (
+      intro &&
+      ![intro.title, intro.description, intro.actionLabel].every((value) => value.trim())
+    ) {
+      setError('عنوان، توضیح و متن دکمهٔ معرفی راهنمای هدیه را تکمیل کنید.');
+      return;
+    }
     setPending('homepage');
     setError(null);
     setSuccess(null);
@@ -1330,6 +1363,16 @@ export function SiteSettingsView({
         featuredBrandIds: currentHomepage.featuredBrandIds,
         manufacturerCountriesEnabled: currentHomepage.manufacturerCountriesEnabled,
         manufacturerCountryIds: currentHomepage.manufacturerCountryIds,
+        giftFinderIntro: intro && {
+          enabled: intro.enabled,
+          eyebrow: intro.eyebrow?.trim() || null,
+          title: intro.title.trim(),
+          description: intro.description.trim(),
+          actionLabel: intro.actionLabel.trim(),
+          note: intro.note?.trim() || null,
+          desktopMediaId: intro.desktopMediaId,
+          mobileMediaId: intro.mobileMediaId,
+        },
       });
       setSuccess('تنظیمات صفحه اصلی ذخیره شد.');
       router.refresh();
@@ -1397,6 +1440,17 @@ export function SiteSettingsView({
             setHomepage={setHomepage}
             onSaveSettings={() => void saveSettings()}
             onSaveHomepage={() => void saveHomepage()}
+            giftMediaUploading={giftUploads > 0}
+            onGiftUploadChange={(uploading) =>
+              setGiftUploads((count) => count + (uploading ? 1 : -1))
+            }
+            onGiftIntroChange={(patch) =>
+              setHomepage((value) =>
+                value?.giftFinderIntro
+                  ? { ...value, giftFinderIntro: { ...value.giftFinderIntro, ...patch } }
+                  : value,
+              )
+            }
           />
         ) : null}
         {section === 'header' ? (

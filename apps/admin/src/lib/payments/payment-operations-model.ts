@@ -68,6 +68,15 @@ export type PaymentReconciliation = Readonly<{
   }> | null;
 }>;
 
+export function isReconciledOrderRecoveryCandidate(row: PaymentReconciliation): boolean {
+  return (
+    row.status === 'OPEN' &&
+    row.provider === 'irandargah' &&
+    row.detectedOrderStatus === 'EXPIRED' &&
+    row.paymentAttempt.payment.order.status === 'EXPIRED'
+  );
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)

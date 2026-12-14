@@ -14,12 +14,15 @@ export type PaymentReconciliationData = Readonly<{
   failed: boolean;
 }>;
 
-export async function loadPaymentReconciliations(): Promise<PaymentReconciliationData> {
+export async function loadPaymentReconciliations(
+  orderId?: string,
+): Promise<PaymentReconciliationData> {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) throw new Error('Authenticated admin session is required.');
 
   try {
-    const response = await requestAdminCatalog('/api/v1/payments/reconciliations', token);
+    const query = orderId ? `?${new URLSearchParams({ orderId })}` : '';
+    const response = await requestAdminCatalog(`/api/v1/payments/reconciliations${query}`, token);
     if (!response.ok) return { reconciliations: [], failed: true };
 
     const reconciliations = parsePaymentReconciliations(await readJsonResponse(response));

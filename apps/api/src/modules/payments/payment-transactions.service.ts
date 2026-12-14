@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
+import { AdminMessageChannel } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { PAYMENT_RECONCILIATION_EVENT_PREFIX } from '../notifications/admin-order-notification-outbox.service';
 import { ListPaymentAttemptsQueryDto } from './dto/list-payment-attempts-query.dto';
 
 const PAYMENT_ATTEMPT_SELECT = {
@@ -13,6 +15,12 @@ const PAYMENT_ATTEMPT_SELECT = {
   failureCode: true,
   failureMessage: true,
   verifiedAt: true,
+  nextGatewayInquiryAt: true,
+  gatewayInquiries: {
+    orderBy: { sequence: 'desc' },
+    take: 1,
+    select: { startedAt: true, completedAt: true, outcome: true },
+  },
   initiationRecoveryResolution: true,
   initiationRecoveryNote: true,
   initiationRecoveryResolvedAt: true,
@@ -49,6 +57,10 @@ const PAYMENT_ATTEMPT_SELECT = {
           orderNumber: true,
           status: true,
           grandTotalToman: true,
+          adminNotificationDeliveries: {
+            where: { channel: AdminMessageChannel.TELEGRAM },
+            select: { eventKey: true, status: true },
+          },
           user: {
             select: {
               id: true,
@@ -97,7 +109,25 @@ export class PaymentTransactionsService {
     ]);
 
     return {
-      items,
+      items: items.map(({ gatewayInquiries, payment: { order, ...payment }, ...attempt }) => {
+        const { adminNotificationDeliveries, ...orderDetails } = order;
+        const eventKey = attempt.reconciliation
+          ? `${PAYMENT_RECONCILIATION_EVENT_PREFIX}${attempt.id}`
+          : 'ORDER_RECEIVED';
+        const telegramDeliveryCounts: Record<string, number> = {};
+        for (const delivery of adminNotificationDeliveries) {
+          if (delivery.eventKey === eventKey) {
+            telegramDeliveryCounts[delivery.status] =
+              (telegramDeliveryCounts[delivery.status] ?? 0) + 1;
+          }
+        }
+        return {
+          ...attempt,
+          lastGatewayInquiry: gatewayInquiries[0] ?? null,
+          telegramDeliveryCounts,
+          payment: { ...payment, order: orderDetails },
+        };
+      }),
       page,
       pageSize,
       total,

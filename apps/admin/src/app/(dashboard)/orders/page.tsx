@@ -3,6 +3,7 @@ import { OrderManagementView } from '@/components/orders/order-management-view';
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
 import { loadOrderManagement } from '@/lib/orders/orders-data';
+import { adminOrderIdPattern } from '@/lib/orders/orders-model';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 export const dynamic = 'force-dynamic';
@@ -15,11 +16,11 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
   const user = await requireAdminSession({ permissions: ['orders.read'], returnTo: '/orders' });
   const query = await searchParams;
   const orderId =
-    typeof query.orderId === 'string' &&
-    /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(query.orderId)
+    typeof query.orderId === 'string' && adminOrderIdPattern.test(query.orderId)
       ? query.orderId
       : undefined;
   const data = await loadOrderManagement(orderId);
+  const canUpdateStatus = user.permissions.includes('orders.status.write');
 
   return (
     <main className="admin-container py-6 sm:py-8 lg:py-10">
@@ -40,8 +41,10 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       <OrderManagementView
         orders={data.orders}
         failed={data.failed}
-        canUpdateStatus={user.permissions.includes('orders.status.write')}
+        canUpdateStatus={canUpdateStatus}
         canCancel={user.permissions.includes('orders.cancel')}
+        canReadReconciliations={user.permissions.includes('finance.read')}
+        canRecoverPayment={canUpdateStatus && user.permissions.includes('finance.write')}
         initialOrderId={orderId}
       />
     </main>

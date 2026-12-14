@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -17,10 +18,13 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiConsumes,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiQuery,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { MEDIA_UPLOAD_LIMIT_BYTES } from '../../config/media-storage';
@@ -34,12 +38,21 @@ import { CatalogCategoriesService } from './catalog-categories.service';
 import { CatalogReferencesService } from './catalog-references.service';
 import { CatalogService } from './catalog.service';
 import { CatalogVariantsService } from './catalog-variants.service';
+import {
+  PreviewProductPublicationDto,
+  ProductPublicationQualityDto,
+} from './dto/product-publication.dto';
 import { AdminCatalogProductsQueryDto } from './dto/admin-catalog-products-query.dto';
 import { AdminCatalogMediaDto } from './dto/admin-catalog-media.dto';
 import { CreateBrandDto } from './dto/create-brand.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateCountryDto } from './dto/create-country.dto';
-import { CreateProductDto, CreateProductVariantDto } from './dto/create-product.dto';
+import {
+  CatalogSkuSuggestionsDto,
+  CatalogSkuSuggestionsResultDto,
+  CreateProductDto,
+  CreateProductVariantDto,
+} from './dto/create-product.dto';
 import { CategoryMergeResultDto, MergeCategoryDto } from './dto/merge-category.dto';
 import { CreateSizeDto } from './dto/create-size.dto';
 import { CreateSizeGroupDto } from './dto/create-size-group.dto';
@@ -55,6 +68,10 @@ import {
 } from './dto/public-wishlist-review.dto';
 import { ReorderProductMediaDto } from './dto/reorder-product-media.dto';
 import {
+  ProductIdentityCheckDto,
+  ProductIdentityCheckResultDto,
+} from './dto/product-identity-check.dto';
+import {
   PublicCatalogBrandPageDto,
   PublicCatalogCategoryPageDto,
   PublicCatalogProductDetailDto,
@@ -62,6 +79,7 @@ import {
   PublicCatalogProductSuggestionsDto,
 } from './dto/public-catalog-response.dto';
 import { UploadMediaDto } from './dto/upload-media.dto';
+import { DuplicateProductDto } from './dto/duplicate-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { UpdateProductMediaDto } from './dto/update-product-media.dto';
 import { UpdateProductStatusDto } from './dto/update-product-status.dto';
@@ -69,6 +87,10 @@ import { UpdateProductRelationsDto } from './dto/update-product-relations.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { UpdateBrandDto } from './dto/update-brand.dto';
 import { UpdateCountryDto } from './dto/update-country.dto';
+import {
+  BulkUpdateProductVariantsDto,
+  BulkUpdateProductVariantsResultDto,
+} from './dto/bulk-update-product-variants.dto';
 import { UpdateProductVariantDto } from './dto/update-product-variant.dto';
 import { UpdateSizeDto } from './dto/update-size.dto';
 import { UpdateSizeGroupDto } from './dto/update-size-group.dto';
@@ -137,9 +159,26 @@ export class CatalogController {
   @Public()
   @Get('public/products/:slug')
   @ApiOkResponse({ type: PublicCatalogProductDetailDto })
+  @ApiBadRequestResponse()
   @ApiNotFoundResponse()
-  getPublicProduct(@Param('slug') slug: string) {
-    return this.catalogService.getPublicProduct(slug);
+  @ApiQuery({
+    name: 'checkoutStockOnly',
+    type: Boolean,
+    required: false,
+    description: 'Include live availability from the checkout warehouse for each variant.',
+  })
+  getPublicProduct(
+    @Param('slug') slug: string,
+    @Query('checkoutStockOnly') checkoutStockOnly?: string,
+  ) {
+    if (
+      checkoutStockOnly !== undefined &&
+      checkoutStockOnly !== 'true' &&
+      checkoutStockOnly !== 'false'
+    ) {
+      throw new BadRequestException('checkoutStockOnly must be true or false.');
+    }
+    return this.catalogService.getPublicProduct(slug, checkoutStockOnly === 'true');
   }
 
   @Public()
@@ -550,13 +589,57 @@ export class CatalogController {
     return this.catalogVariantsService.updateSize(sizeId, dto);
   }
 
+  @Post('variant-sku-suggestions')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiCreatedResponse({ type: CatalogSkuSuggestionsResultDto })
+  suggestVariantSkus(@Body() dto: CatalogSkuSuggestionsDto) {
+    return this.catalogVariantsService.suggestVariantSkus(dto.count);
+  }
+
   @Post('products')
   @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
   createProduct(
     @Body() dto: CreateProductDto,
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return this.catalogService.createProduct(dto, principal.userId);
+    return this.catalogService.createProduct(
+      dto,
+      principal.userId,
+      principal.permissionCodes.includes(PERMISSION_CODES.INVENTORY_WRITE),
+    );
+  }
+
+  @Post('products/identity-check')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: ProductIdentityCheckResultDto })
+  checkProductIdentity(@Body() dto: ProductIdentityCheckDto) {
+    return this.catalogService.checkProductIdentity(dto);
+  }
+
+  @Post('products/publication-quality')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: ProductPublicationQualityDto })
+  previewPublication(
+    @Body() dto: PreviewProductPublicationDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.catalogService.previewPublication(
+      dto,
+      principal.permissionCodes.includes(PERMISSION_CODES.INVENTORY_WRITE),
+    );
+  }
+
+  @Post('products/:productId/duplicates')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  duplicateProduct(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() dto: DuplicateProductDto,
+  ) {
+    return this.catalogService.createProduct(dto, principal.userId, false, productId.toLowerCase());
   }
 
   @Post('products/:productId/media')
@@ -588,6 +671,31 @@ export class CatalogController {
     return this.catalogMediaService.uploadForProduct(productId, file, dto);
   }
 
+  @Post('products/:productId/media/:mediaId')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MEDIA_UPLOAD_LIMIT_BYTES, files: 1 } }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: { type: 'string', format: 'binary' },
+        altText: { type: 'string', minLength: 1, maxLength: 255 },
+      },
+    },
+  })
+  replaceProductMedia(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @Param('mediaId', new ParseUUIDPipe({ version: '4' })) mediaId: string,
+    @UploadedFile() file: CatalogUploadFile | undefined,
+    @Body() dto: UploadMediaDto,
+  ) {
+    return this.catalogMediaService.replaceProductMedia(productId, mediaId, file, dto);
+  }
+
   @Get('products')
   @RequirePermissions(PERMISSION_CODES.CATALOG_READ)
   listProducts(@Query() query: AdminCatalogProductsQueryDto) {
@@ -606,6 +714,16 @@ export class CatalogController {
     return this.catalogService.listProductRelations(productId);
   }
 
+  @Get('products/:productId/publication-quality')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: ProductPublicationQualityDto })
+  getPublicationQuality(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+  ) {
+    return this.catalogService.getPublicationQuality(productId);
+  }
+
   @Patch('products/:productId/relations')
   @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
   updateProductRelations(
@@ -620,8 +738,28 @@ export class CatalogController {
   createProductVariant(
     @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
     @Body() dto: CreateProductVariantDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return this.catalogVariantsService.createVariant(productId, dto);
+    return this.catalogVariantsService.createVariant(
+      productId,
+      dto,
+      principal.userId,
+      principal.permissionCodes.includes(PERMISSION_CODES.INVENTORY_WRITE),
+    );
+  }
+
+  @Patch('products/:productId/variants')
+  @RequirePermissions(PERMISSION_CODES.CATALOG_WRITE)
+  @ApiOkResponse({ type: BulkUpdateProductVariantsResultDto })
+  @ApiBadRequestResponse({ description: 'Invalid variant values or repeated row.' })
+  @ApiForbiddenResponse({ description: 'Catalog write permission required.' })
+  @ApiNotFoundResponse({ description: 'Product or one of its variants was not found.' })
+  @ApiConflictResponse({ description: 'A variant changed after the form was loaded.' })
+  bulkUpdateProductVariants(
+    @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+    @Body() dto: BulkUpdateProductVariantsDto,
+  ) {
+    return this.catalogVariantsService.bulkUpdateVariants(productId, dto);
   }
 
   @Patch('products/:productId/variants/:variantId')
@@ -639,8 +777,9 @@ export class CatalogController {
   updateProduct(
     @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
     @Body() dto: UpdateProductDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
-    return this.catalogService.updateProduct(productId, dto);
+    return this.catalogService.updateProduct(productId, dto, principal.userId);
   }
 
   @Patch('products/:productId/status')
@@ -658,7 +797,11 @@ export class CatalogController {
     @Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
     @Body() dto: ReorderProductMediaDto,
   ) {
-    return this.catalogMediaService.reorderProductMedia(productId, dto.mediaIds);
+    return this.catalogMediaService.reorderProductMedia(
+      productId,
+      dto.mediaIds,
+      dto.expectedMediaIds,
+    );
   }
 
   @Patch('products/:productId/media/:mediaId')

@@ -3,6 +3,7 @@ import type { components } from '@hamidian/contracts';
 import { createServerApiClient } from '@/lib/api/server-client';
 
 export type PublicHomepage = components['schemas']['PublicHomepageDto'];
+export type PublicHomepageGiftFinder = components['schemas']['PublicHomepageGiftFinderDto'];
 export type PublicHomepageHeroSlide = components['schemas']['PublicHomepageHeroSlideDto'];
 export type PublicHomepageFeaturedCategory =
   components['schemas']['PublicHomepageFeaturedCategoryDto'];

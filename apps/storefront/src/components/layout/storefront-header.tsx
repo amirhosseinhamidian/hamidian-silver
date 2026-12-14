@@ -13,7 +13,8 @@ import { StorefrontSearch } from '@/components/layout/storefront-search';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { FiMapPin } from 'react-icons/fi';
+import { FiGift, FiMapPin } from 'react-icons/fi';
+import { giftEntryHref } from '@/lib/catalog/gift-finder';
 
 import { WishlistHeaderLink } from '@/components/wishlist/wishlist-header-link';
 
@@ -30,6 +31,7 @@ type StorefrontHeaderProps = Readonly<{
   navigationCategories?: readonly StorefrontNavigationCategory[];
   authenticated?: boolean;
   preview?: boolean;
+  giftFinderEnabled?: boolean;
 }>;
 
 function IconLink({
@@ -62,6 +64,7 @@ export function StorefrontHeader({
   navigationCategories = [],
   authenticated = false,
   preview = false,
+  giftFinderEnabled = false,
 }: StorefrontHeaderProps) {
   const initialRemainingSeconds = announcement
     ? getInitialCountdownSeconds(announcement.countdown)
@@ -171,6 +174,7 @@ export function StorefrontHeader({
                 preview={preview}
                 navigationCategories={navigationCategories}
                 campaign={campaignNavigation}
+                giftFinderEnabled={giftFinderEnabled}
               />
             </div>
             {!preview && <StorefrontSearch />}
@@ -234,6 +238,18 @@ export function StorefrontHeader({
                   دانستنی‌ها
                 </Link>
               </li>
+              {giftFinderEnabled && (
+                <li>
+                  <Link
+                    prefetch={false}
+                    href={giftEntryHref('desktop-menu')}
+                    className="flex items-center gap-2 font-semibold"
+                  >
+                    <FiGift aria-hidden="true" className="size-4" />
+                    انتخاب هدیه
+                  </Link>
+                </li>
+              )}
             </ul>
           </nav>
 

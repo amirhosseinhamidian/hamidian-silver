@@ -6,7 +6,7 @@ import {
   setAnalyticsConsent,
 } from '@/lib/analytics/analytics-consent';
 import type { FunnelEvent, OrderFunnelEvent } from '@/lib/analytics/funnel-contract';
-import { trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
+import { giftFinderVisitForOrder, trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
 
 const item = { productId: 'silver-ring', variantId: 'variant-52', quantity: 1 };
 const now = new Date('2026-11-19T10:00:00Z');
@@ -56,6 +56,86 @@ describe('funnel tracking', () => {
     expect(orderEvents()).toEqual([]);
   });
 
+  it('attributes only the same cart line and order from a recent consented complement add', async () => {
+    const complement = { ...item, complementPlacement: 'cart_complements' } as const;
+    const plated = { ...item, platingType: 'GOLD' } as const;
+    const alternate = { ...item, variantId: 'variant-54' };
+    const add = { name: 'add_to_cart', items: [complement] } as const;
+    expect(await trackFunnelEvent(add)).toBe(false);
+    setAnalyticsConsent(true);
+    await trackFunnelEvent(add);
+    await trackFunnelEvent({ name: 'add_to_cart', items: [plated, alternate] });
+
+    vi.setSystemTime(now.getTime() + 10 * 60_000);
+    const submission = {
+      name: 'order_submitted',
+      orderId: 'order-complement',
+      occurredAt: new Date().toISOString(),
+      items: [item, plated, alternate],
+    } as const;
+    expect(await trackFunnelEvent(submission)).toBe(true);
+    expect(await trackFunnelEvent({ ...submission, orderId: 'order-late-payment' })).toBe(true);
+    expect(orderEvents()[0]).toMatchObject({ items: [complement, plated, alternate] });
+
+    vi.setSystemTime(now.getTime() + 31 * 60_000);
+    await trackFunnelEvent({
+      ...submission,
+      orderId: 'order-old-add',
+      occurredAt: new Date().toISOString(),
+    });
+    expect(orderEvents()[2]).toMatchObject({ items: [item, plated, alternate] });
+    expect(JSON.stringify(orderEvents()[2])).not.toContain('complementPlacement');
+
+    window.sessionStorage.clear();
+    vi.setSystemTime(now.getTime() + 24 * 60 * 60_000);
+    const purchase = {
+      ...submission,
+      name: 'purchase_confirmed',
+      occurredAt: new Date().toISOString(),
+    } as const;
+    const publish = vi.fn();
+    expect(await trackFunnelEvent(purchase, { publish })).toBe(true);
+    expect(await trackFunnelEvent(purchase, { publish })).toBe(false);
+    expect(publish).toHaveBeenCalledOnce();
+    expect(publish.mock.calls[0][0].items).toEqual([complement, plated, alternate]);
+
+    vi.setSystemTime(now.getTime() + 8 * 24 * 60 * 60_000);
+    expect(
+      await trackFunnelEvent({
+        ...purchase,
+        orderId: 'order-late-payment',
+        occurredAt: new Date().toISOString(),
+      }),
+    ).toBe(true);
+    expect(JSON.stringify(orderEvents().at(-1))).not.toContain('complementPlacement');
+  });
+
+  it('deduplicates a gift step and links only a recent consented gift product click', async () => {
+    const gift = { version: 1, entrySource: 'homepage', preset: 'birthday' } as const;
+    const step = { name: 'gift_step_done', gift: { ...gift, step: 2 } } as const;
+    const click = {
+      name: 'select_item',
+      list: 'gift_finder',
+      items: [item],
+      gift: { ...gift, list: 'gift_finder', selectedProductId: window.crypto.randomUUID() },
+    } as const;
+    expect(await trackFunnelEvent(step)).toBe(false);
+    expect(giftFinderVisitForOrder()).toBeUndefined();
+    setAnalyticsConsent(true);
+    expect(await trackFunnelEvent(step)).toBe(true);
+    expect(await trackFunnelEvent(step)).toBe(false);
+    expect(giftFinderVisitForOrder()).toBeUndefined();
+    expect(await trackFunnelEvent(click)).toBe(true);
+    expect(await trackFunnelEvent(click)).toBe(true);
+    const visit = JSON.parse(window.sessionStorage.getItem(FUNNEL_SESSION_KEY) ?? '{}');
+    expect(giftFinderVisitForOrder()).toBe(visit.id);
+    expect(visit.events).toHaveLength(3);
+    vi.setSystemTime(now.getTime() + 30 * 60_000);
+    expect(giftFinderVisitForOrder()).toBeUndefined();
+    setAnalyticsConsent(false);
+    expect(await trackFunnelEvent(click)).toBe(false);
+  });
+
   it('deduplicates confirmed order and refund events using their own record IDs', async () => {
     setAnalyticsConsent(true);
     const base = { orderId: 'order-1', occurredAt: now.toISOString() };
@@ -85,6 +165,51 @@ describe('funnel tracking', () => {
       'refund_adjustment',
       'refund_adjustment',
     ]);
+  });
+
+  it('links a repeated product view and checkout to a later gift recommendation click', async () => {
+    setAnalyticsConsent(true);
+    const view = { name: 'view_item', items: [item] } as const;
+    const checkout = { name: 'begin_checkout', items: [item] } as const;
+    expect(await trackFunnelEvent(view)).toBe(true);
+    expect(await trackFunnelEvent(checkout)).toBe(true);
+    await trackFunnelEvent({
+      name: 'select_item',
+      list: 'gift_finder',
+      items: [item],
+      gift: {
+        version: 1,
+        entrySource: 'direct',
+        list: 'gift_finder',
+        selectedProductId: window.crypto.randomUUID(),
+      },
+    });
+    expect(await trackFunnelEvent(view)).toBe(true);
+    expect(await trackFunnelEvent(checkout)).toBe(true);
+    expect(await trackFunnelEvent(view)).toBe(false);
+    expect(await trackFunnelEvent(checkout)).toBe(false);
+  });
+
+  it('measures a changed gift selection but deduplicates reordered items and refresh', async () => {
+    setAnalyticsConsent(true);
+    const gift = {
+      version: 1,
+      entrySource: 'direct',
+      empty: false,
+      styles: ['minimal', 'classic'],
+    } as const;
+    expect(
+      await trackFunnelEvent({ name: 'gift_results', gift: { ...gift, styles: [...gift.styles] } }),
+    ).toBe(true);
+    expect(
+      await trackFunnelEvent({
+        name: 'gift_results',
+        gift: { ...gift, styles: [...gift.styles].reverse() },
+      }),
+    ).toBe(false);
+    expect(
+      await trackFunnelEvent({ name: 'gift_results', gift: { ...gift, styles: ['minimal'] } }),
+    ).toBe(true);
   });
 
   it('drops extra data and skips order events before consent', async () => {

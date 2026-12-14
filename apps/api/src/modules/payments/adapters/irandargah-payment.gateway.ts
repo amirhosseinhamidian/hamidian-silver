@@ -12,6 +12,7 @@ import type {
 
 type IranDargahResponse = {
   success?: boolean;
+  status_code?: number;
   message?: string;
   error?: string | { message?: string; code?: string | number };
   data?: {
@@ -20,6 +21,7 @@ type IranDargahResponse = {
       gateway_url?: string;
       amount?: number | string;
       order_id?: string;
+      status?: string;
     };
     verification?: {
       authority?: string;
@@ -34,6 +36,11 @@ const PRODUCTION_API_BASE_URL = 'https://ipg.irandargah.com';
 const SANDBOX_API_BASE_URL = 'https://sandbox.irandargah.com';
 const MIN_AMOUNT_RIAL = MIN_WALLET_CASH_PAYMENT_TOMAN * 10;
 const MAX_AMOUNT_RIAL = 4_000_000_000;
+const TERMINAL_PAYMENT_STATUSES = new Map([
+  [400, 'failed'],
+  [408, 'timeout'],
+  [409, 'cancelled'],
+]);
 
 @Injectable()
 export class IranDargahPaymentGateway implements PaymentGateway {
@@ -54,14 +61,14 @@ export class IranDargahPaymentGateway implements PaymentGateway {
   async initiate(input: InitiateGatewayPaymentInput): Promise<InitiateGatewayPaymentResult> {
     this.assertConfigured();
     const amount = this.parseRialAmount(input.amountRial);
-    this.assertOrderNumber(input.orderNumber);
+    const orderId = this.merchantOrderId(input);
     this.assertCallbackUrl(input.callbackUrl);
 
     const payload = await this.post(
       '/v2/payments',
       {
         amount,
-        order_id: input.orderNumber,
+        order_id: orderId,
         callback_url: input.callbackUrl,
         description: `Hamidian Silver order ${input.orderNumber}`,
         action: 'GET',
@@ -76,6 +83,13 @@ export class IranDargahPaymentGateway implements PaymentGateway {
       throw new BadGatewayException(
         this.responseMessage(payload, 'IranDargah rejected the payment request.'),
       );
+    }
+
+    if (
+      (transaction.order_id !== undefined && transaction.order_id !== orderId) ||
+      (transaction.amount !== undefined && this.parseResponseAmount(transaction.amount) !== amount)
+    ) {
+      throw new PaymentInitiationUnknownError('IranDargah');
     }
 
     return {
@@ -95,9 +109,41 @@ export class IranDargahPaymentGateway implements PaymentGateway {
       },
       `verification-${input.authority}`,
     );
-    const verification = payload.data?.verification;
+    if (payload.success !== true && this.responseCode(payload) === '-33') {
+      return this.readPaymentRejection(input.authority, expectedAmount);
+    }
+    return this.parseVerification(payload, input.authority, expectedAmount);
+  }
 
-    if (payload.success !== true || !verification?.ref_id) {
+  async readVerification(input: VerifyGatewayPaymentInput): Promise<VerifyGatewayPaymentResult> {
+    this.assertConfigured();
+    if (this.sandbox) {
+      throw new ServiceUnavailableException(
+        'IranDargah sandbox does not support verification lookup.',
+      );
+    }
+    const expectedAmount = this.parseRialAmount(input.amountRial);
+    const payload = await this.request(`/v2/verifications/${encodeURIComponent(input.authority)}`);
+    return this.parseVerification(payload, input.authority, expectedAmount);
+  }
+
+  private parseVerification(
+    payload: IranDargahResponse,
+    authority: string,
+    expectedAmount: number,
+  ): VerifyGatewayPaymentResult {
+    const verification = payload.data?.verification;
+    const reference = verification?.ref_id;
+    const validReference =
+      (typeof reference === 'string' && reference.length <= 255 && reference.trim().length > 0) ||
+      (typeof reference === 'number' && Number.isSafeInteger(reference) && reference > 0);
+
+    if (
+      payload.success !== true ||
+      payload.status_code !== 200 ||
+      !verification ||
+      !validReference
+    ) {
       return {
         success: false,
         code: this.responseCode(payload),
@@ -105,7 +151,7 @@ export class IranDargahPaymentGateway implements PaymentGateway {
       };
     }
 
-    if (verification.authority && verification.authority !== input.authority) {
+    if (verification.authority !== authority) {
       return {
         success: false,
         code: 'AUTHORITY_MISMATCH',
@@ -123,7 +169,36 @@ export class IranDargahPaymentGateway implements PaymentGateway {
 
     return {
       success: true,
-      referenceId: String(verification.ref_id),
+      referenceId: String(reference),
+    };
+  }
+
+  private async readPaymentRejection(
+    authority: string,
+    amount: number,
+  ): Promise<VerifyGatewayPaymentResult> {
+    const payload = await this.request(`/v2/payments/${encodeURIComponent(authority)}`);
+    const transaction = payload.data?.transaction;
+    const status = TERMINAL_PAYMENT_STATUSES.get(payload.status_code ?? 0);
+    if (
+      payload.success === false &&
+      status &&
+      transaction?.status === status &&
+      transaction.authority === authority &&
+      this.parseResponseAmount(transaction.amount) === amount
+    ) {
+      return {
+        success: false,
+        code: `IRANDARGAH_${status.toUpperCase()}`,
+        message: 'IranDargah reported a terminal unsuccessful payment.',
+        definitiveFailure: true,
+      };
+    }
+
+    return {
+      success: false,
+      code: 'IRANDARGAH_UNCONFIRMED',
+      message: 'IranDargah has not confirmed the payment outcome.',
     };
   }
 
@@ -143,19 +218,34 @@ export class IranDargahPaymentGateway implements PaymentGateway {
     idempotencyKey: string,
     initiationUnknownOnTransport = false,
   ): Promise<IranDargahResponse> {
+    return this.request(path, { body, idempotencyKey }, initiationUnknownOnTransport);
+  }
+
+  private async request(
+    path: string,
+    post?: { body: Record<string, unknown>; idempotencyKey: string },
+    initiationUnknownOnTransport = false,
+  ): Promise<IranDargahResponse> {
     try {
       const response = await fetch(`${this.apiBaseUrl}${path}`, {
-        method: 'POST',
+        method: post ? 'POST' : 'GET',
         headers: {
           Authorization: `Bearer ${this.apiToken}`,
-          'Content-Type': 'application/json',
           Accept: 'application/json',
-          'Idempotency-Key': idempotencyKey,
+          ...(post && {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': post.idempotencyKey,
+          }),
         },
-        body: JSON.stringify(body),
+        body: post ? JSON.stringify(post.body) : undefined,
+        redirect: 'error',
         signal: AbortSignal.timeout(this.requestTimeoutMs),
       });
       const payload = (await response.json()) as IranDargahResponse;
+
+      if (initiationUnknownOnTransport && [202, 408].includes(response.status)) {
+        throw new PaymentInitiationUnknownError('IranDargah');
+      }
 
       if (!response.ok && [401, 403, 429].includes(response.status)) {
         throw new ServiceUnavailableException('IranDargah credentials or service are unavailable.');
@@ -163,6 +253,10 @@ export class IranDargahPaymentGateway implements PaymentGateway {
 
       if (response.status >= 500) {
         throw new ServiceUnavailableException('IranDargah returned a server error.');
+      }
+
+      if (!response.ok && (!post || payload.success === true)) {
+        throw new ServiceUnavailableException('IranDargah returned an inconsistent response.');
       }
 
       return payload;
@@ -192,24 +286,23 @@ export class IranDargahPaymentGateway implements PaymentGateway {
     return amount;
   }
 
-  private parseResponseAmount(value: number | string | undefined): number {
-    if (value === undefined || !/^\d+$/.test(String(value))) {
-      throw new BadGatewayException('IranDargah verification response is missing amount.');
-    }
-
+  private parseResponseAmount(value: number | string | undefined): number | null {
+    if (value === undefined || !/^\d+$/.test(String(value))) return null;
     const amount = Number(value);
-
-    if (!Number.isSafeInteger(amount)) {
-      throw new BadGatewayException('IranDargah verification amount is invalid.');
-    }
-
-    return amount;
+    return Number.isSafeInteger(amount) ? amount : null;
   }
 
-  private assertOrderNumber(orderNumber: string): void {
-    if (!/^[A-Za-z0-9_-]{1,50}$/.test(orderNumber)) {
+  private merchantOrderId(input: InitiateGatewayPaymentInput): string {
+    const attemptId = input.attemptId.replaceAll('-', '');
+    if (!/^[a-fA-F0-9]{32}$/.test(attemptId)) {
+      throw new BadGatewayException('Payment attempt ID is not valid for IranDargah.');
+    }
+    const attemptSuffix = Buffer.from(attemptId, 'hex').toString('base64url');
+    const orderId = `${input.orderNumber}-${attemptSuffix}`;
+    if (!/^[A-Za-z0-9_-]{1,50}$/.test(orderId)) {
       throw new BadGatewayException('Order number is not valid for IranDargah.');
     }
+    return orderId;
   }
 
   private assertCallbackUrl(callbackUrl: string): void {
@@ -248,6 +341,6 @@ export class IranDargahPaymentGateway implements PaymentGateway {
   private responseCode(payload: IranDargahResponse): string | undefined {
     return typeof payload.error === 'object' && payload.error?.code !== undefined
       ? String(payload.error.code)
-      : undefined;
+      : payload.status_code?.toString();
   }
 }

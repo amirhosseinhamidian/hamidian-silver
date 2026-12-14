@@ -48,6 +48,9 @@ export class PublicSiteAnnouncementDto {
 }
 
 export class PublicSiteSettingsDto {
+  @ApiPropertyOptional({ type: Boolean })
+  giftFinderEnabled?: boolean;
+
   @ApiProperty({ type: () => PublicSiteSettingsHeaderCategoryDto, isArray: true })
   headerCategories!: PublicSiteSettingsHeaderCategoryDto[];
 

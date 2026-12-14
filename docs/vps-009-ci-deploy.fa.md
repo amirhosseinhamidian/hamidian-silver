@@ -11,9 +11,11 @@
 
 `.github/workflows/production.yml` در push به `frontend-v2` و `main` و PR
 به main این کنترل‌ها را روی GitHub runner انجام می‌دهد: نصب lockfile،
-`pnpm verify` (format، lint، typecheck، تست‌های API/پنل/سایت و build)، تست
-ابزارهای میزبان، اعمال migrationها روی PostgreSQL **موقت و جدا از سرور** با
-فقط `prisma migrate deploy`، و E2E خرید با API ساختگی Playwright. این تست‌ها
+تولید Prisma Client، build API و بررسی اختلاف قراردادهای تولیدشده،
+`pnpm verify:workspace` برای قالب، قرارداد و بررسی‌های فرانت‌اند، و
+`pnpm verify:api:checks` برای lint، Type Check و تست‌های API. ابزارهای میزبان هم تست می‌شوند.
+گردش‌کار migrationها را با `prisma migrate deploy` روی PostgreSQL **موقت و جدا از سرور**
+اعمال می‌کند و تست E2E خرید را با API ساختگی Playwright اجرا می‌کند. این تست‌ها
 دیتابیس production و secrets آن را لمس نمی‌کنند. برای merge به main، در
 Branch protection این workflow را به‌عنوان required check تنظیم کنید؛ قانون
 branch protection و مجوز push را صاحب repository باید فعال کند.

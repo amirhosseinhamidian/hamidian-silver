@@ -5,7 +5,11 @@ import type {
   PublicGuideArticleList,
   PublicGuideArticleSummary,
 } from '@/lib/guide/public-guide';
-import { getStorefrontAbsoluteUrl, getStorefrontMetadataBase } from '@/lib/seo/metadata';
+import {
+  getStorefrontAbsoluteUrl,
+  getStorefrontMetadataBase,
+  resolveStorefrontCanonicalPath,
+} from '@/lib/seo/metadata';
 import type { PublicShippingOption } from '@/lib/shipping/public-shipping-pricing';
 import type { PublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 
@@ -423,7 +427,7 @@ export function buildProductStructuredData(
   metadataBase: URL = getStorefrontMetadataBase(),
 ) {
   const canonicalUrl = getStorefrontAbsoluteUrl(
-    product.seoCanonicalPath?.trim() || `/products/${product.slug}`,
+    resolveStorefrontCanonicalPath(product.seoCanonicalPath, `/products/${product.slug}`),
     metadataBase,
   );
   const images = productImages(product, metadataBase);

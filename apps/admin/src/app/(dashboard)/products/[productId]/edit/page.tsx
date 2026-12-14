@@ -1,17 +1,24 @@
 import { notFound } from 'next/navigation';
 
 import { ProductForm } from '@/components/products/product-form';
-import { ProductTypedAttributes } from '@/components/catalog-attributes/product-typed-attributes';
 import { ProductMediaManager } from '@/components/products/product-media-manager';
+import { ProductPublicationReport } from '@/components/products/product-publication-report';
+import { ProductStatusActions } from '@/components/products/product-status-actions';
 import { ProductMerchandisingForm } from '@/components/products/product-merchandising-form';
 import { ProductVariantManager } from '@/components/products/product-variant-manager';
 import { Badge } from '@/components/ui/badge';
+import { ButtonLink } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { requireAdminSession } from '@/lib/auth/session';
 import {
+  loadAttributeDefinitions,
   loadProductForm,
+  loadProductGiftOptions,
   loadProductMerchandising,
+  loadProductPublicationQuality,
   loadProductTypedAttributes,
 } from '@/lib/catalog/catalog-data';
+import { loadProductInventoryAccess } from '@/lib/inventory/inventory-data';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 type EditProductPageProps = Readonly<{ params: Promise<{ productId: string }> }>;
@@ -20,15 +27,20 @@ export const dynamic = 'force-dynamic';
 
 export default async function EditProductPage({ params }: EditProductPageProps) {
   const { productId } = await params;
-  await requireAdminSession({
+  const user = await requireAdminSession({
     permissions: ['catalog.write'],
     returnTo: `/products/${productId}/edit`,
   });
-  const [data, attributes, merchandising] = await Promise.all([
-    loadProductForm(productId),
-    loadProductTypedAttributes(productId),
-    loadProductMerchandising(productId),
-  ]);
+  const [data, attributes, definitions, merchandising, gift, inventory, publication] =
+    await Promise.all([
+      loadProductForm(productId),
+      loadProductTypedAttributes(productId, true),
+      loadAttributeDefinitions(),
+      loadProductMerchandising(productId),
+      loadProductGiftOptions(),
+      loadProductInventoryAccess(user.permissions),
+      loadProductPublicationQuality(productId),
+    ]);
   if (!data?.product) notFound();
 
   return (
@@ -39,25 +51,64 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
         <p className="mt-2 text-sm leading-6 text-[var(--admin-color-muted)]">
           اطلاعات کاتالوگ و قیمت محصول را به‌روزرسانی کنید.
         </p>
+        {data.product.kind !== 'WATCH' ? (
+          <ButtonLink
+            href={`/products/new?duplicateFrom=${data.product.id}`}
+            variant="outline"
+            className="mt-4"
+          >
+            تکثیر محصول
+          </ButtonLink>
+        ) : null}
       </header>
-      <div className="mt-6">
+      <Card
+        title="آمادگی انتشار"
+        className="mt-6"
+        action={
+          data.product.status !== 'ACTIVE' && data.product.kind !== 'WATCH' ? (
+            <ProductStatusActions
+              productId={productId}
+              productName={data.product.name}
+              status={data.product.status}
+            />
+          ) : null
+        }
+      >
+        {publication.data ? (
+          <ProductPublicationReport
+            quality={publication.data}
+            existing
+            active={data.product.status === 'ACTIVE'}
+          />
+        ) : (
+          <p role="status" className="text-sm">
+            وضعیت تکمیل محصول دریافت نشد.
+          </p>
+        )}
+      </Card>
+      <div className="mt-6" id="product-publication-gallery" tabIndex={-1}>
         <ProductMediaManager
           productId={data.product.id}
           productName={data.product.name}
           media={data.product.media}
         />
       </div>
-      <ProductVariantManager product={data.product} sizes={data.sizes} />
-      <ProductForm data={data} mode="edit" />
+      <div id="product-publication-variants" tabIndex={-1}>
+        <ProductVariantManager product={data.product} sizes={data.sizes} inventory={inventory} />
+      </div>
+      <ProductForm
+        data={data}
+        mode="edit"
+        allowStorefrontPreview={user.permissions.includes('catalog.read')}
+        attributeDefinitions={definitions.data ?? []}
+        initialTypedAttributes={attributes.data ?? []}
+        giftOptions={gift.data}
+        attributesFailed={definitions.failed || attributes.failed}
+      />
       <ProductMerchandisingForm
         productId={productId}
         settings={merchandising.data}
         published={data.product.status === 'ACTIVE'}
-      />
-      <ProductTypedAttributes
-        productId={productId}
-        items={attributes.data ?? []}
-        failed={attributes.failed}
       />
     </main>
   );

@@ -8,6 +8,7 @@ import { StorefrontImage } from '@/components/media/storefront-image';
 import { ResponsiveHeroImage } from '@/components/media/responsive-hero-image';
 import { StorefrontBreadcrumbs } from '@/components/seo/storefront-breadcrumbs';
 import { ButtonLink } from '@/components/ui/button';
+import { giftEntryHref } from '@/lib/catalog/gift-finder';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import {
   guideFormatLabel,
@@ -428,7 +429,13 @@ function ArticleBlock({
   }
 }
 
-export function KnowledgeArticle({ article }: Readonly<{ article: PublicGuideArticle }>) {
+export function KnowledgeArticle({
+  article,
+  giftFinderEnabled = false,
+}: Readonly<{
+  article: PublicGuideArticle;
+  giftFinderEnabled?: boolean;
+}>) {
   const toc = article.blocks.flatMap((block) => {
     const anchor = safeAnchor(block.anchorId);
     const heading = contentText(block.content, 'heading');
@@ -438,6 +445,12 @@ export function KnowledgeArticle({ article }: Readonly<{ article: PublicGuideArt
   const publishedLabel =
     published && !Number.isNaN(published.getTime()) ? date.format(published) : null;
   const hasProductCardsBlock = article.blocks.some((block) => block.type === 'PRODUCT_CARDS');
+  const giftArticle =
+    giftFinderEnabled &&
+    (article.title.includes('هدیه') ||
+      article.topics.some(
+        ({ name, slug }) => name.includes('هدیه') || /(?:^|-)gifts?(?:-|$)/.test(slug),
+      ));
 
   return (
     <main id="main-content">
@@ -537,7 +550,7 @@ export function KnowledgeArticle({ article }: Readonly<{ article: PublicGuideArt
         ) : null}
       </div>
 
-      {article.relatedCategories.length || article.relatedBrands.length ? (
+      {article.relatedCategories.length || article.relatedBrands.length || giftArticle ? (
         <aside className="sf-container pb-14 sm:pb-20" aria-label="مسیرهای مرتبط برای ادامه">
           <div className="border-y border-[var(--sf-color-border)] py-7">
             <p className="text-sm tracking-[0.16em] text-[var(--sf-color-subtle)]">
@@ -562,6 +575,11 @@ export function KnowledgeArticle({ article }: Readonly<{ article: PublicGuideArt
                   آشنایی با {brand.name}
                 </Link>
               ))}
+              {giftArticle && (
+                <ButtonLink href={giftEntryHref('article')} prefetch={false} variant="outline">
+                  راهنمای انتخاب هدیه
+                </ButtonLink>
+              )}
             </div>
           </div>
         </aside>

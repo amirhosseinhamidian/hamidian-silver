@@ -7,6 +7,7 @@ type ResponsiveHeroImageProps = Readonly<{
   preload?: boolean;
   className?: string;
   ariaHidden?: boolean;
+  sizes?: string;
 }>;
 
 const DESKTOP_WIDTH = 1_942;
@@ -21,10 +22,11 @@ export function ResponsiveHeroImage({
   preload = false,
   className = 'object-cover',
   ariaHidden,
+  sizes = '100vw',
 }: ResponsiveHeroImageProps) {
   const common = {
     alt,
-    sizes: '100vw',
+    sizes,
     className: `absolute inset-0 h-full w-full ${className}`,
     'aria-hidden': ariaHidden,
     ...(preload
@@ -50,8 +52,8 @@ export function ResponsiveHeroImage({
 
   return (
     <picture>
-      <source media="(min-width: 1024px)" srcSet={desktopSrcSet} />
-      <source media="(max-width: 1023px)" srcSet={mobileSrcSet} />
+      <source media="(min-width: 1024px)" srcSet={desktopSrcSet} sizes={sizes} />
+      <source media="(max-width: 1023px)" srcSet={mobileSrcSet} sizes={sizes} />
       <img {...mobileImageProps} alt={mobileAlt} />
     </picture>
   );

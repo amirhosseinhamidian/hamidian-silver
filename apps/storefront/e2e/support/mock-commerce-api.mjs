@@ -7,6 +7,14 @@ const MOCK_API_ORIGIN = 'http://127.0.0.1:4311';
 const ACCESS_TOKEN = 'e2e-access-token';
 const OTP_CODE = '12345';
 const PHONE = '09123456789';
+const ADMIN_SMOKE = process.env.PLAYWRIGHT_UI_SMOKE === '1';
+const ADMIN_TOKEN = 'e2e-admin-token';
+const adminUser = {
+  id: '80000000-0000-4000-8000-000000000002',
+  phone: '09120000001',
+  roles: ['ADMIN'],
+  permissions: ['inventory.read'],
+};
 const ORDER_ID = '30000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '40000000-0000-4000-8000-000000000001';
 const PRODUCT_ID = '10000000-0000-4000-8000-000000000001';
@@ -24,8 +32,11 @@ let orderCreated = false;
 let receiptSubmitted = false;
 let apiUnavailable = false;
 let campaignPlacements = false;
+let homepageGift = {};
+let giftSettingsReads = 0;
 let festivalHeader = null;
 const measuredStages = new Set();
+const measurements = [];
 
 const media = {
   url: `${MOCK_API_ORIGIN}/media/silver-ring.png`,
@@ -34,6 +45,31 @@ const media = {
   height: 64,
   mimeType: 'image/png',
 };
+
+function activeGiftFixtures() {
+  if (homepageGift.noIdeas) return [];
+  const presets = [
+    {
+      slug: 'mother',
+      title: 'هدیه برای مادر',
+      recipient: 'recipient:mother',
+      occasion: 'birthday',
+      category: 'rings',
+      style: 'minimal',
+      minToman: 600_000,
+      maxToman: 900_000,
+      media: { ...media, id: 'gift-fixture-image' },
+    },
+  ];
+  if (!homepageGift.withIdeas) return presets;
+  return [
+    ...presets,
+    { slug: 'partner', title: 'هدیه برای همسر', recipient: 'recipient:partner' },
+    { slug: 'birthday', title: 'هدیهٔ تولد', occasion: 'birthday' },
+    { slug: 'economical', title: 'هدیهٔ اقتصادی', maxToman: 1_000_000 },
+    { slug: 'valentine', title: 'هدیهٔ ولنتاین', occasion: 'valentine' },
+  ];
+}
 
 const product = {
   id: PRODUCT_ID,
@@ -69,6 +105,44 @@ const product = {
   ],
   attributes: [],
 };
+
+const smokeWarehouse = {
+  id: '60000000-0000-4000-8000-000000000001',
+  code: 'SMOKE',
+  name: 'انبار آزمایشی',
+  isDefault: true,
+  isActive: true,
+  createdAt: CREATED_AT,
+  updatedAt: CREATED_AT,
+};
+
+const smokeStock = [
+  {
+    inventoryId: '61000000-0000-4000-8000-000000000001',
+    id: VARIANT_ID,
+    sku: 'RING-52',
+    name: 'سایز ۵۲',
+    available: 2,
+  },
+  {
+    inventoryId: '61000000-0000-4000-8000-000000000002',
+    id: '20000000-0000-4000-8000-000000000002',
+    sku: 'RING-54',
+    name: 'سایز ۵۴',
+    available: 5,
+  },
+].map(({ inventoryId, id, sku, name, available }) => ({
+  inventoryId,
+  warehouse: { id: smokeWarehouse.id },
+  product: { id: product.id, name: product.name, slug: product.slug, status: 'ACTIVE' },
+  variant: { id, sku, name },
+  onHand: available,
+  reserved: 0,
+  available,
+  lowStockThreshold: 3,
+  isLowStock: available < 3,
+  updatedAt: CREATED_AT,
+}));
 
 const seoProduct = {
   ...product,
@@ -599,6 +673,24 @@ function gateway(response, attemptId) {
 async function handler(request, response) {
   const url = new URL(request.url ?? '/', MOCK_API_ORIGIN);
 
+  if (
+    ADMIN_SMOKE &&
+    request.method === 'GET' &&
+    request.headers.authorization === `Bearer ${ADMIN_TOKEN}`
+  ) {
+    if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminUser);
+    if (url.pathname === '/api/v1/profile') {
+      return json(response, 200, { firstName: 'مدیر', lastName: 'آزمایشی' });
+    }
+    if (url.pathname === '/api/v1/inventory/warehouses') {
+      return json(response, 200, [smokeWarehouse]);
+    }
+    if (url.pathname === '/api/v1/inventory/stock/catalog') {
+      const items = url.searchParams.get('warehouseId') === smokeWarehouse.id ? smokeStock : [];
+      return json(response, 200, items);
+    }
+  }
+
   if (request.method === 'GET' && url.pathname === '/health') {
     return json(response, 200, { status: 'ok' });
   }
@@ -612,6 +704,7 @@ async function handler(request, response) {
     receiptSubmitted = false;
     apiUnavailable = false;
     campaignPlacements = false;
+    homepageGift = {};
     festivalHeader = null;
     measuredStages.clear();
     return json(response, 200, { reset: true });
@@ -629,6 +722,11 @@ async function handler(request, response) {
   if (request.method === 'POST' && url.pathname === '/__e2e/campaign-placements') {
     campaignPlacements = Boolean((await body(request)).enabled);
     return json(response, 200, { campaignPlacements });
+  }
+
+  if (url.pathname === '/__e2e/homepage-gift') {
+    if (request.method === 'POST') homepageGift = await body(request);
+    return json(response, 200, { giftSettingsReads });
   }
 
   if (request.method === 'POST' && url.pathname === '/__e2e/festival-header') {
@@ -830,6 +928,10 @@ async function handler(request, response) {
   if (request.method === 'GET' && url.pathname === '/__e2e/measurement-stages') {
     return json(response, 200, [...measuredStages]);
   }
+  if (url.pathname === '/__e2e/measurements') {
+    if (request.method === 'POST') measurements.length = 0;
+    return json(response, 200, measurements);
+  }
 
   if (request.method === 'POST' && url.pathname === '/__e2e/approve-receipt') {
     if (!receiptSubmitted) return json(response, 409, { message: 'No receipt to approve.' });
@@ -847,7 +949,14 @@ async function handler(request, response) {
     return json(response, 503, { message: 'Mock API is unavailable.' });
   }
 
-  if (request.method === 'GET' && url.pathname === '/media/silver-ring.png') {
+  if (
+    request.method === 'GET' &&
+    [
+      '/media/silver-ring.png',
+      '/media/gift-intro-desktop.png',
+      '/media/gift-intro-mobile.png',
+    ].includes(url.pathname)
+  ) {
     const pixel = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQMAAACQp+OdAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURejl4f///9E5aMAAAAABYktHRAH/Ai3eAAAAB3RJTUUH6gkLFAI3ML67FQAAAA9JREFUKM9jYBgFo4B8AAACQAABjMWrdwAAAABJRU5ErkJggg==',
       'base64',
@@ -859,8 +968,72 @@ async function handler(request, response) {
     return response.end(pixel);
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/gift-finder') {
+    giftSettingsReads++;
+    return json(response, 200, {
+      enabled: !homepageGift.disabled,
+      options: {
+        recipient: [
+          { value: 'recipient:mother', label: 'مادر' },
+          { value: 'recipient:father', label: 'پدر' },
+          { value: 'recipient:partner', label: 'همسر / پارتنر' },
+          { value: 'recipient:friend', label: 'دوست' },
+          { value: 'recipient:sister', label: 'خواهر' },
+          { value: 'recipient:brother', label: 'برادر' },
+          { value: 'recipient:child', label: 'فرزند' },
+          { value: 'recipient:colleague', label: 'همکار' },
+          { value: 'recipient:self', label: 'برای خودم' },
+          { value: 'recipient:other', label: 'سایر افراد' },
+          { value: 'women', label: 'بانوان' },
+        ],
+        occasion: [
+          ...giftAttributeFixtures[0].values,
+          { value: 'graduation', label: 'فارغ‌التحصیلی' },
+          { value: 'mothers-day', label: 'روز مادر' },
+          { value: 'fathers-day', label: 'روز پدر' },
+          { value: 'valentine', label: 'ولنتاین' },
+          { value: 'wedding', label: 'ازدواج' },
+          { value: 'engagement', label: 'نامزدی' },
+          { value: 'surprise', label: 'سورپرایز' },
+          { value: 'appreciation', label: 'قدردانی' },
+          { value: 'promotion', label: 'ارتقا' },
+          { value: 'yalda', label: 'یلدا' },
+          { value: 'no-occasion', label: 'بدون مناسبت' },
+          { value: 'other', label: 'سایر مناسبت‌ها' },
+        ],
+        style: [
+          ...giftAttributeFixtures[1].values.map((style) => ({
+            ...style,
+            categoryIds: [catalogCategory.id],
+            ...(style.value === 'minimal'
+              ? { mediaUrl: media.url, mediaMimeType: media.mimeType }
+              : {}),
+          })),
+          { value: 'sport-watch', label: 'ساعت اسپرت', categoryIds: ['watch-fixture'] },
+        ],
+        category: [
+          {
+            value: 'rings',
+            label: 'انگشتر',
+            categoryId: catalogCategory.id,
+            mediaUrl: media.url,
+            mediaMimeType: media.mimeType,
+          },
+          { value: 'watches', label: 'ساعت', categoryId: 'watch-fixture' },
+        ],
+      },
+      budgetBands: [
+        { label: 'تا یک میلیون تومان', minToman: 1, maxToman: 1000000, enabled: true },
+        { label: '۶۰۰ تا ۷۰۰ هزار تومان', minToman: 600_000, maxToman: 700_000, enabled: true },
+      ],
+      priorities: [{ recipient: 'recipient:mother', occasion: 'yalda', priority: 10 }],
+      presets: activeGiftFixtures(),
+    });
+  }
+
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public') {
     return json(response, 200, {
+      giftFinderEnabled: !homepageGift.disabled,
       headerCategories: [],
       announcement: {
         enabled: false,
@@ -875,6 +1048,7 @@ async function handler(request, response) {
       catalogHeroTitle: null,
       catalogHeroSubtitle: null,
       catalogHeroMedia: null,
+      catalogHeroMobileMedia: null,
       galleryName: 'نقره حمیدیان',
       footerAbout: null,
       contactAddress: null,
@@ -898,7 +1072,30 @@ async function handler(request, response) {
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/homepage') {
+    const showGiftFinderIntro = homepageGift.enabled && !homepageGift.disabled;
     return json(response, 200, {
+      giftFinderIntro: showGiftFinderIntro
+        ? {
+            enabled: true,
+            eyebrow: 'راهنمای انتخاب هدیه',
+            title: 'برای آدم‌های خاص، هدیه‌ای خاص',
+            description:
+              'با چند انتخاب ساده، هدیه‌ای متناسب با مناسبت، سلیقه و بودجه‌تان پیدا کنید.',
+            actionLabel: 'پیدا کردن هدیه مناسب',
+            note: '۳ مرحله ساده، بدون نیاز به ثبت‌نام',
+            desktopMedia: homepageGift.images
+              ? { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png` }
+              : null,
+            mobileMedia: homepageGift.images
+              ? { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-mobile.png` }
+              : null,
+            presets: activeGiftFixtures().map(({ slug, title }) => ({
+              slug,
+              title,
+              media: null,
+            })),
+          }
+        : null,
       primaryHeroSlides: campaignPlacements
         ? [
             {
@@ -914,8 +1111,10 @@ async function handler(request, response) {
         : [],
       secondaryHero: null,
       newProducts: [product],
-      featuredCategories: [],
-      popularProducts: [],
+      featuredCategories: homepageGift.adjacent
+        ? [{ ...catalogCategory, image: media, priority: 1 }]
+        : [],
+      popularProducts: homepageGift.adjacent ? [product] : [],
       featuredBrands: [],
       manufacturerCountriesEnabled: false,
       manufacturerCountries: [],
@@ -979,6 +1178,13 @@ async function handler(request, response) {
     if (url.searchParams.get('path') === '/categories/rings-legacy') {
       return json(response, 200, { destinationPath: '/categories/rings', permanent: true });
     }
+    if (
+      ['/products/sold-out-ring-legacy', '/products/sold-out-ring-revised'].includes(
+        url.searchParams.get('path'),
+      )
+    ) {
+      return json(response, 200, { destinationPath: '/products/sold-out-ring', permanent: true });
+    }
     return json(response, 404, { message: 'SEO redirect was not found.' });
   }
 
@@ -1000,6 +1206,40 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/catalog/public/search/facets') {
     return json(response, 200, facetedProducts(await body(request)));
+  }
+
+  if (
+    request.method === 'POST' &&
+    url.pathname === '/api/v1/site-settings/public/gift-finder/recommendations'
+  ) {
+    if (homepageGift.disabled) return json(response, 404, { message: 'Gift finder is disabled.' });
+    const { budget, minBudget = 1, page = 1, recipient } = await body(request);
+    const price = product.salePriceToman;
+    const items =
+      minBudget <= price && (budget === undefined || budget >= price)
+        ? [
+            {
+              ...product,
+              defaultSalePriceToman: 1_200_000,
+              matchedPriceToman: price,
+              matchedVariantId: VARIANT_ID,
+              section: 'best',
+              match: recipient === 'women' ? 'matched' : 'neutral',
+              reasons:
+                recipient === 'women'
+                  ? [{ group: 'recipient', match: 'direct', label: 'بانوان' }]
+                  : [],
+            },
+          ]
+        : [];
+    return json(response, 200, {
+      items: page === 1 ? items : [],
+      page,
+      pageSize: 12,
+      total: items.length,
+      totalPages: items.length,
+      suggestedBudget: budget !== undefined && price > budget && price >= minBudget ? price : null,
+    });
   }
 
   if (request.method === 'POST' && url.pathname === '/api/v1/orders/cart-review') {
@@ -1046,12 +1286,26 @@ async function handler(request, response) {
       return json(response, 400, { message: 'A measurement stage is required.' });
     }
     measuredStages.add(measurement.stage);
+    measurements.push(measurement);
     response.writeHead(204);
     return response.end();
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/catalog/public/products/silver-ring') {
-    return json(response, 200, product);
+    return json(
+      response,
+      200,
+      url.searchParams.get('checkoutStockOnly') === 'true'
+        ? {
+            ...product,
+            variants: product.variants.map((variant) => ({
+              ...variant,
+              salePriceToman: product.salePriceToman,
+              checkoutAvailableQuantity: variant.availableQuantity,
+            })),
+          }
+        : product,
+    );
   }
 
   if (
@@ -1107,13 +1361,24 @@ async function handler(request, response) {
     return json(response, 200, guideArticle);
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/v1/guide/public/articles/gift-guide') {
+    return json(response, 200, {
+      ...guideArticle,
+      slug: 'gift-guide',
+      title: 'چطور هدیه انتخاب کنیم؟',
+      seoCanonicalPath: '/guide/gift-guide',
+    });
+  }
+
   if (request.method === 'GET' && url.pathname === '/api/v1/guide/public/related-articles') {
     return json(response, 200, [guideSummary]);
   }
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/request') {
     const payload = await body(request);
-    if (payload.phone !== PHONE) return json(response, 400, { message: 'Invalid test phone.' });
+    if (payload.phone !== PHONE && !(ADMIN_SMOKE && payload.phone === adminUser.phone)) {
+      return json(response, 400, { message: 'Invalid test phone.' });
+    }
     return json(response, 202, {
       challengeId: '70000000-0000-4000-8000-000000000001',
       expiresAt: new Date(Date.now() + 120_000).toISOString(),
@@ -1122,14 +1387,15 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/verify') {
     const payload = await body(request);
-    if (payload.phone !== PHONE || payload.code !== OTP_CODE) {
+    const adminLogin = ADMIN_SMOKE && payload.phone === adminUser.phone;
+    if ((!adminLogin && payload.phone !== PHONE) || payload.code !== OTP_CODE) {
       return json(response, 401, { message: 'Invalid test OTP.' });
     }
     return json(response, 200, {
       tokenType: 'Bearer',
-      accessToken: ACCESS_TOKEN,
+      accessToken: adminLogin ? ADMIN_TOKEN : ACCESS_TOKEN,
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-      user: { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
+      user: adminLogin ? adminUser : { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
     });
   }
 
@@ -1155,6 +1421,18 @@ async function handler(request, response) {
       holderName: 'گالری حمدیان',
       bankName: 'بانک ملی',
     });
+  }
+
+  const purchaseRewardEstimatePath = '/api/v1/orders/purchase-reward-estimate';
+  if (
+    request.method === 'POST' &&
+    (url.pathname === purchaseRewardEstimatePath ||
+      url.pathname === `${purchaseRewardEstimatePath}/public`)
+  ) {
+    if (url.pathname === purchaseRewardEstimatePath && !requireAuthentication(request, response)) {
+      return;
+    }
+    return json(response, 200, { estimatedRewardToman: 0 });
   }
 
   if (request.method === 'POST' && url.pathname === '/api/v1/orders') {

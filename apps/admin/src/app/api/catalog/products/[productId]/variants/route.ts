@@ -10,3 +10,12 @@ export async function POST(request: Request, { params }: ProductVariantsRouteCon
     'POST',
   );
 }
+
+export async function PATCH(request: Request, { params }: ProductVariantsRouteContext) {
+  const { productId } = await params;
+  return forwardCatalogMutation(
+    request,
+    `/api/v1/catalog/products/${encodeURIComponent(productId)}/variants`,
+    'PATCH',
+  );
+}

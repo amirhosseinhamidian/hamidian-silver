@@ -1,4 +1,5 @@
 import { CategoryManagementView } from '@/components/categories/category-management-view';
+import { ButtonLink } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
 import { loadCategoryManagement } from '@/lib/catalog/catalog-data';
@@ -23,6 +24,9 @@ export default async function CategoriesPage({ searchParams }: Props) {
         <p className="mt-2 max-w-2xl text-sm leading-7 text-[var(--admin-color-muted)]">
           ساختار درختی، ترتیب نمایش و تصویر دسته‌های فروشگاه را مدیریت کنید.
         </p>
+        <ButtonLink href="/categories/complements" variant="outline" size="sm" className="mt-4">
+          قواعد پیشنهاد مکمل
+        </ButtonLink>
       </header>
 
       <CategoryManagementView

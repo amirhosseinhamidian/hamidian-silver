@@ -5,7 +5,14 @@ import { useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import type { ProductStatus } from '@/lib/catalog/catalog-model';
+import {
+  fetchPublicationQuality,
+  publicationError,
+  type PublicationQuality,
+} from '@/lib/catalog/product-publication';
+import { ProductPublicationReport } from './product-publication-report';
 
 type ProductStatusActionsProps = Readonly<{
   productId: string;
@@ -33,6 +40,22 @@ export function ProductStatusActions({
   const router = useRouter();
   const [pending, setPending] = useState<ProductStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [review, setReview] = useState<PublicationQuality | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+
+  async function reviewPublication() {
+    setReviewing(true);
+    setError(null);
+    try {
+      setReview(
+        await fetchPublicationQuality(`/api/catalog/products/${productId}/publication-quality`),
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : errorMessage(null));
+    } finally {
+      setReviewing(false);
+    }
+  }
 
   async function changeStatus(nextStatus: ProductStatus) {
     if (
@@ -51,7 +74,15 @@ export function ProductStatusActions({
         body: JSON.stringify({ status: nextStatus }),
       });
       const payload = (await response.json().catch(() => null)) as unknown;
-      if (!response.ok) throw new Error(errorMessage(payload));
+      if (!response.ok) {
+        const quality = nextStatus === 'ACTIVE' ? publicationError(payload) : null;
+        if (quality) {
+          setReview(quality);
+          return;
+        }
+        throw new Error(errorMessage(payload));
+      }
+      setReview(null);
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : errorMessage(null));
@@ -61,7 +92,7 @@ export function ProductStatusActions({
   }
 
   const primaryStatus: ProductStatus = status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE';
-  const primaryLabel = status === 'ACTIVE' ? 'تبدیل به پیش‌نویس' : 'انتشار محصول';
+  const primaryLabel = status === 'ACTIVE' ? 'تبدیل به پیش‌نویس' : 'بازبینی انتشار';
 
   return (
     <div className={stacked ? 'space-y-2' : 'flex flex-wrap items-center justify-end gap-2'}>
@@ -70,9 +101,11 @@ export function ProductStatusActions({
         <Button
           size="sm"
           variant={status === 'ACTIVE' ? 'outline' : 'primary'}
-          loading={pending === primaryStatus}
-          disabled={pending !== null}
-          onClick={() => void changeStatus(primaryStatus)}
+          loading={pending === primaryStatus || reviewing}
+          disabled={pending !== null || reviewing}
+          onClick={() =>
+            void (primaryStatus === 'ACTIVE' ? reviewPublication() : changeStatus(primaryStatus))
+          }
         >
           {primaryLabel}
         </Button>
@@ -81,13 +114,54 @@ export function ProductStatusActions({
             size="sm"
             variant="danger"
             loading={pending === 'ARCHIVED'}
-            disabled={pending !== null}
+            disabled={pending !== null || reviewing}
             onClick={() => void changeStatus('ARCHIVED')}
           >
             آرشیو
           </Button>
         ) : null}
       </div>
+      <Dialog
+        open={review !== null}
+        onOpenChange={(open) => {
+          if (!open && !pending) setReview(null);
+        }}
+      >
+        <DialogContent
+          title="بازبینی انتشار محصول"
+          description={productName}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending !== null}
+                onClick={() => setReview(null)}
+              >
+                بستن
+              </Button>
+              {review && !review.blockers.length ? (
+                <Button
+                  type="button"
+                  loading={pending === 'ACTIVE'}
+                  onClick={() => void changeStatus('ACTIVE')}
+                >
+                  تأیید و انتشار
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          {error ? <Alert tone="danger">{error}</Alert> : null}
+          {review ? (
+            <ProductPublicationReport
+              quality={review}
+              existing
+              editHref={`/products/${productId}/edit`}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

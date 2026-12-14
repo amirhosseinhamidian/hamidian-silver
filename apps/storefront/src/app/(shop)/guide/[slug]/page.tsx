@@ -63,7 +63,7 @@ export default async function GuideArticlePage({ params }: GuideArticlePageProps
     <>
       <JsonLd data={buildGuideArticleStructuredData(article, settings)} />
       {faq ? <JsonLd data={faq} /> : null}
-      <KnowledgeArticle article={article} />
+      <KnowledgeArticle article={article} giftFinderEnabled={settings.giftFinderEnabled} />
     </>
   );
 }

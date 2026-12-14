@@ -1,3 +1,4 @@
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -9,6 +10,7 @@ import {
   IsInt,
   Max,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -16,8 +18,11 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { INT32_MAX } from '../../../common/int32';
+import { PRODUCT_MEDIA_LIMIT } from '../../../config/media-storage';
 import {
   PlatingType,
   ProductKind,
@@ -26,7 +31,10 @@ import {
   SizeMode,
   VariantInventoryMode,
 } from '../../../generated/prisma/enums';
+import { SKU_SUGGESTION_PATTERN } from '../catalog-variant-sku';
 import { PRODUCT_SEO_CANONICAL_PATH_PATTERN } from '../../seo/seo-validation';
+import { PRODUCT_SLUG_PATTERN, PRODUCT_SLUG_PATTERN_MESSAGE } from '../product-identity';
+import { ProductTypedAttributeInputDto } from './catalog-attribute.dto';
 
 export class ProductVariantComponentInputDto {
   @IsString()
@@ -38,10 +46,41 @@ export class ProductVariantComponentInputDto {
   quantity!: number;
 }
 
+export class ProductInitialInventoryDto {
+  @IsOptional()
+  @IsUUID('4')
+  warehouseId?: string;
+
+  @ApiPropertyOptional({ type: 'integer', nullable: true, minimum: 0, maximum: INT32_MAX })
+  @Type(() => Object)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(INT32_MAX)
+  quantity?: number | null;
+}
+
 export class CreateProductVariantDto {
+  @ApiPropertyOptional({ type: () => ProductInitialInventoryDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ProductInitialInventoryDto)
+  initialInventory?: ProductInitialInventoryDto | null;
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @Length(1, 100)
-  sku!: string;
+  sku?: string;
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @Matches(SKU_SUGGESTION_PATTERN)
+  skuSuggestion?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  idempotencyKey?: string;
 
   @IsOptional()
   @IsString()
@@ -84,10 +123,57 @@ export class CreateProductVariantDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
-  @ArrayUnique((item: ProductVariantComponentInputDto) => item.componentSku.trim().toLowerCase())
+  @ArrayUnique((item: ProductVariantComponentInputDto) =>
+    typeof item?.componentSku === 'string' ? item.componentSku.trim().toLowerCase() : undefined,
+  )
   @ValidateNested({ each: true })
   @Type(() => ProductVariantComponentInputDto)
   components?: ProductVariantComponentInputDto[];
+}
+
+export class CreateProductFormComponentDto {
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  componentSku?: string;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  componentDraftRowId?: string;
+
+  @IsInt()
+  @Min(1)
+  quantity!: number;
+}
+
+export class CreateProductFormVariantDto extends OmitType(CreateProductVariantDto, [
+  'components',
+  'idempotencyKey',
+] as const) {
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  draftRowId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => CreateProductFormComponentDto)
+  components?: CreateProductFormComponentDto[];
+}
+
+export class CatalogSkuSuggestionsDto {
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  count!: number;
+}
+
+export class CatalogSkuSuggestionsResultDto {
+  skus!: string[];
 }
 
 export class CreateProductMediaDto {
@@ -95,7 +181,13 @@ export class CreateProductMediaDto {
   mediaId!: string;
 
   @IsOptional()
+  @IsBoolean()
+  staged?: boolean;
+
+  @IsOptional()
+  @IsInt()
   @Min(0)
+  @Max(INT32_MAX)
   sortOrder?: number;
 
   @IsOptional()
@@ -123,6 +215,24 @@ export class ProductAttributeInputDto {
 }
 
 export class CreateProductDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'برای ثبت موجودی اولیه الزامی است.' })
+  @IsOptional()
+  @IsUUID('4')
+  idempotencyKey?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  mediaSessionId?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  formDraftId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  formDraftVersion?: number;
+
   @IsEnum(ProductKind, { message: 'نوع کالا را مشخص کنید.' })
   kind!: ProductKind;
 
@@ -130,12 +240,27 @@ export class CreateProductDto {
   @IsUUID('4')
   supplierImportDraftId?: string;
 
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  relatedProductIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(24)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  complementProductIds?: string[];
+
   @IsString()
   @Length(1, 200)
   name!: string;
 
   @IsString()
   @Length(1, 220)
+  @Matches(PRODUCT_SLUG_PATTERN, { message: PRODUCT_SLUG_PATTERN_MESSAGE })
   slug!: string;
 
   @IsOptional()
@@ -223,12 +348,15 @@ export class CreateProductDto {
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
-  @Type(() => CreateProductVariantDto)
-  variants!: CreateProductVariantDto[];
+  @Type(() => CreateProductFormVariantDto)
+  variants!: CreateProductFormVariantDto[];
 
   @IsOptional()
+  @ApiPropertyOptional({ type: () => [CreateProductMediaDto], maxItems: PRODUCT_MEDIA_LIMIT })
   @IsArray()
-  @ArrayUnique((item: CreateProductMediaDto) => item.mediaId)
+  @ArrayMaxSize(PRODUCT_MEDIA_LIMIT)
+  @ArrayUnique((item: CreateProductMediaDto) => item?.mediaId)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => CreateProductMediaDto)
   media?: CreateProductMediaDto[];
@@ -239,4 +367,13 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => ProductAttributeInputDto)
   attributes?: ProductAttributeInputDto[];
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique((attribute: ProductTypedAttributeInputDto) => attribute?.code)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => ProductTypedAttributeInputDto)
+  typedAttributes?: ProductTypedAttributeInputDto[];
 }

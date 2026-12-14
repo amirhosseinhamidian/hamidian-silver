@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('links counted subcategories, renders their breadcrumbs and follows a merged category URL', async ({
   page,
+  request,
 }) => {
   await page.goto('/categories/rings');
   const child = page
@@ -23,6 +24,16 @@ test('links counted subcategories, renders their breadcrumbs and follows a merge
         .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
     )
     .toEqual(['http://localhost:4310/categories/women-rings']);
+
+  const source = await request.get('/categories/women-rings', {
+    headers: { 'user-agent': 'Twitterbot/1.0' },
+  });
+  expect(source.status()).toBe(200);
+  const html = await source.text();
+  const canonicals = [...html.matchAll(/<link rel="canonical" href="([^"]+)"/g)];
+  expect(canonicals.map(([, href]) => href)).toEqual([
+    'http://localhost:4310/categories/women-rings',
+  ]);
 
   await page.goto('/categories/rings-legacy');
   await expect(page).toHaveURL(/\/categories\/rings$/);

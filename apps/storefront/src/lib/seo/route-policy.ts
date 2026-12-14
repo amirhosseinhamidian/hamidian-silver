@@ -64,7 +64,13 @@ export function resolveStorefrontSeoRoutePolicy(
   const normalizedPath = normalizePathname(pathname);
 
   if (normalizedPath === '/gift-finder') {
-    return { canonicalPath: normalizedPath, index: false, follow: true, reason: 'catalog-variant' };
+    const index = searchParams.size === 0;
+    return {
+      canonicalPath: normalizedPath,
+      index,
+      follow: true,
+      reason: index ? 'public-page' : 'catalog-variant',
+    };
   }
 
   if (PRIVATE_ROUTE_PREFIXES.some((prefix) => isRouteOrChild(normalizedPath, prefix))) {

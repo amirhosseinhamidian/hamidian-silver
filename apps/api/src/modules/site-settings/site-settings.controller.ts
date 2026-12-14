@@ -1,17 +1,30 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Get,
+  Header,
+  HttpCode,
   Param,
   ParseEnumPipe,
   Patch,
   Post,
   Put,
+  Req,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBody, ApiConsumes, ApiOkResponse, ApiParam } from '@nestjs/swagger';
+import type { Request } from 'express';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
 
 import { MEDIA_UPLOAD_LIMIT_BYTES } from '../../config/media-storage';
 import { StorefrontContentPageKey } from '../../generated/prisma/enums';
@@ -24,6 +37,10 @@ import { CatalogMediaService } from '../catalog/catalog-media.service';
 import type { CatalogUploadFile } from '../catalog/local-media-storage.service';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { UploadMediaDto } from '../catalog/dto/upload-media.dto';
+import {
+  GiftFinderRecommendationsDto,
+  GiftFinderRecommendationsQueryDto,
+} from '../catalog/dto/gift-finder-recommendations.dto';
 import { AdminSiteMediaDto } from './dto/admin-site-media.dto';
 import { AdminSiteSettingsDto } from './dto/admin-site-settings.dto';
 import { AdminHomepageDto } from './dto/admin-homepage.dto';
@@ -37,6 +54,12 @@ import { UpdateContentPageDto } from './dto/update-content-page.dto';
 import { ContentPagesService } from './content-pages.service';
 import { HomepageService } from './homepage.service';
 import { SiteSettingsService } from './site-settings.service';
+import { GiftFinderSettingsService } from './gift-finder-settings.service';
+import {
+  AdminGiftFinderSettingsDto,
+  PublicGiftFinderSettingsDto,
+  UpdateGiftFinderSettingsDto,
+} from './dto/gift-finder-settings.dto';
 
 @Controller({
   path: 'site-settings',
@@ -49,6 +72,7 @@ export class SiteSettingsController {
     private readonly contentPagesService: ContentPagesService,
     private readonly catalogMediaService: CatalogMediaService,
     private readonly publicMediaUrlService: PublicMediaUrlService,
+    private readonly giftFinderSettings: GiftFinderSettingsService,
   ) {}
 
   @Post('media')
@@ -152,6 +176,49 @@ export class SiteSettingsController {
   @ApiOkResponse({ type: PublicSiteSettingsDto })
   getPublicSettings(): Promise<PublicSiteSettingsDto> {
     return this.siteSettingsService.getPublicSettings();
+  }
+
+  @Public()
+  @Get('public/gift-finder')
+  @ApiOkResponse({ type: PublicGiftFinderSettingsDto })
+  getPublicGiftFinderSettings(): Promise<PublicGiftFinderSettingsDto> {
+    return this.giftFinderSettings.getPublic();
+  }
+
+  @Public()
+  @Post('public/gift-finder/recommendations')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiOkResponse({ type: GiftFinderRecommendationsDto })
+  @ApiBadRequestResponse()
+  @ApiNotFoundResponse()
+  @ApiTooManyRequestsResponse()
+  recommendGifts(
+    @Body() query: GiftFinderRecommendationsQueryDto,
+    @Req() request: Request,
+  ): Promise<GiftFinderRecommendationsDto> {
+    if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) {
+      throw new BadRequestException('Gift finder recommendations require an object body.');
+    }
+    return this.giftFinderSettings.recommend(query);
+  }
+
+  @Get('gift-finder')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: AdminGiftFinderSettingsDto })
+  getGiftFinderSettings(): Promise<AdminGiftFinderSettingsDto> {
+    return this.giftFinderSettings.getAdmin();
+  }
+
+  @Put('gift-finder')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOkResponse({ type: AdminGiftFinderSettingsDto })
+  updateGiftFinderSettings(
+    @Body() dto: UpdateGiftFinderSettingsDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ): Promise<AdminGiftFinderSettingsDto> {
+    return this.giftFinderSettings.save(dto, principal.userId);
   }
 
   @Public()

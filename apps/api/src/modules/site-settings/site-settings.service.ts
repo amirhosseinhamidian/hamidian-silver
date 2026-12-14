@@ -24,6 +24,7 @@ type SiteSettingsMedia = Readonly<{
 }>;
 
 type SiteSettingsRecord = Readonly<{
+  giftFinderConfiguration?: unknown;
   headerCategoryIds: string[];
   announcementEnabled: boolean;
   announcementMessage: string | null;
@@ -112,6 +113,8 @@ export class SiteSettingsService {
     }
 
     return {
+      giftFinderEnabled:
+        (settings.giftFinderConfiguration as { enabled?: boolean } | null)?.enabled !== false,
       headerCategories: await this.projectHeaderCategories(settings.headerCategoryIds),
       announcement: this.projectAnnouncement(settings),
       catalogHeroEnabled: settings.catalogHeroEnabled,
@@ -593,6 +596,7 @@ export class SiteSettingsService {
 
   private defaultPublicSettings(): PublicSiteSettingsDto {
     return {
+      giftFinderEnabled: true,
       headerCategories: [],
       announcement: {
         enabled: false,

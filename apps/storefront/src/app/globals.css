@@ -370,6 +370,32 @@ a {
   }
 }
 
+.sf-catalog-card[data-gift-card] {
+  padding: 0;
+  border-color: var(--sf-color-border);
+}
+
+[data-gift-card] .sf-catalog-card__media {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+[data-gift-card] .sf-catalog-card__body {
+  padding: 0.75rem;
+  text-align: start;
+}
+
+[data-gift-card] .sf-catalog-card__wishlist:not(.sf-catalog-card__remove) {
+  inset-block: 0.375rem auto;
+  inset-inline: auto 0.375rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-color: var(--sf-color-border);
+  background-color: var(--sf-color-canvas);
+  opacity: 1;
+  transform: none;
+}
+
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .sf-catalog-card__remove {
     opacity: 0;

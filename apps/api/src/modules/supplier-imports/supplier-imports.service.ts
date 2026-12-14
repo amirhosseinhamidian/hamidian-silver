@@ -160,7 +160,7 @@ export class SupplierImportsService {
           importedBy: {
             select: { id: true, firstName: true, lastName: true, phone: true },
           },
-          sourceCategoryRecord: { select: { id: true, catalogCategoryId: true } },
+          sourceCategoryRecord: { select: { id: true, catalogCategoryId: true, isActive: true } },
         },
       }),
     ]);
@@ -189,7 +189,7 @@ export class SupplierImportsService {
         reviewedBy: { select: { id: true, firstName: true, lastName: true, phone: true } },
         product: { select: { id: true, name: true, slug: true, status: true } },
         importedBy: { select: { id: true, firstName: true, lastName: true, phone: true } },
-        sourceCategoryRecord: { select: { id: true, catalogCategoryId: true } },
+        sourceCategoryRecord: { select: { id: true, catalogCategoryId: true, isActive: true } },
       },
     });
     if (!draft) throw new NotFoundException('Supplier product import draft was not found.');
@@ -908,20 +908,40 @@ export class SupplierImportsService {
     });
   }
 
-  async downloadDraftImage(draftId: string, imageIndex: number) {
+  async downloadDraftImage(
+    draftId: string,
+    imageIndex: number,
+    forCatalogUpload = false,
+    sourceImageUrl?: string,
+  ) {
     const draft = await this.prisma.supplierProductImportDraft.findUnique({
       where: { id: draftId },
       select: {
         title: true,
         imageUrls: true,
+        status: true,
+        productId: true,
         supplierSource: { select: { id: true, ...supplierSourceLifecycleSelect } },
       },
     });
     if (!draft) throw new NotFoundException('Supplier product import draft was not found.');
+    if (
+      forCatalogUpload &&
+      (draft.productId ||
+        draft.status === SupplierProductImportStatus.IMPORTED ||
+        draft.status === SupplierProductImportStatus.REJECTED)
+    ) {
+      throw new NotFoundException('Supplier product import draft was not found.');
+    }
     if (!isActiveSupplierSource(draft.supplierSource)) {
       throw new NotFoundException('Active supplier source was not found.');
     }
     const imageUrl = draft.imageUrls[imageIndex];
+    if (sourceImageUrl !== undefined && imageUrl !== sourceImageUrl) {
+      throw new ConflictException(
+        'تصویر منبع تغییر کرده است. تصویر فعلی را حذف یا با فایل بازبینی‌شده جایگزین کنید.',
+      );
+    }
     if (!imageUrl) throw new NotFoundException('Supplier product image was not found.');
     const url = this.validateSourceUrl(imageUrl, draft.supplierSource);
     const response = await this.fetchResponse(url, draft.supplierSource, 'image');

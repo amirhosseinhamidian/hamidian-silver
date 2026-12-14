@@ -1,3 +1,4 @@
+import { ValidationPipe } from '@nestjs/common';
 import {
   CatalogAttributeKind as Kind,
   CatalogAttributeSource as Source,
@@ -10,6 +11,7 @@ import {
   validateCatalogAttributeValue,
 } from './catalog-attribute-values';
 import { SetCatalogProductAttributeDto } from './dto/catalog-attribute.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
 import { buildCatalogQualityCandidate } from './catalog-quality';
 
 describe('typed catalog attribute rules', () => {
@@ -94,6 +96,36 @@ describe('typed catalog attribute rules', () => {
     ).toEqual({ boolean: false });
   });
 
+  it('accepts legacy requests and rejects malformed or duplicated values in the unified form', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+    const metadata = { type: 'body', metatype: UpdateProductDto } as const;
+    const item = {
+      code: 'silver-fineness',
+      definitionVersion: 1,
+      expectedRevision: 0,
+      value: { number: 925, unit: Unit.PER_MILLE },
+    };
+    await expect(pipe.transform({ name: 'Legacy product' }, metadata)).resolves.toMatchObject({
+      name: 'Legacy product',
+    });
+    for (const typedAttributes of [
+      null,
+      [null],
+      [item, item],
+      [{ ...item, value: { number: '925', unit: Unit.PER_MILLE } }],
+    ]) {
+      await expect(pipe.transform({ typedAttributes }, metadata)).rejects.toThrow();
+    }
+    await expect(pipe.transform({ typedAttributes: [item] }, metadata)).resolves.toMatchObject({
+      typedAttributes: [item],
+    });
+  });
+
   it('validates unique option codes and legacy mappings against the same contract', () => {
     const config = {
       label: 'بند',
@@ -150,4 +182,3 @@ describe('typed catalog attribute rules', () => {
     ).toBe(false);
   });
 });
-import { ValidationPipe } from '@nestjs/common';

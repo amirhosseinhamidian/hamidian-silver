@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { ADMIN_MEDIA_UPLOAD_LIMIT_BYTES, validateMediaUploadRequest } from './media-upload';
+import {
+  ADMIN_MEDIA_UPLOAD_LIMIT_BYTES,
+  validateMediaUploadRequest,
+  validateProductImageCount,
+} from './media-upload';
 
 function uploadRequest(formData: FormData, headers: HeadersInit = {}) {
   const requestHeaders = new Headers(headers);
@@ -15,6 +19,15 @@ function uploadRequest(formData: FormData, headers: HeadersInit = {}) {
 }
 
 describe('admin media upload boundary', () => {
+  it('rejects a product payload above the image limit at the BFF boundary', () => {
+    expect(
+      validateProductImageCount(JSON.stringify({ media: Array.from({ length: 12 }, () => ({})) })),
+    ).toBeNull();
+    expect(
+      validateProductImageCount(JSON.stringify({ media: Array.from({ length: 13 }, () => ({})) }))
+        ?.status,
+    ).toBe(400);
+  });
   it('accepts one supported image and safe metadata', async () => {
     const formData = new FormData();
     formData.set('file', new File([new Uint8Array([1, 2, 3])], 'ring.png', { type: 'image/png' }));
@@ -39,6 +52,22 @@ describe('admin media upload boundary', () => {
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('Expected an oversized upload to be rejected.');
+    expect(result.response.status).toBe(413);
+  });
+
+  it('limits uploaded bytes even when no content length was declared', async () => {
+    const request = new Request('https://admin.example/api/catalog/image-uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data; boundary=TestBoundary' },
+      body: new Blob([
+        '--TestBoundary\r\nContent-Disposition: form-data; name="file"; filename="ring.png"\r\nContent-Type: image/png\r\n\r\n',
+        new Uint8Array(ADMIN_MEDIA_UPLOAD_LIMIT_BYTES + 64 * 1024),
+        '\r\n--TestBoundary--\r\n',
+      ]),
+    });
+    expect(request.headers.has('content-length')).toBe(false);
+    const result = await validateMediaUploadRequest(request);
+    if (result.ok) throw new Error('Expected the oversized stream to be rejected.');
     expect(result.response.status).toBe(413);
   });
 

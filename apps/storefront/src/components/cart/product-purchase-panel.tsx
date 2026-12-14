@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FiAlertCircle } from 'react-icons/fi';
 
 import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progress';
@@ -12,6 +12,7 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { QuantityControl } from '@/components/ui/quantity-control';
 import { usePurchaseRewardEstimate } from '@/components/wallet/use-purchase-reward-estimate';
 import { trackAddToCart } from '@/lib/analytics/commerce-events';
+import type { ComplementPlacement } from '@/lib/analytics/funnel-contract';
 import { trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import type { PublicCatalogProductDetail } from '@/lib/catalog/public-catalog';
@@ -49,19 +50,56 @@ function getCartVariantLabel(
 type ProductPurchasePanelProps = Readonly<{
   product: PublicCatalogProductDetail;
   stockNotificationsEnabled?: boolean;
+  initialVariantId?: string;
+  preview?: boolean;
+  complementPlacement?: ComplementPlacement;
+  onAdded?: () => void;
 }>;
 
-export function ProductPurchasePanel({
-  product,
+export function ProductPurchasePanel(props: ProductPurchasePanelProps) {
+  return props.preview ? <PurchaseOptions {...props} /> : <ConnectedPurchaseOptions {...props} />;
+}
+
+function ConnectedPurchaseOptions(props: ProductPurchasePanelProps) {
+  return <PurchaseOptions {...props} cart={useCart()} />;
+}
+
+function PurchaseOptions({
+  product: detail,
   stockNotificationsEnabled = process.env.NEXT_PUBLIC_STOCK_NOTIFICATIONS_ENABLED === 'true',
-}: ProductPurchasePanelProps) {
-  const initiallySelectedVariant = product.variants.length === 1 ? product.variants[0]?.id : '';
+  initialVariantId,
+  preview = false,
+  complementPlacement,
+  onAdded,
+  cart,
+}: ProductPurchasePanelProps & { cart?: ReturnType<typeof useCart> }) {
+  const product = useMemo(
+    () =>
+      initialVariantId
+        ? {
+            ...detail,
+            variants: detail.variants.map((variant) => {
+              const availableQuantity = variant.checkoutAvailableQuantity ?? 0;
+              return { ...variant, availableQuantity, isAvailable: availableQuantity > 0 };
+            }),
+          }
+        : detail,
+    [detail, initialVariantId],
+  );
+  const headingId = useId();
+  const embedded = complementPlacement !== undefined;
+  const matchingGiftVariant = product.variants.find(
+    (variant) =>
+      variant.id === initialVariantId && variant.isAvailable && (variant.salePriceToman ?? 0) > 0,
+  );
+  const initiallySelectedVariant =
+    matchingGiftVariant?.id ??
+    (!embedded && product.variants.length === 1 ? product.variants[0].id : '');
   const [variantId, setVariantId] = useState(initiallySelectedVariant);
   const [platingType, setPlatingType] = useState<CartPlatingType | null>(null);
   const [variantMessage, setVariantMessage] = useState<string | null>(null);
   const [selectionToast, setSelectionToast] = useState<string | null>(null);
   const variantSelectorRef = useRef<HTMLFieldSetElement>(null);
-  const { items, addItem, setQuantity, removeItem } = useCart();
 
   useEffect(() => {
     if (!selectionToast) {
@@ -85,7 +123,8 @@ export function ProductPurchasePanel({
       (option) => option.type !== product.defaultPlatingType,
     ) ?? [];
   const selectedCartItem = selectedVariant
-    ? (items.find((item) => item.key === cartItemKey(selectedVariant.id, platingType)) ?? null)
+    ? (cart?.items.find((item) => item.key === cartItemKey(selectedVariant.id, platingType)) ??
+      null)
     : null;
   const maxQuantity = selectedVariant
     ? Math.max(1, Math.min(99, selectedVariant.availableQuantity))
@@ -100,7 +139,7 @@ export function ProductPurchasePanel({
     selectedVariant.availableQuantity > 0 &&
     selectedSalePriceToman !== null;
   const purchaseReward = usePurchaseRewardEstimate(
-    canAdd ? selectedVariant.id : undefined,
+    !preview && !embedded && canAdd ? selectedVariant.id : undefined,
     platingType,
   );
   const rewardStrip =
@@ -110,7 +149,8 @@ export function ProductPurchasePanel({
         <bdi className="font-semibold">{formatTomanPrice(purchaseReward)}</bdi>
       </p>
     ) : null;
-  const hasMultipleVariants = product.variants.length > 1;
+  const needsVariantSelection =
+    product.variants.length > 1 || (embedded && product.variants.length > 0);
   const isSizeSelection = product.sizeMode === 'SIZED';
   const sizeGroup = product.variants.find((variant) => variant.size?.group)?.size?.group ?? null;
   const selectorLabel =
@@ -131,7 +171,10 @@ export function ProductPurchasePanel({
       ? selectedVariant
       : null;
   const showStockNotification =
-    stockNotificationsEnabled && (notificationVariant !== null || !hasPurchasableVariant);
+    !preview &&
+    !embedded &&
+    stockNotificationsEnabled &&
+    (notificationVariant !== null || !hasPurchasableVariant);
   const desktopAddButtonDisabled = !canAdd;
   const mobileAddButtonDisabled =
     !hasPricedVariant || !hasPurchasableVariant || (selectedVariant !== null && !canAdd);
@@ -152,7 +195,7 @@ export function ProductPurchasePanel({
       return true;
     }
 
-    if (hasMultipleVariants) {
+    if (needsVariantSelection) {
       const message =
         product.purchaseMode === 'COMPOSITE'
           ? 'لطفاً ترکیب موردنظر را انتخاب کنید.'
@@ -169,6 +212,7 @@ export function ProductPurchasePanel({
 
   function handleAddToCart() {
     if (
+      !cart ||
       !requestVariantSelection() ||
       !selectedVariant ||
       !canAdd ||
@@ -177,7 +221,7 @@ export function ProductPurchasePanel({
       return;
     }
 
-    const quantity = addItem({
+    const quantity = cart.addItem({
       variantId: selectedVariant.id,
       productSlug: product.slug,
       productName: product.name,
@@ -195,13 +239,22 @@ export function ProductPurchasePanel({
     void trackFunnelEvent(
       {
         name: 'add_to_cart',
-        items: [{ productId: product.slug, variantId: selectedVariant.id, quantity }],
+        items: [
+          {
+            productId: product.slug,
+            variantId: selectedVariant.id,
+            platingType: platingType ?? undefined,
+            quantity,
+            complementPlacement,
+          },
+        ],
       },
       {
         publish: () =>
           trackAddToCart({
             itemId: product.slug,
             itemName: product.name,
+            itemListId: complementPlacement,
             brand: product.brand?.name,
             category: product.categories[0]?.name,
             variant: [
@@ -215,24 +268,31 @@ export function ProductPurchasePanel({
           }),
       },
     );
+    onAdded?.();
   }
 
   return (
     <section
-      aria-labelledby="purchase-options-title"
-      className="mt-9 border-t border-[var(--sf-color-border)] pt-7"
+      aria-labelledby={headingId}
+      className={embedded ? 'mt-4' : 'mt-9 border-t border-[var(--sf-color-border)] pt-7'}
     >
       <div className="flex items-center justify-between gap-4">
-        <h2 id="purchase-options-title" className="text-sm font-medium">
+        <h2 id={headingId} className="text-sm font-medium">
           انتخاب و خرید
         </h2>
         <Link
-          href="/size-guide"
+          href={preview ? '#product-title' : '/size-guide'}
+          prefetch={preview ? false : undefined}
           className="border-b border-[var(--sf-color-border-strong)] text-xs"
         >
           راهنمای انتخاب سایز
         </Link>
       </div>
+      {initialVariantId && !matchingGiftVariant && (
+        <p role="status" className="mt-3 text-sm text-[var(--sf-color-muted)]">
+          تنوع پیشنهادی در حال حاضر قابل خرید نیست.
+        </p>
+      )}
       {product.campaignQuota && (
         <CampaignQuotaProgress
           quota={product.campaignQuota}
@@ -240,7 +300,7 @@ export function ProductPurchasePanel({
         />
       )}
 
-      {hasMultipleVariants ? (
+      {needsVariantSelection ? (
         <fieldset ref={variantSelectorRef} className="mt-5 scroll-mt-28">
           <legend className="sr-only">{selectorLabel}</legend>
           <div className="flex items-center justify-between gap-4">
@@ -352,7 +412,9 @@ export function ProductPurchasePanel({
       ) : null}
 
       {selectedVariant ? (
-        <div className="mt-6 hidden flex-wrap items-end justify-between gap-5 lg:flex">
+        <div
+          className={`mt-6 flex-wrap items-end justify-between gap-5 ${embedded ? 'flex' : 'hidden lg:flex'}`}
+        >
           {selectedCartItem ? (
             <div>
               <p className="text-xs text-[var(--sf-color-muted)]">تعداد</p>
@@ -360,8 +422,8 @@ export function ProductPurchasePanel({
                 <QuantityControl
                   value={selectedCartItem.quantity}
                   max={selectedCartItem.maxQuantity}
-                  onChange={(nextQuantity) => setQuantity(selectedCartItem.key, nextQuantity)}
-                  onRemove={() => removeItem(selectedCartItem.key)}
+                  onChange={(nextQuantity) => cart?.setQuantity(selectedCartItem.key, nextQuantity)}
+                  onRemove={() => cart?.removeItem(selectedCartItem.key)}
                 />
               </div>
             </div>
@@ -380,7 +442,7 @@ export function ProductPurchasePanel({
             {rewardStrip}
           </div>
         </div>
-      ) : hasMultipleVariants ? (
+      ) : needsVariantSelection ? (
         <p className="mt-6 hidden text-sm text-[var(--sf-color-muted)] lg:block">
           {product.purchaseMode === 'COMPOSITE'
             ? 'برای ادامه ترکیب موردنظر را انتخاب کنید.'
@@ -390,7 +452,7 @@ export function ProductPurchasePanel({
         </p>
       ) : null}
 
-      <div className="mt-6 hidden lg:block">
+      <div className={embedded ? 'mt-6' : 'mt-6 hidden lg:block'}>
         {showStockNotification ? (
           <StockNotificationButton
             key={notificationVariant?.id ?? product.id}
@@ -407,7 +469,7 @@ export function ProductPurchasePanel({
             type="button"
             size="lg"
             className="w-full"
-            disabled={desktopAddButtonDisabled}
+            disabled={preview || desktopAddButtonDisabled}
             onClick={handleAddToCart}
           >
             افزودن به سبد خرید
@@ -421,7 +483,7 @@ export function ProductPurchasePanel({
         </p>
       ) : null}
 
-      {selectionToast ? (
+      {!embedded && selectionToast ? (
         <div
           aria-live="polite"
           className="
@@ -435,73 +497,75 @@ export function ProductPurchasePanel({
         </div>
       ) : null}
 
-      <div
-        className="
+      {!embedded && (
+        <div
+          className="
           fixed inset-x-0 bottom-0 z-40 box-border w-full max-w-[100dvw]
           overflow-x-clip border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)]
           px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3
           shadow-[0_-10px_30px_rgba(0,0,0,0.06)] lg:hidden
         "
-      >
-        <div className="mx-auto w-full min-w-0 max-w-xl">
-          <div className="space-y-1" aria-live="polite">
-            <CatalogPrice
-              sale={selectedSalePriceToman}
-              compare={selectedCompareAtPriceToman}
-              offer={campaignOffer}
-              extra={platingToman}
-              priceClassName="text-right text-xl font-semibold leading-none sm:text-2xl"
-              details
-            />
-            {rewardStrip}
-          </div>
+        >
+          <div className="mx-auto w-full min-w-0 max-w-xl">
+            <div className="space-y-1" aria-live="polite">
+              <CatalogPrice
+                sale={selectedSalePriceToman}
+                compare={selectedCompareAtPriceToman}
+                offer={campaignOffer}
+                extra={platingToman}
+                priceClassName="text-right text-xl font-semibold leading-none sm:text-2xl"
+                details
+              />
+              {rewardStrip}
+            </div>
 
-          <div
-            className={
-              selectedCartItem
-                ? 'mt-3 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3'
-                : 'mt-3 grid min-w-0'
-            }
-          >
-            {selectedCartItem ? (
-              <QuantityControl
-                value={selectedCartItem.quantity}
-                max={selectedCartItem.maxQuantity}
-                compact
-                onChange={(nextQuantity) => setQuantity(selectedCartItem.key, nextQuantity)}
-                onRemove={() => removeItem(selectedCartItem.key)}
-              />
-            ) : null}
-            {showStockNotification ? (
-              <StockNotificationButton
-                key={notificationVariant?.id ?? product.id}
-                productId={product.id}
-                variantId={notificationVariant?.id}
-                className="min-w-0 w-full"
-              />
-            ) : selectedCartItem ? (
-              <ButtonLink
-                href="/cart"
-                variant="solid"
-                size="lg"
-                className="min-w-0 w-full px-3 sm:px-7"
-              >
-                مشاهده سبد خرید
-              </ButtonLink>
-            ) : (
-              <Button
-                type="button"
-                size="lg"
-                className="min-w-0 w-full px-3 sm:px-7"
-                disabled={mobileAddButtonDisabled}
-                onClick={handleAddToCart}
-              >
-                افزودن به سبد خرید
-              </Button>
-            )}
+            <div
+              className={
+                selectedCartItem
+                  ? 'mt-3 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3'
+                  : 'mt-3 grid min-w-0'
+              }
+            >
+              {selectedCartItem ? (
+                <QuantityControl
+                  value={selectedCartItem.quantity}
+                  max={selectedCartItem.maxQuantity}
+                  compact
+                  onChange={(nextQuantity) => cart?.setQuantity(selectedCartItem.key, nextQuantity)}
+                  onRemove={() => cart?.removeItem(selectedCartItem.key)}
+                />
+              ) : null}
+              {showStockNotification ? (
+                <StockNotificationButton
+                  key={notificationVariant?.id ?? product.id}
+                  productId={product.id}
+                  variantId={notificationVariant?.id}
+                  className="min-w-0 w-full"
+                />
+              ) : selectedCartItem ? (
+                <ButtonLink
+                  href="/cart"
+                  variant="solid"
+                  size="lg"
+                  className="min-w-0 w-full px-3 sm:px-7"
+                >
+                  مشاهده سبد خرید
+                </ButtonLink>
+              ) : (
+                <Button
+                  type="button"
+                  size="lg"
+                  className="min-w-0 w-full px-3 sm:px-7"
+                  disabled={preview || mobileAddButtonDisabled}
+                  onClick={handleAddToCart}
+                >
+                  افزودن به سبد خرید
+                </Button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { UpdateHomepageGiftFinderDto } from './update-homepage.dto';
 
 export class AdminHomepageHeroMediaDto {
   id!: string;
@@ -10,6 +11,14 @@ export class AdminHomepageHeroMediaDto {
 
   @ApiProperty({ nullable: true })
   altText!: string | null;
+}
+
+export class AdminHomepageGiftFinderDto extends UpdateHomepageGiftFinderDto {
+  @ApiProperty({ type: () => AdminHomepageHeroMediaDto, nullable: true })
+  desktopMedia!: AdminHomepageHeroMediaDto | null;
+
+  @ApiProperty({ type: () => AdminHomepageHeroMediaDto, nullable: true })
+  mobileMedia!: AdminHomepageHeroMediaDto | null;
 }
 
 export class AdminHomepageHeroSlideDto {
@@ -50,6 +59,9 @@ export class AdminHomepageSelectionDto {
 }
 
 export class AdminHomepageDto {
+  @ApiPropertyOptional({ type: () => AdminHomepageGiftFinderDto })
+  giftFinderIntro?: AdminHomepageGiftFinderDto;
+
   @ApiProperty({ type: () => AdminHomepageHeroSlideDto, isArray: true })
   primaryHeroSlides!: AdminHomepageHeroSlideDto[];
 

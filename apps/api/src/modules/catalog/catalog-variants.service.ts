@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isNonNegativeInt32 } from '../../common/int32';
 import type { Prisma } from '../../generated/prisma/client';
 import {
   ProductPurchaseMode,
@@ -12,6 +14,14 @@ import {
   VariantInventoryMode,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { receiveInitialProductStock } from '../inventory/initial-product-stock';
+import { catalogCreation, isCatalogUniqueConflict } from './catalog-creation';
+import { activePublicationBaseline, preventPublicationRegression } from './catalog-publication';
+import { assignCatalogSkus, generateCatalogSku } from './catalog-variant-sku';
+import {
+  BulkUpdateProductVariantsDto,
+  type BulkUpdateProductVariantsResultDto,
+} from './dto/bulk-update-product-variants.dto';
 import { CreateProductVariantDto } from './dto/create-product.dto';
 import { CreateSizeDto } from './dto/create-size.dto';
 import { CreateSizeGroupDto } from './dto/create-size-group.dto';
@@ -169,26 +179,76 @@ export class CatalogVariantsService {
     }
   }
 
-  async createVariant(productId: string, dto: CreateProductVariantDto) {
-    const sku = dto.sku.trim();
-    if (!sku) throw new BadRequestException('SKU cannot be empty.');
+  suggestVariantSkus(count: number) {
+    return {
+      skus: assignCatalogSkus(
+        Array.from({ length: count }, () => ({})),
+        0,
+      ),
+    };
+  }
 
+  async createVariant(
+    productId: string,
+    dto: CreateProductVariantDto,
+    actorUserId?: string,
+    canWriteInventory = false,
+  ) {
+    const [initialSku] = assignCatalogSkus([dto], 0);
+    const { idempotencyKey, initialInventory, ...request } = dto;
+    const inventoryMode = dto.inventoryMode ?? VariantInventoryMode.OWN;
+    const quantity = initialInventory?.quantity;
+    const stock =
+      quantity == null
+        ? undefined
+        : { quantity, warehouseId: initialInventory?.warehouseId?.toLowerCase() };
+    if (stock) {
+      if (!actorUserId || !canWriteInventory) {
+        throw new ForbiddenException('ثبت موجودی اولیه به مجوز ویرایش انبار نیاز دارد.');
+      }
+      if (!idempotencyKey)
+        throw new BadRequestException('برای ثبت موجودی اولیه، کلید یکتای درخواست ثبت لازم است.');
+      if (inventoryMode !== VariantInventoryMode.OWN) {
+        throw new BadRequestException('موجودی گزینهٔ ترکیبی از اجزای آن محاسبه می‌شود.');
+      }
+      if (!isNonNegativeInt32(stock.quantity)) {
+        throw new BadRequestException('تعداد موجودی اولیه باید عدد صحیح نامنفی باشد.');
+      }
+    }
     try {
-      return await this.prisma.$transaction(async (transaction) => {
+      const options = {
+        actorId: actorUserId,
+        scope: `variant:${productId.toLowerCase()}`,
+        key: idempotencyKey,
+        input: stock ? { ...request, initialInventory: stock } : request,
+        skus: [dto.sku],
+      };
+      return await catalogCreation(this.prisma, options, async (transaction, attempt) => {
+        const sku = attempt === 0 ? initialSku : (dto.sku?.trim() ?? generateCatalogSku());
         const product = await transaction.product.findFirst({
           where: { id: productId, deletedAt: null },
           select: {
             id: true,
             sizeMode: true,
             purchaseMode: true,
+            status: true,
             salePriceToman: true,
             compareAtPriceToman: true,
           },
         });
         if (!product) throw new NotFoundException('Product was not found.');
 
-        const inventoryMode = dto.inventoryMode ?? VariantInventoryMode.OWN;
         this.validateInventoryMode(product.purchaseMode, inventoryMode, dto.components);
+        if (
+          product.status === ProductStatus.ACTIVE &&
+          dto.isActive !== false &&
+          inventoryMode === VariantInventoryMode.OWN &&
+          !stock
+        ) {
+          throw new BadRequestException(
+            'برای تنوع مستقل محصول منتشرشده، موجودی اولیه را مشخص کنید. صفر مجاز است.',
+          );
+        }
 
         await this.validateSizeAssignment(
           transaction,
@@ -200,6 +260,10 @@ export class CatalogVariantsService {
           dto.salePriceToman ?? product.salePriceToman,
           dto.compareAtPriceToman ?? product.compareAtPriceToman,
         );
+        const baseline =
+          product.status === ProductStatus.ACTIVE && dto.isActive !== false
+            ? await activePublicationBaseline(transaction, productId, product.status)
+            : null;
 
         const variant = await transaction.productVariant.create({
           data: {
@@ -218,6 +282,15 @@ export class CatalogVariantsService {
         });
 
         if (inventoryMode === VariantInventoryMode.OWN) {
+          if (stock && actorUserId) {
+            await receiveInitialProductStock(
+              transaction,
+              { type: 'VARIANT_CREATION', id: variant.id },
+              actorUserId,
+              [{ ...stock, variantId: variant.id }],
+            );
+          }
+          await preventPublicationRegression(transaction, productId, baseline);
           return { ...variant, bundleComponents: [] };
         }
 
@@ -235,6 +308,7 @@ export class CatalogVariantsService {
           })),
         });
 
+        await preventPublicationRegression(transaction, productId, baseline);
         return transaction.productVariant.findUniqueOrThrow({
           where: { id: variant.id },
           include: {
@@ -248,17 +322,104 @@ export class CatalogVariantsService {
     }
   }
 
+  async bulkUpdateVariants(
+    productId: string,
+    { rows }: BulkUpdateProductVariantsDto,
+  ): Promise<BulkUpdateProductVariantsResultDto> {
+    const ids = rows.map(({ variantId }) => variantId.toLowerCase());
+    if (!ids.length || new Set(ids).size !== ids.length) {
+      throw new BadRequestException('هر تنوع فقط یک بار در درخواست گروهی مجاز است.');
+    }
+
+    return this.variantWrite(async (transaction) => {
+      const product = await transaction.product.findFirst({
+        where: { id: productId, deletedAt: null },
+        select: { salePriceToman: true, compareAtPriceToman: true, status: true },
+      });
+      if (!product) throw new NotFoundException('محصول پیدا نشد.');
+
+      const variants = await transaction.productVariant.findMany({
+        where: { productId, id: { in: ids }, deletedAt: null },
+        select: {
+          id: true,
+          sku: true,
+          updatedAt: true,
+          lengthMm: true,
+          weightGrams: true,
+          salePriceToman: true,
+          compareAtPriceToman: true,
+        },
+      });
+      if (variants.length !== ids.length) {
+        throw new NotFoundException('یک یا چند تنوع در این محصول پیدا نشد.');
+      }
+      const byId = new Map(variants.map((variant) => [variant.id, variant]));
+      const changes = rows.map(({ variantId, expectedUpdatedAt, ...fields }) => {
+        const variant = byId.get(variantId.toLowerCase())!;
+        if (new Date(expectedUpdatedAt).getTime() !== variant.updatedAt.getTime()) {
+          throw new ConflictException(`تنوع «${variant.sku}» تغییر کرده است. صفحه را تازه کنید.`);
+        }
+        if (fields.salePriceToman !== undefined || fields.compareAtPriceToman !== undefined) {
+          try {
+            this.validateVariantPrice(
+              fields.salePriceToman ?? variant.salePriceToman ?? product.salePriceToman,
+              fields.compareAtPriceToman ??
+                variant.compareAtPriceToman ??
+                product.compareAtPriceToman,
+            );
+          } catch (error) {
+            if (!(error instanceof BadRequestException)) throw error;
+            throw new BadRequestException(
+              `قیمت فروش یا قیمت قبل از تخفیف تنوع «${variant.sku}» معتبر نیست.`,
+            );
+          }
+        }
+        const data = Object.fromEntries(
+          Object.entries(fields).filter(([key, value]) => {
+            const previous = variant[key as keyof typeof fields];
+            return value !== undefined && value !== (previous === null ? null : Number(previous));
+          }),
+        );
+        return { variant, data };
+      });
+
+      const baseline =
+        product.status === ProductStatus.ACTIVE &&
+        changes.some(({ data }) => Object.keys(data).length > 0)
+          ? await activePublicationBaseline(transaction, productId, product.status)
+          : null;
+      const updatedVariantIds: string[] = [];
+      for (const { variant, data } of changes) {
+        if (!Object.keys(data).length) continue;
+        const result = await transaction.productVariant.updateMany({
+          where: { id: variant.id, productId, deletedAt: null, updatedAt: variant.updatedAt },
+          data: {
+            ...data,
+            updatedAt: new Date(Math.max(Date.now(), variant.updatedAt.getTime() + 1)),
+          },
+        });
+        if (result.count !== 1) {
+          throw new ConflictException(`تنوع «${variant.sku}» تغییر کرده است. صفحه را تازه کنید.`);
+        }
+        updatedVariantIds.push(variant.id);
+      }
+      await preventPublicationRegression(transaction, productId, baseline);
+      return { updatedVariantIds };
+    });
+  }
+
   async updateVariant(productId: string, variantId: string, dto: UpdateProductVariantDto) {
     if (dto.sku !== undefined && !dto.sku.trim()) {
       throw new BadRequestException('SKU cannot be empty.');
     }
 
     try {
-      return await this.prisma.$transaction(async (transaction) => {
+      return await this.variantWrite(async (transaction) => {
         const variant = await transaction.productVariant.findFirst({
           where: { id: variantId, productId, deletedAt: null },
           select: {
             id: true,
+            sku: true,
             sizeId: true,
             salePriceToman: true,
             compareAtPriceToman: true,
@@ -270,7 +431,12 @@ export class CatalogVariantsService {
                 componentVariant: { select: { id: true, sku: true } },
               },
             },
-            componentOf: { select: { bundleVariantId: true } },
+            componentOf: {
+              select: {
+                bundleVariantId: true,
+                bundleVariant: { select: { isActive: true, deletedAt: true } },
+              },
+            },
             _count: { select: { orderItems: true } },
             product: {
               select: {
@@ -301,6 +467,23 @@ export class CatalogVariantsService {
           nextInventoryMode,
           requestedComponents,
         );
+
+        const identityChanged =
+          (dto.sku !== undefined && dto.sku.trim() !== variant.sku) ||
+          (dto.sizeId !== undefined && dto.sizeId !== variant.sizeId);
+        if (identityChanged) {
+          if ((variant._count?.orderItems ?? 0) > 0 || variant.componentOf.length > 0) {
+            throw new ConflictException(
+              'SKU یا سایز تنوعِ دارای سفارش یا وابستگی ترکیبی قابل تغییر نیست.',
+            );
+          }
+          const stock = await transaction.inventory.findFirst({
+            where: { variantId, OR: [{ onHand: { not: 0 } }, { reserved: { not: 0 } }] },
+            select: { variantId: true },
+          });
+          if (stock)
+            throw new ConflictException('SKU یا سایز تنوعِ دارای موجودی یا رزرو قابل تغییر نیست.');
+        }
 
         const recipeChanged =
           nextInventoryMode !== currentInventoryMode || dto.components !== undefined;
@@ -370,7 +553,26 @@ export class CatalogVariantsService {
             );
           }
         }
+        if (variant.isActive && dto.isActive === false) {
+          if (
+            variant.componentOf.some(
+              ({ bundleVariant }) => bundleVariant.isActive && !bundleVariant.deletedAt,
+            )
+          ) {
+            throw new ConflictException('جزء یک بستهٔ فعال را نمی‌توان غیرفعال کرد.');
+          }
+          const reservation = await transaction.inventory.findFirst({
+            where: { variantId, reserved: { gt: 0 } },
+            select: { variantId: true },
+          });
+          if (reservation) throw new ConflictException('تنوعِ دارای رزرو را نمی‌توان غیرفعال کرد.');
+        }
 
+        const affectsPublication = Object.keys(dto).some((key) => key !== 'name');
+        const baseline =
+          affectsPublication && variant.product.status === ProductStatus.ACTIVE
+            ? await activePublicationBaseline(transaction, productId, variant.product.status)
+            : null;
         const updated = await transaction.productVariant.update({
           where: { id: variantId },
           data: {
@@ -388,6 +590,7 @@ export class CatalogVariantsService {
         });
 
         if (!recipeChanged) {
+          await preventPublicationRegression(transaction, productId, baseline);
           return { ...updated, bundleComponents: currentComponents };
         }
 
@@ -408,6 +611,7 @@ export class CatalogVariantsService {
           });
         }
 
+        await preventPublicationRegression(transaction, productId, baseline);
         return transaction.productVariant.findUniqueOrThrow({
           where: { id: variantId },
           include: {
@@ -417,7 +621,23 @@ export class CatalogVariantsService {
         });
       });
     } catch (error) {
+      if (dto.sku !== undefined && isCatalogUniqueConflict(error, 'sku')) {
+        throw new ConflictException(`SKU «${dto.sku.trim()}» قبلاً ثبت شده است.`);
+      }
       this.throwVariantConflict(error);
+    }
+  }
+
+  private async variantWrite<T>(
+    work: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error && error.code === 'P2034') {
+        throw new ConflictException('تنوع‌ها هم‌زمان تغییر کردند. صفحه را تازه کنید.');
+      }
+      throw error;
     }
   }
 

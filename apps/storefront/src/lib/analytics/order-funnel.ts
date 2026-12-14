@@ -2,9 +2,11 @@ import type { CustomerOrderDetail } from '@/components/account/account-types';
 import type { PurchaseInput } from '@/lib/analytics/commerce-events';
 import type { OrderFunnelEvent } from '@/lib/analytics/funnel-contract';
 import { verifiedPaymentStatus } from '@/lib/checkout/verified-payment-status';
+import { isStorefrontPlatingType } from '@/lib/plating/presentation';
 
 type OrderItem = CustomerOrderDetail['items'][number];
-type ItemIdentity = Pick<OrderItem, 'productSlug' | 'skuSnapshot' | 'variantId' | 'quantity'>;
+type ItemIdentity = Pick<OrderItem, 'productSlug' | 'skuSnapshot' | 'variantId' | 'quantity'> &
+  Partial<Pick<OrderItem, 'platingType'>>;
 type Submission = Pick<CustomerOrderDetail, 'id' | 'createdAt'> &
   Readonly<{ items: readonly ItemIdentity[] }>;
 export type OrderFunnelRecord = Readonly<{
@@ -20,6 +22,7 @@ function orderFunnelItems(items: readonly ItemIdentity[]) {
   return items.map((item) => ({
     productId: itemId(item),
     variantId: item.variantId,
+    ...(isStorefrontPlatingType(item.platingType) ? { platingType: item.platingType } : {}),
     quantity: item.quantity,
   }));
 }
@@ -54,6 +57,8 @@ export function verifiedOrderFunnel(order: CustomerOrderDetail): OrderFunnelReco
         taxToman: order.taxTotalToman,
         items: items.map((item) => ({
           itemId: itemId(item),
+          variantId: item.variantId,
+          ...(isStorefrontPlatingType(item.platingType) ? { platingType: item.platingType } : {}),
           itemName: item.productNameSnapshot,
           variant: [item.variantNameSnapshot, item.sizeLabelSnapshot, item.platingType]
             .filter(Boolean)

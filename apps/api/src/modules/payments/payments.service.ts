@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DomainException } from '../../common/errors/domain-exception';
@@ -19,7 +20,9 @@ import {
   OrderCostEntryType,
   OrderStatus,
   PaymentAttemptStatus,
+  PaymentReconciliationResolution,
   PaymentReconciliationStatus,
+  PaymentRefundStatus,
   PaymentStatus,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
@@ -34,13 +37,20 @@ import { OrderFinanceService } from '../finance/order-finance.service';
 import { AdminOrderNotificationOutboxService } from '../notifications/admin-order-notification-outbox.service';
 import { NotificationOutboxService } from '../notifications/notification-outbox.service';
 import {
+  hasRestrictedOrderFunding,
+  IRANDARGAH_RESERVATION_WINDOW_MS,
+  MAX_STANDARD_ORDER_RESERVATION_MS,
+} from '../orders/order-reservation-policy';
+import {
   assertReferralPayment,
   reacquireReferralCheckout,
   releaseReferralCheckoutAfterFailure,
 } from '../referrals/referral-checkout';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
+import type { RecoverReconciledOrderDto } from './dto/recover-reconciled-order.dto';
 import { PAYMENT_GATEWAY_CODES } from './payment-gateway.constants';
 import { isPaymentInitiationUnknownError } from './payment-initiation-unknown.error';
+import { firstGatewayInquiryAt } from './payment-gateway-inquiry-policy';
 import {
   PAYMENT_GATEWAY,
   type InitiateGatewayPaymentInput,
@@ -79,6 +89,14 @@ type InitiationContext = {
   campaignQuotaRestricted?: boolean;
   walletAppliedToman?: number;
   referralCheckoutAttributionId?: string | null;
+  reservationCapAt?: Date;
+};
+
+type HistoricalRecovery = {
+  reconciliationId: string;
+  amountToman: number;
+  dryRun: boolean;
+  resolutionNote: string;
 };
 
 @Injectable()
@@ -202,10 +220,12 @@ export class PaymentsService {
       };
     }
 
-    if (!context.isNew && context.status === PaymentAttemptStatus.CREATED) {
+    if (!context.isNew) {
       throw new DomainException(
         ErrorCode.PAYMENT_FAILED,
-        'Payment attempt is still being initialized.',
+        context.status === PaymentAttemptStatus.CREATED
+          ? 'Payment attempt is still being initialized.'
+          : 'This payment attempt does not have an available redirect.',
       );
     }
 
@@ -252,7 +272,8 @@ export class PaymentsService {
 
     this.assertGatewayInitiationResult(initiated);
 
-    const persisted = await this.prisma.paymentAttempt.updateMany({
+    const now = new Date();
+    const redirectUpdate = {
       where: {
         id: context.attemptId,
         status: PaymentAttemptStatus.CREATED,
@@ -262,10 +283,57 @@ export class PaymentsService {
         paymentUrl: initiated.paymentUrl,
         status: PaymentAttemptStatus.REDIRECTED,
         failureMessage: null,
+        ...(context.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH
+          ? { nextGatewayInquiryAt: firstGatewayInquiryAt(now) }
+          : {}),
       },
-    });
+    } satisfies Prisma.PaymentAttemptUpdateManyArgs;
+
+    const reservationCapAt = context.reservationCapAt;
+    const persisted = reservationCapAt
+      ? await this.prisma.$transaction(async (transaction) => {
+          await lockOrderRowForUpdate(transaction, orderId);
+          const startedAt = new Date();
+          const deadline = new Date(+startedAt + IRANDARGAH_RESERVATION_WINDOW_MS);
+          const order = await transaction.order.findFirst({
+            where: {
+              id: orderId,
+              status: OrderStatus.PENDING_PAYMENT,
+              reservationExpiresAt: { gt: startedAt },
+              payment: { is: { status: PaymentStatus.PENDING } },
+            },
+            select: { reservationExpiresAt: true },
+          });
+          const canRedirect = Boolean(order && deadline <= reservationCapAt);
+          // Keep the provider identity even if the order expired during the network call.
+          const saved = await transaction.paymentAttempt.updateMany({
+            ...redirectUpdate,
+            data: canRedirect
+              ? redirectUpdate.data
+              : {
+                  ...redirectUpdate.data,
+                  status: PaymentAttemptStatus.FAILED,
+                  failureCode: 'ORDER_RESERVATION_UNAVAILABLE',
+                  failureMessage: 'The payment URL was not issued because the reservation expired.',
+                },
+          });
+          if (saved.count === 1 && canRedirect && order && order.reservationExpiresAt < deadline) {
+            await transaction.order.update({
+              where: { id: orderId },
+              data: { reservationExpiresAt: deadline },
+            });
+          }
+          return { ...saved, canRedirect };
+        })
+      : { ...(await this.prisma.paymentAttempt.updateMany(redirectUpdate)), canRedirect: true };
 
     if (persisted.count === 1) {
+      if (!persisted.canRedirect) {
+        throw new DomainException(
+          ErrorCode.PAYMENT_FAILED,
+          'مهلت رزرو برای ادامهٔ پرداخت کافی نیست.',
+        );
+      }
       return {
         attemptId: context.attemptId,
         status: PaymentAttemptStatus.REDIRECTED,
@@ -345,6 +413,13 @@ export class PaymentsService {
       throw new DomainException(ErrorCode.PAYMENT_NOT_FOUND, 'Payment attempt was not found.');
     }
 
+    if (!attempt.authority || attempt.authority !== authority) {
+      throw new DomainException(
+        ErrorCode.PAYMENT_CALLBACK_INVALID,
+        'Payment authority does not match.',
+      );
+    }
+
     if (attempt.status === PaymentAttemptStatus.VERIFIED) {
       return {
         success: true,
@@ -372,13 +447,6 @@ export class PaymentsService {
       };
     }
 
-    if (!attempt.authority || attempt.authority !== authority) {
-      throw new DomainException(
-        ErrorCode.PAYMENT_CALLBACK_INVALID,
-        'Payment authority does not match.',
-      );
-    }
-
     const gatewayInput: VerifyGatewayPaymentInput & {
       callbackData?: Record<string, string>;
     } = {
@@ -398,6 +466,13 @@ export class PaymentsService {
 
     if (!verification.success) {
       this.assertGatewayFailureResult(verification.code, verification.message);
+
+      if (
+        attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH &&
+        !verification.definitiveFailure
+      ) {
+        throw new ServiceUnavailableException('نتیجهٔ پرداخت در حال بررسی است.');
+      }
 
       // A verification error does not itself prove the provider never collected funds.
       if (
@@ -496,6 +571,84 @@ export class PaymentsService {
         this.conflictMessage(error),
       );
     }
+  }
+
+  async recoverReconciledOrder(
+    reconciliationId: string,
+    actorUserId: string,
+    input: RecoverReconciledOrderDto,
+  ) {
+    const resolutionNote = input.resolutionNote?.trim() ?? '';
+    if (!input.dryRun && (input.noExternalRefundConfirmed !== true || resolutionNote.length < 3)) {
+      throw new BadRequestException(
+        'بررسی استرداد بیرونی و یادداشت اپراتور برای بازیابی الزامی است.',
+      );
+    }
+
+    const reconciliation = await this.prisma.paymentReconciliation.findUnique({
+      where: { id: reconciliationId },
+      include: { paymentAttempt: { include: { payment: { include: { order: true } } } } },
+    });
+    if (!reconciliation) throw new NotFoundException('مغایرت پرداخت پیدا نشد.');
+    const attempt = reconciliation.paymentAttempt;
+    const order = attempt.payment.order;
+    if (
+      attempt.id !== input.expectedAttemptId ||
+      order.orderNumber !== input.expectedOrderNumber ||
+      attempt.amountToman !== input.expectedAmountToman ||
+      reconciliation.amountToman !== input.expectedAmountToman ||
+      attempt.provider !== PAYMENT_GATEWAY_CODES.IRANDARGAH ||
+      reconciliation.provider !== attempt.provider ||
+      !attempt.authority ||
+      !attempt.providerReference ||
+      reconciliation.providerReference !== attempt.providerReference ||
+      !attempt.verifiedAt
+    ) {
+      throw new ConflictException('شناسه یا شواهد پرداخت با سفارش مورد انتظار تطابق ندارد.');
+    }
+
+    if (
+      reconciliation.resolution === PaymentReconciliationResolution.ORDER_RECOVERED &&
+      reconciliation.status === PaymentReconciliationStatus.RESOLVED &&
+      attempt.status === PaymentAttemptStatus.VERIFIED
+    ) {
+      return { success: true, alreadyVerified: true, orderId: order.id };
+    }
+
+    if (
+      reconciliation.status !== PaymentReconciliationStatus.OPEN ||
+      attempt.status !== PaymentAttemptStatus.RECONCILIATION_REQUIRED ||
+      order.status !== OrderStatus.EXPIRED ||
+      attempt.payment.status !== PaymentStatus.RECONCILIATION_REQUIRED
+    ) {
+      throw new ConflictException('این مغایرت در وضعیت قابل بازیابی نیست.');
+    }
+    if (!this.gateway.readVerification) {
+      throw new ServiceUnavailableException('خواندن وضعیت تأیید ایران‌درگاه در دسترس نیست.');
+    }
+
+    const verification = await this.gateway.readVerification({
+      ...(this.gateway.providerCode === 'registry' ? { provider: attempt.provider } : {}),
+      authority: attempt.authority,
+      amountRial: this.tomanToRial(attempt.amountToman),
+    });
+    if (!verification.success || verification.referenceId !== attempt.providerReference) {
+      throw new ConflictException('استعلام ایران‌درگاه همان مرجع پرداخت ثبت‌شده را تأیید نکرد.');
+    }
+
+    return this.finalizeVerifiedPayment(
+      attempt.id,
+      attempt.authority,
+      attempt.providerReference,
+      undefined,
+      actorUserId,
+      {
+        reconciliationId,
+        amountToman: input.expectedAmountToman,
+        dryRun: input.dryRun,
+        resolutionNote,
+      },
+    );
   }
 
   private async failAttempt(
@@ -994,6 +1147,7 @@ export class PaymentsService {
           status: true,
           grandTotalToman: true,
           reservationExpiresAt: true,
+          createdAt: true,
           campaignQuotaRestricted: true,
           walletAppliedToman: true,
           referralCheckoutAttributionId: true,
@@ -1094,6 +1248,17 @@ export class PaymentsService {
         };
       }
 
+      const reservationCapAt =
+        provider === PAYMENT_GATEWAY_CODES.IRANDARGAH && !hasRestrictedOrderFunding(order)
+          ? new Date(+order.createdAt + MAX_STANDARD_ORDER_RESERVATION_MS)
+          : undefined;
+      if (reservationCapAt && +reservationCapAt < Date.now() + IRANDARGAH_RESERVATION_WINDOW_MS) {
+        throw new DomainException(
+          ErrorCode.PAYMENT_FAILED,
+          'مهلت رزرو برای شروع پرداخت تازه کافی نیست.',
+        );
+      }
+
       await this.prepareOrderFunding(transaction, order);
       const attempt = await transaction.paymentAttempt.create({
         data: {
@@ -1116,6 +1281,7 @@ export class PaymentsService {
         campaignQuotaRestricted: order.campaignQuotaRestricted,
         walletAppliedToman: order.walletAppliedToman,
         referralCheckoutAttributionId: order.referralCheckoutAttributionId,
+        reservationCapAt,
       };
     });
   }
@@ -1169,9 +1335,11 @@ export class PaymentsService {
     referenceId: string,
     actualFeeToman?: number,
     actorUserId: string | null = null,
+    recovery?: HistoricalRecovery,
   ) {
     const isManualReceipt = authority === null;
     return this.prisma.$transaction(async (transaction) => {
+      if (recovery?.dryRun) await transaction.$executeRaw`SET TRANSACTION READ ONLY`;
       const readAttempt = () =>
         transaction.paymentAttempt.findUnique({
           where: {
@@ -1192,9 +1360,11 @@ export class PaymentsService {
 
       let attempt = await readAttempt();
       if (
-        attempt?.payment.order.campaignQuotaRestricted ||
-        attempt?.payment.order.walletAppliedToman ||
-        attempt?.payment.order.referralCheckoutAttributionId
+        !recovery?.dryRun &&
+        (attempt?.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH ||
+          attempt?.payment.order.campaignQuotaRestricted ||
+          attempt?.payment.order.walletAppliedToman ||
+          attempt?.payment.order.referralCheckoutAttributionId)
       ) {
         await lockOrderRowForUpdate(transaction, attempt.payment.orderId);
         attempt = await readAttempt();
@@ -1213,7 +1383,43 @@ export class PaymentsService {
 
       const order = attempt.payment.order;
 
+      if (recovery) {
+        const reconciliation = await transaction.paymentReconciliation.findUnique({
+          where: { id: recovery.reconciliationId },
+        });
+        if (
+          !reconciliation ||
+          reconciliation.paymentAttemptId !== attempt.id ||
+          reconciliation.provider !== attempt.provider ||
+          reconciliation.providerReference !== referenceId ||
+          attempt.providerReference !== referenceId ||
+          attempt.amountToman !== recovery.amountToman ||
+          reconciliation.amountToman !== recovery.amountToman ||
+          !attempt.verifiedAt
+        ) {
+          throw new ConflictException('شواهد مغایرت در زمان بازیابی تغییر کرده است.');
+        }
+        if (
+          reconciliation.status === PaymentReconciliationStatus.RESOLVED &&
+          reconciliation.resolution === PaymentReconciliationResolution.ORDER_RECOVERED &&
+          attempt.status === PaymentAttemptStatus.VERIFIED
+        ) {
+          return { success: true, alreadyVerified: true, orderId: order.id };
+        }
+        if (
+          reconciliation.status !== PaymentReconciliationStatus.OPEN ||
+          reconciliation.detectedOrderStatus !== OrderStatus.EXPIRED ||
+          reconciliation.resolution !== null ||
+          order.paidAt ||
+          attempt.payment.paidAt ||
+          attempt.initiationRecoveryResolution === 'GATEWAY_EXPIRED'
+        ) {
+          throw new ConflictException('وضعیت فعلی مغایرت اجازهٔ بازیابی سفارش را نمی‌دهد.');
+        }
+      }
+
       if (attempt.status === PaymentAttemptStatus.VERIFIED) {
+        if (recovery) throw new ConflictException('این تلاش قبلاً تعیین تکلیف شده است.');
         return {
           success: true,
           alreadyVerified: true,
@@ -1224,7 +1430,9 @@ export class PaymentsService {
 
       const expectedStatus = isManualReceipt
         ? PaymentAttemptStatus.AWAITING_REVIEW
-        : PaymentAttemptStatus.REDIRECTED;
+        : recovery
+          ? PaymentAttemptStatus.RECONCILIATION_REQUIRED
+          : PaymentAttemptStatus.REDIRECTED;
 
       if (
         isManualReceipt &&
@@ -1235,8 +1443,17 @@ export class PaymentsService {
         throw new ConflictException('Card-to-card receipt metadata is incomplete.');
       }
 
-      if (attempt.status !== expectedStatus) {
-        if (isManualReceipt) {
+      const verifiedAfterFailure =
+        !isManualReceipt &&
+        attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH &&
+        attempt.status === PaymentAttemptStatus.FAILED &&
+        attempt.initiationRecoveryResolution !== 'GATEWAY_EXPIRED' &&
+        !order.campaignQuotaRestricted &&
+        !order.walletAppliedToman &&
+        !order.referralCheckoutAttributionId;
+
+      if (attempt.status !== expectedStatus && (!verifiedAfterFailure || recovery)) {
+        if (isManualReceipt || recovery) {
           throw new ConflictException(`Payment attempt reached ${attempt.status}.`);
         }
         return this.recordPaymentReconciliationInTransaction(
@@ -1247,7 +1464,29 @@ export class PaymentsService {
         );
       }
 
-      if (order.status !== OrderStatus.PENDING_PAYMENT) {
+      const restoreExpiredOrder =
+        !isManualReceipt &&
+        order.status === OrderStatus.EXPIRED &&
+        attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH &&
+        (recovery
+          ? attempt.payment.status === PaymentStatus.RECONCILIATION_REQUIRED
+          : (Boolean(attempt.nextGatewayInquiryAt) || attempt.gatewayInquiryCount > 0) &&
+            attempt.payment.status === PaymentStatus.CANCELLED) &&
+        !attempt.payment.refundedAmountToman &&
+        !attempt.payment.refundAllocatedToman &&
+        !order.campaignQuotaRestricted &&
+        !order.walletAppliedToman &&
+        !order.referralCheckoutAttributionId &&
+        order.items.length > 0 &&
+        order.items.every((item) => !item.supplierIdSnapshot && !item.platingType);
+
+      if (recovery && !restoreExpiredOrder) {
+        throw new ConflictException(
+          'ترکیب سفارش، تأمین، اعتبار یا وضعیت مالی نیاز به بررسی جداگانه دارد.',
+        );
+      }
+
+      if (order.status !== OrderStatus.PENDING_PAYMENT && !restoreExpiredOrder) {
         if (isManualReceipt) {
           throw new ConflictException(`Order reached ${order.status}.`);
         }
@@ -1259,12 +1498,16 @@ export class PaymentsService {
         );
       }
 
-      const expectedPaymentStatus = isManualReceipt
-        ? PaymentStatus.AWAITING_REVIEW
-        : PaymentStatus.PENDING;
+      const expectedPaymentStatus = recovery
+        ? PaymentStatus.RECONCILIATION_REQUIRED
+        : isManualReceipt
+          ? PaymentStatus.AWAITING_REVIEW
+          : restoreExpiredOrder
+            ? PaymentStatus.CANCELLED
+            : PaymentStatus.PENDING;
 
       if (attempt.payment.status !== expectedPaymentStatus) {
-        if (isManualReceipt) {
+        if (isManualReceipt || recovery) {
           throw new ConflictException(`Payment reached ${attempt.payment.status}.`);
         }
         return this.recordPaymentReconciliationInTransaction(
@@ -1279,7 +1522,7 @@ export class PaymentsService {
         attempt.amountToman !== attempt.payment.amountToman ||
         attempt.payment.amountToman !== order.grandTotalToman
       ) {
-        if (isManualReceipt) {
+        if (isManualReceipt || recovery) {
           throw new ConflictException('Payment amount snapshots do not match.');
         }
         return this.recordPaymentReconciliationInTransaction(
@@ -1290,12 +1533,82 @@ export class PaymentsService {
         );
       }
 
+      if (restoreExpiredOrder) {
+        const newerOrder = await transaction.order.findFirst({
+          where: {
+            userId: order.userId,
+            createdAt: { gt: order.createdAt },
+            status: { notIn: [OrderStatus.EXPIRED, OrderStatus.CANCELLED] },
+          },
+          select: { id: true },
+        });
+        if (newerOrder) {
+          if (recovery) throw new ConflictException('برای همین مشتری سفارش جدیدتری وجود دارد.');
+          return this.recordPaymentReconciliationInTransaction(
+            transaction,
+            attempt.id,
+            referenceId,
+            'Gateway verified payment after expiration and a newer order requires review.',
+          );
+        }
+      }
+
+      if (recovery) {
+        const otherPayment = await transaction.paymentAttempt.findFirst({
+          where: {
+            id: { not: attempt.id },
+            OR: [
+              { provider: attempt.provider, providerReference: referenceId },
+              { paymentId: attempt.paymentId, verifiedAt: { not: null } },
+            ],
+          },
+          select: { id: true },
+        });
+        const refund = await transaction.paymentRefund.findFirst({
+          where: {
+            paymentId: attempt.paymentId,
+            status: { in: [PaymentRefundStatus.PENDING, PaymentRefundStatus.CONFIRMED] },
+          },
+          select: { id: true },
+        });
+        if (otherPayment || refund) {
+          throw new ConflictException(
+            'تلاش تأییدشدهٔ دیگر یا سابقهٔ استرداد برای این پرداخت وجود دارد.',
+          );
+        }
+        if (recovery.dryRun) {
+          const inventory = await this.planInventory(
+            transaction,
+            order.warehouseId,
+            order.id,
+            order.items,
+            true,
+            true,
+          );
+          return {
+            success: true,
+            dryRun: true,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            amountToman: attempt.amountToman,
+            currentOrderStatus: order.status,
+            currentPaymentStatus: attempt.payment.status,
+            verifiedAt: attempt.verifiedAt,
+            stock: inventory.map(({ inventory, quantity, variantId }) => ({
+              variantId,
+              required: quantity,
+              available: inventory.onHand - inventory.reserved,
+            })),
+          };
+        }
+      }
+
       await assertReferralPayment(transaction, order);
-      const paidAt = new Date();
+      const paidAt = recovery ? attempt.verifiedAt! : new Date();
       const claimed = await transaction.order.updateMany({
         where: {
           id: order.id,
-          status: OrderStatus.PENDING_PAYMENT,
+          status: order.status,
         },
         data: {
           status: OrderStatus.PAID,
@@ -1304,7 +1617,7 @@ export class PaymentsService {
       });
 
       if (claimed.count !== 1) {
-        if (isManualReceipt) {
+        if (isManualReceipt || recovery) {
           throw new ConflictException('Order status changed during receipt confirmation.');
         }
         return this.recordPaymentReconciliationInTransaction(
@@ -1317,15 +1630,26 @@ export class PaymentsService {
 
       if (order.campaignQuotaRestricted) await captureCampaignQuota(transaction, order.id);
       await this.walletCheckout?.capture(transaction, order);
-      await this.commitReservedInventory(transaction, order.warehouseId, order.id, order.items);
+      await this.commitInventory(
+        transaction,
+        order.warehouseId,
+        order.id,
+        order.items,
+        restoreExpiredOrder,
+        recovery ? actorUserId : null,
+      );
 
       await transaction.orderStatusHistory.create({
         data: {
           orderId: order.id,
-          actorUserId: null,
-          fromStatus: OrderStatus.PENDING_PAYMENT,
+          actorUserId: recovery ? actorUserId : null,
+          fromStatus: order.status,
           toStatus: OrderStatus.PAID,
-          reason: isManualReceipt ? 'Card-to-card receipt approved' : 'Payment verified',
+          reason: isManualReceipt
+            ? 'Card-to-card receipt approved'
+            : restoreExpiredOrder
+              ? 'Late payment verified and available inventory secured'
+              : 'Payment verified',
         },
       });
 
@@ -1362,6 +1686,25 @@ export class PaymentsService {
 
       if (paymentFinalized.count !== 1) {
         throw new ConflictException('Payment state changed during finalization.');
+      }
+
+      if (recovery) {
+        const resolved = await transaction.paymentReconciliation.updateMany({
+          where: {
+            id: recovery.reconciliationId,
+            status: PaymentReconciliationStatus.OPEN,
+            resolution: null,
+          },
+          data: {
+            status: PaymentReconciliationStatus.RESOLVED,
+            resolution: PaymentReconciliationResolution.ORDER_RECOVERED,
+            resolvedAt: new Date(),
+            resolvedByUserId: actorUserId,
+            resolutionNote: recovery.resolutionNote,
+          },
+        });
+        if (resolved.count !== 1)
+          throw new ConflictException('مغایرت هم‌زمان تعیین تکلیف شده است.');
       }
 
       await this.createSupplierPayables(transaction, order.id, order.items);
@@ -1659,6 +2002,11 @@ export class PaymentsService {
         providerReference: referenceId,
       },
     });
+    await this.adminOrderOutbox?.enqueuePaymentReconciliation(
+      transaction,
+      attempt.payment.orderId,
+      attempt.id,
+    );
 
     return {
       success: true,
@@ -1752,13 +2100,33 @@ export class PaymentsService {
     });
   }
 
-  private async commitReservedInventory(
+  private async planInventory(
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
     items: Array<{ variantId: string; quantity: number }>,
-  ): Promise<void> {
-    const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items);
+    restoreExpiredOrder: boolean,
+    dryRun = false,
+  ) {
+    const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items, {
+      requirePurchasable: restoreExpiredOrder,
+      lockProducts: !dryRun,
+    });
+
+    const releasedInventory = restoreExpiredOrder
+      ? await transaction.inventoryMovement.findMany({
+          where: { referenceType: 'ORDER', referenceId: orderId },
+          select: { inventoryId: true, type: true, onHandDelta: true, reservedDelta: true },
+        })
+      : [];
+    if (restoreExpiredOrder && releasedInventory.some(({ onHandDelta }) => onHandDelta !== 0)) {
+      throw new ConflictException(
+        'Late payment order has already changed stock and requires review.',
+      );
+    }
+
+    const consumedReleaseIds = new Set<string>();
+    const plan = [];
 
     for (const [variantId, quantity] of quantitiesByVariant) {
       const inventory = await transaction.inventory.findUnique({
@@ -1770,12 +2138,65 @@ export class PaymentsService {
         },
       });
 
-      if (!inventory || inventory.reserved < quantity || inventory.onHand < quantity) {
+      if (!inventory) throw new ConflictException('Order inventory is no longer available.');
+      if (restoreExpiredOrder) {
+        const movements = releasedInventory.filter(
+          ({ inventoryId }) => inventoryId === inventory.id,
+        );
+        const reservedDelta = movements.reduce(
+          (total, movement) => total + movement.reservedDelta,
+          0,
+        );
+        const released = movements.reduce(
+          (total, movement) =>
+            movement.type === InventoryMovementType.RELEASE
+              ? total - movement.reservedDelta
+              : total,
+          0,
+        );
+        if (
+          reservedDelta !== 0 ||
+          released !== quantity ||
+          inventory.onHand - inventory.reserved < quantity
+        ) {
+          throw new ConflictException(
+            'Late payment stock release or availability requires review.',
+          );
+        }
+        consumedReleaseIds.add(inventory.id);
+      } else if (inventory.reserved < quantity || inventory.onHand < quantity) {
         throw new ConflictException('Reserved inventory is inconsistent.');
       }
+      plan.push({ inventory, quantity, variantId });
+    }
+    if (
+      restoreExpiredOrder &&
+      releasedInventory.some(({ inventoryId }) => !consumedReleaseIds.has(inventoryId))
+    ) {
+      throw new ConflictException('Late payment stock configuration changed and requires review.');
+    }
+    return plan;
+  }
 
+  private async commitInventory(
+    transaction: Prisma.TransactionClient,
+    warehouseId: string,
+    orderId: string,
+    items: Array<{ variantId: string; quantity: number }>,
+    restoreExpiredOrder: boolean,
+    actorUserId: string | null,
+  ): Promise<void> {
+    const plan = await this.planInventory(
+      transaction,
+      warehouseId,
+      orderId,
+      items,
+      restoreExpiredOrder,
+    );
+    for (const { inventory, quantity } of plan) {
       const nextOnHand = inventory.onHand - quantity;
-      const nextReserved = inventory.reserved - quantity;
+      const reservationDelta = restoreExpiredOrder ? 0 : -quantity;
+      const nextReserved = inventory.reserved + reservationDelta;
       const updated = await transaction.inventory.updateMany({
         where: {
           id: inventory.id,
@@ -1795,13 +2216,13 @@ export class PaymentsService {
       await transaction.inventoryMovement.create({
         data: {
           inventoryId: inventory.id,
-          actorUserId: null,
+          actorUserId,
           type: InventoryMovementType.SALE,
           onHandDelta: -quantity,
-          reservedDelta: -quantity,
+          reservedDelta: reservationDelta,
           onHandAfter: nextOnHand,
           reservedAfter: nextReserved,
-          reason: 'Payment verified',
+          reason: restoreExpiredOrder ? 'Late payment verified' : 'Payment verified',
           referenceType: 'ORDER',
           referenceId: orderId,
         },

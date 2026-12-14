@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { getPublicCampaignSitemap } from '@/lib/campaigns/public-campaigns';
+import { giftFinderPath } from '@/lib/catalog/gift-finder';
+import { getManagedGiftFinder } from '@/lib/catalog/public-gift-finder-settings';
 
 import {
   PUBLIC_CONTENT_PAGE_KEYS,
@@ -21,6 +23,7 @@ type StorefrontSitemapSources = PublicSeoSitemap &
   Readonly<{
     guideArticles?: readonly PublicGuideArticleSummary[];
     campaigns?: Awaited<ReturnType<typeof getPublicCampaignSitemap>>;
+    giftFinderEnabled?: boolean;
   }>;
 
 function sitemapUrl(pathname: string, metadataBase: URL): string {
@@ -113,6 +116,7 @@ export function buildStorefrontSitemap(
   const guideArticles = sources.guideArticles ?? [];
 
   add({ url: sitemapUrl('/', metadataBase) });
+  if (sources.giftFinderEnabled) add({ url: sitemapUrl(giftFinderPath, metadataBase) });
   if (sources.products.length > 0) {
     add({
       url: sitemapUrl('/products', metadataBase),
@@ -217,10 +221,16 @@ export function buildStorefrontSitemap(
 }
 
 export async function getStorefrontSitemap(): Promise<MetadataRoute.Sitemap> {
-  const [sources, guideArticles, campaigns] = await Promise.all([
+  const [sources, guideArticles, campaigns, giftSettings] = await Promise.all([
     getPublicSeoSitemap(),
     getAllPublicGuideArticles(),
     getPublicCampaignSitemap(),
+    getManagedGiftFinder().catch(() => null),
   ]);
-  return buildStorefrontSitemap({ ...sources, guideArticles, campaigns });
+  return buildStorefrontSitemap({
+    ...sources,
+    guideArticles,
+    campaigns,
+    giftFinderEnabled: giftSettings?.enabled === true,
+  });
 }
