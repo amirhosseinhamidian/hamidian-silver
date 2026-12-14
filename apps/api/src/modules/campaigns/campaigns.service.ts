@@ -19,9 +19,12 @@ import {
 } from '../growth-attribution/campaign-links.service';
 import {
   committedCampaignIncentives,
+  committedDiscount,
   discountBudget,
   promotionUsage,
 } from '../promotions/promotion-budget';
+import { readV2PricingPolicy } from '../promotions/promotion-v2-policy';
+import { v2PromotionReadiness } from '../promotions/promotion-v2-scope';
 import {
   campaignActivityRole,
   campaignDraftDiscardAction,
@@ -387,6 +390,7 @@ export class CampaignsService {
         if (
           input.candidateCampaignIds?.length ||
           input.couponCode !== undefined ||
+          input.customerId ||
           input.items.some(({ variantId }) => variantId)
         )
           throw new BadRequestException(
@@ -469,11 +473,25 @@ export class CampaignsService {
         current.activityVersion,
         current,
       );
-      if (
-        discountBudget(draft) < discountBudget(current) &&
-        discountBudget(draft) < committedCampaignIncentives(await promotionUsage(tx, id))
-      )
-        throw new BadRequestException('The discount budget is below existing commitments.');
+      if (discountBudget(draft) < discountBudget(current)) {
+        const usage = await promotionUsage(tx, id);
+        const rule =
+          current.activityVersion === 2
+            ? await tx.campaignPromotion.findUnique({
+                where: { campaignId: id },
+                select: { v2PricingPolicy: true },
+              })
+            : null;
+        const committed =
+          current.activityVersion === 2
+            ? committedDiscount(usage)
+            : committedCampaignIncentives(usage);
+        if (
+          readV2PricingPolicy(rule?.v2PricingPolicy)?.limitBudget !== false &&
+          discountBudget(draft) < committed
+        )
+          throw new BadRequestException('The discount budget is below existing commitments.');
+      }
       if (
         draft.startsAt.getTime() !== current.startsAt.getTime() ||
         draft.endsAt.getTime() !== current.endsAt.getTime()
@@ -1029,11 +1047,14 @@ export class CampaignsService {
 
   private async validatePublication(tx: Prisma.TransactionClient, campaign: Campaign, now: Date) {
     if (campaign.endsAt <= now) throw new BadRequestException('The campaign end time has passed.');
+    if (campaign.managementPurpose === 'SALES' && campaign.activityVersion === 2) {
+      const rule = await tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } });
+      const readiness = await v2PromotionReadiness(tx, campaign, rule);
+      if (!readiness.ready) throw new BadRequestException(readiness.blockers[0]);
+      throw new ConflictException('Version 2 sales offers cannot be activated yet.');
+    }
     // Linked offers need festival-aware lifecycle checks, and V2 pricing needs allocation support.
-    if (
-      campaign.salesFestivalId ||
-      (campaign.managementPurpose === 'SALES' && campaign.activityVersion === 2)
-    )
+    if (campaign.salesFestivalId)
       throw new ConflictException('Version 2 sales offers cannot be activated yet.');
     if (campaign.marketingDestinationPath) {
       await validateMarketingDestination(tx, campaign.marketingDestinationPath, now);

@@ -13,6 +13,7 @@ import {
   matchesPromotionAudience,
   readPercentageOverrides,
 } from '../promotions/promotion-engine';
+import { isV2PromotionTarget, readV2PricingPolicy } from '../promotions/promotion-v2-policy';
 import type {
   CampaignBudgetDto,
   CampaignSimulationDto,
@@ -55,6 +56,7 @@ export async function campaignBudget(
   const usage = rule ? await promotionUsage(tx, campaign.id) : null;
   const committedDiscountToman = usage ? committedDiscount(usage) : 0;
   const committedReferralRewardToman = usage?._sum.referralRewardToman ?? 0;
+  const policy = campaign.activityVersion === 2 ? readV2PricingPolicy(rule?.v2PricingPolicy) : null;
   const remainingDiscountToman = Math.max(
     0,
     discountBudgetToman -
@@ -74,19 +76,28 @@ export async function campaignBudget(
   else if (!rule && campaign.audience !== 'ALL_CUSTOMERS')
     blockers.push('Configure a promotion for the selected audience.');
   if (rule) {
-    if (remainingDiscountToman === 0)
+    if (remainingDiscountToman === 0 && policy?.limitBudget !== false)
       blockers.push('No discount budget remains for this campaign.');
     if (remainingUses === 0) blockers.push('The promotion has reached its redemption limit.');
     if (rule.kind === 'BUNDLE') {
       const products = await campaignProducts(tx, { id: { in: rule.bundleProductIds } });
       if (
         products.length !== rule.bundleProductIds.length ||
-        products.some((product) => !isPromotionTarget(campaign, productTarget(product)))
+        products.some(
+          (product) =>
+            !(policy
+              ? isV2PromotionTarget(campaign, policy, productTarget(product))
+              : isPromotionTarget(campaign, productTarget(product))),
+        )
       )
         blockers.push('Choose active bundle products in the campaign scope.');
     }
     if (options.warnings) {
-      if (rule.maxDiscountToman > remainingDiscountToman)
+      if (
+        policy?.limitBudget !== false &&
+        policy?.limitOrderAmount !== false &&
+        rule.maxDiscountToman > remainingDiscountToman
+      )
         warnings.push('The remaining budget can reduce the discount below its per-order cap.');
       if (
         campaign.activityVersion !== 2 &&
@@ -103,6 +114,7 @@ export async function campaignBudget(
     }
   }
   return {
+    ...(policy ? { budgetLimited: policy.limitBudget } : {}),
     discountBudgetToman,
     committedDiscountToman,
     ...(committedReferralRewardToman ? { committedReferralRewardToman } : {}),

@@ -110,7 +110,11 @@ export function CampaignBudgetReview({
           )}
           <div>
             <dt>سقف تخفیف</dt>
-            <dd>{formatAdminToman(budget.discountBudgetToman)}</dd>
+            <dd>
+              {budget.budgetLimited === false
+                ? 'بدون سقف'
+                : formatAdminToman(budget.discountBudgetToman)}
+            </dd>
           </div>
           <div>
             <dt>تخفیف تعهدشدهٔ سفارش‌ها</dt>
@@ -123,10 +127,12 @@ export function CampaignBudgetReview({
                 <dd>{formatAdminToman(budget.committedReferralRewardToman)}</dd>
               </div>
             )}
-          <div>
-            <dt>بودجهٔ باقی‌ماندهٔ تخفیف</dt>
-            <dd>{formatAdminToman(budget.remainingDiscountToman)}</dd>
-          </div>
+          {budget.budgetLimited !== false && (
+            <div>
+              <dt>بودجهٔ باقی‌ماندهٔ تخفیف</dt>
+              <dd>{formatAdminToman(budget.remainingDiscountToman)}</dd>
+            </div>
+          )}
           <div>
             <dt>دفعات استفاده</dt>
             <dd>

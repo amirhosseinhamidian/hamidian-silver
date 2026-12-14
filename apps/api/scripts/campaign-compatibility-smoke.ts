@@ -312,7 +312,24 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
       tracking: true,
       budgetToman: true,
       plannedChannelCostToman: true,
-      promotion: true,
+      promotion: {
+        select: {
+          campaignId: true,
+          kind: true,
+          value: true,
+          percentageOverrides: true,
+          minSubtotalToman: true,
+          maxDiscountToman: true,
+          maxDiscountBps: true,
+          priority: true,
+          bundleProductIds: true,
+          couponCode: true,
+          maxUses: true,
+          version: true,
+          actorUserId: true,
+          updatedAt: true,
+        },
+      },
       landing: true,
       revisions: { orderBy: { version: 'asc' } },
       quotas: {
@@ -356,6 +373,15 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
       }
     : undefined;
   assert.equal(campaigns.length, 3);
+  if (mcr) {
+    const policyAdded = await db.$queryRaw<{ id: string }[]>`
+      SELECT campaign.id FROM campaigns AS campaign
+      JOIN campaign_promotions AS rule ON rule."campaignId" = campaign.id
+      WHERE campaign.slug IN (${legacySales}, ${legacyMarketing}, ${legacyFestival})
+        AND to_jsonb(rule.*)->>'v2PricingPolicy' IS NOT NULL
+    `;
+    assert.equal(policyAdded.length, 0, 'Legacy promotion rules must keep their original policy.');
+  }
   const serialized = JSON.stringify(
     { campaigns, order, costs, mcrEvidence },
     (_key, value: unknown) => {

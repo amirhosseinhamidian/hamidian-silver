@@ -142,8 +142,8 @@ it('audits real campaign bases and previews the best single V2 offer without cre
       goal: 'پیشنهاد',
       message: 'محصولات منتخب',
       managementPurpose: 'SALES' as const,
-      allProducts: true,
-      productSlugs: [],
+      allProducts: false,
+      productSlugs: [product.slug],
       categorySlugs: [],
       budgetToman: 2_000_000,
       startsTehran: formatTehranDate(new Date(now.getTime() - 3_600_000)),
@@ -169,6 +169,7 @@ it('audits real campaign bases and previews the best single V2 offer without cre
       priority: 100,
       bundleProductSlugs: [],
       expectedVersion: 0,
+      v2Policy: { scopeMode: 'DYNAMIC' as const },
     };
     await promotions.save(auto.id, rule, owner.id);
     await expect(
@@ -183,6 +184,10 @@ it('audits real campaign bases and previews the best single V2 offer without cre
         couponCode: 'MCR-V2',
         maxUses: 5,
         priority: 0,
+        v2Policy: {
+          scopeMode: 'DYNAMIC',
+          specialPrices: [{ productId: product.id, priceToman: 3_900_000 }],
+        },
       },
       owner.id,
     );

@@ -5,8 +5,11 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -38,7 +41,92 @@ export class PromotionPercentageOverrideDto {
   rateBps!: number;
 }
 
+export const promotionScopeModes = ['FIXED', 'DYNAMIC'] as const;
+export type PromotionScopeMode = (typeof promotionScopeModes)[number];
+
+export class PromotionSpecialPriceDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  productId!: string;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  variantId?: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: TOMAN_INT_MAX })
+  @ValidateIf((_, value: unknown) => value !== null)
+  @Type(() => Object)
+  @IsInt()
+  @Min(1)
+  @Max(TOMAN_INT_MAX)
+  priceToman!: number | null;
+}
+
+export class V2PromotionPolicyDto {
+  @ApiProperty({ enum: [...promotionScopeModes] })
+  @IsIn(promotionScopeModes)
+  scopeMode!: PromotionScopeMode;
+
+  @ApiPropertyOptional({ type: Boolean })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  refreshFixedScope?: boolean;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Applies the campaign budget limit when omitted.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  limitBudget?: boolean;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Applies the per-order amount limit when omitted.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  limitOrderAmount?: boolean;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'Applies the configured percent limit when omitted. The safety cap always applies.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  limitOrderPercent?: boolean;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 1, maximum: 1_000_000 })
+  @IsOptional()
+  @Type(() => Object)
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  maxUsesPerCustomer?: number | null;
+
+  @ApiPropertyOptional({ type: () => PromotionSpecialPriceDto, isArray: true, maxItems: 500 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => PromotionSpecialPriceDto)
+  specialPrices?: PromotionSpecialPriceDto[];
+}
+
 export class SavePromotionDto {
+  @ApiPropertyOptional({ type: () => V2PromotionPolicyDto })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => V2PromotionPolicyDto)
+  v2Policy?: V2PromotionPolicyDto;
+
   @ApiProperty({ enum: PromotionKind })
   @IsEnum(PromotionKind)
   kind!: PromotionKind;
@@ -199,6 +287,12 @@ export class CampaignProductPriceQueryDto {
 }
 
 export class CampaignProductPriceRowDto {
+  @ApiPropertyOptional({ enum: ['MISSING', 'EXCLUDED', 'INVALID', 'VALID'] })
+  specialPriceStatus?: 'MISSING' | 'EXCLUDED' | 'INVALID' | 'VALID';
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  specialPriceToman?: number | null;
+
   @ApiPropertyOptional({ type: Number, nullable: true })
   campaignBasePriceToman?: number | null;
 
@@ -216,6 +310,15 @@ export class CampaignProductPriceRowDto {
 
   @ApiProperty({ type: () => CatalogCampaignOfferDto, nullable: true })
   offer!: CatalogCampaignOfferDto | null;
+}
+
+export class V2PromotionReadinessDto {
+  ready!: boolean;
+  productsChecked!: number;
+  blockedProducts!: number;
+
+  @ApiProperty({ type: String, isArray: true })
+  blockers!: string[];
 }
 
 export class CampaignProductPricePreviewDto {

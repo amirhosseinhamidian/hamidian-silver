@@ -119,6 +119,17 @@ it('keeps roles separate, manages activities in context, and preserves their own
       budgetToman: 0,
     });
     expect(legacy.activityVersion).toBeUndefined();
+    await http
+      .post(`${path}/${first.id}/simulation`)
+      .set('authorization', 'reader')
+      .send({
+        customerId: analyst.id,
+        expectedRevision: 1,
+        items: [{ slug: 'fixture', quantity: 1, unitSalePriceToman: 1 }],
+        shippingToman: 0,
+        hasPaidOrder: false,
+      })
+      .expect(403);
     await expect(
       promotions.save(
         first.id,

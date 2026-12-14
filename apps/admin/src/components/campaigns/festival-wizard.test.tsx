@@ -156,6 +156,51 @@ it('marks the missing coupon limit and submits fractional percentages without ro
   });
 });
 
+it('retains the chosen V2 scope and sends optional limits independently', async () => {
+  const save = vi.fn(async (_path: string, _request: RequestInit) => Response.json({}));
+  vi.stubGlobal('fetch', save);
+  render(
+    <CampaignPromotionEditor
+      id={id}
+      editable
+      allowFixedPrice
+      allowPercentageOverrides={false}
+      rule={{
+        kind: 'PERCENT',
+        value: 1_000,
+        minSubtotalToman: 0,
+        maxDiscountToman: 8_000,
+        maxDiscountBps: 2_000,
+        priority: 1,
+        bundleProductSlugs: [],
+        expectedVersion: 1,
+        v2Policy: { scopeMode: 'FIXED' },
+      }}
+    />,
+  );
+  expect(screen.getByRole('combobox', { name: 'دامنهٔ محصولات' })).toHaveTextContent(
+    'ثابت بر اساس محصولات فعلی',
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'اعمال سقف بودجهٔ کمپین' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'اعمال سقف مبلغ هر سفارش' }));
+  fireEvent.change(screen.getByLabelText('سقف استفادهٔ هر مشتری'), { target: { value: '۳' } });
+  fireEvent.change(screen.getByLabelText('کد تخفیف'), { target: { value: 'T08-SALE' } });
+  fireEvent.click(screen.getByRole('button', { name: /ذخیره.*قانون/ }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(save.mock.calls[0][1].body))).toMatchObject({
+    couponCode: 'T08-SALE',
+    maxUses: null,
+    v2Policy: {
+      scopeMode: 'FIXED',
+      limitBudget: false,
+      limitOrderAmount: false,
+      limitOrderPercent: true,
+      maxUsesPerCustomer: 3,
+      refreshFixedScope: false,
+    },
+  });
+});
+
 it('saves a standalone offer and opens its discount step with the list filters', async () => {
   const save = vi.fn(async (_path: string, _request: RequestInit) => Response.json({ id }));
   vi.stubGlobal('fetch', save);

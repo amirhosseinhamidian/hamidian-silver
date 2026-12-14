@@ -11,6 +11,7 @@ import {
   CampaignProductPriceQueryDto,
   PublicPromotionsDto,
   SavePromotionDto,
+  V2PromotionReadinessDto,
 } from './dto/promotion.dto';
 import { PromotionsService } from './promotions.service';
 
@@ -24,6 +25,16 @@ export class PromotionsController {
   @ApiOkResponse({ type: PublicPromotionsDto })
   listPublic(): Promise<PublicPromotionsDto> {
     return this.promotions.publicPromotions();
+  }
+
+  @Get(':campaignId/readiness')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: V2PromotionReadinessDto })
+  readiness(
+    @Param('campaignId', ParseUUIDPipe) campaignId: string,
+  ): Promise<V2PromotionReadinessDto> {
+    return this.promotions.v2Readiness(campaignId);
   }
 
   @Get(':campaignId')

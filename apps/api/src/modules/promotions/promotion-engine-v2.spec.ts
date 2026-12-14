@@ -67,11 +67,33 @@ it('keeps a fixed reduction at order level and grants an advertised unit price o
     ),
   ).toBeNull();
   const special = { ...rule, kind: 'FIXED_PRICE' as const, value: 4_000_000 };
+  const policy = {
+    scopeMode: 'DYNAMIC' as const,
+    fixedProductIds: [],
+    limitBudget: true,
+    limitOrderAmount: true,
+    limitOrderPercent: true,
+    maxUsesPerCustomer: null,
+    specialPrices: [
+      { productId: line.productId, variantId: line.variantId, priceToman: 4_000_000 },
+    ],
+  };
   expect(
-    calculateV2Promotion(special, [{ ...line, campaignBasePriceToman: null }], 0, 500_000),
+    calculateV2Promotion(special, [{ ...line, campaignBasePriceToman: null }], 0, 500_000, policy),
   ).toMatchObject({ merchandiseDiscountToman: 500_000 });
-  expect(calculateV2Promotion(special, [line], 0, 499_999)).toBeNull();
-  expect(calculateV2Promotion({ ...special, value: 0 }, [line], 0, 5_000_000)).toBeNull();
+  expect(calculateV2Promotion(special, [line], 0, 499_999, policy)).toBeNull();
+  expect(
+    calculateV2Promotion(special, [line], 0, 5_000_000, { ...policy, specialPrices: [] }),
+  ).toBeNull();
+  expect(
+    calculateV2Promotion(special, [line], 0, 5_000_000, {
+      ...policy,
+      limitBudget: false,
+      limitOrderAmount: false,
+      limitOrderPercent: false,
+      specialPrices: [{ ...policy.specialPrices[0], priceToman: 2_249_999 }],
+    }),
+  ).toBeNull();
 });
 
 it('uses only complete bundle components and covers shipping without reducing the promised amount', () => {

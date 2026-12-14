@@ -20,6 +20,9 @@ import {
 import { TOMAN_INT_MAX } from '../../../common/toman';
 
 export class CampaignBudgetDto {
+  @ApiPropertyOptional({ type: Boolean })
+  budgetLimited?: boolean;
+
   discountBudgetToman!: number;
   committedDiscountToman!: number;
   @ApiPropertyOptional()
@@ -179,6 +182,11 @@ export class CampaignBasketLineDto {
 }
 
 export class CampaignSimulationInputDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  customerId?: string;
+
   @ApiPropertyOptional({ type: String, isArray: true, maxItems: 9 })
   @IsOptional()
   @IsArray()

@@ -4877,6 +4877,36 @@
         ]
       }
     },
+    "/api/v1/promotions/{campaignId}/readiness": {
+      "get": {
+        "operationId": "PromotionsController_readiness_v1",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2PromotionReadinessDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Promotions"
+        ]
+      }
+    },
     "/api/v1/promotions/{campaignId}": {
       "get": {
         "operationId": "PromotionsController_read_v1",
@@ -17734,6 +17764,9 @@
       "CampaignBudgetDto": {
         "type": "object",
         "properties": {
+          "budgetLimited": {
+            "type": "boolean"
+          },
           "committedReferralRewardToman": {
             "type": "number"
           },
@@ -18534,6 +18567,10 @@
       "CampaignSimulationInputDto": {
         "type": "object",
         "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "candidateCampaignIds": {
             "uniqueItems": true,
             "maxItems": 9,
@@ -25738,6 +25775,99 @@
           "available"
         ]
       },
+      "V2PromotionReadinessDto": {
+        "type": "object",
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "productsChecked": {
+            "type": "number"
+          },
+          "blockedProducts": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "blockers",
+          "ready",
+          "productsChecked",
+          "blockedProducts"
+        ]
+      },
+      "PromotionSpecialPriceDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variantId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "priceToman": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "productId",
+          "priceToman"
+        ]
+      },
+      "V2PromotionPolicyDto": {
+        "type": "object",
+        "properties": {
+          "scopeMode": {
+            "enum": [
+              "FIXED",
+              "DYNAMIC"
+            ],
+            "type": "string"
+          },
+          "refreshFixedScope": {
+            "type": "boolean"
+          },
+          "limitBudget": {
+            "type": "boolean",
+            "description": "Applies the campaign budget limit when omitted."
+          },
+          "limitOrderAmount": {
+            "type": "boolean",
+            "description": "Applies the per-order amount limit when omitted."
+          },
+          "limitOrderPercent": {
+            "type": "boolean",
+            "description": "Applies the configured percent limit when omitted. The safety cap always applies."
+          },
+          "maxUsesPerCustomer": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "specialPrices": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromotionSpecialPriceDto"
+            }
+          }
+        },
+        "required": [
+          "scopeMode"
+        ]
+      },
       "PromotionPercentageOverrideDto": {
         "type": "object",
         "properties": {
@@ -25764,6 +25894,9 @@
       "SavePromotionDto": {
         "type": "object",
         "properties": {
+          "v2Policy": {
+            "$ref": "#/components/schemas/V2PromotionPolicyDto"
+          },
           "kind": {
             "enum": [
               "PERCENT",
@@ -25896,6 +26029,19 @@
       "CampaignProductPriceRowDto": {
         "type": "object",
         "properties": {
+          "specialPriceStatus": {
+            "enum": [
+              "MISSING",
+              "EXCLUDED",
+              "INVALID",
+              "VALID"
+            ],
+            "type": "string"
+          },
+          "specialPriceToman": {
+            "type": "number",
+            "nullable": true
+          },
           "campaignBasePriceToman": {
             "type": "number",
             "nullable": true

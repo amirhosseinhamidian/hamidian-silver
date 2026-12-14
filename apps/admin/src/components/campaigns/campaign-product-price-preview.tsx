@@ -23,12 +23,21 @@ const reasons: Record<
 };
 const cell = 'border-b border-[var(--admin-color-border)] px-3 py-2 text-start';
 const money = (amount: number | null) => (amount === null ? '—' : formatAdminToman(amount));
+const specialPriceLabels = {
+  MISSING: 'قیمت ویژه تعیین نشده',
+  EXCLUDED: 'خارج از تخفیف',
+  INVALID: 'قیمت ویژه نیازمند بازبینی',
+  VALID: 'قیمت ویژه ثبت شده',
+};
 
 export function CampaignProductPricePreview({ campaignId }: { campaignId: string }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const taxonomy = useCampaignTaxonomy();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const showBase = preview?.prices.some(
+    ({ campaignBasePriceToman }) => campaignBasePriceToman !== undefined,
+  );
 
   async function selectProduct(slug: string) {
     setBusy(true);
@@ -70,7 +79,13 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
               <caption className="mb-2 text-start font-semibold">{preview.name}</caption>
               <thead>
                 <tr>
-                  {['قیمت یا واریانت', 'قیمت عادی', 'تخفیف', 'قیمت نهایی'].map((label) => (
+                  {[
+                    'قیمت یا واریانت',
+                    'قیمت عادی',
+                    ...(showBase ? ['قیمت پایه'] : []),
+                    'تخفیف',
+                    'قیمت نهایی',
+                  ].map((label) => (
                     <th scope="col" className={cell} key={label}>
                       {label}
                     </th>
@@ -78,24 +93,38 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
                 </tr>
               </thead>
               <tbody>
-                {preview.prices.map(({ variantId, label, active, regularToman, offer }) => (
-                  <tr key={variantId ?? 'default'}>
-                    <th scope="row" className={cell}>
-                      {label}
-                      {active ? '' : ' (غیرفعال)'}
-                    </th>
-                    <td className={cell}>{money(regularToman)}</td>
-                    <td className={cell}>
-                      {offer?.price
-                        ? `${money(offer.price.discountToman)} (${toPersianDigits(String(offer.price.discountPercent).replace('.', '٫'))}٪)`
-                        : offer?.conditions.map((condition) => reasons[condition]).join('، ') ||
-                          '—'}
-                    </td>
-                    <td className={cell}>
-                      {money(offer?.price?.finalToman ?? (offer ? null : regularToman))}
-                    </td>
-                  </tr>
-                ))}
+                {preview.prices.map(
+                  ({
+                    variantId,
+                    label,
+                    active,
+                    regularToman,
+                    offer,
+                    campaignBasePriceToman,
+                    specialPriceStatus,
+                  }) => (
+                    <tr key={variantId ?? 'default'}>
+                      <th scope="row" className={cell}>
+                        {label}
+                        {active ? '' : ' (غیرفعال)'}
+                      </th>
+                      <td className={cell}>{money(regularToman)}</td>
+                      {showBase && (
+                        <td className={cell}>{money(campaignBasePriceToman ?? null)}</td>
+                      )}
+                      <td className={cell}>
+                        {offer?.price
+                          ? `${money(offer.price.discountToman)} (${toPersianDigits(String(offer.price.discountPercent).replace('.', '٫'))}٪)`
+                          : offer?.conditions.map((condition) => reasons[condition]).join('، ') ||
+                            (specialPriceStatus && specialPriceLabels[specialPriceStatus]) ||
+                            '—'}
+                      </td>
+                      <td className={cell}>
+                        {money(offer?.price?.finalToman ?? (offer ? null : regularToman))}
+                      </td>
+                    </tr>
+                  ),
+                )}
               </tbody>
             </table>
           </TableScrollRegion>

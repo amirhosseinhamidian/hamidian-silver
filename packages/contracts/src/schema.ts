@@ -1446,6 +1446,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/promotions/{campaignId}/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_readiness_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/promotions/{campaignId}": {
         parameters: {
             query?: never;
@@ -6275,6 +6291,7 @@ export interface components {
             destinationPath: string;
         };
         CampaignBudgetDto: {
+            budgetLimited?: boolean;
             committedReferralRewardToman?: number;
             remainingUses: number | null;
             blockers: string[];
@@ -6464,6 +6481,8 @@ export interface components {
             unitSalePriceToman: number;
         };
         CampaignSimulationInputDto: {
+            /** Format: uuid */
+            customerId?: string;
             candidateCampaignIds?: string[];
             couponCode?: string;
             items: components["schemas"]["CampaignBasketLineDto"][];
@@ -8119,6 +8138,32 @@ export interface components {
             items: components["schemas"]["PublicPromotionDto"][];
             available: boolean;
         };
+        V2PromotionReadinessDto: {
+            blockers: string[];
+            ready: boolean;
+            productsChecked: number;
+            blockedProducts: number;
+        };
+        PromotionSpecialPriceDto: {
+            /** Format: uuid */
+            productId: string;
+            /** Format: uuid */
+            variantId?: string | null;
+            priceToman: number | null;
+        };
+        V2PromotionPolicyDto: {
+            /** @enum {string} */
+            scopeMode: "FIXED" | "DYNAMIC";
+            refreshFixedScope?: boolean;
+            /** @description Applies the campaign budget limit when omitted. */
+            limitBudget?: boolean;
+            /** @description Applies the per-order amount limit when omitted. */
+            limitOrderAmount?: boolean;
+            /** @description Applies the configured percent limit when omitted. The safety cap always applies. */
+            limitOrderPercent?: boolean;
+            maxUsesPerCustomer?: number | null;
+            specialPrices?: components["schemas"]["PromotionSpecialPriceDto"][];
+        };
         PromotionPercentageOverrideDto: {
             /** Format: uuid */
             productId: string;
@@ -8127,6 +8172,7 @@ export interface components {
             rateBps: number;
         };
         SavePromotionDto: {
+            v2Policy?: components["schemas"]["V2PromotionPolicyDto"];
             /** @enum {string} */
             kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING" | "FIXED_PRICE";
             percentageOverrides?: components["schemas"]["PromotionPercentageOverrideDto"][];
@@ -8153,6 +8199,9 @@ export interface components {
             rateTargets?: components["schemas"]["PromotionRateTargetDto"][];
         };
         CampaignProductPriceRowDto: {
+            /** @enum {string} */
+            specialPriceStatus?: "MISSING" | "EXCLUDED" | "INVALID" | "VALID";
+            specialPriceToman?: number | null;
             campaignBasePriceToman?: number | null;
             campaignBasePriceValid?: boolean;
             variantId: string | null;
@@ -15125,6 +15174,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicPromotionsDto"];
+                };
+            };
+        };
+    };
+    PromotionsController_readiness_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V2PromotionReadinessDto"];
                 };
             };
         };

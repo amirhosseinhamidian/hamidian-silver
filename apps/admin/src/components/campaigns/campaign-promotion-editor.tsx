@@ -7,6 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { MoneyInput } from '@/components/ui/money-input';
@@ -27,6 +28,7 @@ import {
 } from '@/lib/presentation/formatters';
 import { CampaignPercentageOverrides, formatRateDrafts } from './campaign-percentage-overrides';
 import { CampaignProductSearch } from './campaign-product-search';
+import { CampaignSpecialPrices } from './campaign-special-prices';
 
 type Rule = components['schemas']['SavePromotionDto'];
 const percentageFormatter = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
@@ -77,6 +79,10 @@ export function CampaignPromotionEditor({
   const router = useRouter();
   const [kind, setKind] = useState<Rule['kind']>(rule?.kind ?? 'PERCENT');
   const [bundle, setBundle] = useState(rule?.bundleProductSlugs ?? []);
+  const [scopeMode, setScopeMode] = useState<'FIXED' | 'DYNAMIC' | ''>(
+    rule?.v2Policy?.scopeMode ?? '',
+  );
+  const [specialPrices, setSpecialPrices] = useState(rule?.v2Policy?.specialPrices ?? []);
   const [rates, setRates] = useState(() =>
     formatRateDrafts(rule?.percentageOverrides ?? [], rateTargets),
   );
@@ -119,23 +125,53 @@ export function CampaignPromotionEditor({
       return;
     }
     const value =
-      kind === 'FREE_SHIPPING'
+      kind === 'FREE_SHIPPING' || kind === 'FIXED_PRICE'
         ? 0
         : kind === 'PERCENT'
           ? percentageBps(text('percentage'))
           : money('amount');
     const minimum = text('minimum') ? money('minimum') : 0;
-    const limit = money('limit');
-    const percentCap = percentageBps(text('percentCap'));
+    const limitBudget = !allowFixedPrice || fields.has('limitBudget');
+    const limitOrderAmount = !allowFixedPrice || fields.has('limitOrderAmount');
+    const limitOrderPercent = !allowFixedPrice || fields.has('limitOrderPercent');
+    const limit = limitOrderAmount ? money('limit') : campaignIntMax;
+    const percentCap = limitOrderPercent ? percentageBps(text('percentCap')) : 5_000;
     const priority = text('priority') ? integer('priority') : 0;
     const couponCode = text('coupon').toUpperCase() || null;
     const maxUses = text('uses') ? integer('uses') : null;
+    const maxUsesPerCustomer = text('maxUsesPerCustomer') ? integer('maxUsesPerCustomer') : null;
+    if (allowFixedPrice && !scopeMode)
+      return invalid({ field: 'scopeMode', message: 'نوع دامنهٔ محصولات را انتخاب کنید.' });
+    if (
+      maxUsesPerCustomer !== null &&
+      (!Number.isInteger(maxUsesPerCustomer) ||
+        maxUsesPerCustomer < 1 ||
+        maxUsesPerCustomer > 1_000_000)
+    )
+      return invalid({
+        field: 'maxUsesPerCustomer',
+        message: 'سقف هر مشتری را بین ۱ و ۱٬۰۰۰٬۰۰۰ وارد کنید.',
+      });
+    if (
+      kind === 'FIXED_PRICE' &&
+      specialPrices.some(
+        ({ priceToman }) => priceToman !== null && (priceToman < 1 || priceToman > campaignIntMax),
+      )
+    ) {
+      setError('قیمت ویژه باید عدد صحیح مثبت و معتبر باشد.');
+      return;
+    }
     if (kind === 'PERCENT' && (!value || value > 5_000))
       return invalid({
         field: 'percentage',
         message: 'درصد را بین ۰٫۰۱ تا ۵۰ با حداکثر دو رقم اعشار وارد کنید.',
       });
-    if (kind !== 'PERCENT' && kind !== 'FREE_SHIPPING' && (!value || value > campaignIntMax))
+    if (
+      kind !== 'PERCENT' &&
+      kind !== 'FREE_SHIPPING' &&
+      kind !== 'FIXED_PRICE' &&
+      (!value || value > campaignIntMax)
+    )
       return invalid({
         field: 'amount',
         message: 'مبلغ تخفیف را به تومان و به‌صورت عدد صحیح مثبت وارد کنید.',
@@ -162,7 +198,7 @@ export function CampaignPromotionEditor({
       return invalid({ field: 'priority', message: 'اولویت باید عدد صحیح بین ۰ تا ۱۰۰ باشد.' });
     if (couponCode && !/^[A-Z0-9][A-Z0-9-]{1,31}$/.test(couponCode))
       return invalid(promotionServerFields['Enter a valid coupon code.']);
-    if (couponCode && maxUses === null)
+    if (!allowFixedPrice && couponCode && maxUses === null)
       return invalid(promotionServerFields['A coupon needs a redemption limit.']);
     if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 1_000_000))
       return invalid({
@@ -182,6 +218,19 @@ export function CampaignPromotionEditor({
       maxUses,
       bundleProductSlugs: kind === 'BUNDLE' ? bundle : [],
       expectedVersion: rule?.expectedVersion ?? 0,
+      ...(allowFixedPrice && scopeMode
+        ? {
+            v2Policy: {
+              scopeMode,
+              limitBudget,
+              limitOrderAmount,
+              limitOrderPercent,
+              maxUsesPerCustomer,
+              refreshFixedScope: scopeMode === 'FIXED' && fields.has('refreshFixedScope'),
+              specialPrices: kind === 'FIXED_PRICE' ? specialPrices : [],
+            },
+          }
+        : {}),
     };
     if (kind === 'BUNDLE' && bundle.length < 2) {
       setError('حداقل دو محصول متمایز برای بسته انتخاب کنید.');
@@ -217,7 +266,7 @@ export function CampaignPromotionEditor({
               <dt>نوع قانون</dt>
               <dd>{labels[rule.kind]}</dd>
             </div>
-            {rule.kind !== 'FREE_SHIPPING' && (
+            {rule.kind !== 'FREE_SHIPPING' && rule.kind !== 'FIXED_PRICE' && (
               <div>
                 <dt>
                   {allowPercentageOverrides && rule.kind === 'PERCENT' ? 'درصد پیش‌فرض' : 'مقدار'}
@@ -321,16 +370,11 @@ export function CampaignPromotionEditor({
               )}
             </FormField>
           ) : (
-            kind !== 'FREE_SHIPPING' && (
+            kind !== 'FREE_SHIPPING' &&
+            kind !== 'FIXED_PRICE' && (
               <FormField
                 id="promotion-amount"
-                label={
-                  kind === 'FIXED_PRICE'
-                    ? 'قیمت نهایی هر واحد (تومان)'
-                    : kind === 'BUNDLE'
-                      ? 'تخفیف هر بسته (تومان)'
-                      : 'مبلغ تخفیف (تومان)'
-                }
+                label={kind === 'BUNDLE' ? 'تخفیف هر بسته (تومان)' : 'مبلغ تخفیف (تومان)'}
                 hint="مبلغ باید بیشتر از صفر باشد."
                 error={errorFor('amount')}
                 required
@@ -420,7 +464,11 @@ export function CampaignPromotionEditor({
           <FormField
             id="promotion-uses"
             label="سقف تعداد استفاده"
-            hint="از ۱ تا ۱٬۰۰۰٬۰۰۰. خالی یعنی بدون سقف تعداد و فقط برای قانون بدون کوپن مجاز است."
+            hint={
+              allowFixedPrice
+                ? 'خالی یعنی بدون سقف تعداد.'
+                : 'از ۱ تا ۱٬۰۰۰٬۰۰۰. خالی یعنی بدون سقف تعداد و فقط برای قانون بدون کوپن مجاز است.'
+            }
             error={errorFor('uses')}
           >
             {(control) => (
@@ -432,6 +480,68 @@ export function CampaignPromotionEditor({
               />
             )}
           </FormField>
+          {allowFixedPrice && (
+            <div className="space-y-3 sm:col-span-2">
+              <FormField
+                id="promotion-scopeMode"
+                label="دامنهٔ محصولات"
+                error={errorFor('scopeMode')}
+                required
+              >
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={scopeMode}
+                    disabled={busy}
+                    onValueChange={(value) => {
+                      if (value === 'FIXED' || value === 'DYNAMIC') setScopeMode(value);
+                    }}
+                    placeholder="نوع دامنه را انتخاب کنید"
+                    options={[
+                      { value: 'FIXED', label: 'ثابت بر اساس محصولات فعلی' },
+                      { value: 'DYNAMIC', label: 'پویا بر اساس محدودهٔ کمپین' },
+                    ]}
+                  />
+                )}
+              </FormField>
+              {scopeMode === 'FIXED' && rule?.v2Policy?.scopeMode === 'FIXED' && (
+                <Checkbox
+                  name="refreshFixedScope"
+                  label="بازسازی فهرست ثابت از محدودهٔ فعلی کمپین"
+                />
+              )}
+              <Checkbox
+                name="limitBudget"
+                defaultChecked={rule?.v2Policy?.limitBudget ?? true}
+                label="اعمال سقف بودجهٔ کمپین"
+              />
+              <Checkbox
+                name="limitOrderAmount"
+                defaultChecked={rule?.v2Policy?.limitOrderAmount ?? true}
+                label="اعمال سقف مبلغ هر سفارش"
+              />
+              <Checkbox
+                name="limitOrderPercent"
+                defaultChecked={rule?.v2Policy?.limitOrderPercent ?? true}
+                label="اعمال سقف درصد انتخابی"
+                description="سقف ایمنی ۵۰٪ همیشه اعمال می‌شود."
+              />
+              <FormField
+                id="promotion-maxUsesPerCustomer"
+                label="سقف استفادهٔ هر مشتری"
+                error={errorFor('maxUsesPerCustomer')}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    name="maxUsesPerCustomer"
+                    inputMode="numeric"
+                    defaultValue={rule?.v2Policy?.maxUsesPerCustomer ?? ''}
+                  />
+                )}
+              </FormField>
+            </div>
+          )}
           <details className="space-y-3 rounded-lg border border-[var(--admin-color-border)] p-3 sm:col-span-2">
             <summary className="cursor-pointer text-sm font-semibold">تنظیمات پیشرفته</summary>
             <FormField
@@ -456,6 +566,15 @@ export function CampaignPromotionEditor({
               taxonomy={taxonomy.data}
               rates={rates}
               onChange={setRates}
+              disabled={busy}
+            />
+          )}
+          {allowFixedPrice && kind === 'FIXED_PRICE' && (
+            <CampaignSpecialPrices
+              campaignId={id}
+              taxonomy={taxonomy.data}
+              prices={specialPrices}
+              onChange={setSpecialPrices}
               disabled={busy}
             />
           )}

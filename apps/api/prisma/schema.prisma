@@ -2160,6 +2160,7 @@ model CampaignPromotion {
   bundleProductIds     String[]      @default([]) @db.Uuid
   couponCode           String?       @unique @db.VarChar(32)
   maxUses              Int?
+  v2PricingPolicy      Json?
   version              Int           @default(1)
   actorUserId          String        @db.Uuid
   updatedAt            DateTime      @updatedAt @db.Timestamptz(3)

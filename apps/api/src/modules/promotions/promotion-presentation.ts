@@ -3,6 +3,11 @@ import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma
 import type { CatalogCampaignOfferDto, CampaignCondition } from './dto/promotion.dto';
 import { calculatePromotion, isPromotionTarget, type PromotionLine } from './promotion-engine';
 import { calculateV2Promotion } from './promotion-engine-v2';
+import {
+  isV2PromotionTarget,
+  resolveV2SpecialPrice,
+  type V2PricingPolicy,
+} from './promotion-v2-policy';
 
 type ProductTarget = Pick<PromotionLine, 'productId' | 'categoryIds' | 'variantId'>;
 
@@ -30,7 +35,11 @@ export function selectCatalogPromotion(
   target: ProductTarget,
   regularToman: number | null,
   blockedCampaignId?: string,
-  previewV2?: { campaignBasePriceToman: number | null },
+  previewV2?: {
+    campaignBasePriceToman: number | null;
+    activeVariantCount: number;
+    policy: V2PricingPolicy;
+  },
 ): CatalogCampaignOfferDto | null {
   if (regularToman === null || regularToman === 0 || !isNonNegativeTomanInt(regularToman))
     return null;
@@ -41,14 +50,29 @@ export function selectCatalogPromotion(
     if (
       rule.campaignId === blockedCampaignId ||
       rule.remainingToman <= 0 ||
-      !isPromotionTarget(rule.campaign, target) ||
+      !(previewV2
+        ? isV2PromotionTarget(rule.campaign, previewV2.policy, target)
+        : isPromotionTarget(rule.campaign, target)) ||
       (rule.kind === 'BUNDLE' && !rule.bundleProductIds.includes(target.productId))
+    )
+      continue;
+
+    if (
+      previewV2 &&
+      rule.kind === 'FIXED_PRICE' &&
+      resolveV2SpecialPrice(previewV2.policy, {
+        ...line,
+        campaignBasePriceToman: previewV2.campaignBasePriceToman,
+        activeVariantCount: previewV2.activeVariantCount,
+      }).status !== 'VALID'
     )
       continue;
 
     const conditions: CampaignCondition[] = [];
     if (rule.couponCode) conditions.push('COUPON');
-    if (rule.campaign.audience !== 'ALL_CUSTOMERS') conditions.push('CUSTOMER');
+    const customerCondition =
+      rule.campaign.audience !== 'ALL_CUSTOMERS' || previewV2?.policy.maxUsesPerCustomer != null;
+    if (customerCondition) conditions.push('CUSTOMER');
     if (rule.minSubtotalToman > 0) conditions.push('MINIMUM');
     if (rule.kind === 'FIXED' || rule.kind === 'THRESHOLD') conditions.push('ORDER_AMOUNT');
     if (rule.kind === 'BUNDLE') conditions.push('BUNDLE');
@@ -62,11 +86,23 @@ export function selectCatalogPromotion(
       minimumToman: rule.minSubtotalToman || null,
       price: null,
     };
-    const automatic = !rule.couponCode && rule.campaign.audience === 'ALL_CUSTOMERS';
+    const automatic = !rule.couponCode && !customerCondition;
     const amounts = !automatic
       ? null
       : previewV2
-        ? calculateV2Promotion(rule, [{ ...line, ...previewV2 }], 0, rule.remainingToman)
+        ? calculateV2Promotion(
+            rule,
+            [
+              {
+                ...line,
+                campaignBasePriceToman: previewV2.campaignBasePriceToman,
+                activeVariantCount: previewV2.activeVariantCount,
+              },
+            ],
+            0,
+            rule.remainingToman,
+            previewV2.policy,
+          )
         : calculatePromotion(rule, [line], 0, rule.remainingToman);
     if (conditions.length) {
       conditional ??= offer;

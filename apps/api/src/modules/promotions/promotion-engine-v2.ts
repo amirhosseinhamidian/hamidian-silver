@@ -5,8 +5,16 @@ import {
   matchesPromotionAudience,
   type PromotionLine,
 } from './promotion-engine';
+import {
+  isV2PromotionTarget,
+  resolveV2SpecialPrice,
+  type V2PricingPolicy,
+} from './promotion-v2-policy';
 
-export type V2PromotionLine = PromotionLine & { campaignBasePriceToman: number | null };
+export type V2PromotionLine = PromotionLine & {
+  campaignBasePriceToman: number | null;
+  activeVariantCount?: number;
+};
 
 type Rule = Pick<
   CampaignPromotion,
@@ -17,6 +25,7 @@ export type V2PromotionCandidate = Rule &
   Pick<CampaignPromotion, 'campaignId' | 'couponCode' | 'priority'> & {
     campaign: Pick<Campaign, 'allProducts' | 'productIds' | 'categoryIds' | 'audience'>;
     remainingToman: number;
+    policy?: V2PricingPolicy;
   };
 
 type BasedLine = V2PromotionLine & { campaignBasePriceToman: number };
@@ -89,14 +98,19 @@ export function calculateV2Promotion(
   eligible: readonly V2PromotionLine[],
   shippingToman: number,
   remainingToman: number,
+  policy?: V2PricingPolicy,
 ) {
   const subtotal = ordinarySubtotal(eligible);
   if (!eligible.length || subtotal < rule.minSubtotalToman) return null;
   const capFor = (ordinary: number) =>
     Math.min(
-      rule.maxDiscountToman,
+      policy?.limitOrderAmount === false ? Number.MAX_SAFE_INTEGER : rule.maxDiscountToman,
       remainingToman,
-      Math.floor((ordinary * Math.min(rule.maxDiscountBps, 5_000)) / 10_000),
+      Math.floor(
+        (ordinary *
+          (policy?.limitOrderPercent === false ? 5_000 : Math.min(rule.maxDiscountBps, 5_000))) /
+          10_000,
+      ),
     );
   if (rule.kind === 'FREE_SHIPPING') {
     return shippingToman > 0 && shippingToman <= capFor(subtotal)
@@ -111,13 +125,18 @@ export function calculateV2Promotion(
   let benefit: number;
   let affectedSubtotal = subtotal;
   if (rule.kind === 'FIXED_PRICE') {
-    if (rule.value < 1) return null;
-    benefit = eligible.reduce(
-      (sum, { unitSalePriceToman, quantity }) =>
-        sum + Math.max(0, unitSalePriceToman - rule.value) * quantity,
+    if (!policy) return null;
+    const priced = eligible.flatMap((line) => {
+      const { status, priceToman } = resolveV2SpecialPrice(policy, line);
+      return status === 'VALID' && priceToman !== null ? [{ line, priceToman }] : [];
+    });
+    affectedSubtotal = ordinarySubtotal(priced.map(({ line }) => line));
+    if (affectedSubtotal < rule.minSubtotalToman) return null;
+    benefit = priced.reduce(
+      (sum, { line, priceToman }) => sum + (line.unitSalePriceToman - priceToman) * line.quantity,
       0,
     );
-    if (benefit > capFor(subtotal)) return null;
+    if (benefit > capFor(affectedSubtotal)) return null;
   } else {
     const based = eligible.filter((line): line is BasedLine =>
       hasValidCampaignBase(line.unitSalePriceToman, line.campaignBasePriceToman),
@@ -158,9 +177,14 @@ export function chooseV2Promotion(
     if (!matchesPromotionAudience(rule.campaign.audience, context.hasPaidOrder)) return [];
     const amounts = calculateV2Promotion(
       rule,
-      lines.filter((line) => isPromotionTarget(rule.campaign, line)),
+      lines.filter((line) =>
+        rule.policy
+          ? isV2PromotionTarget(rule.campaign, rule.policy, line)
+          : isPromotionTarget(rule.campaign, line),
+      ),
       context.shippingToman,
       rule.remainingToman,
+      rule.policy,
     );
     return amounts ? [{ ...amounts, campaignId: rule.campaignId, priority: rule.priority }] : [];
   });

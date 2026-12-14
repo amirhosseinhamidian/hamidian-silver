@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Header,
   HttpCode,
@@ -188,7 +189,10 @@ export class CampaignsController {
   simulate(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() input: CampaignSimulationInputDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
   ): Promise<CampaignSimulationDto> {
+    if (input.customerId && !actor.permissionCodes.includes(PERMISSION_CODES.ORDERS_READ))
+      throw new ForbiddenException('Reading orders is required to simulate a specific customer.');
     return this.campaigns.simulate(id, input);
   }
 

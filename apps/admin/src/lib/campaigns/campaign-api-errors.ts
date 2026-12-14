@@ -37,6 +37,19 @@ const messages: Record<string, string> = {
   'A festival needs a landing before publication.': 'پیش از انتشار، لندینگ جشنواره را ذخیره کنید.',
   'Configure a promotion for this sales offer.':
     'پیش از تأیید، قانون تخفیف پیشنهاد فروش را ذخیره کنید.',
+  'Choose a fixed or dynamic product scope.': 'دامنهٔ ثابت یا پویا را برای محصولات انتخاب کنید.',
+  'Configure an explicit scope for the version 2 sales offer.':
+    'پیش از تأیید، دامنهٔ محصولات پیشنهاد فروش را ذخیره کنید.',
+  'Choose a smaller fixed scope or a dynamic product scope.':
+    'دامنهٔ ثابت کوچک‌تری بسازید یا دامنهٔ پویا را انتخاب کنید.',
+  'Choose a price target in the product scope. Use the product entry for a single variant.':
+    'قیمت ویژه را برای محصول یا واریانت مشمول ثبت کنید. برای محصول تک‌واریانتی ردیف محصول را به‌کار ببرید.',
+  'The special price cannot exceed the current ordinary sale price.':
+    'قیمت ویژه باید عدد صحیح مثبت و حداکثر برابر قیمت عادیِ فعلی باشد.',
+  'Set a valid special price or explicitly exclude every affected price target.':
+    'برای تمام محصولات و واریانت‌های مشمول قیمت ویژه تعیین کنید یا آن‌ها را صریحاً از تخفیف خارج کنید.',
+  'Confirm a valid campaign base price for every affected price target.':
+    'قیمت پایهٔ معتبر تمام محصولات و واریانت‌های مشمول را بررسی و ثبت کنید.',
   'Sales offers do not have a landing.': 'پیشنهاد فروش صفحهٔ اختصاصی ندارد.',
   'Sales offers do not use campaign banners or channel settings.':
     'برای پیشنهاد فروش، تنظیمات بنر و کانال را وارد نکنید.',
