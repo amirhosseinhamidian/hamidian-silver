@@ -53,9 +53,9 @@ sudo /usr/local/libexec/hamidian-silver/check-production-media.sh
 غیرمجاز باشند؛ اگر قبلاً کانتینر production، volume یا داده وجود دارد،
 **bootstrap اولیه را تکرار نکنید**؛ سناریوی ارتقا و بکاپ را بررسی کنید.
 PostgreSQL/Redis نباید host port داشته باشند، سه پورت 3100–3102 فقط
-`127.0.0.1` باشند. روی دیسک ۵۰ GB بعد از توقف staging و قبل از build حداقل
-۱۴ GiB فضای خالی، و پیش/پس از migration حداقل ۱۰ GiB باقی بماند. اگر جا
-نیست، توقف؛ media، volume، بکاپ یا image لازمهٔ rollback را پاک نکنید.
+`127.0.0.1` باشند. روی دیسک ۵۰ GB بعد از توقف staging، برای آمادگی build
+حداقل ۱۴ GiB فضای خالی در نظر بگیرید. حد کنترل خودکار انتشار ۸ GiB است.
+در کمبود فضا، media، volume، بکاپ و image لازم برای rollback را حفظ کنید.
 
 با دیدن محتوای واقعی secrets یا خطاهای مالی در خروجی، آن را اینجا/در Git
 منتشر نکنید. `production.env` باید طبق VPS-005 معتبر و root:root 0600
