@@ -484,6 +484,16 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         permissions: ['settings.read'],
       },
       {
+        id: 'campaign-links',
+        label: 'لینک‌های ردیابی',
+        shortLabel: 'لینک‌های ردیابی',
+        href: '/campaigns/links',
+        icon: 'content',
+        description: 'ساخت لینک ردیابی برای کانال‌های بازاریابی',
+        roadmapStage: 32,
+        permissions: ['settings.read', 'settings.write'],
+      },
+      {
         id: 'growth',
         label: 'گزارش‌های بازاریابی و رشد',
         shortLabel: 'رشد',

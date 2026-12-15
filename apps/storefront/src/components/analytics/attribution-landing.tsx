@@ -37,13 +37,13 @@ export function AttributionLanding() {
     const current = `${pathname}?${search}`;
     initialUrl.current ??= current;
     if (initialUrl.current !== current) leftInitialUrl.current = true;
-    if (consent === null) return;
+    if (consent === null || leftInitialUrl.current) return;
     const { reason } = resolveStorefrontSeoRoutePolicy(pathname);
     if (pathname !== giftFinderPath && reason !== 'public-page' && reason !== 'catalog-page')
       return;
     rememberAttributionVisit(
       new URLSearchParams(search),
-      leftInitialUrl.current ? '' : document.referrer,
+      document.referrer,
       window.location.hostname,
     );
   }, [pathname, search, consent]);

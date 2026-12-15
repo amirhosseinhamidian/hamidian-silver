@@ -140,7 +140,9 @@ test('keeps public festival URLs crawlable without indexing and serves the ended
       `${baseURL}/campaigns/festival-nowruz${canonical}`,
     );
   }
-  const ended = await page.goto('/campaigns/festival-ended');
+  const ended = await page.goto(
+    '/campaigns/festival-ended?utm_source=newsletter&utm_medium=email&utm_campaign=festival&utm_id=fest-1',
+  );
   expect(ended?.status()).toBe(200);
   await expect(page.getByText('این نوبت جشنواره به پایان رسیده است.')).toBeVisible();
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(

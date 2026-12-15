@@ -13,7 +13,7 @@ const adminUser = {
   id: '80000000-0000-4000-8000-000000000002',
   phone: '09120000001',
   roles: ['ADMIN'],
-  permissions: ['inventory.read'],
+  permissions: ['inventory.read', 'settings.read', 'settings.write'],
 };
 const ORDER_ID = '30000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '40000000-0000-4000-8000-000000000001';
@@ -672,6 +672,26 @@ function gateway(response, attemptId) {
 
 async function handler(request, response) {
   const url = new URL(request.url ?? '/', MOCK_API_ORIGIN);
+
+  if (
+    ADMIN_SMOKE &&
+    request.method === 'POST' &&
+    url.pathname === '/api/v1/growth-attribution/campaign-links' &&
+    request.headers.authorization === `Bearer ${ADMIN_TOKEN}`
+  ) {
+    const { destination, campaignId, campaign, source, medium, content } = await body(request);
+    if (destination !== '/products' || !campaignId || !campaign || !source || !medium)
+      return json(response, 400, { message: 'Unexpected link fixture.' });
+    const link = new URL(destination, STOREFRONT_ORIGIN);
+    link.search = new URLSearchParams({
+      utm_source: source,
+      utm_medium: medium,
+      utm_campaign: campaign,
+      utm_id: campaignId,
+      ...(content ? { utm_content: content } : {}),
+    });
+    return json(response, 201, { url: link.href, campaignId, campaign });
+  }
 
   if (
     ADMIN_SMOKE &&

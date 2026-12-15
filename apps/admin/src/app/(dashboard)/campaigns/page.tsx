@@ -396,7 +396,9 @@ export default async function CampaignsPage({ searchParams }: Props) {
           step={
             edit === '1' && campaign.status === 'DRAFT'
               ? 'basics'
-              : (festivalStep(step) ?? 'review')
+              : step === 'links' && canWrite
+                ? 'links'
+                : (festivalStep(step) ?? 'review')
           }
           canWrite={canWrite}
           canReadOperations={canReadOperations}
@@ -406,16 +408,18 @@ export default async function CampaignsPage({ searchParams }: Props) {
     } else if (campaign) {
       const isSalesOffer = campaign.managementPurpose === 'SALES';
       const canConfigureLanding = !isSalesOffer && campaign.kind !== 'MARKETING';
-      const canBuildLinks = canWrite && !isSalesOffer && campaign.kind !== 'FESTIVAL';
+      const canBuildLinks = canWrite && campaign.kind !== 'FESTIVAL';
       const [promotion, landing, festival] =
         step !== 'operations' && !(edit === '1' && canWrite && campaign.status === 'DRAFT')
           ? await Promise.all([
-              client
-                .GET('/api/v1/promotions/{campaignId}', {
-                  params: { path: { campaignId: campaign.id } },
-                  cache: 'no-store',
-                })
-                .catch(() => null),
+              step !== 'links' || !canBuildLinks
+                ? client
+                    .GET('/api/v1/promotions/{campaignId}', {
+                      params: { path: { campaignId: campaign.id } },
+                      cache: 'no-store',
+                    })
+                    .catch(() => null)
+                : null,
               canConfigureLanding
                 ? client
                     .GET('/api/v1/campaigns/{id}/landing', {
@@ -531,7 +535,7 @@ export default async function CampaignsPage({ searchParams }: Props) {
                 : (campaign.ctaPath ?? '/products'),
               campaignId: campaign.trackingId,
               campaign: campaign.trackingLabel,
-              medium: campaign.channel,
+              medium: isSalesOffer ? '' : campaign.channel,
             }}
           />
         );
@@ -558,7 +562,7 @@ export default async function CampaignsPage({ searchParams }: Props) {
         ...(canConfigureLanding ? [{ id: 'landing', title: 'صفحه و مجموعه' }] : []),
         { id: 'promotion', title: isSalesOffer ? 'تخفیف، سهمیه و پیش‌نمایش' : 'قانون و کوپن' },
         { id: 'review', title: isSalesOffer ? 'تأیید و زمان‌بندی' : 'پیش‌نمایش و انتشار' },
-        ...(canBuildLinks ? [{ id: 'links', title: 'ساخت لینک' }] : []),
+        ...(canBuildLinks ? [{ id: 'links', title: 'لینک ردیابی' }] : []),
       ];
       content = (
         <>
@@ -804,7 +808,7 @@ export default async function CampaignsPage({ searchParams }: Props) {
             </ButtonLink>
           ))}
           {canWrite && (
-            <ButtonLink href="/settings#campaign-links" variant="outline">
+            <ButtonLink href="/campaigns/links" variant="outline">
               لینک‌های ردیابی
             </ButtonLink>
           )}

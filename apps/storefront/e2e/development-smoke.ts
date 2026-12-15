@@ -77,9 +77,9 @@ test('storefront smoke renders the mock product on a responsive page', async ({
   await recordView(page, testInfo, errors);
 });
 
-test('admin smoke signs in and filters the mock inventory', async ({ page }, testInfo) => {
-  const errors = await observePage(page);
-  await page.goto(`${adminOrigin}/inventory`);
+async function signInAdmin(page: Page, path: string) {
+  const destination = `${adminOrigin}${path}`;
+  await page.goto(destination);
   await waitForClientHydration(page);
   await page.getByLabel(/شماره تلفن همراه/).fill('09120000001');
   await Promise.all([
@@ -96,7 +96,12 @@ test('admin smoke signs in and filters the mock inventory', async ({ page }, tes
   await expect(otp).toHaveCount(5);
   for (const [index, digit] of Array.from('12345').entries()) await otp.nth(index).fill(digit);
 
-  await expect(page).toHaveURL(`${adminOrigin}/inventory`);
+  await expect(page).toHaveURL(destination);
+}
+
+test('admin smoke signs in and filters the mock inventory', async ({ page }, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/inventory');
   await expect(page.getByRole('heading', { name: 'مدیریت انبار و موجودی' })).toBeVisible();
   const low = page.getByText(/RING-۵۲/).filter({ visible: true });
   const healthy = page.getByText(/RING-۵۴/).filter({ visible: true });
@@ -108,5 +113,41 @@ test('admin smoke signs in and filters the mock inventory', async ({ page }, tes
   await expect(low.first()).toBeVisible();
   await expect(healthy).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});
+
+test('admin smoke creates and copies a standalone tracking link', async ({ page }, testInfo) => {
+  const errors = await observePage(page);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: adminOrigin,
+  });
+  await signInAdmin(page, '/campaigns/links');
+  await expect(page.getByRole('heading', { name: 'لینک‌های ردیابی' })).toBeVisible();
+  await waitForClientHydration(page);
+
+  await page.getByRole('combobox', { name: 'مقصد لینک' }).click();
+  await page.getByRole('option', { name: 'فهرست محصولات' }).click();
+  await page.getByLabel('شناسهٔ ثابت کمپین').fill('winter-1');
+  await page.getByLabel('نام کمپین در UTM').fill('winter-sale');
+  await page.getByLabel('منبع').fill('newsletter');
+  await page.getByLabel('کانال').fill('email');
+  await page.getByText('تنظیمات پیشرفته', { exact: true }).click();
+  await page.getByLabel('محتوا (اختیاری)').fill('hero');
+  await page.getByRole('button', { name: 'ساخت لینک' }).click();
+
+  const preview = page.getByLabel('پیش‌نمایش لینک کمپین');
+  await expect(preview).toHaveValue(
+    /\/products\?utm_source=newsletter.*utm_id=winter-1.*utm_content=hero/,
+  );
+  await page.getByRole('button', { name: 'کپی لینک' }).click();
+  await expect(page.getByText('لینک کپی شد.')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(await preview.inputValue());
+  await expectNoHorizontalOverflow(page);
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await expectNoHorizontalOverflow(page);
+  }
   await recordView(page, testInfo, errors);
 });

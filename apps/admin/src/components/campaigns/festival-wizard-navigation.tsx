@@ -61,12 +61,12 @@ export function FestivalWizardNavigation({
   id?: string;
   accountId: string;
   name: string;
-  step: FestivalStep;
+  step?: FestivalStep;
   remember?: boolean;
 }) {
   const index = festivalSteps.findIndex(({ id: key }) => key === step);
   useEffect(() => {
-    if (!id || !remember) return;
+    if (!id || !remember || !step) return;
     try {
       window.localStorage.setItem(resumeKey(accountId, id), step);
     } catch {

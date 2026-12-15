@@ -16,12 +16,14 @@ afterEach(() => {
 it('uses the bound identity, shows the resulting tags and links to their finance report', async () => {
   const url =
     'https://hamidian.shop/products?utm_source=instagram&utm_medium=instagram&utm_campaign=winter&utm_id=winter-1';
-  const save = vi.fn(async (_path: string, _request: RequestInit) =>
-    Response.json(
+  const save = vi.fn(async (path: string, request: RequestInit) => {
+    expect(path).toBe('/api/site-settings/campaign-links');
+    expect(request.method).toBe('POST');
+    return Response.json(
       { url, campaign: campaign.campaign, campaignId: campaign.campaignId },
       { status: 201 },
-    ),
-  );
+    );
+  });
   vi.stubGlobal('fetch', save);
   render(
     <CampaignLinkBuilder
@@ -34,7 +36,7 @@ it('uses the bound identity, shows the resulting tags and links to their finance
   );
   expect(screen.getByText('وضعیت کمپین پیش‌نویس')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'ساخت لینک' }));
-  await waitFor(() => expect(screen.getByLabelText('لینک کمپین')).toHaveValue(url));
+  await waitFor(() => expect(screen.getByLabelText('پیش‌نمایش لینک کمپین')).toHaveValue(url));
   expect(JSON.parse(String(save.mock.calls[0][1].body))).toMatchObject({
     ...campaign,
     source: 'instagram',

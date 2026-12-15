@@ -105,6 +105,9 @@ describe('admin navigation', () => {
 
   it('keeps the marketing workspace and growth reporting independently permissioned', () => {
     const settingsNavigation = getAdminNavigation(user({ permissions: ['settings.read'] }));
+    const writerNavigation = getAdminNavigation(
+      user({ permissions: ['settings.read', 'settings.write'] }),
+    );
     const financeNavigation = getAdminNavigation(user({ permissions: ['finance.read'] }));
 
     expect(
@@ -113,6 +116,12 @@ describe('admin navigation', () => {
     expect(
       financeNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
     ).toEqual(['/growth']);
+    expect(
+      writerNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
+    ).toEqual(['/campaigns', '/campaigns/links']);
+    expect(findAdminNavigationItem('/campaigns/links', writerNavigation)?.id).toBe(
+      'campaign-links',
+    );
     expect(findAdminNavigationItem('/campaigns/themes', settingsNavigation)?.id).toBe('campaigns');
     expect(findAdminNavigationItem('/growth/festivals/123', financeNavigation)?.id).toBe('growth');
   });

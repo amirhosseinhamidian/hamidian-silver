@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import type { createAdminApiClient } from '@/lib/auth/server-api';
 import type { CampaignDetail } from '@/lib/campaigns/campaign-model';
 import { festivalStepHref, suggestedFestivalSlug } from '@/lib/campaigns/festival-wizard';
 import { CampaignEditor } from './campaign-editor';
 import { CampaignLandingEditor } from './campaign-landing-editor';
 import { CampaignPromotionEditor } from './campaign-promotion-editor';
+import { FestivalWizard } from './festival-wizard';
 import { FestivalDraftLink, FestivalWizardNavigation } from './festival-wizard-navigation';
 import { MarketingCampaignEditor } from './marketing-campaign-editor';
 
@@ -91,6 +93,39 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
+
+it.each([
+  ['ACTIVE', 'RECURRING', '/campaigns/black-friday'],
+  ['ACTIVE', 'TEMPORARY', '/products'],
+  ['ENDED', 'RECURRING', '/products'],
+] as const)(
+  'opens tracking from a %s %s festival with a public destination',
+  async (status, seoMode, path) => {
+    const GET = vi.fn(async () => ({ data: { landing: { slug: campaign.slug, seoMode } } }));
+    const client = { GET } as unknown as ReturnType<typeof createAdminApiClient>;
+    render(
+      await FestivalWizard({
+        campaign: { ...campaign, status },
+        client,
+        accountId: 'account',
+        step: 'links',
+        canWrite: true,
+        canReadOperations: false,
+        canReadFinance: false,
+      }),
+    );
+    expect(screen.getByRole('link', { name: 'لینک ردیابی' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByText(path)).toBeInTheDocument();
+    expect(screen.getByLabelText('کانال', { exact: false })).toHaveValue('');
+    expect(GET).toHaveBeenCalledExactlyOnceWith(
+      '/api/v1/campaigns/{id}/landing',
+      expect.objectContaining({ params: { path: { id } } }),
+    );
+  },
+);
 
 it('starts with the basic fields and opens product selection after an automatically named draft is saved', async () => {
   const save = vi.fn(async (_path: string, _request: RequestInit) => Response.json({ id }));

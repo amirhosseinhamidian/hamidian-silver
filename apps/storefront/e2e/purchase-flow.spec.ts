@@ -24,7 +24,9 @@ test('OTP → product → cart → checkout → card-to-card receipt', async ({ 
     const consent = page.getByRole('checkbox', { name: 'اجازهٔ ثبت آمار بازدید و خرید' });
     await expect(consent).not.toBeChecked();
     await consent.check();
-    await page.goto('/products?utm_source=newsletter&utm_medium=email&utm_campaign=winter-sale');
+    await page.goto(
+      '/products?utm_source=newsletter&utm_medium=email&utm_campaign=winter-sale&utm_id=winter-1&utm_content=hero',
+    );
     await waitForClientHydration(page);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/products$/);
     await expect
@@ -47,6 +49,35 @@ test('OTP → product → cart → checkout → card-to-card receipt', async ({ 
         return response.json();
       })
       .toContain('view_item');
+  });
+
+  await test.step('keep the entry attribution across tagged internal navigation', async () => {
+    const internal =
+      '/products/silver-ring?utm_source=store-banner&utm_medium=referral&utm_campaign=internal';
+    await page.evaluate((href) => history.pushState(null, '', href), internal);
+    await expect(page).toHaveURL(/utm_source=store-banner/);
+
+    await page.evaluate(
+      (href) => {
+        const link = document.createElement('a');
+        link.href = href;
+        document.body.append(link);
+        link.click();
+      },
+      internal.replace('store-banner', 'store-footer'),
+    );
+    await expect(page).toHaveURL(/utm_source=store-footer/);
+    await waitForClientHydration(page);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      /\/products\/silver-ring$/,
+    );
+    const touches = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('hamidian-attribution-v1') ?? '[]'),
+    );
+    expect(touches).toEqual([
+      expect.objectContaining({ source: 'newsletter', campaignId: 'winter-1', content: 'hero' }),
+    ]);
   });
 
   await test.step('follow a gift recommendation in the same visit', async () => {
@@ -112,7 +143,15 @@ test('OTP → product → cart → checkout → card-to-card receipt', async ({ 
       attribution: {
         version: 1,
         giftFinderVisitId,
-        touches: [{ source: 'newsletter', medium: 'email', campaign: 'winter-sale' }],
+        touches: [
+          {
+            source: 'newsletter',
+            medium: 'email',
+            campaign: 'winter-sale',
+            campaignId: 'winter-1',
+            content: 'hero',
+          },
+        ],
       },
     });
     const cardDialog = page.getByRole('dialog', { name: 'اطلاعات کارت مقصد' });

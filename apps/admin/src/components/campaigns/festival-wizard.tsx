@@ -1,8 +1,9 @@
+import { CampaignLinkBuilder } from '@/components/site-settings/campaign-link-builder';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
 import { RetryButton } from '@/components/ui/retry-button';
 import type { createAdminApiClient } from '@/lib/auth/server-api';
-import type { CampaignDetail } from '@/lib/campaigns/campaign-model';
+import { campaignStatusLabels, type CampaignDetail } from '@/lib/campaigns/campaign-model';
 import { festivalStepHref, type FestivalStep } from '@/lib/campaigns/festival-wizard';
 import { CampaignBudgetReview } from './campaign-budget-review';
 import { CampaignDetailView } from './campaign-detail-view';
@@ -25,7 +26,7 @@ export async function FestivalWizard({
   campaign: CampaignDetail;
   client: ReturnType<typeof createAdminApiClient>;
   accountId: string;
-  step: FestivalStep;
+  step: FestivalStep | 'links';
   canWrite: boolean;
   canReadOperations: boolean;
   canReadFinance: boolean;
@@ -44,7 +45,7 @@ export async function FestivalWizard({
           })
           .catch(() => null)
       : null,
-    designStep || step === 'products' || step === 'review'
+    designStep || step === 'products' || step === 'review' || step === 'links'
       ? client
           .GET('/api/v1/campaigns/{id}/landing', { params, cache: 'no-store' })
           .catch(() => null)
@@ -127,6 +128,27 @@ export async function FestivalWizard({
         </>
       );
       break;
+    case 'links': {
+      const savedLanding = landingEditor?.landing;
+      const live = campaign.status === 'ACTIVE' && !campaign.archivedAt;
+      panel = (
+        <CampaignLinkBuilder
+          campaignName={name}
+          campaignStatus={campaignStatusLabels[campaign.status]}
+          canReadReports={canReadFinance}
+          campaign={{
+            destination:
+              live && savedLanding?.seoMode === 'RECURRING'
+                ? `/campaigns/${savedLanding.slug}`
+                : '/products',
+            campaignId: campaign.trackingId,
+            campaign: campaign.trackingLabel,
+            medium: '',
+          }}
+        />
+      );
+      break;
+    }
     case 'review':
       panel = (
         <>
@@ -212,11 +234,21 @@ export async function FestivalWizard({
         id={id}
         accountId={accountId}
         name={name}
-        step={step}
+        step={step === 'links' ? undefined : step}
         remember={canEdit}
       />
-      {(canReadOperations || canReadFinance) && (
+      {(canReadOperations || canReadFinance || canWrite) && (
         <div className="flex flex-wrap gap-2">
+          {canWrite && (
+            <ButtonLink
+              href={`/campaigns?id=${id}&step=links`}
+              variant={step === 'links' ? 'secondary' : 'outline'}
+              aria-current={step === 'links' ? 'page' : undefined}
+              size="sm"
+            >
+              لینک ردیابی
+            </ButtonLink>
+          )}
           {canReadOperations && (
             <ButtonLink href={`/campaigns?id=${id}&step=operations`} variant="outline" size="sm">
               مرکز عملیات
