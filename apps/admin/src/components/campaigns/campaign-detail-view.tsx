@@ -45,6 +45,7 @@ const historyLabels: Record<string, string> = {
   LANDING_EDIT: 'ویرایش صفحه و مجموعه',
   PUBLICATION_RESTORE: 'بازگردانی نسخهٔ منتشرشده در پیش‌نویس',
   PROMOTION_EDIT: 'ویرایش قانون تخفیف',
+  DISCARD_DRAFT: 'کنارگذاری پیش‌نویس',
 };
 
 export function CampaignDetailView({
@@ -67,14 +68,24 @@ export function CampaignDetailView({
   if (isFestival && (campaign.status === 'APPROVED' || campaign.status === 'SCHEDULED')) {
     actions.unshift('PUBLISH_NOW');
   }
-  if (isFestival && campaign.status === 'ENDED' && !campaign.archivedAt) actions.push('ARCHIVE');
+  if (
+    (isFestival || isMarketing) &&
+    campaign.status === 'ENDED' &&
+    !campaign.archivedAt &&
+    !campaign.history.some(({ action }) => action === 'DISCARD_DRAFT')
+  )
+    actions.push('ARCHIVE');
 
   async function transition(action: CampaignAction) {
     if (pending) return;
     if (action === 'END' && !window.confirm('پایان کمپین قطعی است. کمپین پایان یابد؟')) return;
     if (
       action === 'ARCHIVE' &&
-      !window.confirm('با بایگانی، لندینگ این دوره از فروشگاه خارج می‌شود. جشنواره بایگانی شود؟')
+      !window.confirm(
+        isMarketing
+          ? 'کمپین بازاریابی پایان‌یافته بایگانی شود؟'
+          : 'با بایگانی، لندینگ این دوره از فروشگاه خارج می‌شود. جشنواره بایگانی شود؟',
+      )
     )
       return;
     const requestId = requests.current.get(action) ?? crypto.randomUUID();
@@ -101,7 +112,7 @@ export function CampaignDetailView({
 
   const details = [
     ['نوع', isSalesOffer ? 'پیشنهاد فروش' : campaignKindLabels[campaign.kind]],
-    ['هدف', campaign.goal],
+    ...(campaign.goal ? [['هدف', campaign.goal] as const] : []),
     [
       'مالک',
       <span key="owner" className="break-all font-mono" dir="ltr">
@@ -115,7 +126,7 @@ export function CampaignDetailView({
             marketingChannels.find(({ value }) => value === campaign.channel)?.label ??
               campaign.channel,
           ],
-          ['توضیحات', campaign.message],
+          ...(campaign.message ? [['توضیحات', campaign.message] as const] : []),
         ] as const)
       : !isFestival && !isSalesOffer
         ? ([
@@ -185,7 +196,7 @@ export function CampaignDetailView({
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              {campaign.status === 'DRAFT' && (
+              {campaign.status === 'DRAFT' && !isMarketing && (
                 <ButtonLink href={`${detailPath}&edit=1`} variant="outline">
                   ویرایش
                 </ButtonLink>
@@ -205,7 +216,9 @@ export function CampaignDetailView({
                   }
                   onClick={() => void transition(action)}
                 >
-                  {campaignActionLabels[action]}
+                  {action === 'ARCHIVE' && isMarketing
+                    ? 'بایگانی کمپین بازاریابی'
+                    : campaignActionLabels[action]}
                 </Button>
               ))}
             </div>

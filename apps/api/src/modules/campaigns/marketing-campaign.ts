@@ -6,6 +6,21 @@ import { campaignDraftDiscardAction } from './campaign-activity-relations';
 import type { CampaignMarketingSettingsDto } from './dto/campaign.dto';
 
 const origin = 'https://campaign.invalid';
+const marketingChannels = new Set([
+  'instagram',
+  'cpc',
+  'organic',
+  'influencer',
+  'referral',
+  'affiliate',
+  'direct',
+  'email',
+  'other',
+]);
+
+export function validMarketingChannel(channel: string, previous?: string) {
+  return marketingChannels.has(channel) || channel === previous;
+}
 
 export const salesCampaignFilter: Prisma.CampaignWhereInput = {
   kind: { not: 'FESTIVAL' },

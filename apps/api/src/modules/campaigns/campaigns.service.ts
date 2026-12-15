@@ -45,6 +45,7 @@ import {
   prepareMarketingSettings,
   salesCampaignFilter,
   validateMarketingDestination,
+  validMarketingChannel,
 } from './marketing-campaign';
 import type {
   CampaignProductQueryDto,
@@ -616,8 +617,14 @@ export class CampaignsService {
       )
         return summarize(current);
       this.assertRevision(current, input.expectedRevision);
-      if (current.status !== 'DRAFT' || current.archivedAt || current.activityVersion !== 2)
-        throw new ConflictException('Only version 2 drafts can be discarded.');
+      if (
+        current.status !== 'DRAFT' ||
+        current.archivedAt ||
+        (current.activityVersion !== 2 && !current.marketingDestinationPath)
+      )
+        throw new ConflictException(
+          'Only dedicated marketing or version 2 drafts can be discarded.',
+        );
       const pristineDraft = await tx.campaign.findFirst({
         where: {
           id,
@@ -719,13 +726,17 @@ export class CampaignsService {
       }
       this.assertRevision(current, input.expectedRevision);
       const { action, requestId } = input;
-      if ((action === 'PUBLISH_NOW' || action === 'ARCHIVE') && current.kind !== 'FESTIVAL') {
+      if (action === 'PUBLISH_NOW' && current.kind !== 'FESTIVAL') {
         throw new ConflictException('This action is only available for sales festivals.');
       }
       const now = new Date();
       if (action === 'ARCHIVE') {
+        if (current.kind !== 'FESTIVAL' && !current.marketingDestinationPath)
+          throw new ConflictException(
+            'Only festivals and dedicated marketing campaigns can be archived.',
+          );
         if (current.status !== 'ENDED') {
-          throw new ConflictException('Archiving is unavailable until the festival ends.');
+          throw new ConflictException('Archiving is unavailable until the activity ends.');
         }
         if (current.archivedAt) return summarize(current);
         const discarded = await tx.campaignRevision.findFirst({
@@ -739,7 +750,7 @@ export class CampaignsService {
         });
         await this.recordRevision(tx, archived, action, actorUserId, { requestId });
         return attachHumanAuditEvent(summarize(archived), {
-          title: `جشنوارهٔ «${current.name}» بایگانی شد.`,
+          title: `«${current.name}» بایگانی شد.`,
           entityName: current.name,
           operationType: 'STATUS_CHANGE',
           changes: [
@@ -946,6 +957,10 @@ export class CampaignsService {
       throw new BadRequestException('Marketing settings require a dedicated marketing campaign.');
     if (!marketing && current?.marketingDestinationPath)
       throw new BadRequestException('Provide the campaign destination and marketing settings.');
+    const goal = input.goal?.trim() ?? '';
+    const message = input.message?.trim() ?? '';
+    if (!marketing && (!goal || !message))
+      throw new BadRequestException('Enter the campaign goal and message.');
     if (
       marketing &&
       (!input.allProducts ||
@@ -982,6 +997,8 @@ export class CampaignsService {
         ? (current?.channel ?? 'festival')
         : normalizeAttributionToken(input.channel);
     if (!channel) throw new BadRequestException('Enter a valid campaign channel.');
+    if (marketing && activityVersion === 2 && !validMarketingChannel(channel, current?.channel))
+      throw new BadRequestException('Choose an existing marketing channel.');
     const plannedChannelCostToman = marketing
       ? input.budgetToman
       : input.plannedChannelCostToman === undefined || (current && current.kind !== kind)
@@ -1027,7 +1044,7 @@ export class CampaignsService {
 
     return {
       name: input.name,
-      goal: input.goal,
+      goal,
       channel,
       allProducts: input.allProducts,
       productIds: products.map(({ id }) => id),
@@ -1041,7 +1058,7 @@ export class CampaignsService {
         : {}),
       ...(marketing ? await prepareMarketingSettings(tx, marketing, activityVersion, current) : {}),
       audience: input.audience ?? current?.audience ?? 'ALL_CUSTOMERS',
-      message: input.message,
+      message,
       bannerEnabled: input.bannerEnabled,
       bannerPriority: input.bannerPriority,
       mediaId: input.mediaId ?? null,

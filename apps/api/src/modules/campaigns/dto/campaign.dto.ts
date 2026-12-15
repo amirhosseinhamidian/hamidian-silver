@@ -16,6 +16,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -75,11 +76,17 @@ export class CampaignDraftDto {
   @Length(1, 150)
   name!: string;
 
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: 500,
+    description: 'Optional for a dedicated marketing campaign.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @Trimmed()
   @Type(() => Object)
   @IsString()
-  @Length(1, 500)
-  goal!: string;
+  @MaxLength(500)
+  goal?: string;
 
   @ApiPropertyOptional({ type: String })
   @IsOptional()
@@ -136,11 +143,17 @@ export class CampaignDraftDto {
   @IsEnum(CampaignAudience)
   audience?: CampaignAudience;
 
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: 500,
+    description: 'Optional for a dedicated marketing campaign.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @Trimmed()
   @Type(() => Object)
   @IsString()
-  @Length(1, 500)
-  message!: string;
+  @MaxLength(500)
+  message?: string;
 
   @Type(() => Object)
   @IsBoolean()

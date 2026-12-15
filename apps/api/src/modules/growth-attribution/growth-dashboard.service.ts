@@ -8,6 +8,7 @@ import {
 import type { GrowthCampaignCost, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { campaignDraftDiscardAction } from '../campaigns/campaign-activity-relations';
 import { campaignQuotaTotals } from '../campaigns/campaign-quota';
 import {
   committedCampaignIncentives,
@@ -445,6 +446,24 @@ export class GrowthDashboardService {
     return this.prisma.$transaction(async (db) => {
       const campaign = await db.campaignLinkIdentity.findUnique({ where: { id: campaignId } });
       if (!campaign) throw new BadRequestException('Use an existing campaign link identity.');
+      const [managed] = await db.$queryRaw<
+        { id: string; marketingDestinationPath: string | null }[]
+      >`
+        SELECT id, "marketingDestinationPath" FROM campaigns
+        WHERE "trackingId" = ${campaignId} FOR NO KEY UPDATE
+      `;
+      if (amountToman === 0 && !managed?.marketingDestinationPath)
+        throw new BadRequestException(
+          'Zero cost is only available for dedicated marketing campaigns.',
+        );
+      if (
+        managed &&
+        (await db.campaignRevision.findFirst({
+          where: { campaignId: managed.id, action: campaignDraftDiscardAction },
+          select: { version: true },
+        }))
+      )
+        throw new ConflictException('This draft was already discarded.');
       const inserted = await db.growthCampaignCost.createMany({
         data: { id, campaignId, source, medium, amountToman, day, note },
         skipDuplicates: true,

@@ -33,6 +33,11 @@ const messages: Record<string, string> = {
     'تاریخ و ساعت شمسی را با الگوی فرم وارد کنید.',
   'The end time must follow the start time.': 'زمان پایان باید بعد از زمان آغاز باشد.',
   'The campaign end time has passed.': 'زمان پایان کمپین گذشته است.',
+  'Drafts with relationships, usage, or prior operations cannot be discarded.':
+    'این پیش‌نویس ارتباط، هزینه، استفاده یا سابقهٔ عملیاتی دارد و کنارگذاری آن ممکن نیست.',
+  'Only dedicated marketing or version 2 drafts can be discarded.':
+    'کنارگذاری فقط برای پیش‌نویس بازاریابی اختصاصی یا پیش‌نویس نسخهٔ ۲ ممکن است.',
+  'Archiving is unavailable until the activity ends.': 'بایگانی پس از پایان فعالیت در دسترس است.',
   'The festival start time has not arrived.': 'زمان آغاز جشنواره هنوز نرسیده است.',
   'A festival needs a landing before publication.': 'پیش از انتشار، لندینگ جشنواره را ذخیره کنید.',
   'Configure a promotion for this sales offer.':

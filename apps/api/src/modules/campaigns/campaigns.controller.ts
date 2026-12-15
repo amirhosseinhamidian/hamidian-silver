@@ -168,7 +168,7 @@ export class CampaignsController {
   @Delete(':id')
   @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
   @ApiOperation({
-    summary: 'Discard an unused version 2 draft while preserving its audit history.',
+    summary: 'Discard an unused marketing or version 2 draft while preserving its audit history.',
   })
   @ApiOkResponse({ type: CampaignSummaryDto })
   @ApiConflictResponse({

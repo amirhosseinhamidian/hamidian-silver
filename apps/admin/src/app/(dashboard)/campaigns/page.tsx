@@ -9,6 +9,7 @@ import { FestivalWorkspace } from '@/components/campaigns/festival-workspace';
 import { CampaignLandingEditor } from '@/components/campaigns/campaign-landing-editor';
 import { CampaignEditor } from '@/components/campaigns/campaign-editor';
 import { MarketingCampaignEditor } from '@/components/campaigns/marketing-campaign-editor';
+import { MarketingDraftDiscard } from '@/components/campaigns/marketing-draft-discard';
 import { CampaignSalesPanel } from '@/components/campaigns/campaign-sales-panel';
 import { SalesCampaignFilters } from '@/components/campaigns/sales-campaign-filters';
 import { FestivalWizard } from '@/components/campaigns/festival-wizard';
@@ -54,6 +55,7 @@ type Props = {
     history?: string;
     create?: string;
     edit?: string;
+    copy?: string;
     step?: string;
     orderPage?: string;
     quotaPage?: string;
@@ -141,6 +143,7 @@ export default async function CampaignsPage({ searchParams }: Props) {
     view,
     history,
     edit,
+    copy,
     step,
     orderPage,
     quotaPage,
@@ -164,6 +167,7 @@ export default async function CampaignsPage({ searchParams }: Props) {
   const sort = orderSort === 'oldest' ? 'oldest' : 'newest';
   const canWrite = user.permissions.includes('settings.write');
   const canReadFinance = user.permissions.includes('finance.read');
+  const canWriteCosts = canReadFinance && user.permissions.includes('finance.write');
   const client = createAdminApiClient(token);
   const createKinds = { '1': 'FESTIVAL', marketing: 'MARKETING', sales: 'SALES' } as const;
   const createKind =
@@ -208,9 +212,15 @@ export default async function CampaignsPage({ searchParams }: Props) {
       const reportPath = `/growth/campaigns/${encodeURIComponent(campaign.trackingId)}`;
       const canEdit = canWrite && campaign.status === 'DRAFT';
       const editing = edit === '1' && canEdit;
-      const tracking = step === 'links' && canWrite;
+      const copying = copy === '1' && canWrite && !editing;
+      const tracking = step === 'links' && canWrite && !editing && !copying;
+      const canDiscard =
+        canEdit &&
+        !campaign.marketing.relatedFestivalId &&
+        !campaign.marketing.relatedSalesCampaignId &&
+        !campaign.history.some(({ action }) => action !== 'CREATE' && action !== 'EDIT');
       const performance =
-        canReadFinance && !editing && !tracking
+        canReadFinance && !editing && !tracking && !copying
           ? await loadCampaignPerformance(campaign.trackingId, parseGrowthFilters({}))
           : null;
       const mediaCost = performance?.report?.budget?.lifetimeMediaSpendToman;
@@ -220,8 +230,8 @@ export default async function CampaignsPage({ searchParams }: Props) {
           <nav className="flex flex-wrap gap-2" aria-label="مدیریت کمپین بازاریابی">
             <ButtonLink
               href={detailPath}
-              variant={!editing && !tracking ? 'secondary' : 'outline'}
-              aria-current={!editing && !tracking ? 'page' : undefined}
+              variant={!editing && !tracking && !copying ? 'secondary' : 'outline'}
+              aria-current={!editing && !tracking && !copying ? 'page' : undefined}
             >
               جزئیات و وضعیت
             </ButtonLink>
@@ -232,6 +242,15 @@ export default async function CampaignsPage({ searchParams }: Props) {
                 aria-current={editing ? 'page' : undefined}
               >
                 ویرایش پیش‌نویس
+              </ButtonLink>
+            )}
+            {canWrite && (
+              <ButtonLink
+                href={`${detailPath}&copy=1`}
+                variant={copying ? 'secondary' : 'outline'}
+                aria-current={copying ? 'page' : undefined}
+              >
+                تکثیر کمپین
               </ButtonLink>
             )}
             {canWrite && (
@@ -248,6 +267,13 @@ export default async function CampaignsPage({ searchParams }: Props) {
                 گزارش عملکرد و هزینه‌ها
               </ButtonLink>
             )}
+            {canDiscard && !editing && !tracking && !copying && (
+              <MarketingDraftDiscard
+                id={campaign.id}
+                revision={campaign.revision}
+                listPath={listPath}
+              />
+            )}
           </nav>
           {editing ? (
             <MarketingCampaignEditor
@@ -255,6 +281,8 @@ export default async function CampaignsPage({ searchParams }: Props) {
               campaign={campaign}
               listPath={listPath}
             />
+          ) : copying ? (
+            <MarketingCampaignEditor copyFrom={campaign} listPath={listPath} />
           ) : tracking ? (
             campaign.channel === 'direct' || campaign.channel === 'none' ? (
               <Alert tone="info">
@@ -277,7 +305,20 @@ export default async function CampaignsPage({ searchParams }: Props) {
             )
           ) : (
             <>
-              <Card title="مقصد و هزینهٔ کمپین">
+              <Card
+                title="مقصد و هزینهٔ کمپین"
+                action={
+                  canWriteCosts ? (
+                    <ButtonLink
+                      variant="outline"
+                      size="sm"
+                      href={`/growth?${new URLSearchParams({ campaignId: campaign.trackingId, medium: campaign.channel })}#cost-history`}
+                    >
+                      ثبت هزینه یا اصلاحیه
+                    </ButtonLink>
+                  ) : undefined
+                }
+              >
                 <dl className="grid gap-3 text-sm sm:grid-cols-3">
                   <div className="min-w-0 [overflow-wrap:anywhere]">
                     <dt>مسیر مقصد</dt>
@@ -293,12 +334,23 @@ export default async function CampaignsPage({ searchParams }: Props) {
                     <div>
                       <dt>هزینهٔ تبلیغات ثبت‌شده</dt>
                       <dd>
-                        {performance?.report
-                          ? mediaCost == null
-                            ? 'ثبت نشده'
-                            : formatAdminToman(mediaCost)
-                          : 'دریافت هزینه ممکن نشد'}
+                        {performance?.report ? (
+                          mediaCost == null ? (
+                            'ثبت نشده'
+                          ) : (
+                            formatAdminToman(mediaCost)
+                          )
+                        ) : (
+                          <span className="text-[var(--admin-color-danger)]">
+                            دریافت هزینه ممکن نشد
+                          </span>
+                        )}
                       </dd>
+                      {!performance?.report && (
+                        <a className="mt-1 inline-block text-xs underline" href={detailPath}>
+                          تلاش برای دریافت دوباره
+                        </a>
+                      )}
                     </div>
                   )}
                 </dl>
@@ -603,6 +655,32 @@ export default async function CampaignsPage({ searchParams }: Props) {
                           : 'کمپین فروش'
                         : campaignKindLabels[campaign.kind]}
                   </p>
+                  {listView === 'marketing' &&
+                    campaign.activityRole === 'MARKETING' &&
+                    canWrite && (
+                      <div className="flex flex-wrap gap-3 text-xs">
+                        {campaign.status === 'DRAFT' && (
+                          <Link
+                            className="underline"
+                            href={campaignsHref('marketing', list.page, {
+                              id: campaign.id,
+                              edit: '1',
+                            })}
+                          >
+                            ویرایش پیش‌نویس
+                          </Link>
+                        )}
+                        <Link
+                          className="underline"
+                          href={campaignsHref('marketing', list.page, {
+                            id: campaign.id,
+                            copy: '1',
+                          })}
+                        >
+                          تکثیر کمپین
+                        </Link>
+                      </div>
+                    )}
                 </div>
                 <Badge tone={campaign.status === 'ACTIVE' ? 'success' : 'neutral'}>
                   {campaign.archivedAt ? 'بایگانی‌شده' : campaignStatusLabels[campaign.status]}

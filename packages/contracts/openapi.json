@@ -775,7 +775,7 @@
             "description": "Stale revision, reused request ID, or a draft with dependencies."
           }
         },
-        "summary": "Discard an unused version 2 draft while preserving its audit history.",
+        "summary": "Discard an unused marketing or version 2 draft while preserving its audit history.",
         "tags": [
           "Campaigns"
         ]
@@ -18245,6 +18245,11 @@
           "marketing": {
             "$ref": "#/components/schemas/CampaignMarketingSettingsDto"
           },
+          "goal": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional for a dedicated marketing campaign."
+          },
           "channel": {
             "type": "string",
             "minLength": 1,
@@ -18281,6 +18286,11 @@
               "RETURNING"
             ],
             "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional for a dedicated marketing campaign."
           },
           "mediaId": {
             "type": "string",
@@ -18339,11 +18349,6 @@
             "minLength": 1,
             "maxLength": 150
           },
-          "goal": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
           "allProducts": {
             "type": "boolean"
           },
@@ -18362,11 +18367,6 @@
             "minimum": 0,
             "maximum": 2147483647
           },
-          "message": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
           "bannerEnabled": {
             "type": "boolean"
           },
@@ -18381,12 +18381,10 @@
           "categorySlugs",
           "slug",
           "name",
-          "goal",
           "allProducts",
           "startsTehran",
           "endsTehran",
           "budgetToman",
-          "message",
           "bannerEnabled",
           "bannerPriority"
         ]
@@ -18401,6 +18399,11 @@
           },
           "marketing": {
             "$ref": "#/components/schemas/CampaignMarketingSettingsDto"
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional for a dedicated marketing campaign."
           },
           "channel": {
             "type": "string",
@@ -18439,6 +18442,11 @@
             ],
             "type": "string"
           },
+          "message": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional for a dedicated marketing campaign."
+          },
           "mediaId": {
             "type": "string",
             "nullable": true,
@@ -18471,11 +18479,6 @@
             "minLength": 1,
             "maxLength": 150
           },
-          "goal": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
           "allProducts": {
             "type": "boolean"
           },
@@ -18494,11 +18497,6 @@
             "minimum": 0,
             "maximum": 2147483647
           },
-          "message": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
           "bannerEnabled": {
             "type": "boolean"
           },
@@ -18513,12 +18511,10 @@
           "categorySlugs",
           "expectedRevision",
           "name",
-          "goal",
           "allProducts",
           "startsTehran",
           "endsTehran",
           "budgetToman",
-          "message",
           "bannerEnabled",
           "bannerPriority"
         ]
@@ -32218,7 +32214,8 @@
           "amountToman": {
             "type": "number",
             "minimum": -2147483647,
-            "maximum": 2147483647
+            "maximum": 2147483647,
+            "description": "Zero records an explicit no-cost entry for a dedicated marketing campaign."
           },
           "note": {
             "type": "string",

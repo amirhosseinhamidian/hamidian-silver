@@ -56,13 +56,18 @@ export async function loadGrowthDashboard(filters: GrowthFilters) {
 
 export async function loadCampaignPerformance(
   campaignId: string,
-  query: Pick<GrowthFilters, 'from' | 'to' | 'page'> & { contentPage?: number },
+  {
+    from,
+    to,
+    page,
+    contentPage,
+  }: Pick<GrowthFilters, 'from' | 'to' | 'page'> & { contentPage?: number },
 ) {
   try {
     const client = await apiClient();
     if (!client) return { report: null, status: 401 };
     const result = await client.GET('/api/v1/growth-attribution/dashboard/campaigns/{campaignId}', {
-      params: { path: { campaignId }, query },
+      params: { path: { campaignId }, query: { from, to, page, contentPage } },
       cache: 'no-store',
     });
     return { report: result.data ?? null, status: result.response.status };

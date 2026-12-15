@@ -206,7 +206,7 @@ export interface paths {
         get: operations["CampaignsController_detail_v1"];
         put?: never;
         post?: never;
-        /** Discard an unused version 2 draft while preserving its audit history. */
+        /** Discard an unused marketing or version 2 draft while preserving its audit history. */
         delete: operations["CampaignsController_discardDraft_v1"];
         options?: never;
         head?: never;
@@ -6415,12 +6415,16 @@ export interface components {
             /** Format: uuid */
             salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
+            /** @description Optional for a dedicated marketing campaign. */
+            goal?: string;
             channel?: string;
             productSlugs: string[];
             categorySlugs: string[];
             plannedChannelCostToman?: number | null;
             /** @enum {string} */
             audience?: "ALL_CUSTOMERS" | "FIRST_PURCHASE" | "RETURNING";
+            /** @description Optional for a dedicated marketing campaign. */
+            message?: string;
             /** Format: uuid */
             mediaId?: string | null;
             ctaPath?: string | null;
@@ -6435,12 +6439,10 @@ export interface components {
             trackingLabel?: string;
             slug: string;
             name: string;
-            goal: string;
             allProducts: boolean;
             startsTehran: string;
             endsTehran: string;
             budgetToman: number;
-            message: string;
             bannerEnabled: boolean;
             bannerPriority: number;
         };
@@ -6448,12 +6450,16 @@ export interface components {
             /** Format: uuid */
             salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
+            /** @description Optional for a dedicated marketing campaign. */
+            goal?: string;
             channel?: string;
             productSlugs: string[];
             categorySlugs: string[];
             plannedChannelCostToman?: number | null;
             /** @enum {string} */
             audience?: "ALL_CUSTOMERS" | "FIRST_PURCHASE" | "RETURNING";
+            /** @description Optional for a dedicated marketing campaign. */
+            message?: string;
             /** Format: uuid */
             mediaId?: string | null;
             ctaPath?: string | null;
@@ -6462,12 +6468,10 @@ export interface components {
             kind?: "FESTIVAL";
             expectedRevision: number;
             name: string;
-            goal: string;
             allProducts: boolean;
             startsTehran: string;
             endsTehran: string;
             budgetToman: number;
-            message: string;
             bannerEnabled: boolean;
             bannerPriority: number;
         };
@@ -9683,6 +9687,7 @@ export interface components {
             id: string;
             /** Format: date */
             day: string;
+            /** @description Zero records an explicit no-cost entry for a dedicated marketing campaign. */
             amountToman: number;
             note?: string;
             campaignId: string;

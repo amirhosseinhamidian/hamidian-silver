@@ -302,13 +302,12 @@ it('creates a marketing draft with a destination and a separate advertising budg
   );
   fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }));
 
-  await waitFor(() =>
-    expect(router.replace).toHaveBeenCalledWith(`${listPath}&id=${id}&step=review`),
-  );
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`${listPath}&id=${id}`));
   const [path, request] = save.mock.calls[0];
   expect(path).toBe('/api/campaigns');
   expect(JSON.parse(String(request.body))).toMatchObject({
     kind: 'MARKETING',
+    activityVersion: 2,
     channel: 'instagram',
     budgetToman: 20_000,
     bannerEnabled: false,
@@ -318,6 +317,50 @@ it('creates a marketing draft with a destination and a separate advertising budg
       relatedSalesCampaignId: null,
     },
   });
+});
+
+it('copies marketing settings into a new zero-budget draft with optional text and fresh dates', async () => {
+  const save = vi.fn(async (_path: string, _request: RequestInit) => Response.json({ id }));
+  vi.stubGlobal('fetch', save);
+  render(
+    <MarketingCampaignEditor
+      listPath="/campaigns?view=marketing"
+      copyFrom={{
+        ...campaign,
+        kind: 'MARKETING',
+        name: 'موج قبلی',
+        channel: 'organic',
+        budgetToman: 0,
+        goal: '',
+        message: '',
+        marketing: {
+          destinationPath: '/guide',
+          relatedFestivalId: id,
+          relatedSalesCampaignId: null,
+        },
+      }}
+    />,
+  );
+  expect(screen.getByLabelText('نام کمپین', { exact: false })).toHaveValue('نسخهٔ جدید موج قبلی');
+  expect(screen.getByLabelText('زمان آغاز')).toHaveValue('');
+  fireEvent.change(screen.getByLabelText('زمان آغاز'), {
+    target: { value: campaign.startsTehran },
+  });
+  fireEvent.change(screen.getByLabelText('زمان پایان'), { target: { value: campaign.endsTehran } });
+  fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const [path, request] = save.mock.calls[0];
+  expect(path).toBe('/api/campaigns');
+  expect(request.method).toBe('POST');
+  const body = JSON.parse(String(request.body));
+  expect(body).toMatchObject({
+    activityVersion: 2,
+    budgetToman: 0,
+    channel: 'organic',
+    marketing: { destinationPath: '/guide', relatedFestivalId: null, relatedSalesCampaignId: null },
+  });
+  expect(body).not.toHaveProperty('goal');
+  expect(body).not.toHaveProperty('message');
 });
 
 it('keeps the saved collection and announcement when editing only landing details', async () => {
