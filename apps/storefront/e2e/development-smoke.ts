@@ -151,3 +151,25 @@ test('admin smoke creates and copies a standalone tracking link', async ({ page 
   }
   await recordView(page, testInfo, errors);
 });
+
+test('admin smoke shows immediate publication and a localized scheduling conflict', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/campaigns?view=marketing&id=70000000-0000-4000-8000-000000000016');
+  await expect(page.getByRole('button', { name: 'انتشار فوری' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'زمان‌بندی انتشار' })).toBeVisible();
+
+  await page.goto(
+    `${adminOrigin}/campaigns?view=festivals&id=70000000-0000-4000-8000-000000000017&step=review`,
+  );
+  await expect(page.getByText('انتشار زمان‌بندی‌شده متوقف شد', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('این بازه با جشنوارهٔ دیگری هم‌پوشانی دارد.', { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'بازگشت به پیش‌نویس' })).toBeVisible();
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});

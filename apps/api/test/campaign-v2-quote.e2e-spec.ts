@@ -152,11 +152,16 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       );
       await campaigns.transition(
         offer.id,
-        { action: 'SCHEDULE', expectedRevision: approved.revision, requestId: randomUUID() },
+        {
+          action: offer.id === first.id ? 'PUBLISH_NOW' : 'SCHEDULE',
+          expectedRevision: approved.revision,
+          requestId: randomUUID(),
+        },
         buyer.id,
       );
     }
-    expect(await campaigns.advance()).toBe(3);
+    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'ACTIVE' });
+    expect(await campaigns.advance()).toBe(2);
     expect(await promotions.publicPromotions()).toMatchObject({ available: true, items: [] });
     const basket = {
       couponCode: 'QUOTE10',

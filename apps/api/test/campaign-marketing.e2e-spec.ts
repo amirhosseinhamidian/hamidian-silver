@@ -248,8 +248,10 @@ it('manages a dedicated marketing draft and distinguishes absent, zero and recor
         .send({ action, expectedRevision, requestId: randomUUID() });
     await transition('ARCHIVE', 1).expect(409);
     await transition('APPROVE', 1).expect(200);
-    await transition('END', 2).expect(200);
-    const archived = await transition('ARCHIVE', 3).expect(200);
+    const published = await transition('PUBLISH_NOW', 2).expect(200);
+    expect(published.body).toMatchObject({ status: 'ACTIVE', revision: 3 });
+    await transition('END', 3).expect(200);
+    const archived = await transition('ARCHIVE', 4).expect(200);
     expect(archived.body).toMatchObject({ status: 'ENDED', archivedAt: expect.any(String) });
     const rows = await http.get(root).query({ view: 'marketing' }).expect(200);
     expect(rows.body.items.map(({ id }: { id: string }) => id).sort()).toEqual(

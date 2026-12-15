@@ -7,7 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { campaignError } from '@/lib/campaigns/campaign-api-errors';
+import { campaignError, campaignMessage } from '@/lib/campaigns/campaign-api-errors';
 import {
   campaignActionLabels,
   campaignKindLabels,
@@ -64,8 +64,19 @@ export function CampaignDetailView({
   const isFestival = campaign.kind === 'FESTIVAL';
   const isSalesOffer = campaign.managementPurpose === 'SALES';
   const isMarketing = Boolean(campaign.marketing);
+  const latest = campaign.historyPage === 1 ? campaign.history[0] : undefined;
+  const publicationError =
+    campaign.status === 'PAUSED' && latest?.action === 'PUBLICATION_BLOCKED'
+      ? campaignMessage(
+          String(latest.snapshot.publicationError ?? ''),
+          'شرایط انتشار را بررسی و فعالیت را دوباره زمان‌بندی کنید.',
+        )
+      : null;
   const actions = [...statusActions[campaign.status]];
-  if (isFestival && (campaign.status === 'APPROVED' || campaign.status === 'SCHEDULED')) {
+  if (
+    (isFestival || isSalesOffer || isMarketing) &&
+    (campaign.status === 'APPROVED' || campaign.status === 'SCHEDULED')
+  ) {
     actions.unshift('PUBLISH_NOW');
   }
   if (
@@ -187,6 +198,13 @@ export function CampaignDetailView({
             </div>
           ))}
         </dl>
+        {publicationError && (
+          <div className="mt-4">
+            <Alert tone="warning" title="انتشار زمان‌بندی‌شده متوقف شد">
+              {publicationError}
+            </Alert>
+          </div>
+        )}
         {canWrite && actions.length > 0 && (
           <div className="mt-5 space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}

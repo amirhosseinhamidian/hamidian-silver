@@ -213,7 +213,7 @@
 | `MCR-T13` | هماهنگی کیف پول و پاداش              | `MCR-P10` | `MCR-T12`                                  | `DONE`        | [گزارش](reports/MCR-T13.md) |
 | `MCR-T14` | مدیریت ساده بازاریابی                | `MCR-P10` | `MCR-T06`، `MCR-T13`                       | `DONE`        | [گزارش MCR-T14](reports/MCR-T14.md) |
 | `MCR-T15` | لینک‌های ردیابی و انتساب             | `MCR-P10` | `MCR-T14`                                  | `DONE`        | [گزارش MCR-T15](reports/MCR-T15.md) |
-| `MCR-T16` | چرخه عمر مشترک و زمان                | `MCR-P09` | `MCR-T12`، `MCR-T15`                       | `NOT_STARTED` | `reports/MCR-T16.md`        |
+| `MCR-T16` | چرخه عمر مشترک و زمان                | `MCR-P09` | `MCR-T12`، `MCR-T15`                       | `IN_REVIEW`   | [گزارش MCR-T16](reports/MCR-T16.md) |
 | `MCR-T17` | توقف، پایان و ازسرگیری هماهنگ        | `MCR-P09` | `MCR-T16`                                  | `NOT_STARTED` | `reports/MCR-T17.md`        |
 | `MCR-T18` | نسخه، ویرایش فعال و عملیات امن       | `MCR-P09` | `MCR-T17`                                  | `NOT_STARTED` | `reports/MCR-T18.md`        |
 | `MCR-T19` | سایدبار و مسیرهای مستقل              | `MCR-P02` | `MCR-T18`                                  | `NOT_STARTED` | `reports/MCR-T19.md`        |

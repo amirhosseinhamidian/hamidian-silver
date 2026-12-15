@@ -33,6 +33,7 @@ import {
   publicationPlacements,
   readFestivalPublication,
 } from './festival-publication';
+import { excludeOtherFestivals, visibleFestivalId } from './festival-window';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import {
   readCampaignPlacementDisplay,
@@ -70,6 +71,7 @@ const activeWindow = (now: Date) =>
   ({
     status: 'ACTIVE',
     managementPurpose: null,
+    archivedAt: null,
     startsAt: { lte: now },
     endsAt: { gt: now },
   }) satisfies Prisma.CampaignWhereInput;
@@ -474,7 +476,7 @@ export class CampaignLandingsService {
     return this.editor(campaignId);
   }
 
-  async validateForPublication(tx: Prisma.TransactionClient, campaign: Campaign) {
+  async validateForPublication(tx: Prisma.TransactionClient, campaign: Campaign, now: Date) {
     if (campaign.managementPurpose === 'SALES') return;
     const landing = await tx.campaignLanding.findUnique({
       where: { campaignId: campaign.id },
@@ -498,7 +500,7 @@ export class CampaignLandingsService {
             : {}),
           status: { in: ['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'] },
           startsAt: { lt: campaign.endsAt },
-          endsAt: { gt: campaign.startsAt },
+          endsAt: { gt: campaign.startsAt > now ? campaign.startsAt : now },
         },
       },
       select: { campaignId: true },
@@ -548,7 +550,13 @@ export class CampaignLandingsService {
     return this.db.$transaction(
       async (tx) => {
         const live = await tx.campaignLanding.findFirst({
-          where: { slug, campaign: activeWindow(now) },
+          where: {
+            slug,
+            campaign: {
+              ...activeWindow(now),
+              ...excludeOtherFestivals(await visibleFestivalId(tx, now)),
+            },
+          },
           include: { campaign: { include: { media: true } } },
           orderBy: publicOrder,
         });
@@ -730,7 +738,13 @@ export class CampaignLandingsService {
         placements: { where: matching, include: placementMedia },
       },
     });
+    const festivalId = landings.some(({ campaign }) => campaign.kind === 'FESTIVAL')
+      ? await visibleFestivalId(tx, now)
+      : undefined;
     const choices = landings
+      .filter(
+        ({ campaign, campaignId }) => campaign.kind !== 'FESTIVAL' || campaignId === festivalId,
+      )
       .flatMap((landing) => {
         const published = activeFestivalPublication(landing.publication, landing.campaign.revision);
         if (!(published?.presentation.bannerEnabled ?? landing.campaign.bannerEnabled)) return [];
@@ -767,7 +781,13 @@ export class CampaignLandingsService {
     now: Date,
   ) {
     const active = await tx.campaignLanding.findFirst({
-      where: { slug: stored.slug, campaign: activeWindow(now) },
+      where: {
+        slug: stored.slug,
+        campaign: {
+          ...activeWindow(now),
+          ...excludeOtherFestivals(await visibleFestivalId(tx, now)),
+        },
+      },
       orderBy: publicOrder,
       select: { campaignId: true },
     });

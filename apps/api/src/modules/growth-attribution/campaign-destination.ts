@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
+import { excludeOtherFestivals, visibleFestivalId } from '../campaigns/festival-window';
 
 export async function assertAvailableCampaignDestination(
   tx: Prisma.TransactionClient,
@@ -47,6 +48,7 @@ export async function assertAvailableCampaignDestination(
             archivedAt: null,
             startsAt: { lte: now },
             endsAt: { gt: now },
+            ...excludeOtherFestivals(await visibleFestivalId(tx, now)),
           },
         },
         select: { campaignId: true },

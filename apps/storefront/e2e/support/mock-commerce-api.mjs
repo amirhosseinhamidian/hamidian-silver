@@ -9,6 +9,8 @@ const OTP_CODE = '12345';
 const PHONE = '09123456789';
 const ADMIN_SMOKE = process.env.PLAYWRIGHT_UI_SMOKE === '1';
 const ADMIN_TOKEN = 'e2e-admin-token';
+const ADMIN_MARKETING_ID = '70000000-0000-4000-8000-000000000016';
+const ADMIN_FESTIVAL_ID = '70000000-0000-4000-8000-000000000017';
 const adminUser = {
   id: '80000000-0000-4000-8000-000000000002',
   phone: '09120000001',
@@ -701,6 +703,57 @@ async function handler(request, response) {
     if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminUser);
     if (url.pathname === '/api/v1/profile') {
       return json(response, 200, { firstName: 'مدیر', lastName: 'آزمایشی' });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/landing`) {
+      return json(response, 200, { revision: 3, landing: { slug: 'fixture-festival' } });
+    }
+    if (url.pathname === `/api/v1/promotions/${ADMIN_FESTIVAL_ID}`) {
+      return json(response, 200, { rule: null });
+    }
+    if (
+      [ADMIN_MARKETING_ID, ADMIN_FESTIVAL_ID].some(
+        (id) => url.pathname === `/api/v1/campaigns/${id}`,
+      )
+    ) {
+      const festival = url.pathname.endsWith(ADMIN_FESTIVAL_ID);
+      return json(response, 200, {
+        id: festival ? ADMIN_FESTIVAL_ID : ADMIN_MARKETING_ID,
+        kind: festival ? 'FESTIVAL' : 'MARKETING',
+        status: festival ? 'PAUSED' : 'APPROVED',
+        slug: festival ? 'fixture-festival' : 'fixture-marketing',
+        name: festival ? 'جشنوارهٔ آزمایشی' : 'بازاریابی آزمایشی',
+        revision: 3,
+        startsAt: '2026-12-15T09:30:00Z',
+        endsAt: '2026-12-16T09:30:00Z',
+        startsTehran: '1405/09/24 13:00',
+        endsTehran: '1405/09/25 13:00',
+        ownerId: adminUser.id,
+        allProducts: true,
+        productSlugs: [],
+        categorySlugs: [],
+        budgetToman: 0,
+        budget: { blockers: [], warnings: [], discountBudgetToman: 0, committedDiscountToman: 0 },
+        channel: 'email',
+        trackingId: 'fixture-marketing',
+        historyPage: 1,
+        hasMoreHistory: false,
+        ...(festival
+          ? {
+              history: [
+                {
+                  version: 3,
+                  action: 'PUBLICATION_BLOCKED',
+                  actorUserId: null,
+                  recordedAt: '2026-12-15T09:30:00Z',
+                  snapshot: {
+                    publicationError:
+                      'Another festival uses the same period. Choose a different time window.',
+                  },
+                },
+              ],
+            }
+          : { marketing: { destinationPath: '/products' }, history: [] }),
+      });
     }
     if (url.pathname === '/api/v1/inventory/warehouses') {
       return json(response, 200, [smokeWarehouse]);

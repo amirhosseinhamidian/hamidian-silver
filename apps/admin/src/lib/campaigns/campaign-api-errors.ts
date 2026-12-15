@@ -39,6 +39,8 @@ const messages: Record<string, string> = {
     'کنارگذاری فقط برای پیش‌نویس بازاریابی اختصاصی یا پیش‌نویس نسخهٔ ۲ ممکن است.',
   'Archiving is unavailable until the activity ends.': 'بایگانی پس از پایان فعالیت در دسترس است.',
   'The festival start time has not arrived.': 'زمان آغاز جشنواره هنوز نرسیده است.',
+  'The campaign start time has not arrived.':
+    'زمان آغاز به وقت تهران هنوز نرسیده است. برای انتشار در زمان آغاز، زمان‌بندی را بزنید.',
   'A festival needs a landing before publication.': 'پیش از انتشار، لندینگ جشنواره را ذخیره کنید.',
   'Configure a promotion for this sales offer.':
     'پیش از تأیید، قانون تخفیف پیشنهاد فروش را ذخیره کنید.',
@@ -82,6 +84,10 @@ const messages: Record<string, string> = {
     'این مجموعه محصول قابل فروش ندارد. قواعد یا موجودی را بررسی کنید و دوباره پیش‌نمایش بگیرید.',
   'Another campaign uses this landing path in the same period.':
     'آدرس صفحه در این بازه به نوبت دیگری از کمپین اختصاص دارد.',
+  'Another festival uses the same period. Choose a different time window.':
+    'این بازه با جشنوارهٔ دیگری هم‌پوشانی دارد. تاریخ و ساعت را در پیش‌نویس یکی از جشنواره‌ها اصلاح کنید.',
+  'Immediate publication is only available for dedicated campaign activities.':
+    'انتشار فوری برای جشنواره، پیشنهاد فروش و کمپین بازاریابی اختصاصی در دسترس است.',
   'Banner times must be within the campaign window.':
     'آغاز و پایان هر جایگاه بنر باید در بازهٔ کمپین قرار بگیرد.',
   'The landing path is already assigned.': 'این اسلاگ به صفحهٔ دیگری اختصاص دارد.',
