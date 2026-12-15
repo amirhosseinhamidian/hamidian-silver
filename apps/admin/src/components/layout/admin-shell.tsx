@@ -118,6 +118,26 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
   const inClub = navigation
     .find(({ id }) => id === 'customer-club')
     ?.items.some(({ id }) => id === currentItem?.id && id !== 'customer-club');
+  const marketing = navigation.find(({ id }) => id === 'marketing');
+  const inMarketing = marketing?.items.some(
+    ({ id }) => id === currentItem?.id && id !== 'campaigns',
+  );
+  const parentLabel = inClub ? 'باشگاه مشتریان' : inMarketing ? marketing?.label : undefined;
+  const parentHref = inClub
+    ? '/customer-club'
+    : inMarketing
+      ? marketing?.items.find(({ id }) => id === 'campaigns')?.href
+      : undefined;
+  const parentCrumb = parentHref ? (
+    <Link
+      href={parentHref}
+      className="shrink-0 rounded text-[var(--admin-color-muted)] hover:underline focus-visible:shadow-[var(--admin-focus-ring)]"
+    >
+      {parentLabel}
+    </Link>
+  ) : (
+    <span className="shrink-0 text-[var(--admin-color-muted)]">{parentLabel}</span>
+  );
   const mobileQuickLinks = getMobileQuickLinks(navigation);
 
   async function logout() {
@@ -204,16 +224,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
                     پنل مدیریت
                   </Link>
                   <AdminIcon name="chevron-left" className="size-4 text-slate-400" />
-                  {inClub && (
-                    <>
-                      <Link
-                        href="/customer-club"
-                        className="shrink-0 text-sm text-[var(--admin-color-muted)] hover:underline"
-                      >
-                        باشگاه مشتریان
-                      </Link>
+                  {parentLabel && (
+                    <span className="flex items-center gap-2 text-sm">
+                      {parentCrumb}
                       <AdminIcon name="chevron-left" className="size-4 shrink-0 text-slate-400" />
-                    </>
+                    </span>
                   )}
                   <span
                     aria-current="page"
@@ -276,17 +291,12 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           tabIndex={-1}
           className="min-w-0 flex-1 scroll-mt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))] outline-none lg:pb-0"
         >
-          {inClub && (
+          {parentLabel && (
             <nav
               aria-label="مسیر صفحه"
-              className="admin-container flex items-center gap-2 pt-4 text-xs lg:hidden"
+              className="admin-container flex flex-wrap items-center gap-2 pt-4 text-xs lg:hidden"
             >
-              <Link
-                href="/customer-club"
-                className="text-[var(--admin-color-muted)] hover:underline"
-              >
-                باشگاه مشتریان
-              </Link>
+              {parentCrumb}
               <AdminIcon name="chevron-left" className="size-4 text-[var(--admin-color-muted)]" />
               <span aria-current="page" className="font-semibold">
                 {currentItem?.label}

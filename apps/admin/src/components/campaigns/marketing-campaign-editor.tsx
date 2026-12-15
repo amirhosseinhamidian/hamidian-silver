@@ -25,6 +25,7 @@ import {
   type CampaignDetail,
   type CampaignDraft,
 } from '@/lib/campaigns/campaign-model';
+import { campaignsPath } from '@/lib/campaigns/campaign-routes';
 import { useCampaignSelection } from '@/lib/campaigns/campaign-selection';
 import { parseAdminWholeToman } from '@/lib/presentation/formatters';
 import { CampaignDestinationPicker } from './campaign-destination-picker';
@@ -109,7 +110,7 @@ function RelatedCampaignField({
       {value && (
         <div className="flex flex-wrap items-center gap-2">
           <ButtonLink
-            href={`/campaigns?id=${value}`}
+            href={campaignsPath(view, { id: value })}
             target="_blank"
             rel="noreferrer"
             size="sm"
@@ -212,12 +213,14 @@ function RelatedCampaignField({
 export function MarketingCampaignEditor({
   campaign,
   copyFrom,
-  listPath,
+  listPage = 1,
 }: {
   campaign?: CampaignDetail;
   copyFrom?: CampaignDetail;
-  listPath: string;
+  listPage?: number;
 }) {
+  const page = listPage > 1 ? String(listPage) : undefined;
+  const marketingPath = (id?: string) => campaignsPath('marketing', { id, page });
   const router = useRouter();
   const id = useId();
   const slug = useRef<string>(null);
@@ -301,7 +304,7 @@ export function MarketingCampaignEditor({
       }
       const result = (await response.json()) as { id?: string };
       if (!result.id || !isCampaignId(result.id)) throw new Error('Invalid campaign response.');
-      router.replace(`${listPath}&id=${result.id}`);
+      router.replace(marketingPath(result.id));
       router.refresh();
     } catch {
       setError('ذخیرهٔ کمپین بازاریابی ممکن نشد. دوباره تلاش کنید.');
@@ -437,7 +440,7 @@ export function MarketingCampaignEditor({
           <Button type="submit" loading={pending}>
             ذخیرهٔ پیش‌نویس
           </Button>
-          <ButtonLink variant="ghost" href={campaign ? `${listPath}&id=${campaign.id}` : listPath}>
+          <ButtonLink variant="ghost" href={marketingPath(campaign?.id)}>
             انصراف
           </ButtonLink>
         </div>

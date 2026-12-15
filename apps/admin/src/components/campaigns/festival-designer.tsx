@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/form-control';
 import { Select } from '@/components/ui/select';
 import { campaignError } from '@/lib/campaigns/campaign-api-errors';
+import { festivalThemesPath } from '@/lib/campaigns/campaign-routes';
 import { useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
 import { toAsciiDigits } from '@/lib/presentation/formatters';
 import { FestivalSectionEditor } from './festival-section-editor';
@@ -231,7 +232,7 @@ export function FestivalDesigner({
                   </DialogContent>
                 </Dialog>
                 <ButtonLink
-                  href="/campaigns/themes"
+                  href={festivalThemesPath}
                   variant="ghost"
                   target="_blank"
                   rel="noreferrer"

@@ -69,6 +69,25 @@ describe('shared campaign BFF', () => {
     expect(mocks.requestAdminCatalog).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the dedicated sales view and filters in the read-only list request', async () => {
+    mocks.getAdminCurrentUser.mockResolvedValue({ permissions: ['settings.read'] });
+    mocks.requestAdminCatalog.mockResolvedValueOnce(Response.json({ items: [], page: 2 }));
+    const query = 'view=sales&status=ACTIVE&sort=oldest&page=2';
+    const response = await listCampaigns(new Request(`http://admin.local/api/campaigns?${query}`));
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toMatchObject({ page: 2 });
+    const [path, token] = mocks.requestAdminCatalog.mock.calls[0];
+    expect(token).toBe('session');
+    const forwarded = new URL(path, 'http://api.local');
+    expect(forwarded.pathname).toBe('/api/v1/campaigns');
+    expect(Object.fromEntries(forwarded.searchParams)).toMatchObject({
+      view: 'sales',
+      status: 'ACTIVE',
+      sort: 'oldest',
+      page: '2',
+    });
+  });
+
   it('blocks campaign mutations for a read-only principal', async () => {
     mocks.getAdminCurrentUser.mockResolvedValue({ permissions: ['settings.read'] });
     expect((await createCampaign(new Request(uri, { method: 'POST' }))).status).toBe(403);

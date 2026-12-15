@@ -10,6 +10,11 @@ import { TableScrollRegion } from '@/components/ui/data-table';
 import { Select } from '@/components/ui/select';
 import { campaignMessage } from '@/lib/campaigns/campaign-api-errors';
 import {
+  campaignDetailView,
+  campaignsPath,
+  type CampaignListView,
+} from '@/lib/campaigns/campaign-routes';
+import {
   discountCommitmentSignal,
   discountCommitmentThreshold,
   isQuotaNearEnd,
@@ -188,6 +193,7 @@ function PageLinks({
 export function CampaignOperationsCenter({
   campaign,
   data,
+  section = campaignDetailView(campaign),
   listQuery,
   orderState,
   orderSort,
@@ -197,6 +203,7 @@ export function CampaignOperationsCenter({
 }: {
   campaign: OperationCampaign;
   data: Operations;
+  section?: CampaignListView;
   listQuery?: Readonly<Record<string, string>>;
   orderState?: OrderFilter;
   orderSort: 'newest' | 'oldest';
@@ -210,18 +217,20 @@ export function CampaignOperationsCenter({
       ? `/growth/festivals/${encodeURIComponent(campaign.id)}`
       : `/growth/campaigns/${encodeURIComponent(campaign.trackingId)}`;
   const campaignPath = (step: string) =>
-    `/campaigns?${new URLSearchParams({ id: campaign.id, step, ...listQuery })}`;
+    campaignsPath(section, { id: campaign.id, step, ...listQuery });
   const reviewPath = campaignPath('review');
   const salesPath = campaignPath('promotion');
   const landingPath = campaignPath('landing');
-  const operationPath = (orderPage: number, quotaPage: number, filter = orderState) => {
-    const query = new URLSearchParams({ id: campaign.id, step: 'operations', ...listQuery });
-    if (orderPage > 1) query.set('orderPage', String(orderPage));
-    if (quotaPage > 1) query.set('quotaPage', String(quotaPage));
-    if (filter) query.set('orderState', filter);
-    if (orderSort === 'oldest') query.set('orderSort', orderSort);
-    return `/campaigns?${query}`;
-  };
+  const operationPath = (orderPage: number, quotaPage: number, filter = orderState) =>
+    campaignsPath(section, {
+      id: campaign.id,
+      step: 'operations',
+      ...listQuery,
+      orderPage: orderPage > 1 ? String(orderPage) : undefined,
+      quotaPage: quotaPage > 1 ? String(quotaPage) : undefined,
+      orderState: filter,
+      orderSort: orderSort === 'oldest' ? orderSort : undefined,
+    });
   const orderActions = [
     ['رسید در انتظار بررسی', orders.awaitingReceipt, 'RECEIPT_REVIEW'],
     ['رسید ردشده', orders.rejectedReceipt, 'RECEIPT_REJECTED'],
@@ -514,7 +523,7 @@ export function CampaignOperationsCenter({
           می‌توانند هم‌زمان با وضعیت‌های دیگر ثبت شوند.
         </p>
         <form
-          action="/campaigns#campaign-orders"
+          action={`${campaignsPath(section)}#campaign-orders`}
           method="get"
           className="mt-4 flex flex-wrap items-end gap-2"
         >

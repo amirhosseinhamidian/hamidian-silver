@@ -216,7 +216,7 @@
 | `MCR-T16` | چرخه عمر مشترک و زمان                | `MCR-P09` | `MCR-T12`، `MCR-T15`                       | `DONE`        | [گزارش MCR-T16](reports/MCR-T16.md) |
 | `MCR-T17` | توقف، پایان و ازسرگیری هماهنگ        | `MCR-P09` | `MCR-T16`                                  | `DONE`        | [گزارش MCR-T17](reports/MCR-T17.md) |
 | `MCR-T18` | نسخه، ویرایش فعال و عملیات امن       | `MCR-P09` | `MCR-T17`                                  | `DONE`        | [گزارش MCR-T18](reports/MCR-T18.md) |
-| `MCR-T19` | سایدبار و مسیرهای مستقل              | `MCR-P02` | `MCR-T18`                                  | `NOT_STARTED` | `reports/MCR-T19.md`        |
+| `MCR-T19` | سایدبار و مسیرهای مستقل              | `MCR-P02` | `MCR-T18`                                  | `IN_REVIEW`   | [گزارش MCR-T19](reports/MCR-T19.md) |
 | `MCR-T20` | فهرست‌های مدیریت و عملیات            | `MCR-P02` | `MCR-T19`                                  | `NOT_STARTED` | `reports/MCR-T20.md`        |
 | `MCR-T21` | نمای کلی بازاریابی                   | `MCR-P02` | `MCR-T20`                                  | `NOT_STARTED` | `reports/MCR-T21.md`        |
 | `MCR-T22` | ویزارد شش‌مرحله‌ای و انتخاب محصولات  | `MCR-P03` | `MCR-T20`، `MCR-T08`                       | `NOT_STARTED` | `reports/MCR-T22.md`        |

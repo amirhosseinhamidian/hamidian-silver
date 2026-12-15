@@ -21,6 +21,7 @@ import {
   type CampaignFieldError,
 } from '@/lib/campaigns/campaign-form';
 import { addCampaignSelection, useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
+import { campaignDetailView, campaignsPath } from '@/lib/campaigns/campaign-routes';
 import { festivalStepHref, suggestedFestivalSlug } from '@/lib/campaigns/festival-wizard';
 import {
   campaignAudienceOptions,
@@ -96,9 +97,9 @@ export function CampaignEditor({
   const promotion = view === 'all' || view === 'promotion';
   const placements = !isSalesOffer && (view === 'all' || view === 'placements');
   const disabled = !canWrite || pending;
-  const salesListPath = `/campaigns?${new URLSearchParams({ ...listQuery, view: 'sales' })}`;
+  const salesListPath = campaignsPath('sales', listQuery);
   const salesDetailPath = (id: string, step?: string) =>
-    `${salesListPath}&id=${id}${step ? `&step=${step}` : ''}`;
+    campaignsPath('sales', { ...listQuery, id, step });
   const errorFor = (field: string) =>
     fieldError?.field === field ? fieldError.message : undefined;
 
@@ -236,7 +237,12 @@ export function CampaignEditor({
       } else if (isSalesOffer) {
         router.replace(salesDetailPath(result.id, campaign ? 'review' : 'promotion'));
       } else if (view === 'all') {
-        router.replace(`/campaigns?id=${result.id}&step=${campaign ? 'review' : 'links'}`);
+        router.replace(
+          campaignsPath(isFestival ? 'festivals' : campaign && campaignDetailView(campaign), {
+            id: result.id,
+            step: campaign ? 'review' : 'links',
+          }),
+        );
       } else {
         setSaved(true);
       }
@@ -614,8 +620,8 @@ export function CampaignEditor({
                     ? salesDetailPath(campaign.id, 'review')
                     : salesListPath
                   : campaign
-                    ? `/campaigns?id=${campaign.id}`
-                    : '/campaigns'
+                    ? campaignsPath(campaignDetailView(campaign), { id: campaign.id })
+                    : campaignsPath(isFestival ? 'festivals' : undefined)
               }
               variant="ghost"
             >

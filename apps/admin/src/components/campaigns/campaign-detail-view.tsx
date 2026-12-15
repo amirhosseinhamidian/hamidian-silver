@@ -17,6 +17,7 @@ import {
   type CampaignAction,
   type CampaignDetail,
 } from '@/lib/campaigns/campaign-model';
+import { campaignDetailView, campaignsPath } from '@/lib/campaigns/campaign-routes';
 import {
   formatAdminDateTime,
   formatAdminInteger,
@@ -78,7 +79,7 @@ function isTextChange(value: unknown): value is {
 export function CampaignDetailView({
   campaign,
   canWrite,
-  detailPath = `/campaigns?id=${campaign.id}`,
+  detailPath = campaignsPath(campaignDetailView(campaign), { id: campaign.id }),
 }: {
   campaign: CampaignDetail;
   canWrite: boolean;
@@ -348,7 +349,7 @@ export function CampaignDetailView({
               <CampaignDraftDiscard
                 id={campaign.id}
                 revision={campaign.revision}
-                listPath={`/campaigns?view=${copyView}`}
+                listPath={campaignsPath(copyView)}
               />
             )}
           </div>

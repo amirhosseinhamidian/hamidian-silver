@@ -75,6 +75,9 @@ describe('admin navigation', () => {
       'club-reports',
       'club-simulator',
       'campaigns',
+      'festivals',
+      'sales-campaigns',
+      'marketing-campaigns',
       'growth',
       'users',
       'roles',
@@ -112,17 +115,31 @@ describe('admin navigation', () => {
 
     expect(
       settingsNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
-    ).toEqual(['/campaigns']);
+    ).toEqual(['/campaigns', '/campaigns/festivals', '/campaigns/sales', '/campaigns/marketing']);
     expect(
       financeNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
     ).toEqual(['/growth']);
     expect(
       writerNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
-    ).toEqual(['/campaigns', '/campaigns/links']);
+    ).toEqual([
+      '/campaigns',
+      '/campaigns/festivals',
+      '/campaigns/sales',
+      '/campaigns/marketing',
+      '/campaigns/links',
+    ]);
     expect(findAdminNavigationItem('/campaigns/links', writerNavigation)?.id).toBe(
       'campaign-links',
     );
-    expect(findAdminNavigationItem('/campaigns/themes', settingsNavigation)?.id).toBe('campaigns');
+    expect(findAdminNavigationItem('/campaigns/festivals/themes', settingsNavigation)?.id).toBe(
+      'festivals',
+    );
+    expect(findAdminNavigationItem('/campaigns/sales', settingsNavigation)?.id).toBe(
+      'sales-campaigns',
+    );
+    expect(findAdminNavigationItem('/campaigns/marketing', settingsNavigation)?.id).toBe(
+      'marketing-campaigns',
+    );
     expect(findAdminNavigationItem('/growth/festivals/123', financeNavigation)?.id).toBe('growth');
   });
 

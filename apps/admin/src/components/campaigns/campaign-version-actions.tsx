@@ -17,6 +17,7 @@ import {
   type CampaignAction,
   type CampaignDetail,
 } from '@/lib/campaigns/campaign-model';
+import { campaignsPath } from '@/lib/campaigns/campaign-routes';
 
 type Preview = components['schemas']['CampaignLiveEditPreviewDto'];
 type Gate = components['schemas']['CampaignPublicationGateDto'];
@@ -243,9 +244,7 @@ export function CopyCampaignDraft({
       const { id } = (await response.json()) as { id: string };
       if (!isCampaignId(id)) throw new Error('شناسهٔ پیش‌نویس تازه دریافت نشد.');
       setOpen(false);
-      router.push(
-        `/campaigns?${new URLSearchParams({ view, id, step: view === 'festivals' ? 'basics' : 'review' })}`,
-      );
+      router.push(campaignsPath(view, { id, step: view === 'festivals' ? 'basics' : 'review' }));
       router.refresh();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'تکثیر فعالیت انجام نشد.');

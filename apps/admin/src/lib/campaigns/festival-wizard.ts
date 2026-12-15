@@ -1,3 +1,5 @@
+import { campaignsPath } from './campaign-routes';
+
 export const festivalSteps = [
   { id: 'basics', label: 'اطلاعات و زمان‌بندی' },
   { id: 'products', label: 'محصولات و مجموعه' },
@@ -16,7 +18,7 @@ export function festivalStep(value: string | null | undefined): FestivalStep | u
 }
 
 export function festivalStepHref(id: string, step: FestivalStep) {
-  return `/campaigns?${new URLSearchParams({ id, step })}`;
+  return campaignsPath('festivals', { id, step });
 }
 
 export function suggestedFestivalSlug(name: string, suffix: string) {

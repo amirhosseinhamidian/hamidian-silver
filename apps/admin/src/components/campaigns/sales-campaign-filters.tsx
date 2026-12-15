@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { campaignStatusLabels } from '@/lib/campaigns/campaign-model';
+import { campaignSectionPaths } from '@/lib/campaigns/campaign-routes';
 
 type Query = NonNullable<paths['/api/v1/campaigns']['get']['parameters']['query']>;
 const statuses = [
@@ -26,8 +27,7 @@ const salesKinds = [
 export function SalesCampaignFilters({ filters }: { filters: Query }) {
   return (
     <Card title="جست‌وجو و فیلتر پیشنهادهای فروش">
-      <form action="/campaigns" method="get" className="space-y-4">
-        <input type="hidden" name="view" value="sales" />
+      <form action={campaignSectionPaths.sales} method="get" className="space-y-4">
         <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <FormField id="sales-search" label="نام پیشنهاد یا کمپین">
             {(control) => <Input {...control} name="q" defaultValue={filters.q} maxLength={150} />}
@@ -77,7 +77,7 @@ export function SalesCampaignFilters({ filters }: { filters: Query }) {
           <Button type="submit" variant="secondary">
             اعمال فیلتر
           </Button>
-          <ButtonLink href="/campaigns?view=sales" variant="ghost">
+          <ButtonLink href={campaignSectionPaths.sales} variant="ghost">
             پاک‌کردن فیلترها
           </ButtonLink>
         </div>

@@ -4,6 +4,7 @@ import {
   type AdminPermission,
   type AdminRole,
 } from '@/lib/auth/access-control';
+import { campaignSectionPaths } from '@/lib/campaigns/campaign-routes';
 
 export type AdminNavigationIcon =
   | 'dashboard'
@@ -471,7 +472,7 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
   },
   {
     id: 'marketing',
-    label: 'بازاریابی و رشد',
+    label: 'بازاریابی و کمپین‌ها',
     items: [
       {
         id: 'campaigns',
@@ -480,6 +481,36 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         href: '/campaigns',
         icon: 'content',
         description: 'جشنواره‌ها، پیشنهادهای فروش و کمپین‌های بازاریابی',
+        roadmapStage: 32,
+        permissions: ['settings.read'],
+      },
+      {
+        id: 'festivals',
+        label: 'جشنواره‌های فروش',
+        shortLabel: 'جشنواره‌ها',
+        href: campaignSectionPaths.festivals,
+        icon: 'content',
+        description: 'طراحی و مدیریت جشنواره‌های فروشگاه',
+        roadmapStage: 32,
+        permissions: ['settings.read'],
+      },
+      {
+        id: 'sales-campaigns',
+        label: 'کمپین‌های فروش',
+        shortLabel: 'کمپین‌های فروش',
+        href: campaignSectionPaths.sales,
+        icon: 'content',
+        description: 'کمپین‌ها و پیشنهادهای فروش',
+        roadmapStage: 32,
+        permissions: ['settings.read'],
+      },
+      {
+        id: 'marketing-campaigns',
+        label: 'کمپین‌های بازاریابی',
+        shortLabel: 'کمپین‌های بازاریابی',
+        href: campaignSectionPaths.marketing,
+        icon: 'content',
+        description: 'فعالیت‌های بازاریابی و هزینه‌های تبلیغات',
         roadmapStage: 32,
         permissions: ['settings.read'],
       },

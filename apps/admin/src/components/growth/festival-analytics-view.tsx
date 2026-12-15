@@ -10,6 +10,7 @@ import { DonutChart } from '@/components/ui/donut-chart';
 import { Select } from '@/components/ui/select';
 import { CampaignReportCatalogFilters } from '@/components/growth/campaign-report-catalog-filters';
 import { campaignOrderLabels } from '@/lib/campaigns/campaign-model';
+import { campaignsPath } from '@/lib/campaigns/campaign-routes';
 import {
   festivalReportHref,
   festivalSectionLabels,
@@ -403,7 +404,7 @@ export function FestivalAnalyticsView({
           {report && canReadOperations && (
             <ButtonLink
               variant="outline"
-              href={`/campaigns?id=${report.campaignId}&step=operations`}
+              href={campaignsPath('festivals', { id: report.campaignId, step: 'operations' })}
             >
               مرکز عملیات
             </ButtonLink>

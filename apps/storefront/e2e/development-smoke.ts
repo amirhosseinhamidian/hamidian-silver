@@ -77,11 +77,11 @@ test('storefront smoke renders the mock product on a responsive page', async ({
   await recordView(page, testInfo, errors);
 });
 
-async function signInAdmin(page: Page, path: string) {
+async function signInAdmin(page: Page, path: string, phone = '09120000001') {
   const destination = `${adminOrigin}${path}`;
   await page.goto(destination);
   await waitForClientHydration(page);
-  await page.getByLabel(/شماره تلفن همراه/).fill('09120000001');
+  await page.getByLabel(/شماره تلفن همراه/).fill(phone);
   await Promise.all([
     page
       .waitForResponse(
@@ -156,12 +156,12 @@ test('admin smoke shows immediate publication and a localized scheduling conflic
   page,
 }, testInfo) => {
   const errors = await observePage(page);
-  await signInAdmin(page, '/campaigns?view=marketing&id=70000000-0000-4000-8000-000000000016');
+  await signInAdmin(page, '/campaigns/marketing?id=70000000-0000-4000-8000-000000000016');
   await expect(page.getByRole('button', { name: 'انتشار فوری' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'زمان‌بندی انتشار' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'زمان‌بندی انتشار', exact: true })).toBeVisible();
 
   await page.goto(
-    `${adminOrigin}/campaigns?view=festivals&id=70000000-0000-4000-8000-000000000017&step=review`,
+    `${adminOrigin}/campaigns/festivals?id=70000000-0000-4000-8000-000000000017&step=review`,
   );
   await expect(page.getByText('انتشار زمان‌بندی‌شده متوقف شد', { exact: true })).toBeVisible();
   await expect(
@@ -177,7 +177,7 @@ test('admin smoke shows immediate publication and a localized scheduling conflic
 test('admin smoke submits a festival extension in Tehran time', async ({ page }, testInfo) => {
   const errors = await observePage(page);
   const id = '70000000-0000-4000-8000-000000000017';
-  await signInAdmin(page, `/campaigns?view=festivals&id=${id}&step=review`);
+  await signInAdmin(page, `/campaigns/festivals?id=${id}&step=review`);
   await waitForClientHydration(page);
   await page.getByText('تمدید زمان جشنواره', { exact: true }).click();
   const submit = page.getByRole('button', { name: 'ثبت تمدید' });
@@ -207,7 +207,7 @@ test('admin smoke submits a festival extension in Tehran time', async ({ page },
 test('admin smoke previews and confirms an active campaign edit', async ({ page }, testInfo) => {
   const errors = await observePage(page);
   const id = '70000000-0000-4000-8000-000000000018';
-  await signInAdmin(page, `/campaigns?view=marketing&id=${id}`);
+  await signInAdmin(page, `/campaigns/marketing?id=${id}`);
   await waitForClientHydration(page);
   const endpoint = `/api/campaigns/${id}/live-edit`;
   const previewFingerprint = 'a'.repeat(64);
@@ -243,4 +243,101 @@ test('admin smoke previews and confirms an active campaign edit', async ({ page 
   await expect(dialog).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await recordView(page, testInfo, errors);
+});
+
+test('admin smoke navigates the six marketing destinations and preserves saved links', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/campaigns', '09120000002');
+  const openMenu = page.getByRole('button', { name: 'بازکردن منوی مدیریت' });
+  const sidebar = page.getByRole('navigation', { name: 'ناوبری اصلی پنل' });
+  const mobile = await openMenu.isVisible();
+  const marketing = sidebar.getByRole('list', { name: 'بازاریابی و کمپین‌ها' });
+  const current = page.getByRole('navigation', { name: 'مسیر صفحه' }).locator('[aria-current]');
+
+  async function showMenu() {
+    if (mobile) await openMenu.click();
+    await expect(marketing).toBeVisible();
+  }
+
+  async function visit(name: string, path: string, heading = name) {
+    await showMenu();
+    const link = marketing.getByRole('link', { name, exact: true });
+    await expect(link).toHaveAttribute('href', path);
+    await link.focus();
+    await link.press('Enter');
+    await expect(page).toHaveURL(`${adminOrigin}${path}`);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(current).toHaveText(name);
+  }
+
+  await showMenu();
+  await expect(marketing.getByRole('link')).toHaveCount(6);
+  await expect(marketing.locator('[aria-current]')).toHaveText('نمای کلی بازاریابی');
+  if (mobile) await page.getByRole('button', { name: 'بستن منوی مدیریت' }).click();
+  await expect(page.getByRole('navigation', { name: 'مسیرهای بازاریابی و رشد' })).toHaveCount(0);
+
+  await visit('جشنواره‌های فروش', '/campaigns/festivals');
+  await visit('کمپین‌های فروش', '/campaigns/sales', 'کمپین‌ها و پیشنهادهای فروش');
+  await page.goBack();
+  await expect(page).toHaveURL(`${adminOrigin}/campaigns/festivals`);
+  await expect(current).toHaveText('جشنواره‌های فروش');
+  await page.goForward();
+  await expect(page).toHaveURL(`${adminOrigin}/campaigns/sales`);
+  await expect(current).toHaveText('کمپین‌های فروش');
+  await visit('کمپین‌های بازاریابی', '/campaigns/marketing');
+  await visit('لینک‌های ردیابی', '/campaigns/links');
+  await visit('گزارش‌های بازاریابی و رشد', '/growth', 'داشبورد رشد');
+
+  const query = new URLSearchParams({ q: 'نقره', status: 'ACTIVE', sort: 'oldest', page: '2' });
+  await page.goto(`${adminOrigin}/campaigns?view=sales&${query}`);
+  await expect(page).toHaveURL(`${adminOrigin}/campaigns/sales?${query}`);
+  await expect(page.getByRole('textbox', { name: 'نام پیشنهاد یا کمپین' })).toHaveValue('نقره');
+  await expect(page.getByRole('link', { name: 'پیشنهاد نقره' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'صفحهٔ قبل' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'پاک‌کردن فیلترها' })).toHaveAttribute(
+    'href',
+    '/campaigns/sales',
+  );
+  await page.getByRole('textbox', { name: 'نام پیشنهاد یا کمپین' }).fill('نام ناموجود');
+  await page.getByRole('button', { name: 'اعمال فیلتر' }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/campaigns/sales' &&
+      url.searchParams.get('q') === 'نام ناموجود' &&
+      !url.searchParams.has('page'),
+  );
+  await expect(page.getByRole('link', { name: 'پیشنهاد نقره' })).toHaveCount(0);
+  await page.goto(`${adminOrigin}/campaigns/themes`);
+  await expect(page).toHaveURL(`${adminOrigin}/campaigns/festivals/themes`);
+  await expect(current).toHaveText('جشنواره‌های فروش');
+  await page.goto(`${adminOrigin}/campaigns?id=70000000-0000-4000-8000-000000000017&step=review`);
+  await expect(page).toHaveURL(
+    `${adminOrigin}/campaigns/festivals?id=70000000-0000-4000-8000-000000000017&step=review`,
+  );
+  await expect(
+    page.getByRole('navigation', { name: 'مراحل جشنواره' }).locator('[aria-current]'),
+  ).toHaveText(/انتشار و مدیریت/);
+  await showMenu();
+  await expect(marketing.locator('[aria-current]')).toHaveText('جشنواره‌های فروش');
+  await expectNoHorizontalOverflow(page);
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await expectNoHorizontalOverflow(page);
+  }
+  await recordView(page, testInfo, errors);
+});
+
+test('admin smoke restricts the reports destination to authorized accounts', async ({ page }) => {
+  await signInAdmin(page, '/campaigns/sales');
+  const openMenu = page.getByRole('button', { name: 'بازکردن منوی مدیریت' });
+  if (await openMenu.isVisible()) await openMenu.click();
+  const sidebar = page.getByRole('navigation', { name: 'ناوبری اصلی پنل' });
+  await expect(
+    sidebar.getByRole('list', { name: 'بازاریابی و کمپین‌ها' }).getByRole('link'),
+  ).toHaveCount(5);
+  await expect(sidebar.getByRole('link', { name: 'گزارش‌های بازاریابی و رشد' })).toHaveCount(0);
+  await page.goto(`${adminOrigin}/growth`);
+  await expect(page).toHaveURL(`${adminOrigin}/access-denied`);
 });

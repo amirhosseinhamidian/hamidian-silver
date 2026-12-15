@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, type MouseEvent } from 'react';
 
 import { ButtonLink } from '@/components/ui/button';
+import { campaignSectionPaths } from '@/lib/campaigns/campaign-routes';
 import {
   festivalStep,
   festivalStepHref,
@@ -77,7 +78,7 @@ export function FestivalWizardNavigation({
   return (
     <div className="min-w-0 space-y-3">
       <nav aria-label="مسیر جشنواره" className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-        <Link href="/campaigns?view=festivals" className="underline">
+        <Link href={campaignSectionPaths.festivals} className="underline">
           جشنواره‌های فروش
         </Link>
         <span aria-hidden="true">‹</span>

@@ -4,6 +4,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { RetryButton } from '@/components/ui/retry-button';
 import type { createAdminApiClient } from '@/lib/auth/server-api';
 import { campaignStatusLabels, type CampaignDetail } from '@/lib/campaigns/campaign-model';
+import { campaignsPath } from '@/lib/campaigns/campaign-routes';
 import { festivalStepHref, type FestivalStep } from '@/lib/campaigns/festival-wizard';
 import { CampaignBudgetReview } from './campaign-budget-review';
 import { CampaignDetailView } from './campaign-detail-view';
@@ -241,7 +242,7 @@ export async function FestivalWizard({
         <div className="flex flex-wrap gap-2">
           {canWrite && (
             <ButtonLink
-              href={`/campaigns?id=${id}&step=links`}
+              href={campaignsPath('festivals', { id, step: 'links' })}
               variant={step === 'links' ? 'secondary' : 'outline'}
               aria-current={step === 'links' ? 'page' : undefined}
               size="sm"
@@ -250,7 +251,11 @@ export async function FestivalWizard({
             </ButtonLink>
           )}
           {canReadOperations && (
-            <ButtonLink href={`/campaigns?id=${id}&step=operations`} variant="outline" size="sm">
+            <ButtonLink
+              href={campaignsPath('festivals', { id, step: 'operations' })}
+              variant="outline"
+              size="sm"
+            >
               مرکز عملیات
             </ButtonLink>
           )}

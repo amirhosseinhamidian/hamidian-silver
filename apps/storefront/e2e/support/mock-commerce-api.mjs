@@ -9,6 +9,7 @@ const OTP_CODE = '12345';
 const PHONE = '09123456789';
 const ADMIN_SMOKE = process.env.PLAYWRIGHT_UI_SMOKE === '1';
 const ADMIN_TOKEN = 'e2e-admin-token';
+const ADMIN_REPORTS_TOKEN = 'e2e-admin-reports-token';
 const ADMIN_MARKETING_ID = '70000000-0000-4000-8000-000000000016';
 const ADMIN_FESTIVAL_ID = '70000000-0000-4000-8000-000000000017';
 const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
@@ -18,6 +19,15 @@ const adminUser = {
   roles: ['ADMIN'],
   permissions: ['inventory.read', 'settings.read', 'settings.write'],
 };
+const adminReportsUser = {
+  ...adminUser,
+  phone: '09120000002',
+  permissions: [...adminUser.permissions, 'finance.read'],
+};
+const adminAccounts = [
+  { token: ADMIN_TOKEN, user: adminUser },
+  { token: ADMIN_REPORTS_TOKEN, user: adminReportsUser },
+];
 const ORDER_ID = '30000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '40000000-0000-4000-8000-000000000001';
 const PRODUCT_ID = '10000000-0000-4000-8000-000000000001';
@@ -675,12 +685,14 @@ function gateway(response, attemptId) {
 
 async function handler(request, response) {
   const url = new URL(request.url ?? '/', MOCK_API_ORIGIN);
+  const adminAccount =
+    ADMIN_SMOKE &&
+    adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
 
   if (
-    ADMIN_SMOKE &&
+    adminAccount &&
     request.method === 'POST' &&
-    url.pathname === '/api/v1/growth-attribution/campaign-links' &&
-    request.headers.authorization === `Bearer ${ADMIN_TOKEN}`
+    url.pathname === '/api/v1/growth-attribution/campaign-links'
   ) {
     const { destination, campaignId, campaign, source, medium, content } = await body(request);
     if (destination !== '/products' || !campaignId || !campaign || !source || !medium)
@@ -696,14 +708,48 @@ async function handler(request, response) {
     return json(response, 201, { url: link.href, campaignId, campaign });
   }
 
-  if (
-    ADMIN_SMOKE &&
-    request.method === 'GET' &&
-    request.headers.authorization === `Bearer ${ADMIN_TOKEN}`
-  ) {
-    if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminUser);
+  if (adminAccount && request.method === 'GET') {
+    if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminAccount.user);
     if (url.pathname === '/api/v1/profile') {
       return json(response, 200, { firstName: 'مدیر', lastName: 'آزمایشی' });
+    }
+    if (url.pathname === '/api/v1/campaigns') {
+      const view = url.searchParams.get('view');
+      const rows = [
+        ['festivals', ADMIN_FESTIVAL_ID, 'جشنوارهٔ آزمایشی', 'FESTIVAL'],
+        ['sales', '70000000-0000-4000-8000-000000000019', 'پیشنهاد نقره', 'LEGACY'],
+        ['marketing', ADMIN_LIVE_ID, 'بازاریابی آزمایشی', 'MARKETING'],
+      ];
+      const q = url.searchParams.get('q') ?? '';
+      const items = rows
+        .filter(([section, , name]) => (!view || view === section) && name.includes(q))
+        .map(([section, id, name, kind]) => ({
+          id,
+          name,
+          kind,
+          status: 'ACTIVE',
+          startsTehran: '1405/09/24 13:00',
+          endsTehran: '1405/09/25 13:00',
+          ...(section === 'sales' ? { managementPurpose: 'SALES' } : {}),
+        }));
+      return json(response, 200, {
+        items,
+        page: Number(url.searchParams.get('page') ?? 1),
+        hasMore: false,
+      });
+    }
+    if (url.pathname === '/api/v1/festival-themes') {
+      return json(response, 200, { items: [], page: 1, hasMore: false });
+    }
+    if (url.pathname === '/api/v1/cart-recovery/admin/report') {
+      return json(response, 200, {
+        saved: 0,
+        abandoned: 0,
+        restored: 0,
+        ordered: 0,
+        paid: 0,
+        policy: { remindersEnabled: false, idleHours: 24, retentionDays: 30 },
+      });
     }
     if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/landing`) {
       return json(response, 200, { revision: 3, landing: { slug: 'fixture-festival' } });
@@ -1453,7 +1499,10 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/request') {
     const payload = await body(request);
-    if (payload.phone !== PHONE && !(ADMIN_SMOKE && payload.phone === adminUser.phone)) {
+    if (
+      payload.phone !== PHONE &&
+      !(ADMIN_SMOKE && adminAccounts.some(({ user }) => user.phone === payload.phone))
+    ) {
       return json(response, 400, { message: 'Invalid test phone.' });
     }
     return json(response, 202, {
@@ -1464,15 +1513,18 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/verify') {
     const payload = await body(request);
-    const adminLogin = ADMIN_SMOKE && payload.phone === adminUser.phone;
+    const adminLogin =
+      ADMIN_SMOKE && adminAccounts.find(({ user }) => user.phone === payload.phone);
     if ((!adminLogin && payload.phone !== PHONE) || payload.code !== OTP_CODE) {
       return json(response, 401, { message: 'Invalid test OTP.' });
     }
     return json(response, 200, {
       tokenType: 'Bearer',
-      accessToken: adminLogin ? ADMIN_TOKEN : ACCESS_TOKEN,
+      accessToken: adminLogin ? adminLogin.token : ACCESS_TOKEN,
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-      user: adminLogin ? adminUser : { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
+      user: adminLogin
+        ? adminLogin.user
+        : { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
     });
   }
 

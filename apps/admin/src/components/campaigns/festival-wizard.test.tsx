@@ -268,7 +268,7 @@ it('saves a standalone offer and opens its discount step with the list filters',
 
   await waitFor(() =>
     expect(router.replace).toHaveBeenCalledWith(
-      `/campaigns?view=sales&status=DRAFT&id=${id}&step=promotion`,
+      `/campaigns/sales?status=DRAFT&id=${id}&step=promotion`,
     ),
   );
   const [path, request] = save.mock.calls[0];
@@ -315,8 +315,7 @@ it('keeps the saved scope, schedule and placement settings when the budget step 
 it('creates a marketing draft with a destination and a separate advertising budget', async () => {
   const save = vi.fn(async (_path: string, _request: RequestInit) => Response.json({ id }));
   vi.stubGlobal('fetch', save);
-  const listPath = '/campaigns?view=marketing';
-  render(<MarketingCampaignEditor listPath={listPath} />);
+  render(<MarketingCampaignEditor />);
 
   fireEvent.change(screen.getByLabelText('نام کمپین', { exact: false }), {
     target: { value: 'تبلیغ نقره' },
@@ -337,7 +336,7 @@ it('creates a marketing draft with a destination and a separate advertising budg
   );
   fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }));
 
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`${listPath}&id=${id}`));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/campaigns/marketing?id=${id}`));
   const [path, request] = save.mock.calls[0];
   expect(path).toBe('/api/campaigns');
   expect(JSON.parse(String(request.body))).toMatchObject({
@@ -359,7 +358,6 @@ it('copies marketing settings into a new zero-budget draft with optional text an
   vi.stubGlobal('fetch', save);
   render(
     <MarketingCampaignEditor
-      listPath="/campaigns?view=marketing"
       copyFrom={{
         ...campaign,
         kind: 'MARKETING',
