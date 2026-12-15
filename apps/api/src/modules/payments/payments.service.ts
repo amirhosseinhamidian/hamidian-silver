@@ -28,6 +28,8 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import {
   captureCampaignQuota,
+  hasOpenCampaignFundingAttempt,
+  hasV2OfferCommitment,
   reacquireCampaignQuota,
   releaseQuotaAfterFailedAttempt,
 } from '../campaigns/campaign-quota';
@@ -476,14 +478,17 @@ export class PaymentsService {
 
       // A verification error does not itself prove the provider never collected funds.
       if (
+        !verification.definitiveFailure &&
         (attempt.payment.order.walletAppliedToman ||
-          attempt.payment.order.referralCheckoutAttributionId) &&
-        !verification.definitiveFailure
+          attempt.payment.order.referralCheckoutAttributionId ||
+          (attempt.payment.order.campaignQuotaRestricted &&
+            (await hasV2OfferCommitment(this.prisma, attempt.payment.orderId))))
       ) {
         throw new DomainException(ErrorCode.PAYMENT_FAILED, 'نتیجهٔ پرداخت در حال بررسی است.');
       }
       if (
         attempt.payment.order.campaignQuotaRestricted &&
+        !verification.definitiveFailure &&
         (!verification.code || INCONCLUSIVE_VERIFICATION_CODES.has(verification.code))
       ) {
         throw new DomainException(ErrorCode.PAYMENT_FAILED, 'Payment could not be verified.');
@@ -1298,8 +1303,11 @@ export class PaymentsService {
     },
   ) {
     if (
-      (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
-      (await this.walletCheckout?.hasOpenPayment(tx, order.id))
+      ((order.walletAppliedToman || order.referralCheckoutAttributionId) &&
+        (await this.walletCheckout?.hasOpenPayment(tx, order.id))) ||
+      (order.campaignQuotaRestricted &&
+        (await hasV2OfferCommitment(tx, order.id)) &&
+        (await hasOpenCampaignFundingAttempt(tx, order.id)))
     ) {
       throw new DomainException(
         ErrorCode.PAYMENT_FAILED,
@@ -1516,6 +1524,25 @@ export class PaymentsService {
           referenceId,
           `Gateway verified payment while payment aggregate was ${attempt.payment.status}.`,
         );
+      }
+
+      if (order.campaignQuotaRestricted && (await hasV2OfferCommitment(transaction, order.id))) {
+        const released = await transaction.campaignOfferCommitment.findFirst({
+          where: { orderId: order.id, state: 'RELEASED' },
+          select: { orderId: true },
+        });
+        if (order.reservationExpiresAt <= new Date() || released) {
+          if (isManualReceipt || recovery)
+            throw new ConflictException(
+              'مهلت رزرو تخفیف گذشته است. نتیجهٔ پرداخت نیاز به بررسی دارد.',
+            );
+          return this.recordPaymentReconciliationInTransaction(
+            transaction,
+            attempt.id,
+            referenceId,
+            'Gateway verified payment after the offer reservation expired or was released.',
+          );
+        }
       }
 
       if (

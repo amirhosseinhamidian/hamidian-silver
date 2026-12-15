@@ -263,6 +263,28 @@ describe('OrderExpirationService', () => {
         reservationExpiresAt: {
           lte: now,
         },
+        NOT: [
+          {
+            priceQuote: { is: { offerCommitments: { some: {} } } },
+            payment: {
+              is: {
+                attempts: {
+                  some: {
+                    status: {
+                      in: [
+                        'CREATED',
+                        'REDIRECTED',
+                        'AWAITING_REVIEW',
+                        'VERIFIED',
+                        'RECONCILIATION_REQUIRED',
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
       },
       orderBy: {
         reservationExpiresAt: 'asc',

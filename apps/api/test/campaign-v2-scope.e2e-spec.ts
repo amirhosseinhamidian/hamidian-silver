@@ -234,11 +234,18 @@ it('freezes product membership, checks each active price target and applies opti
             ? {
                 priceQuote: {
                   create: {
-                    campaignId: dynamic.id,
                     tokenHash: 'a'.repeat(64),
                     merchandiseDiscountToman: 500,
                     shippingDiscountToman: 0,
-                    snapshot: { fixture: true },
+                    snapshot: { version: 2, offerPlan: { offers: [{ campaignId: dynamic.id }] } },
+                    offerCommitments: {
+                      create: {
+                        campaignId: dynamic.id,
+                        merchandiseDiscountToman: 500,
+                        shippingDiscountToman: 0,
+                        state: 'CAPTURED',
+                      },
+                    },
                   },
                 },
               }

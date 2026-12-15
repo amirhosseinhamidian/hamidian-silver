@@ -40,6 +40,8 @@ const messages: Record<string, string> = {
   'Choose a fixed or dynamic product scope.': 'دامنهٔ ثابت یا پویا را برای محصولات انتخاب کنید.',
   'Configure an explicit scope for the version 2 sales offer.':
     'پیش از تأیید، دامنهٔ محصولات پیشنهاد فروش را ذخیره کنید.',
+  'Version 2 sales offers cannot be activated in this environment.':
+    'فعال‌سازی پیشنهاد فروش نسخهٔ ۲ در این محیط در دسترس نیست.',
   'Choose a smaller fixed scope or a dynamic product scope.':
     'دامنهٔ ثابت کوچک‌تری بسازید یا دامنهٔ پویا را انتخاب کنید.',
   'Choose a price target in the product scope. Use the product entry for a single variant.':

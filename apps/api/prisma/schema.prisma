@@ -2014,6 +2014,7 @@ model Campaign {
   revisions               CampaignRevision[]
   promotion               CampaignPromotion?
   orderQuotes             OrderPriceQuote[]
+  offerCommitments        CampaignOfferCommitment[]
   landing                 CampaignLanding?
   relatedFestival         Campaign? @relation("MarketingFestival", fields: [relatedFestivalId], references: [id], onDelete: SetNull)
   festivalMarketing       Campaign[] @relation("MarketingFestival")
@@ -2208,6 +2209,7 @@ model OrderPriceQuote {
   snapshot                Json
   order                   Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
   campaign                Campaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  offerCommitments        CampaignOfferCommitment[]
 
   @@index([campaignId])
   @@map("order_price_quotes")
@@ -2217,6 +2219,20 @@ enum CampaignQuotaAllocationState {
   RESERVED
   CAPTURED
   RELEASED
+}
+
+model CampaignOfferCommitment {
+  orderId                   String                       @db.Uuid
+  campaignId                String                       @db.Uuid
+  merchandiseDiscountToman Int
+  shippingDiscountToman     Int
+  state                     CampaignQuotaAllocationState @default(RESERVED)
+  quote                     OrderPriceQuote              @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  campaign                  Campaign                     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, campaignId])
+  @@index([campaignId, state])
+  @@map("campaign_offer_commitments")
 }
 
 model CampaignQuota {

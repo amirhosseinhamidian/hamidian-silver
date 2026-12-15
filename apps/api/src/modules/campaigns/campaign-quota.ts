@@ -8,6 +8,13 @@ import {
   variantAvailableQuantity,
 } from '../catalog/catalog-public-availability';
 import { isPromotionTarget } from '../promotions/promotion-engine';
+import {
+  committedDiscount,
+  discountBudget,
+  offerCommitmentUsage,
+} from '../promotions/promotion-budget';
+import { readV2PricingPolicy } from '../promotions/promotion-v2-policy';
+import type { BasketOfferAllocationDto } from '../promotions/dto/promotion.dto';
 import type { PublicCampaignQuotaDto } from './dto/campaign-quota.dto';
 
 export type QuotaReader = Pick<
@@ -15,6 +22,20 @@ export type QuotaReader = Pick<
   'campaignQuota' | 'campaignQuotaAllocation' | 'product'
 >;
 type QuotaAllocation = { quotaId: string; quantity: number };
+
+export function orderOfferQuotaAllocations(
+  offers: readonly BasketOfferAllocationDto[],
+): QuotaAllocation[] {
+  const quantities = new Map<string, number>();
+  for (const offer of offers) {
+    for (const { quotaId, quantity } of [...offer.items, ...(offer.shippingQualifiers ?? [])]) {
+      if (quotaId) quantities.set(quotaId, (quantities.get(quotaId) ?? 0) + quantity);
+    }
+  }
+  return [...quantities]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([quotaId, quantity]) => ({ quotaId, quantity }));
+}
 type QuotaTarget = { productId: string; variantId?: string | null };
 type QuotaLine = QuotaTarget & { quantity: number };
 type ProductQuotaGroup = { shared?: CampaignQuota; variants: Map<string, CampaignQuota> };
@@ -345,12 +366,21 @@ export async function reacquireCampaignQuota(tx: Prisma.TransactionClient, order
     where: { orderId, state: 'RELEASED' },
     select: { quotaId: true, quota: { select: { campaignId: true } } },
   });
-  if (!released.length) return;
+  const offers = await tx.campaignOfferCommitment.findMany({
+    where: { orderId, state: 'RELEASED' },
+  });
+  if (!released.length && !offers.length) return;
 
-  const campaignIds = [...new Set(released.map(({ quota }) => quota.campaignId))];
+  const campaignIds = [
+    ...new Set([
+      ...released.map(({ quota }) => quota.campaignId),
+      ...offers.map(({ campaignId }) => campaignId),
+    ]),
+  ];
   await lockQuotaCampaigns(tx, campaignIds);
-  const activeCampaignCount = await tx.campaign.count({
+  const campaigns = await tx.campaign.findMany({
     where: { id: { in: campaignIds }, ...activeQuotaCampaign(new Date()) },
+    include: { promotion: true },
   });
   const allocations = await tx.campaignQuotaAllocation.findMany({
     where: { orderId, state: 'RELEASED' },
@@ -361,18 +391,55 @@ export async function reacquireCampaignQuota(tx: Prisma.TransactionClient, order
     allocations.map(({ quotaId }) => quotaId),
   );
   if (
-    activeCampaignCount !== campaignIds.length ||
+    campaigns.length !== campaignIds.length ||
     allocations.some(({ quota, quantity }) => quantity > quotaCounts(quota, usage).remaining)
   ) {
-    throw new DomainException(
-      ErrorCode.CAMPAIGN_QUOTA_UNAVAILABLE,
-      'سهمیهٔ کمپین برای این سفارش در دسترس نیست. برای خرید با قیمت جاری، سفارش قبلی را لغو کنید و از سبد خرید سفارش تازه ثبت کنید.',
-    );
+    throw unavailableCampaignFunding();
+  }
+  const owner = offers.length
+    ? await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: { userId: true } })
+    : null;
+  for (const offer of offers) {
+    const campaign = campaigns.find(({ id }) => id === offer.campaignId)!;
+    const rule = campaign.promotion;
+    const policy = readV2PricingPolicy(rule?.v2PricingPolicy);
+    if (!rule || !policy || campaign.archivedAt) throw unavailableCampaignFunding();
+    const usage = await offerCommitmentUsage(tx, campaign.id);
+    if (
+      (policy.limitBudget &&
+        discountedAmount(offer) > discountBudget(campaign) - committedDiscount(usage)) ||
+      (rule.maxUses !== null && usage._count._all >= rule.maxUses)
+    )
+      throw unavailableCampaignFunding();
+    if (policy.maxUsesPerCustomer !== null && owner) {
+      const customerUsage = await offerCommitmentUsage(tx, campaign.id, { userId: owner.userId });
+      if (customerUsage._count._all >= policy.maxUsesPerCustomer)
+        throw unavailableCampaignFunding();
+    }
   }
   await tx.campaignQuotaAllocation.updateMany({
     where: { orderId, state: 'RELEASED' },
     data: { state: 'RESERVED' },
   });
+  if (offers.length)
+    await tx.campaignOfferCommitment.updateMany({
+      where: { orderId, state: 'RELEASED' },
+      data: { state: 'RESERVED' },
+    });
+}
+
+function discountedAmount(offer: {
+  merchandiseDiscountToman: number;
+  shippingDiscountToman: number;
+}) {
+  return offer.merchandiseDiscountToman + offer.shippingDiscountToman;
+}
+
+function unavailableCampaignFunding() {
+  return new DomainException(
+    ErrorCode.CAMPAIGN_QUOTA_UNAVAILABLE,
+    'سهمیه یا بودجهٔ کمپین برای این سفارش در دسترس نیست. برای خرید با قیمت جاری، سفارش قبلی را لغو کنید و از سبد خرید سفارش تازه ثبت کنید.',
+  );
 }
 
 export async function releaseCampaignQuota(tx: Prisma.TransactionClient, orderId: string) {
@@ -380,30 +447,64 @@ export async function releaseCampaignQuota(tx: Prisma.TransactionClient, orderId
     where: { orderId, state: 'RESERVED' },
     data: { state: 'RELEASED' },
   });
+  await tx.campaignOfferCommitment.updateMany({
+    where: { orderId, state: 'RESERVED' },
+    data: { state: 'RELEASED' },
+  });
+}
+
+export const openCampaignFundingAttempts = [
+  'CREATED',
+  'REDIRECTED',
+  'AWAITING_REVIEW',
+  'VERIFIED',
+  'RECONCILIATION_REQUIRED',
+] as const;
+
+export async function hasV2OfferCommitment(tx: Prisma.TransactionClient, orderId: string) {
+  return Boolean(
+    await tx.campaignOfferCommitment.findFirst({ where: { orderId }, select: { orderId: true } }),
+  );
+}
+
+export async function hasOpenCampaignFundingAttempt(tx: Prisma.TransactionClient, orderId: string) {
+  return Boolean(
+    await tx.paymentAttempt.findFirst({
+      where: {
+        payment: { orderId },
+        status: {
+          in: [...openCampaignFundingAttempts],
+        },
+      },
+      select: { id: true },
+    }),
+  );
 }
 
 export async function releaseQuotaAfterFailedAttempt(
   tx: Prisma.TransactionClient,
   orderId: string,
 ) {
-  const otherAttempt = await tx.paymentAttempt.findFirst({
-    where: {
-      payment: { orderId },
-      status: {
-        in: ['CREATED', 'REDIRECTED', 'AWAITING_REVIEW', 'VERIFIED', 'RECONCILIATION_REQUIRED'],
-      },
-    },
-    select: { id: true },
-  });
-  if (!otherAttempt) await releaseCampaignQuota(tx, orderId);
+  if (!(await hasOpenCampaignFundingAttempt(tx, orderId))) await releaseCampaignQuota(tx, orderId);
 }
 
 export async function captureCampaignQuota(tx: Prisma.TransactionClient, orderId: string) {
   const allocations = await tx.campaignQuotaAllocation.count({ where: { orderId } });
+  const offers = await tx.campaignOfferCommitment.count({ where: { orderId } });
   const captured = await tx.campaignQuotaAllocation.updateMany({
     where: { orderId, state: 'RESERVED' },
     data: { state: 'CAPTURED' },
   });
-  if (!captured.count || captured.count !== allocations)
+  const capturedOffers = offers
+    ? await tx.campaignOfferCommitment.updateMany({
+        where: { orderId, state: 'RESERVED' },
+        data: { state: 'CAPTURED' },
+      })
+    : { count: 0 };
+  if (
+    (!allocations && !offers) ||
+    captured.count !== allocations ||
+    capturedOffers.count !== offers
+  )
     throw new ConflictException('Campaign quota is no longer reserved for this order.');
 }

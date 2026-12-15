@@ -13,6 +13,7 @@ import {
   committedCampaignIncentives,
   committedDiscount,
   discountBudget,
+  offerCommitmentUsage,
   promotionUsage,
 } from '../promotions/promotion-budget';
 import type {
@@ -276,6 +277,7 @@ export class GrowthDashboardService {
                 name: true,
                 kind: true,
                 managementPurpose: true,
+                activityVersion: true,
                 budgetToman: true,
                 plannedChannelCostToman: true,
               },
@@ -367,12 +369,18 @@ export class GrowthDashboardService {
 
   private async campaignBudget(
     db: Prisma.TransactionClient,
-    campaign: { id: string; budgetToman: number; plannedChannelCostToman: number | null },
+    campaign: {
+      id: string;
+      budgetToman: number;
+      plannedChannelCostToman: number | null;
+      activityVersion?: number | null;
+    },
     mediaSpend: bigint | null,
   ) {
+    const readUsage = campaign.activityVersion === 2 ? offerCommitmentUsage : promotionUsage;
     const [committed, unpaid] = await Promise.all([
-      promotionUsage(db, campaign.id),
-      promotionUsage(db, campaign.id, { paidAt: null }),
+      readUsage(db, campaign.id),
+      readUsage(db, campaign.id, { paidAt: null }),
     ]);
     const lifetimeCommittedDiscountToman = committedDiscount(committed);
     const lifetimeCommittedReferralRewardToman = committed._sum.referralRewardToman ?? 0;

@@ -3,7 +3,12 @@ import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { InventoryMovementType, OrderStatus, PaymentStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import { releaseCampaignQuota } from '../campaigns/campaign-quota';
+import {
+  hasOpenCampaignFundingAttempt,
+  hasV2OfferCommitment,
+  openCampaignFundingAttempts,
+  releaseCampaignQuota,
+} from '../campaigns/campaign-quota';
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import {
   openWalletAttemptStatuses,
@@ -37,32 +42,40 @@ export class OrderExpirationService {
         reservationExpiresAt: {
           lte: now,
         },
-        ...(this.walletCheckout
-          ? {
-              NOT: {
-                OR: [
-                  { walletAppliedToman: { gt: 0 } },
-                  { referralCheckoutAttributionId: { not: null } },
-                ],
-                payment: {
-                  is: {
-                    OR: [
-                      {
-                        status: {
-                          notIn: [
-                            PaymentStatus.PENDING,
-                            PaymentStatus.CANCELLED,
-                            PaymentStatus.REFUNDED,
-                          ],
+        NOT: [
+          {
+            priceQuote: { is: { offerCommitments: { some: {} } } },
+            payment: {
+              is: { attempts: { some: { status: { in: [...openCampaignFundingAttempts] } } } },
+            },
+          },
+          ...(this.walletCheckout
+            ? [
+                {
+                  OR: [
+                    { walletAppliedToman: { gt: 0 } },
+                    { referralCheckoutAttributionId: { not: null } },
+                  ],
+                  payment: {
+                    is: {
+                      OR: [
+                        {
+                          status: {
+                            notIn: [
+                              PaymentStatus.PENDING,
+                              PaymentStatus.CANCELLED,
+                              PaymentStatus.REFUNDED,
+                            ],
+                          },
                         },
-                      },
-                      { attempts: { some: { status: { in: [...openWalletAttemptStatuses] } } } },
-                    ],
+                        { attempts: { some: { status: { in: [...openWalletAttemptStatuses] } } } },
+                      ],
+                    },
                   },
                 },
-              },
-            }
-          : {}),
+              ]
+            : []),
+        ],
       },
       orderBy: {
         reservationExpiresAt: 'asc',
@@ -128,12 +141,15 @@ export class OrderExpirationService {
         return false;
       }
 
+      const hasV2Funding =
+        order.campaignQuotaRestricted && (await hasV2OfferCommitment(transaction, order.id));
+
       if (
         order.payment &&
         order.payment.status !== PaymentStatus.PENDING &&
         order.payment.status !== PaymentStatus.CANCELLED &&
         !(
-          (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
+          (order.walletAppliedToman || order.referralCheckoutAttributionId || hasV2Funding) &&
           order.payment.status === PaymentStatus.REFUNDED
         )
       ) {
@@ -146,6 +162,10 @@ export class OrderExpirationService {
       ) {
         await lockOrderRowForUpdate(transaction, order.id);
         if (await this.walletCheckout.hasOpenPayment(transaction, order.id)) return false;
+      }
+      if (hasV2Funding) {
+        await lockOrderRowForUpdate(transaction, order.id);
+        if (await hasOpenCampaignFundingAttempt(transaction, order.id)) return false;
       }
 
       const claimed = await transaction.order.updateMany({

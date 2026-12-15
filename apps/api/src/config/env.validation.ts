@@ -29,6 +29,7 @@ export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'test', 'production').default('development'),
   PURCHASE_REWARD_WORKER_ENABLED: Joi.boolean().default(false),
   CAMPAIGN_PROMOTIONS_ENABLED: Joi.boolean().default(true),
+  CAMPAIGN_V2_CHECKOUT_ENABLED: Joi.boolean().default(false),
   WALLET_CHECKOUT_ENABLED: Joi.boolean().default(true),
   WALLET_ACTIVATION_SMS_ENABLED: Joi.boolean().default(true),
   WALLET_EXPIRY_SMS_ENABLED: Joi.boolean().default(false),

@@ -1,7 +1,11 @@
 import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
 import { hasValidCampaignBase } from '../pricing/campaign-base-price';
 import type { BasketOffer, BasketOfferLine } from '../promotions/promotion-combinations';
-import { committedDiscount, discountBudget, promotionUsage } from '../promotions/promotion-budget';
+import {
+  committedDiscount,
+  discountBudget,
+  offerCommitmentUsage,
+} from '../promotions/promotion-budget';
 import { matchesPromotionAudience } from '../promotions/promotion-engine';
 import {
   isV2PromotionTarget,
@@ -52,14 +56,16 @@ export async function readBasketOffers(
     });
     if (!eligible.length) continue;
 
-    const usage = await promotionUsage(tx, offer.id);
+    const usage = await offerCommitmentUsage(tx, offer.id);
     if (rule.maxUses !== null && usage._count._all >= rule.maxUses) continue;
     if (policy.maxUsesPerCustomer !== null) {
       if (!context.customerId) {
         customerRequired = true;
         continue;
       }
-      const customerUsage = await promotionUsage(tx, offer.id, { userId: context.customerId });
+      const customerUsage = await offerCommitmentUsage(tx, offer.id, {
+        userId: context.customerId,
+      });
       if (customerUsage._count._all >= policy.maxUsesPerCustomer) continue;
     }
     const quotas = await readQuotaConstraints(tx, offer.id, eligible, true);

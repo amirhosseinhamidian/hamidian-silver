@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DomainException } from '../../common/errors/domain-exception';
 
@@ -26,7 +20,12 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { normalizeIranianMobile } from '../auth/phone-normalizer';
 import { attachHumanAuditEvent } from '../audit/audit-event';
-import { releaseCampaignQuota } from '../campaigns/campaign-quota';
+import {
+  hasOpenCampaignFundingAttempt,
+  hasV2OfferCommitment,
+  orderOfferQuotaAllocations,
+  releaseCampaignQuota,
+} from '../campaigns/campaign-quota';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import {
   attributionPolicy,
@@ -484,6 +483,7 @@ export class OrdersService {
     const tokenHash = dto.quoteToken ? quoteTokenHash(dto.quoteToken) : null;
 
     const order = await this.prisma.$transaction(async (transaction) => {
+      let lockedOfferCampaigns: { id: string }[] = [];
       if (quote && tokenHash) {
         await transaction.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${quote.orderId}, 0))`;
         const existing = await transaction.order.findFirst({
@@ -495,7 +495,7 @@ export class OrdersService {
         // Match payment's buyer, campaign, and referral budget lock order.
         if (dto.useReferralCredit) await lockReferralBuyer(transaction, userId);
         if (quote.version === 2)
-          await this.promotions.lockCheckoutOfferCampaigns(
+          lockedOfferCampaigns = await this.promotions.lockCheckoutOfferCampaigns(
             transaction,
             quote.campaignId,
             normalizeCoupon(dto.couponCode),
@@ -539,13 +539,13 @@ export class OrdersService {
           (quote.version !== quoteVersion ||
             quote.campaignId !== (promotion?.campaignId ?? null) ||
             !matchesQuote(this.quoteSecret(), quote, binding, new Date()))) ||
+        offerPlan?.offers.some(
+          ({ campaignId }) => !lockedOfferCampaigns.some(({ id }) => id === campaignId),
+        ) ||
         (offerPlan?.quotaLimited && !dto.confirmOrdinaryPrice)
       ) {
         throw this.quoteChanged();
       }
-      // T11 owns reservation, payment and budget accounting for applied V2 offers.
-      if (offerPlan?.offers.length)
-        throw new ConflictException('Version 2 campaign orders cannot be placed yet.');
       const {
         merchandiseTotalToman,
         platingTotalToman,
@@ -554,7 +554,37 @@ export class OrdersService {
       } = totals;
       const orderId = quote?.orderId ?? randomUUID();
       const orderNumber = `HS-${orderId.replaceAll('-', '').slice(0, 16).toUpperCase()}`;
-      const campaignQuotaRestricted = Boolean(promotion?.quotaAllocations?.length);
+      const appliedOffers = offerPlan?.offers ?? [];
+      const quotaAllocations = appliedOffers.length
+        ? orderOfferQuotaAllocations(appliedOffers)
+        : (promotion?.quotaAllocations ?? []);
+      const campaignQuotaRestricted = quotaAllocations.length > 0 || appliedOffers.length > 0;
+      const offerItemIds = new Map(
+        appliedOffers.length
+          ? preparedItems.map(({ variantId, platingType }) => [
+              `${variantId}/${platingType ?? ''}`,
+              randomUUID(),
+            ])
+          : [],
+      );
+      const offerSnapshot = offerPlan && {
+        ...offerPlan,
+        offers: appliedOffers.map((offer) => ({
+          ...offer,
+          items: offer.items.map((item) => ({
+            ...item,
+            orderItemId: offerItemIds.get(item.lineId)!,
+          })),
+          ...(offer.shippingQualifiers
+            ? {
+                shippingQualifiers: offer.shippingQualifiers.map((item) => ({
+                  ...item,
+                  orderItemId: offerItemIds.get(item.lineId)!,
+                })),
+              }
+            : {}),
+        })),
+      };
       const reservationDuration = hasRestrictedOrderFunding({
         campaignQuotaRestricted,
         walletAppliedToman: wallet?.amountToman,
@@ -577,7 +607,8 @@ export class OrdersService {
 
       const campaignProducts = new Set(promotion?.rule.eligibleProductIds);
       const purchaseRewardBasis = {
-        couponApplied: promotion?.rule.coupon ?? false,
+        couponApplied:
+          promotion?.rule.coupon ?? appliedOffers.some(({ couponApplied }) => couponApplied),
         shippingDiscountToman: totals.shippingDiscountToman,
         ...(referral ? { referralAllowsPurchaseReward: referral.allowPurchaseReward } : {}),
         items: preparedItems.map((item, index) => ({
@@ -610,11 +641,9 @@ export class OrdersService {
                 referralDiscountToman: referral.amountToman,
               }
             : {}),
-          ...(promotion?.quotaAllocations?.length
-            ? {
-                campaignQuotaRestricted: true,
-                campaignQuotaAllocations: { createMany: { data: promotion.quotaAllocations } },
-              }
+          ...(campaignQuotaRestricted ? { campaignQuotaRestricted: true } : {}),
+          ...(quotaAllocations.length
+            ? { campaignQuotaAllocations: { createMany: { data: quotaAllocations } } }
             : {}),
           ...(quote && tokenHash
             ? {
@@ -623,14 +652,36 @@ export class OrdersService {
                   create: {
                     tokenHash,
                     campaignId: promotion?.campaignId ?? null,
-                    merchandiseDiscountToman: promotion?.merchandiseDiscountToman ?? 0,
+                    merchandiseDiscountToman:
+                      offerPlan?.merchandiseDiscountToman ??
+                      promotion?.merchandiseDiscountToman ??
+                      0,
                     shippingDiscountToman: totals.shippingDiscountToman,
+                    ...(appliedOffers.length
+                      ? {
+                          offerCommitments: {
+                            createMany: {
+                              data: appliedOffers.map(
+                                ({
+                                  campaignId,
+                                  merchandiseDiscountToman,
+                                  shippingDiscountToman,
+                                }) => ({
+                                  campaignId,
+                                  merchandiseDiscountToman,
+                                  shippingDiscountToman,
+                                }),
+                              ),
+                            },
+                          },
+                        }
+                      : {}),
                     snapshot: {
                       version: quoteVersion,
                       ...totals,
                       baseShippingToman: shippingSelection.costToman,
                       rule: promotion?.rule ?? null,
-                      ...(offerPlan ? { offerPlan } : {}),
+                      ...(offerSnapshot ? { offerPlan: offerSnapshot } : {}),
                       ...(referral ? { referral } : {}),
                       ...(wallet
                         ? {
@@ -660,6 +711,9 @@ export class OrdersService {
           },
           items: {
             create: preparedItems.map((item, index) => ({
+              ...(offerItemIds.size
+                ? { id: offerItemIds.get(`${item.variantId}/${item.platingType ?? ''}`)! }
+                : {}),
               variantId: item.variantId,
               quantity: item.quantity,
               productNameSnapshot: item.productNameSnapshot,
@@ -1115,7 +1169,9 @@ export class OrdersService {
             lines,
             discounts: campaignDiscounts,
             payableToman: campaignTotals.payableToman,
-            campaignId: promotion?.campaignId ?? offerPlan?.offers[0]?.campaignId ?? null,
+            campaignId:
+              promotion?.campaignId ??
+              (offerPlan?.offers.length === 1 ? offerPlan.offers[0].campaignId : null),
             couponApplied: campaignPricing?.rule.coupon ?? false,
             reserve: reserveReferral,
           })
@@ -1682,6 +1738,15 @@ export class OrdersService {
       ) {
         await lockOrderRowForUpdate(transaction, order.id);
         if (await this.walletCheckout.hasOpenPayment(transaction, order.id)) {
+          throw new DomainException(
+            ErrorCode.ORDER_CANNOT_CANCEL,
+            'نتیجهٔ پرداخت در حال بررسی است. پس از مشخص شدن نتیجه می‌توانید سفارش را لغو کنید.',
+          );
+        }
+      }
+      if (order.campaignQuotaRestricted && (await hasV2OfferCommitment(transaction, order.id))) {
+        await lockOrderRowForUpdate(transaction, order.id);
+        if (await hasOpenCampaignFundingAttempt(transaction, order.id)) {
           throw new DomainException(
             ErrorCode.ORDER_CANNOT_CANCEL,
             'نتیجهٔ پرداخت در حال بررسی است. پس از مشخص شدن نتیجه می‌توانید سفارش را لغو کنید.',

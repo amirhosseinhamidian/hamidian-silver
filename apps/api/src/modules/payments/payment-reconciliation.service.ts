@@ -1,5 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
+import { hasV2OfferCommitment, releaseQuotaAfterFailedAttempt } from '../campaigns/campaign-quota';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import {
@@ -80,7 +81,7 @@ export class PaymentReconciliationService {
         include: {
           paymentAttempt: {
             include: {
-              payment: true,
+              payment: { include: { order: { select: { campaignQuotaRestricted: true } } } },
             },
           },
         },
@@ -127,7 +128,11 @@ export class PaymentReconciliationService {
         paymentStatus === PaymentStatus.PAID ||
         paymentStatus === PaymentStatus.PARTIALLY_REFUNDED ||
         paymentStatus === PaymentStatus.REFUNDED;
-      if (this.walletCheckout && !preserveSettledPayment) {
+      const campaignFunding =
+        !preserveSettledPayment &&
+        reconciliation.paymentAttempt.payment.order?.campaignQuotaRestricted &&
+        (await hasV2OfferCommitment(transaction, reconciliation.paymentAttempt.payment.orderId));
+      if ((this.walletCheckout || campaignFunding) && !preserveSettledPayment) {
         await lockOrderRowForUpdate(transaction, reconciliation.paymentAttempt.payment.orderId);
       }
 
@@ -242,6 +247,12 @@ export class PaymentReconciliationService {
           'Payment attempt state changed while resolving reconciliation.',
         );
       }
+
+      if (campaignFunding)
+        await releaseQuotaAfterFailedAttempt(
+          transaction,
+          reconciliation.paymentAttempt.payment.orderId,
+        );
 
       if (this.walletCheckout && !preserveSettledPayment) {
         const order = await transaction.order.findUniqueOrThrow({

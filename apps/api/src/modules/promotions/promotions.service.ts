@@ -25,6 +25,7 @@ import {
   committedDiscount,
   countedPromotionOrders,
   discountBudget,
+  offerCommitmentUsage,
   promotionUsage,
 } from './promotion-budget';
 import type {
@@ -198,7 +199,7 @@ export class PromotionsService {
             : previousPolicy;
         if (
           v2Policy?.limitBudget &&
-          committedDiscount(await promotionUsage(tx, campaignId)) > discountBudget(campaign)
+          committedDiscount(await offerCommitmentUsage(tx, campaignId)) > discountBudget(campaign)
         )
           throw new BadRequestException('The discount budget is below existing commitments.');
 
@@ -390,7 +391,7 @@ export class PromotionsService {
   async publicPromotions(now = new Date()): Promise<PublicPromotionsDto> {
     const available = await this.catalogPromotions(this.db, now);
     const checkoutV2 =
-      available.length === 0 && this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false
+      available.length === 0 && this.checkoutV2Enabled()
         ? await this.db.campaign.findFirst({ where: this.activeSalesV2(now), select: { id: true } })
         : null;
     return {
@@ -516,8 +517,10 @@ export class PromotionsService {
         ]);
         if (!campaign || !product) throw new NotFoundException('Campaign or product not found.');
         const rule = campaign.promotion;
-        const usage = rule ? await promotionUsage(tx, campaignId) : null;
         const v2 = campaign.activityVersion === 2;
+        const usage = rule
+          ? await (v2 ? offerCommitmentUsage : promotionUsage)(tx, campaignId)
+          : null;
         const policy = readV2PricingPolicy(rule?.v2PricingPolicy);
         const remaining =
           discountBudget(campaign) -
@@ -622,6 +625,13 @@ export class PromotionsService {
     };
   }
 
+  private checkoutV2Enabled() {
+    return (
+      this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') === true &&
+      this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false
+    );
+  }
+
   private checkoutSalesV2(now: Date, coupon: string | null): Prisma.CampaignWhereInput {
     return {
       ...this.activeSalesV2(now),
@@ -644,7 +654,7 @@ export class PromotionsService {
     });
     if (active.length > maxOfferCandidates)
       throw new UnprocessableEntityException(offerCombinationLimitMessage);
-    await lockQuotaCampaigns(tx, [
+    return lockQuotaCampaigns(tx, [
       ...active.map(({ id }) => id),
       ...(legacyCampaignId ? [legacyCampaignId] : []),
     ]);
@@ -658,7 +668,7 @@ export class PromotionsService {
     coupon: string | null,
     userId: string,
   ) {
-    if (this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false) return null;
+    if (!this.checkoutV2Enabled()) return null;
     const offers = await tx.campaign.findMany({
       where: this.checkoutSalesV2(now, coupon),
       include: { promotion: true },

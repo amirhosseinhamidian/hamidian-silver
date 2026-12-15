@@ -1,17 +1,21 @@
 import { Prisma, type Campaign } from '../../generated/prisma/client';
 import { confirmedGrowthOrders } from '../growth-attribution/growth-revenue-events';
 
-export function scopedCampaignOrders({ id, trackingId }: Pick<Campaign, 'id' | 'trackingId'>) {
+export function scopedCampaignOrders(
+  { id, trackingId }: Pick<Campaign, 'id' | 'trackingId'>,
+  withOfferCommitments = false,
+) {
+  const discountOrders = withOfferCommitments
+    ? Prisma.sql`SELECT "orderId" AS id FROM "campaign_offer_commitments" WHERE "campaignId" = ${id}::uuid`
+    : Prisma.sql`SELECT "orderId" AS id FROM "order_price_quotes" WHERE "campaignId" = ${id}::uuid`;
   return Prisma.sql`
-    WITH campaign_orders AS (
-      SELECT "orderId" AS id, TRUE AS "discountApplied"
-        FROM "order_price_quotes" WHERE "campaignId" = ${id}::uuid
+    WITH discount_orders AS (${discountOrders}), campaign_orders AS (
+      SELECT id, TRUE AS "discountApplied" FROM discount_orders
       UNION ALL
       SELECT attribution."orderId", FALSE
         FROM "order_attributions" attribution
         WHERE attribution."campaignId" = ${trackingId} AND NOT EXISTS (
-          SELECT 1 FROM "order_price_quotes" quote
-          WHERE quote."orderId" = attribution."orderId" AND quote."campaignId" = ${id}::uuid
+          SELECT 1 FROM discount_orders WHERE id = attribution."orderId"
         )
     ), confirmed_orders AS NOT MATERIALIZED (${confirmedGrowthOrders}),
     classified AS (

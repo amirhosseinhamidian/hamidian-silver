@@ -7,7 +7,7 @@ import {
   hasValidCampaignBase,
 } from '../pricing/campaign-base-price';
 import type { V2PromotionPolicyDto, V2PromotionReadinessDto } from './dto/promotion.dto';
-import { committedDiscount, discountBudget, promotionUsage } from './promotion-budget';
+import { committedDiscount, discountBudget, offerCommitmentUsage } from './promotion-budget';
 import {
   readV2PricingPolicy,
   resolveV2SpecialPrice,
@@ -152,7 +152,7 @@ export async function v2PromotionReadiness(
       blockers: ['Configure an explicit scope for the version 2 sales offer.'],
     };
   const blockers: string[] = [];
-  const usage = await promotionUsage(tx, campaign.id);
+  const usage = await offerCommitmentUsage(tx, campaign.id);
   if (v2RemainingBudget(discountBudget(campaign) - committedDiscount(usage), policy) <= 0)
     blockers.push('No discount budget remains for this campaign.');
   if (rule.maxUses !== null && usage._count._all >= rule.maxUses)

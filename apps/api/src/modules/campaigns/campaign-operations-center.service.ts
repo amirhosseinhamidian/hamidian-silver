@@ -67,7 +67,7 @@ export class CampaignOperationsCenterService {
         const quotaPage = query.quotaPage ?? 1;
         const orders = await this.orders(tx, campaign, orderPage, query, now);
         const quotas = await this.readQuotas(tx, campaignId, quotaPage);
-        const finance = includeFinance ? await this.finance(tx, campaignId) : null;
+        const finance = includeFinance ? await this.finance(tx, campaign) : null;
         const landing = campaign.managementPurpose === 'SALES' ? null : campaign.landing;
         const status =
           campaign.kind === 'FESTIVAL'
@@ -100,7 +100,7 @@ export class CampaignOperationsCenterService {
     { orderState: state, orderSort }: CampaignOperationsQueryDto,
     now: Date,
   ) {
-    const scope = scopedCampaignOrders(campaign);
+    const scope = scopedCampaignOrders(campaign, campaign.activityVersion === 2);
     const sort = orderSort === 'oldest' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
     const overdue = Prisma.sql`"waitingForPayment" AND "reservationExpiresAt" <= ${now}`;
     const [counts] = await tx.$queryRaw<CountRow[]>`
@@ -238,15 +238,20 @@ export class CampaignOperationsCenterService {
     };
   }
 
-  private async finance(tx: Prisma.TransactionClient, campaignId: string) {
+  private async finance(tx: Prisma.TransactionClient, campaign: Campaign) {
+    const source =
+      campaign.activityVersion === 2
+        ? Prisma.sql`"campaign_offer_commitments" quote`
+        : Prisma.sql`"order_price_quotes" quote`;
     const [amounts] = await tx.$queryRaw<
       Array<{ merchandiseDiscountToman: bigint; shippingDiscountToman: bigint }>
     >`
       WITH confirmed_orders AS NOT MATERIALIZED (${confirmedGrowthOrders})
       SELECT ${confirmedCampaignDiscountSums}
-      FROM "order_price_quotes" quote
+      FROM ${source}
       JOIN confirmed_orders paid ON paid.id = quote."orderId"
-      WHERE quote."campaignId" = ${campaignId}::uuid
+      WHERE quote."campaignId" = ${campaign.id}::uuid
+        ${campaign.activityVersion === 2 ? Prisma.sql`AND quote.state = 'CAPTURED'` : Prisma.empty}
     `;
     return {
       confirmedMerchandiseDiscountToman: asInteger(amounts.merchandiseDiscountToman),

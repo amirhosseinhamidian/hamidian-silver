@@ -5,6 +5,7 @@ import {
   committedCampaignIncentives,
   committedDiscount,
   discountBudget,
+  offerCommitmentUsage,
   promotionUsage,
 } from '../promotions/promotion-budget';
 import {
@@ -53,7 +54,12 @@ export async function campaignBudget(
   options: { warnings?: boolean } = {},
 ): Promise<CampaignBudgetDto> {
   const discountBudgetToman = discountBudget(campaign);
-  const usage = rule ? await promotionUsage(tx, campaign.id) : null;
+  const usage = rule
+    ? await (campaign.activityVersion === 2 ? offerCommitmentUsage : promotionUsage)(
+        tx,
+        campaign.id,
+      )
+    : null;
   const committedDiscountToman = usage ? committedDiscount(usage) : 0;
   const committedReferralRewardToman = usage?._sum.referralRewardToman ?? 0;
   const policy = campaign.activityVersion === 2 ? readV2PricingPolicy(rule?.v2PricingPolicy) : null;

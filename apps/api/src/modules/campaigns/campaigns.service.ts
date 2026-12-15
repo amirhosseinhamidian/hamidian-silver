@@ -21,6 +21,7 @@ import {
   committedCampaignIncentives,
   committedDiscount,
   discountBudget,
+  offerCommitmentUsage,
   promotionUsage,
 } from '../promotions/promotion-budget';
 import { readV2PricingPolicy } from '../promotions/promotion-v2-policy';
@@ -474,7 +475,10 @@ export class CampaignsService {
         current,
       );
       if (discountBudget(draft) < discountBudget(current)) {
-        const usage = await promotionUsage(tx, id);
+        const usage = await (current.activityVersion === 2 ? offerCommitmentUsage : promotionUsage)(
+          tx,
+          id,
+        );
         const rule =
           current.activityVersion === 2
             ? await tx.campaignPromotion.findUnique({
@@ -1052,9 +1056,17 @@ export class CampaignsService {
       const rule = await tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } });
       const readiness = await v2PromotionReadiness(tx, campaign, rule);
       if (!readiness.ready) throw new BadRequestException(readiness.blockers[0]);
-      throw new ConflictException('Version 2 sales offers cannot be activated yet.');
+      if (
+        campaign.salesFestivalId ||
+        this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') !== true ||
+        this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false
+      )
+        throw new ConflictException(
+          'Version 2 sales offers cannot be activated in this environment.',
+        );
+      return;
     }
-    // Linked offers need festival-aware lifecycle checks, and V2 pricing needs allocation support.
+    // Linked offers need festival-aware lifecycle checks.
     if (campaign.salesFestivalId)
       throw new ConflictException('Version 2 sales offers cannot be activated yet.');
     if (campaign.marketingDestinationPath) {

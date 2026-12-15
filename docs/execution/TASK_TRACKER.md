@@ -208,7 +208,7 @@
 | `MCR-T08` | قیمت اختصاصی و دامنه محصول           | `MCR-P04` | `MCR-T07`                                  | `DONE`        | [گزارش](reports/MCR-T08.md) |
 | `MCR-T09` | سهمیه محصول و واریانت                | `MCR-P04` | `MCR-T08`                                  | `DONE`        | [گزارش](reports/MCR-T09.md) |
 | `MCR-T10` | Quote و محاسبه چند پیشنهاد           | `MCR-P04` | `MCR-T09`                                  | `DONE`        | [گزارش](reports/MCR-T10.md) |
-| `MCR-T11` | رزرو و پرداخت و مغایرت‌گیری          | `MCR-P04` | `MCR-T10`                                  | `NOT_STARTED` | `reports/MCR-T11.md`        |
+| `MCR-T11` | رزرو و پرداخت و مغایرت‌گیری          | `MCR-P04` | `MCR-T10`                                  | `IN_REVIEW`   | [گزارش](reports/MCR-T11.md) |
 | `MCR-T12` | لغو، بازپرداخت و رگرسیون قیمت عمومی  | `MCR-P04` | `MCR-T11`                                  | `NOT_STARTED` | `reports/MCR-T12.md`        |
 | `MCR-T13` | هماهنگی کیف پول و پاداش              | `MCR-P10` | `MCR-T12`                                  | `NOT_STARTED` | `reports/MCR-T13.md`        |
 | `MCR-T14` | مدیریت ساده بازاریابی                | `MCR-P10` | `MCR-T06`، `MCR-T13`                       | `NOT_STARTED` | `reports/MCR-T14.md`        |
