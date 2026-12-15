@@ -12,6 +12,7 @@ import {
 
 const basisPointsPerUnit = 10_000;
 export class ReferralRewardPolicyError extends Error {}
+type ReferralSample = ReferralRewardSampleDto & { offerCampaignIds?: readonly string[] };
 
 function overlappingRules(left: ReferralRewardRuleDto, right: ReferralRewardRuleDto) {
   const categoriesOverlap =
@@ -98,10 +99,16 @@ export function validateReferralRewardPolicy(definition: ReferralRewardDefinitio
     );
 }
 
-function candidate(rule: ReferralRewardRuleDto, sample: ReferralRewardSampleDto, now: number) {
+function candidate(rule: ReferralRewardRuleDto, sample: ReferralSample, now: number) {
   const rank =
     sample.purchaseRank === 1 ? 'FIRST' : sample.purchaseRank === 2 ? 'SECOND' : 'THIRD_OR_LATER';
-  const campaignId = sample.campaignId?.toLowerCase();
+  const campaigns = (
+    sample.offerCampaignIds?.length
+      ? sample.offerCampaignIds
+      : sample.campaignId
+        ? [sample.campaignId]
+        : []
+  ).map((id) => id.toLowerCase());
   if (
     !rule.enabled ||
     (rule.purchaseRank !== 'ANY' && rule.purchaseRank !== rank) ||
@@ -109,8 +116,9 @@ function candidate(rule: ReferralRewardRuleDto, sample: ReferralRewardSampleDto,
     (rule.endsAt && Date.parse(rule.endsAt) <= now) ||
     (sample.couponApplied && !rule.allowCoupon) ||
     (sample.purchaseRewardApplied && !rule.allowPurchaseReward) ||
-    (campaignId && !rule.allowCampaign) ||
-    (rule.campaignIds.length && !rule.campaignIds.some((id) => id.toLowerCase() === campaignId))
+    (campaigns.length > 0 && !rule.allowCampaign) ||
+    (rule.campaignIds.length &&
+      !rule.campaignIds.some((id) => campaigns.includes(id.toLowerCase())))
   )
     return null;
 
@@ -140,7 +148,7 @@ function empty(
 
 export function evaluateReferralRewards(
   definition: ReferralRewardDefinitionDto,
-  sample: ReferralRewardSampleDto,
+  sample: ReferralSample,
 ): ReferralRewardPreviewDto {
   validateReferralRewardPolicy(definition);
   const eligibleTotal = sample.lines.reduce((sum, line) => sum + line.eligibleToman, 0);

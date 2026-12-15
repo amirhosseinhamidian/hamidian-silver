@@ -8268,6 +8268,10 @@ export interface components {
             refreshFixedScope?: boolean;
             /** @description Allows a free-shipping offer to combine with merchandise offers. */
             combineWithMerchandise?: boolean;
+            /** @description Wallet credit is allowed by default. */
+            allowWalletCredit?: boolean;
+            /** @description Purchase rewards are allowed by default. */
+            allowPurchaseReward?: boolean;
             /** @description Applies the campaign budget limit when omitted. */
             limitBudget?: boolean;
             /** @description Applies the per-order amount limit when omitted. */

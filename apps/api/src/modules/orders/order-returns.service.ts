@@ -21,6 +21,8 @@ import { adjustCampaignCapacityForReturn } from '../campaigns/campaign-return-ad
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { returnedLineCredit } from '../wallet/wallet-checkout';
+import { segmentedWalletReturn } from '../wallet/checkout-benefit-segments';
+import type { PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
 import { AuthorizeOrderReturnDto } from './dto/authorize-order-return.dto';
 import { CancelOrderReturnDto } from './dto/cancel-order-return.dto';
 import { CreateOrderReturnDto } from './dto/create-order-return.dto';
@@ -435,17 +437,25 @@ export class OrderReturnsService {
         await adjustCampaignCapacityForReturn(transaction, orderReturn.orderId, orderReturn.id);
 
       if (this.walletCheckout) {
-        const amountToman = orderReturn.items.reduce(
-          (total, { orderItem, quantity }) =>
+        const basis = orderReturn.order.purchaseRewardBasis as PurchaseRewardBasis | null;
+        const amountToman = orderReturn.items.reduce((total, { orderItem, quantity }) => {
+          if (!orderItem.walletAppliedToman) return total;
+          const segments = basis?.items.find(
+            ({ variantId, platingType }) =>
+              variantId === orderItem.variantId && platingType === orderItem.platingType,
+          )?.benefitSegments;
+          if (segments)
+            return total + segmentedWalletReturn(segments, orderItem.returnedQuantity, quantity);
+          return (
             total +
             returnedLineCredit(
               orderItem.walletAppliedToman,
               orderItem.quantity,
               orderItem.returnedQuantity,
               quantity,
-            ),
-          0,
-        );
+            )
+          );
+        }, 0);
         await this.walletCheckout.restore(
           transaction,
           orderReturn.order,

@@ -43,6 +43,8 @@ type OfferAllocation = {
   priority: number;
   budgetRemainingToman: number | null;
   couponApplied: boolean;
+  allowWalletCredit?: false;
+  allowPurchaseReward?: false;
   eligibleSubtotalToman: number;
   merchandiseDiscountToman: number;
   shippingDiscountToman: number;
@@ -69,6 +71,8 @@ function offerAllocation(
     priority: rule.priority,
     budgetRemainingToman: rule.budgetRemainingToman,
     couponApplied: rule.couponCode !== null,
+    ...(rule.policy?.allowWalletCredit === false ? { allowWalletCredit: false as const } : {}),
+    ...(rule.policy?.allowPurchaseReward === false ? { allowPurchaseReward: false as const } : {}),
     eligibleSubtotalToman: amounts.eligibleSubtotalToman,
     merchandiseDiscountToman: amounts.merchandiseDiscountToman,
     shippingDiscountToman: amounts.shippingDiscountToman,

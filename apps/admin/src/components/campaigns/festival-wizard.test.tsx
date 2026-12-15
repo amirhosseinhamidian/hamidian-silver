@@ -183,6 +183,12 @@ it('retains the chosen V2 scope and sends optional limits independently', async 
   );
   fireEvent.click(screen.getByRole('checkbox', { name: 'اعمال سقف بودجهٔ کمپین' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'اعمال سقف مبلغ هر سفارش' }));
+  const credit = screen.getByRole('checkbox', { name: /^امکان مصرف اعتبار کیف پول/ });
+  const reward = screen.getByRole('checkbox', { name: /^محاسبهٔ پاداش خرید باشگاه/ });
+  expect(credit).toBeChecked();
+  expect(reward).toBeChecked();
+  fireEvent.click(credit);
+  fireEvent.click(reward);
   fireEvent.change(screen.getByLabelText('سقف استفادهٔ هر مشتری'), { target: { value: '۳' } });
   fireEvent.change(screen.getByLabelText('کد تخفیف'), { target: { value: 'T08-SALE' } });
   fireEvent.click(screen.getByRole('button', { name: /ذخیره.*قانون/ }));
@@ -195,6 +201,8 @@ it('retains the chosen V2 scope and sends optional limits independently', async 
       limitBudget: false,
       limitOrderAmount: false,
       limitOrderPercent: true,
+      allowWalletCredit: false,
+      allowPurchaseReward: false,
       maxUsesPerCustomer: 3,
       refreshFixedScope: false,
     },

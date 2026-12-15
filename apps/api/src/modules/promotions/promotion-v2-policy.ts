@@ -14,6 +14,8 @@ export type V2PricingPolicy = {
   limitOrderPercent: boolean;
   maxUsesPerCustomer: number | null;
   combineWithMerchandise?: boolean;
+  allowWalletCredit?: boolean;
+  allowPurchaseReward?: boolean;
   specialPrices: SpecialPrice[];
 };
 
@@ -27,6 +29,8 @@ export function readV2PricingPolicy(value: Prisma.JsonValue | undefined): V2Pric
     limitOrderPercent,
     maxUsesPerCustomer,
     combineWithMerchandise,
+    allowWalletCredit,
+    allowPurchaseReward,
     specialPrices,
   } = value;
   if (
@@ -37,6 +41,8 @@ export function readV2PricingPolicy(value: Prisma.JsonValue | undefined): V2Pric
     typeof limitOrderAmount !== 'boolean' ||
     typeof limitOrderPercent !== 'boolean' ||
     (combineWithMerchandise !== undefined && typeof combineWithMerchandise !== 'boolean') ||
+    (allowWalletCredit !== undefined && typeof allowWalletCredit !== 'boolean') ||
+    (allowPurchaseReward !== undefined && typeof allowPurchaseReward !== 'boolean') ||
     (maxUsesPerCustomer !== null &&
       (typeof maxUsesPerCustomer !== 'number' ||
         !Number.isInteger(maxUsesPerCustomer) ||
@@ -67,6 +73,8 @@ export function readV2PricingPolicy(value: Prisma.JsonValue | undefined): V2Pric
     limitOrderPercent,
     maxUsesPerCustomer,
     combineWithMerchandise: combineWithMerchandise === true,
+    allowWalletCredit: allowWalletCredit !== false,
+    allowPurchaseReward: allowPurchaseReward !== false,
     specialPrices: prices,
   };
 }
@@ -79,6 +87,8 @@ export function promotionPolicyDto(policy: V2PricingPolicy): V2PromotionPolicyDt
     limitOrderPercent,
     maxUsesPerCustomer,
     combineWithMerchandise,
+    allowWalletCredit,
+    allowPurchaseReward,
     specialPrices,
   } = policy;
   return {
@@ -88,6 +98,8 @@ export function promotionPolicyDto(policy: V2PricingPolicy): V2PromotionPolicyDt
     limitOrderPercent,
     maxUsesPerCustomer,
     combineWithMerchandise,
+    allowWalletCredit,
+    allowPurchaseReward,
     specialPrices,
   };
 }

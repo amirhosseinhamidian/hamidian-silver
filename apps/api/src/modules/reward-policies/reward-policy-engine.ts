@@ -123,17 +123,19 @@ function redemptionLimit(
 
 export function calculateRedemption(
   policy: RewardPolicyDefinitionDto,
-  lines: readonly Pick<
+  lines: readonly (Pick<
     RewardSampleLineDto,
     'productId' | 'categoryIds' | 'merchandiseToman' | 'directDiscountToman'
-  >[],
+  > & { allowWalletCredit?: boolean })[],
   couponApplied: boolean,
   availableCreditToman: number,
   campaignCapToman = TOMAN_INT_MAX,
 ) {
   const eligible = eligibility(policy.redemptionEligibility, couponApplied);
   const weights = lines.map((line) =>
-    eligible(line) ? line.merchandiseToman - line.directDiscountToman : 0,
+    line.allowWalletCredit !== false && eligible(line)
+      ? line.merchandiseToman - line.directDiscountToman
+      : 0,
   );
   const redemptionBaseToman = weights.reduce((sum, weight) => sum + weight, 0);
   const band = policy.enabled ? applicableBand(policy.redemptionBands, redemptionBaseToman) : null;
@@ -155,7 +157,13 @@ function calculatedReward(rule: RewardGrantRuleDto | null, base: number) {
 export function calculateRewardPolicy(
   version: number,
   policy: RewardPolicyDefinitionDto,
-  sample: SimulateRewardPolicyDto & { otherCustomerOrderIncentivesToman?: number },
+  sample: Omit<SimulateRewardPolicyDto, 'lines'> & {
+    lines: readonly (RewardSampleLineDto & {
+      allowPurchaseReward?: boolean;
+      allowWalletCredit?: boolean;
+    })[];
+    otherCustomerOrderIncentivesToman?: number;
+  },
 ): RewardSimulationDto {
   const { budget } = policy;
   const { usage } = sample;
@@ -207,7 +215,8 @@ export function calculateRewardPolicy(
       );
     gross += line.merchandiseToman;
     existingOrderIncentivesToman += line.directDiscountToman;
-    if (grantEligible(line) && sample.outcome === 'PAID') rewardBaseToman += cash;
+    if (line.allowPurchaseReward !== false && grantEligible(line) && sample.outcome === 'PAID')
+      rewardBaseToman += cash;
   }
   if (gross > TOMAN_INT_MAX || existingOrderIncentivesToman > TOMAN_INT_MAX)
     throw new RewardPolicyValidationError(

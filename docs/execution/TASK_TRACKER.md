@@ -210,7 +210,7 @@
 | `MCR-T10` | Quote و محاسبه چند پیشنهاد           | `MCR-P04` | `MCR-T09`                                  | `DONE`        | [گزارش](reports/MCR-T10.md) |
 | `MCR-T11` | رزرو و پرداخت و مغایرت‌گیری          | `MCR-P04` | `MCR-T10`                                  | `DONE`        | [گزارش](reports/MCR-T11.md) |
 | `MCR-T12` | لغو، بازپرداخت و رگرسیون قیمت عمومی  | `MCR-P04` | `MCR-T11`                                  | `DONE`        | [گزارش](reports/MCR-T12.md) |
-| `MCR-T13` | هماهنگی کیف پول و پاداش              | `MCR-P10` | `MCR-T12`                                  | `NOT_STARTED` | `reports/MCR-T13.md`        |
+| `MCR-T13` | هماهنگی کیف پول و پاداش              | `MCR-P10` | `MCR-T12`                                  | `IN_REVIEW`   | [گزارش](reports/MCR-T13.md) |
 | `MCR-T14` | مدیریت ساده بازاریابی                | `MCR-P10` | `MCR-T06`، `MCR-T13`                       | `NOT_STARTED` | `reports/MCR-T14.md`        |
 | `MCR-T15` | لینک‌های ردیابی و انتساب             | `MCR-P10` | `MCR-T14`                                  | `NOT_STARTED` | `reports/MCR-T15.md`        |
 | `MCR-T16` | چرخه عمر مشترک و زمان                | `MCR-P09` | `MCR-T12`، `MCR-T15`                       | `NOT_STARTED` | `reports/MCR-T16.md`        |

@@ -70,6 +70,7 @@ export async function quoteReferralCheckout(
     payableToman: number;
     couponApplied: boolean;
     campaignId: string | null;
+    offerCampaignIds?: readonly string[];
     reserve: boolean;
   },
 ) {
@@ -94,6 +95,7 @@ export async function quoteReferralCheckout(
     lines,
     remainingIncentiveToman,
     campaignId: input.campaignId,
+    offerCampaignIds: input.offerCampaignIds,
     couponApplied: input.couponApplied,
     confirmed: true,
     purchaseRank: 1,

@@ -383,6 +383,10 @@ export class GrowthDashboardService {
       readUsage(db, campaign.id, { paidAt: null }),
     ]);
     const lifetimeCommittedDiscountToman = committedDiscount(committed);
+    const discountBudgetCommitment =
+      campaign.activityVersion === 2
+        ? lifetimeCommittedDiscountToman
+        : committedCampaignIncentives(committed);
     const lifetimeCommittedReferralRewardToman = committed._sum.referralRewardToman ?? 0;
     const lifetimeMediaSpendToman = mediaSpend === null ? null : exactNumber(mediaSpend);
     const comparableSpend = mediaSpend !== null && mediaSpend >= 0n ? mediaSpend : null;
@@ -393,10 +397,7 @@ export class GrowthDashboardService {
       lifetimeCommittedDiscountToman,
       ...(lifetimeCommittedReferralRewardToman ? { lifetimeCommittedReferralRewardToman } : {}),
       unpaidDiscountCommitmentToman: committedDiscount(unpaid),
-      remainingDiscountToman: Math.max(
-        0,
-        discountBudget(campaign) - committedCampaignIncentives(committed),
-      ),
+      remainingDiscountToman: Math.max(0, discountBudget(campaign) - discountBudgetCommitment),
       mediaVarianceToman:
         comparableSpend === null || campaign.plannedChannelCostToman === null
           ? null
@@ -405,9 +406,7 @@ export class GrowthDashboardService {
         comparableSpend === null
           ? null
           : exactNumber(
-              comparableSpend +
-                BigInt(committedCampaignIncentives(committed)) -
-                BigInt(campaign.budgetToman),
+              comparableSpend + BigInt(discountBudgetCommitment) - BigInt(campaign.budgetToman),
             ),
     };
   }

@@ -1,5 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client';
 import type { RewardSampleLineDto } from '../reward-policies/dto/reward-policy.dto';
+import type { RecordedBenefitSegment } from './checkout-benefit-segments';
 import { allocateCheckoutToman, returnedLineCredit } from './wallet-checkout';
 
 export type PurchaseRewardBasis = {
@@ -12,6 +13,7 @@ export type PurchaseRewardBasis = {
     productId: string;
     categoryIds: string[];
     directDiscountToman: number;
+    benefitSegments?: RecordedBenefitSegment[];
   }>;
 };
 
@@ -23,6 +25,7 @@ type Merchandise = Pick<
   returnedQuantity: number;
   unitSalePriceToman: number;
   walletAppliedToman: number;
+  allowPurchaseReward?: boolean;
 };
 
 export const purchaseRewardOrderSelect = {
@@ -44,6 +47,15 @@ export const purchaseRewardOrderSelect = {
       returnedQuantity: true,
       unitSalePriceToman: true,
       walletAppliedToman: true,
+      returnItems: {
+        where: {
+          orderReturn: {
+            status: 'REQUESTED',
+            paymentRefunds: { some: { status: 'CONFIRMED' } },
+          },
+        },
+        select: { quantity: true },
+      },
       variant: {
         select: {
           productId: true,
@@ -66,13 +78,20 @@ export type PurchaseRewardOrder = Prisma.OrderGetPayload<{
   select: typeof purchaseRewardOrderSelect;
 }>;
 
+function returnedUnits(item: PurchaseRewardOrder['items'][number]) {
+  return (
+    item.returnedQuantity +
+    (item.returnItems ?? []).reduce((total, entry) => total + entry.quantity, 0)
+  );
+}
+
 export function isRewardablePurchase(order: PurchaseRewardOrder) {
   return (
     order.paidAt !== null &&
     (order.payment?.status === 'PAID' || order.payment?.status === 'PARTIALLY_REFUNDED') &&
     order.status !== 'CANCELLED' &&
     order.status !== 'EXPIRED' &&
-    order.items.some(({ returnedQuantity, quantity }) => returnedQuantity < quantity)
+    order.items.some((item) => returnedUnits(item) < item.quantity)
   );
 }
 
@@ -112,6 +131,7 @@ export function resolvePurchaseRewardBasis(order: PurchaseRewardOrder): Purchase
           snapshot?.categoryIds ??
           item.variant.product.categories.map(({ categoryId }) => categoryId),
         directDiscountToman: snapshot?.directDiscountToman ?? discounts[index],
+        ...(snapshot?.benefitSegments ? { benefitSegments: snapshot.benefitSegments } : {}),
       };
     }),
   };
@@ -123,10 +143,17 @@ function itemKey(item: { variantId: string; platingType: string | null }) {
 
 export function rewardLinesForOrder(order: PurchaseRewardOrder, basis: PurchaseRewardBasis) {
   const snapshot = new Map(basis.items.map((line) => [itemKey(line), line]));
-  const lines = order.items.map((item) => {
+  const lines = order.items.flatMap((item) => {
     const line = snapshot.get(itemKey(item));
     if (!line) throw new Error('Purchase reward basis is missing an order item.');
-    return { ...item, ...line };
+    const returnedQuantity = returnedUnits(item);
+    if (!line.benefitSegments) return [{ ...item, ...line, returnedQuantity }];
+    let remainingReturns = returnedQuantity;
+    return line.benefitSegments.map((segment) => {
+      const returned = Math.min(remainingReturns, segment.quantity);
+      remainingReturns -= returned;
+      return { ...item, ...line, ...segment, returnedQuantity: returned };
+    });
   });
   return purchaseRewardLines(lines, order.payment?.refundedAmountToman ?? 0);
 }
@@ -134,7 +161,7 @@ export function rewardLinesForOrder(order: PurchaseRewardOrder, basis: PurchaseR
 export function purchaseRewardLines(
   lines: readonly Merchandise[],
   confirmedRefundToman: number,
-): RewardSampleLineDto[] {
+): (RewardSampleLineDto & { allowPurchaseReward?: boolean })[] {
   const merchandise = lines.map(
     ({ unitSalePriceToman, quantity }) => unitSalePriceToman * quantity,
   );
@@ -158,5 +185,6 @@ export function purchaseRewardLines(
     directDiscountToman: line.directDiscountToman,
     settledCreditToman: line.walletAppliedToman,
     refundedCashToman: returned[index] + allocated[index],
+    ...(line.allowPurchaseReward === false ? { allowPurchaseReward: false } : {}),
   }));
 }

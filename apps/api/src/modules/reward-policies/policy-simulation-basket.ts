@@ -3,6 +3,11 @@ import { MIN_WALLET_CASH_PAYMENT_TOMAN, TOMAN_INT_MAX } from '../../common/toman
 import type { Prisma } from '../../generated/prisma/client';
 import { campaignBudget } from '../campaigns/campaign-operations';
 import { planQuotaAllocations } from '../campaigns/campaign-quota';
+import { readBasketOffers } from '../campaigns/campaign-offer-pricing';
+import { effectiveCampaignPrice } from '../pricing/campaign-base-price';
+import type { BasketOfferAllocationDto } from '../promotions/dto/promotion.dto';
+import { chooseOfferCombination, type BasketOfferLine } from '../promotions/promotion-combinations';
+import { readV2PricingPolicy } from '../promotions/promotion-v2-policy';
 import {
   calculatePromotion,
   isPromotionTarget,
@@ -19,6 +24,11 @@ import type { ReferralRiskPolicyDto } from '../referrals/dto/referral-risk.dto';
 import { evaluateReferralRewards } from '../referrals/referral-reward-engine';
 import { assessReferralRisk, defaultReferralRiskPolicy } from '../referrals/referral-risk-engine';
 import { allocateCheckoutDiscount, allocateCheckoutToman } from '../wallet/wallet-checkout';
+import {
+  checkoutBenefitSegments,
+  checkoutWalletExclusion,
+  recordCheckoutBenefitSegments,
+} from '../wallet/checkout-benefit-segments';
 import type { PolicyBasketQuoteDto, PolicyBasketScenarioDto } from './dto/policy-simulation.dto';
 import {
   DEFAULT_REWARD_ACTIVATION_DELAY_DAYS,
@@ -46,21 +56,19 @@ async function readBasket(tx: Prisma.TransactionClient, items: PolicyBasketScena
       id: true,
       slug: true,
       salePriceToman: true,
+      campaignBasePriceToman: true,
       categories: {
         where: { category: { isActive: true, deletedAt: null } },
         select: { categoryId: true },
       },
       variants: {
-        where: {
-          sku: { in: items.flatMap(({ variantSku }) => (variantSku ? [variantSku] : [])) },
-          ...policyBasketVariantScope,
-        },
-        select: { id: true, sku: true, salePriceToman: true },
+        where: policyBasketVariantScope,
+        select: { id: true, sku: true, salePriceToman: true, campaignBasePriceToman: true },
       },
     },
   });
   const bySlug = new Map(products.map((product) => [product.slug, product]));
-  return items.map(({ productSlug, variantSku, quantity }) => {
+  return items.map(({ productSlug, variantSku, quantity }, index) => {
     const product = bySlug.get(productSlug);
     const variant = product?.variants.find(({ sku }) => sku === variantSku);
     if (!product || (variantSku && !variant))
@@ -68,6 +76,22 @@ async function readBasket(tx: Prisma.TransactionClient, items: PolicyBasketScena
     const unitSalePriceToman = variant?.salePriceToman ?? product.salePriceToman;
     if (unitSalePriceToman === null || unitSalePriceToman < 0)
       throw new BadRequestException('قیمت جاری کالای نمونه تنظیم نشده است.');
+    const categoryIds = product.categories.map(({ categoryId }) => categoryId).sort();
+    const v2Variant = variant ?? (product.variants.length === 1 ? product.variants[0] : undefined);
+    const campaignPrice = effectiveCampaignPrice(product, v2Variant, product.variants.length);
+    const offerLine: BasketOfferLine | null =
+      v2Variant && campaignPrice.ordinaryToman === unitSalePriceToman
+        ? {
+            lineId: String(index),
+            productId: product.id,
+            variantId: v2Variant.id,
+            categoryIds,
+            quantity,
+            unitSalePriceToman,
+            campaignBasePriceToman: campaignPrice.baseToman,
+            activeVariantCount: product.variants.length,
+          }
+        : null;
     return {
       productSlug,
       ...(variantSku ? { variantSku } : {}),
@@ -75,15 +99,16 @@ async function readBasket(tx: Prisma.TransactionClient, items: PolicyBasketScena
       unitSalePriceToman,
       productId: product.id,
       variantId: variant?.id ?? null,
-      categoryIds: product.categories.map(({ categoryId }) => categoryId).sort(),
+      categoryIds,
       quantity,
+      offerLine,
     };
   });
 }
 
 async function quoteCampaign(
   tx: Prisma.TransactionClient,
-  lines: readonly PromotionLine[],
+  lines: readonly (PromotionLine & { offerLine: BasketOfferLine | null })[],
   input: PolicyBasketScenarioDto,
   warnings: string[],
 ) {
@@ -112,6 +137,49 @@ async function quoteCampaign(
     warnings.push('CAMPAIGN_NOT_ACTIVE_AT_SAMPLE_TIME');
   let reason: string | null = null;
   const hasPaidOrder = input.previousCompletedPurchases > 0 || input.hadPriorPaidOrder === true;
+  if (campaign.activityVersion === 2) {
+    const policy = readV2PricingPolicy(rule.v2PricingPolicy);
+    const offerLines = lines.flatMap(({ offerLine }) => (offerLine ? [offerLine] : []));
+    if (offerLines.length !== lines.length) warnings.push('CAMPAIGN_VARIANT_REQUIRED');
+    if (
+      Boolean(rule.couponCode) !== input.couponApplied ||
+      !matchesPromotionAudience(campaign.audience, hasPaidOrder) ||
+      (policy?.maxUsesPerCustomer != null && input.promotionPreviouslyRedeemed)
+    ) {
+      warnings.push('CAMPAIGN_CONDITIONS');
+      return { campaign, applied: null, remaining };
+    }
+    const { candidates } = await readBasketOffers(tx, [campaign], offerLines, {
+      coupon: rule.couponCode,
+      hasPaidOrder,
+      sampleCustomerUnderLimit: true,
+    });
+    const combination = chooseOfferCombination(
+      candidates,
+      offerLines,
+      input.shippingToman,
+      rule.couponCode,
+    );
+    if (!combination.offers.length) {
+      warnings.push(combination.quotaLimited ? 'CAMPAIGN_QUOTA_EXHAUSTED' : 'CAMPAIGN_CONDITIONS');
+      return { campaign, applied: null, remaining };
+    }
+    const v2Offers: readonly BasketOfferAllocationDto[] = combination.offers;
+    return {
+      campaign,
+      remaining,
+      v2Offers,
+      applied: {
+        ...combination,
+        rule: {
+          coupon: input.couponApplied,
+          kind: rule.kind,
+          eligibleProductIds: [],
+          bundleProductIds: [],
+        },
+      },
+    };
+  }
   if (!remaining) reason = 'CAMPAIGN_BUDGET_EXHAUSTED';
   else if (budget.remainingUses === 0) reason = 'CAMPAIGN_USE_LIMIT';
   else if (Boolean(rule.couponCode) !== input.couponApplied) reason = 'CAMPAIGN_COUPON_MISMATCH';
@@ -227,11 +295,21 @@ export async function evaluatePolicyBasket(
   const merchandiseToman = merchandise.reduce((total, price) => total + price, 0);
   if (merchandiseToman + input.shippingToman > TOMAN_INT_MAX)
     throw new BadRequestException('مبلغ سبد نمونه از سقف تومان پشتیبانی‌شده بیشتر است.');
-  const { campaign, applied, remaining } = await quoteCampaign(tx, lines, input, warnings);
+  const { campaign, applied, remaining, v2Offers } = await quoteCampaign(
+    tx,
+    lines,
+    input,
+    warnings,
+  );
   const couponApplied = applied?.rule.coupon ?? false;
   const merchandiseDiscountToman = applied?.merchandiseDiscountToman ?? 0;
   const shippingDiscountToman = applied?.shippingDiscountToman ?? 0;
-  const discountLines = allocateCheckoutDiscount(lines, applied);
+  const discountLines = v2Offers
+    ? lines.map(
+        ({ offerLine }) =>
+          v2Offers[0].items.find(({ lineId }) => lineId === offerLine?.lineId)?.discountToman ?? 0,
+      )
+    : allocateCheckoutDiscount(lines, applied);
   const checkoutPayable =
     merchandiseToman + input.shippingToman - merchandiseDiscountToman - shippingDiscountToman;
   const cashCap = (payable: number) => Math.max(0, payable - MIN_WALLET_CASH_PAYMENT_TOMAN);
@@ -308,9 +386,20 @@ export async function evaluatePolicyBasket(
   }));
   const redemptionCap = cashCap(checkoutPayable - referralDiscountToman);
   const canRedeem = input.outcome === 'PAID' || input.outcome === 'UNPAID';
+  const benefitSegments = lines.map(({ offerLine }, index) =>
+    offerLine && v2Offers
+      ? checkoutBenefitSegments(offerLine, v2Offers, referralDiscounts[index])
+      : undefined,
+  );
+  const redemptionLines = rewardLines.map((line, index) => ({
+    ...line,
+    directDiscountToman:
+      line.directDiscountToman +
+      checkoutWalletExclusion(benefitSegments[index], lines[index].unitSalePriceToman),
+  }));
   const redemption = calculateRedemption(
     policy.definition,
-    rewardLines,
+    redemptionLines,
     couponApplied,
     input.availableCreditToman,
     redemptionCap,
@@ -324,7 +413,19 @@ export async function evaluatePolicyBasket(
     );
   const walletLines = allocateCheckoutToman(walletToman, redemption.weights);
   const reward = calculateRewardPolicy(policy.version, policy.definition, {
-    lines: rewardLines.map((line, index) => ({ ...line, settledCreditToman: walletLines[index] })),
+    lines: rewardLines.flatMap((line, index) => {
+      const segments = benefitSegments[index];
+      if (!segments) return [{ ...line, settledCreditToman: walletLines[index] }];
+      const unit = lines[index].unitSalePriceToman;
+      return recordCheckoutBenefitSegments(segments, unit, walletLines[index]).map((part) => ({
+        ...line,
+        merchandiseToman: part.quantity * unit,
+        directDiscountToman: part.directDiscountToman,
+        settledCreditToman: part.walletAppliedToman,
+        allowPurchaseReward: part.allowPurchaseReward,
+        allowWalletCredit: part.allowWalletCredit,
+      }));
+    }),
     outcome: input.outcome,
     previousCompletedPurchases: input.previousCompletedPurchases,
     couponApplied,
@@ -367,7 +468,7 @@ export async function evaluatePolicyBasket(
     remainingIncentiveToman: Math.max(
       0,
       Math.min(
-        applied && remaining !== null
+        applied && remaining !== null && !v2Offers
           ? remaining - merchandiseDiscountToman - shippingDiscountToman
           : TOMAN_INT_MAX,
         remainingBudget.incentivesPerOrderToman - incentives,
@@ -397,7 +498,7 @@ export async function evaluatePolicyBasket(
             remainingBudget.incentivesPerCustomerPeriodToman -
               input.usage.customerIncentivesToman -
               incentives,
-            applied && remaining !== null
+            applied && remaining !== null && !v2Offers
               ? remaining - merchandiseDiscountToman - shippingDiscountToman - referrerCreditToman
               : TOMAN_INT_MAX,
           ),

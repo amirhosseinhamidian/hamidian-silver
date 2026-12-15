@@ -134,6 +134,8 @@ export async function prepareV2PricingPolicy(
     limitOrderPercent: input.limitOrderPercent ?? true,
     maxUsesPerCustomer: input.maxUsesPerCustomer ?? null,
     combineWithMerchandise: kind === 'FREE_SHIPPING' && input.combineWithMerchandise === true,
+    allowWalletCredit: input.allowWalletCredit ?? previous?.allowWalletCredit ?? true,
+    allowPurchaseReward: input.allowPurchaseReward ?? previous?.allowPurchaseReward ?? true,
     specialPrices,
   };
 }

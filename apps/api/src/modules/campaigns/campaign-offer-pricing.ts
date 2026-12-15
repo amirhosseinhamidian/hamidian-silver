@@ -21,7 +21,12 @@ export async function readBasketOffers(
   tx: QuotaReader & Pick<Prisma.TransactionClient, 'campaignOfferCommitment'>,
   offers: readonly Offer[],
   lines: readonly BasketOfferLine[],
-  context: { coupon: string | null; hasPaidOrder: boolean; customerId?: string },
+  context: {
+    coupon: string | null;
+    hasPaidOrder: boolean;
+    customerId?: string;
+    sampleCustomerUnderLimit?: boolean;
+  },
 ) {
   const candidates: BasketOffer[] = [];
   let customerRequired = false;
@@ -58,7 +63,7 @@ export async function readBasketOffers(
 
     const usage = await offerCommitmentUsage(tx, offer.id);
     if (rule.maxUses !== null && usage._count._all >= rule.maxUses) continue;
-    if (policy.maxUsesPerCustomer !== null) {
+    if (policy.maxUsesPerCustomer !== null && !context.sampleCustomerUnderLimit) {
       if (!context.customerId) {
         customerRequired = true;
         continue;

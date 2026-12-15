@@ -228,6 +228,8 @@ export function CampaignPromotionEditor({
               maxUsesPerCustomer,
               combineWithMerchandise:
                 kind === 'FREE_SHIPPING' && fields.has('combineWithMerchandise'),
+              allowWalletCredit: fields.has('allowWalletCredit'),
+              allowPurchaseReward: fields.has('allowPurchaseReward'),
               refreshFixedScope: scopeMode === 'FIXED' && fields.has('refreshFixedScope'),
               specialPrices: kind === 'FIXED_PRICE' ? specialPrices : [],
             },
@@ -535,6 +537,18 @@ export function CampaignPromotionEditor({
                   label="ترکیب ارسال رایگان با پیشنهاد تخفیف کالا"
                 />
               )}
+              <Checkbox
+                name="allowWalletCredit"
+                defaultChecked={rule?.v2Policy?.allowWalletCredit ?? true}
+                label="امکان مصرف اعتبار کیف پول"
+                description="روی تعداد کالاهایی اعمال می‌شود که مشمول همین پیشنهادند."
+              />
+              <Checkbox
+                name="allowPurchaseReward"
+                defaultChecked={rule?.v2Policy?.allowPurchaseReward ?? true}
+                label="محاسبهٔ پاداش خرید باشگاه"
+                description="مبلغ خالص کالاهای مشمول به مبنای پاداش خرید اضافه می‌شود."
+              />
               <FormField
                 id="promotion-maxUsesPerCustomer"
                 label="سقف استفادهٔ هر مشتری"

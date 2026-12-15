@@ -768,7 +768,7 @@ export class PromotionsService {
     shippingToman: number,
     now: Date,
     coupon: string | null,
-    userId: string,
+    userId?: string,
   ) {
     if (!this.checkoutV2Enabled()) return null;
     const offers = await tx.campaign.findMany({
@@ -781,6 +781,7 @@ export class PromotionsService {
     if (offers.length > maxOfferCandidates)
       throw new UnprocessableEntityException(offerCombinationLimitMessage);
     const hasPaidOrder =
+      Boolean(userId) &&
       offers.some(({ audience }) => audience !== 'ALL_CUSTOMERS') &&
       Boolean(
         await tx.order.findFirst({
@@ -788,11 +789,16 @@ export class PromotionsService {
           select: { id: true },
         }),
       );
-    const { candidates } = await readBasketOffers(tx, offers, lines, {
-      coupon,
-      hasPaidOrder,
-      customerId: userId,
-    });
+    const { candidates } = await readBasketOffers(
+      tx,
+      userId ? offers : offers.filter(({ audience }) => audience === 'ALL_CUSTOMERS'),
+      lines,
+      {
+        coupon,
+        hasPaidOrder,
+        customerId: userId,
+      },
+    );
     return chooseOfferCombination(candidates, lines, shippingToman, coupon);
   }
 

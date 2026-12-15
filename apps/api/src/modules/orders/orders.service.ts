@@ -39,6 +39,8 @@ import {
   quoteTokenHash,
 } from '../promotions/promotion-quote';
 import { normalizeCoupon, PromotionsService } from '../promotions/promotions.service';
+import type { BasketOfferLine } from '../promotions/promotion-combinations';
+import type { PromotionLine } from '../promotions/promotion-engine';
 import type {
   BasketOfferAllocationDto,
   CheckoutPriceQuoteDto,
@@ -53,6 +55,11 @@ import { CartRecoveryService } from './cart-recovery.service';
 import { loadCartReviewItems, loadRecoveryItems } from './cart-recovery-pricing';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { allocateCheckoutDiscount } from '../wallet/wallet-checkout';
+import {
+  checkoutBenefitSegments,
+  checkoutWalletExclusion,
+  recordCheckoutBenefitSegments,
+} from '../wallet/checkout-benefit-segments';
 import { quoteReferralCheckout } from '../referrals/referral-checkout';
 import { lockReferralBuyer } from '../referrals/referral-eligibility';
 import type { PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
@@ -85,6 +92,18 @@ function checkoutBenefit(promotion: {
   shippingDiscountToman: number;
 }) {
   return promotion.merchandiseDiscountToman + promotion.shippingDiscountToman;
+}
+
+function offerLineDiscounts(
+  offerLines: readonly BasketOfferLine[],
+  offers: readonly BasketOfferAllocationDto[],
+) {
+  const amounts = new Map<string, number>();
+  for (const { items } of offers) {
+    for (const { lineId, discountToman } of items)
+      amounts.set(lineId, (amounts.get(lineId) ?? 0) + discountToman);
+  }
+  return offerLines.map(({ lineId }) => amounts.get(lineId) ?? 0);
 }
 
 function offerPrecedes(
@@ -530,6 +549,7 @@ export class OrdersService {
         binding,
         referral,
         discounts,
+        benefits,
         offerPlan,
         quoteVersion,
       } = await this.priceOrder(transaction, userId, dto, shippingAddress, Boolean(quote), true);
@@ -617,6 +637,15 @@ export class OrdersService {
           productId: item.productId,
           categoryIds: [...lines[index].categoryIds],
           directDiscountToman: discounts[index],
+          ...(benefits[index]
+            ? {
+                benefitSegments: recordCheckoutBenefitSegments(
+                  benefits[index]!,
+                  item.unitSalePriceToman,
+                  wallet?.lineAmounts[index] ?? 0,
+                ),
+              }
+            : {}),
         })),
       } satisfies PurchaseRewardBasis;
       const order = await transaction.order.create({
@@ -812,18 +841,45 @@ export class OrdersService {
   async estimateWallet(userId: string, items: CreateOrderItemDto[]) {
     this.assertUniqueItemSelections(items);
     return this.prisma.$transaction(async (tx) => {
-      const { lines, merchandiseTotalToman, platingTotalToman } = await this.preparePricingItems(
+      const { lines, offerLines, merchandiseTotalToman, platingTotalToman } =
+        await this.preparePricingItems(tx, items);
+      const { offerPlan, promotion } = await this.pickCheckoutPromotion(
         tx,
-        items,
+        lines,
+        offerLines,
+        0,
+        null,
+        userId,
+        true,
       );
-      const promotion = await this.promotions?.apply(tx, lines, 0, new Date(), null, userId);
-      const totals = this.promotionTotals(merchandiseTotalToman, platingTotalToman, 0, promotion);
+      const totals = this.promotionTotals(
+        merchandiseTotalToman,
+        platingTotalToman,
+        0,
+        offerPlan?.offers.length
+          ? {
+              ...offerPlan,
+              campaignName: offerPlan.offers.map(({ name }) => name).join('، '),
+            }
+          : promotion,
+      );
+      const discounts = offerPlan ? offerLineDiscounts(offerLines, offerPlan.offers) : undefined;
       const preview = await this.walletCheckout?.quote(
         tx,
         userId,
         lines,
         totals.payableToman,
         promotion,
+        discounts,
+        undefined,
+        offerPlan?.offers.length
+          ? offerLines.map((line) =>
+              checkoutWalletExclusion(
+                checkoutBenefitSegments(line, offerPlan.offers),
+                line.unitSalePriceToman,
+              ),
+            )
+          : undefined,
       );
       return {
         walletAppliedToman: preview?.allocation?.amountToman ?? 0,
@@ -839,14 +895,38 @@ export class OrdersService {
     return this.prisma.$transaction(async (tx) => {
       const {
         lines: [line],
+        offerLines: [offerLine],
       } = await this.preparePricingItems(tx, [{ ...item, quantity: 1 }]);
       const now = new Date();
-      const promotion = await this.promotions?.apply(tx, [line], 0, now, null, userId ?? undefined);
+      const { offerPlan, promotion } = await this.pickCheckoutPromotion(
+        tx,
+        [line],
+        [offerLine],
+        0,
+        null,
+        userId ?? undefined,
+        true,
+      );
+      const offer = offerPlan?.offers.find(({ items }) =>
+        items.some(({ lineId }) => lineId === offerLine.lineId),
+      );
+      if (offer?.allowPurchaseReward === false) return { estimatedRewardToman: 0 };
       const amount = await this.walletCheckout?.estimatePurchaseReward(
         tx,
         userId,
         line,
-        promotion,
+        offer
+          ? {
+              merchandiseDiscountToman: offer.merchandiseDiscountToman,
+              merchandiseDiscountWeights: [line.unitSalePriceToman],
+              rule: {
+                coupon: false,
+                kind: 'COMBINATION',
+                eligibleProductIds: [],
+                bundleProductIds: [],
+              },
+            }
+          : promotion,
         now,
       );
       return { estimatedRewardToman: amount ?? 0 };
@@ -1057,27 +1137,15 @@ export class OrdersService {
     return { preparedItems, lines, offerLines, merchandiseTotalToman, platingTotalToman };
   }
 
-  private async priceOrder(
+  private async pickCheckoutPromotion(
     tx: Prisma.TransactionClient,
-    userId: string,
-    dto: CreateOrderDto,
-    address: CreateOrderAddressDto,
+    lines: readonly PromotionLine[],
+    offerLines: readonly BasketOfferLine[],
+    baseShipping: number,
+    coupon: string | null,
+    userId: string | undefined,
     usePromotions: boolean,
-    reserveReferral = false,
   ) {
-    if (dto.walletRequestedToman != null && !dto.useWalletCredit) {
-      throw new BadRequestException('فعال‌کردن مصرف اعتبار برای تعیین مبلغ الزامی است.');
-    }
-    const { preparedItems, lines, offerLines, merchandiseTotalToman, platingTotalToman } =
-      await this.preparePricingItems(tx, dto.items);
-    const shippingSelection = await this.resolveShippingSelection(
-      dto.shippingCarrierId,
-      merchandiseTotalToman + platingTotalToman,
-      address,
-      tx,
-    );
-    const baseShipping = shippingSelection.costToman;
-    const coupon = usePromotions ? normalizeCoupon(dto.couponCode) : null;
     const now = new Date();
     const combined = await this.promotions?.checkoutOfferPlan?.(
       tx,
@@ -1109,21 +1177,52 @@ export class OrdersService {
       (leading, next) => (!leading || offerPrecedes(next, leading) ? next : leading),
       undefined,
     );
-    const equalPricePreference =
-      leadingOffer &&
-      promotion &&
-      offerPrecedes(leadingOffer, {
-        campaignId: promotion.campaignId,
-        priority: promotion.rule.priority,
-      });
     const offerPlan =
       combined &&
       (!promotion ||
         checkoutBenefit(combined) > checkoutBenefit(promotion) ||
-        (checkoutBenefit(combined) === checkoutBenefit(promotion) && equalPricePreference))
+        (checkoutBenefit(combined) === checkoutBenefit(promotion) &&
+          leadingOffer &&
+          offerPrecedes(leadingOffer, {
+            campaignId: promotion.campaignId,
+            priority: promotion.rule.priority,
+          })))
         ? combined
         : null;
-    if (offerPlan) promotion = null;
+    return { combined, promotion: offerPlan ? null : promotion, offerPlan, legacyCouponEligible };
+  }
+
+  private async priceOrder(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    dto: CreateOrderDto,
+    address: CreateOrderAddressDto,
+    usePromotions: boolean,
+    reserveReferral = false,
+  ) {
+    if (dto.walletRequestedToman != null && !dto.useWalletCredit) {
+      throw new BadRequestException('فعال‌کردن مصرف اعتبار برای تعیین مبلغ الزامی است.');
+    }
+    const { preparedItems, lines, offerLines, merchandiseTotalToman, platingTotalToman } =
+      await this.preparePricingItems(tx, dto.items);
+    const shippingSelection = await this.resolveShippingSelection(
+      dto.shippingCarrierId,
+      merchandiseTotalToman + platingTotalToman,
+      address,
+      tx,
+    );
+    const baseShipping = shippingSelection.costToman;
+    const coupon = usePromotions ? normalizeCoupon(dto.couponCode) : null;
+    const { combined, promotion, offerPlan, legacyCouponEligible } =
+      await this.pickCheckoutPromotion(
+        tx,
+        lines,
+        offerLines,
+        baseShipping,
+        coupon,
+        userId,
+        usePromotions,
+      );
     const quoteVersion: 1 | 2 = combined ? 2 : 1;
     const couponStatus: OfferCouponStatus = !coupon
       ? 'NONE'
@@ -1154,13 +1253,8 @@ export class OrdersService {
       baseShipping,
       campaignPricing,
     );
-    const lineDiscounts = new Map<string, number>();
-    for (const offer of offerPlan?.offers ?? []) {
-      for (const { lineId, discountToman } of offer.items)
-        lineDiscounts.set(lineId, (lineDiscounts.get(lineId) ?? 0) + discountToman);
-    }
     const campaignDiscounts = offerPlan
-      ? offerLines.map(({ lineId }) => lineDiscounts.get(lineId) ?? 0)
+      ? offerLineDiscounts(offerLines, offerPlan.offers)
       : allocateCheckoutDiscount(lines, promotion);
     const referral =
       dto.useReferralCredit && this.config?.get<boolean>('REFERRALS_ENABLED', false) === true
@@ -1169,9 +1263,8 @@ export class OrdersService {
             lines,
             discounts: campaignDiscounts,
             payableToman: campaignTotals.payableToman,
-            campaignId:
-              promotion?.campaignId ??
-              (offerPlan?.offers.length === 1 ? offerPlan.offers[0].campaignId : null),
+            campaignId: promotion?.campaignId ?? null,
+            offerCampaignIds: offerPlan?.offers.map(({ campaignId }) => campaignId),
             couponApplied: campaignPricing?.rule.coupon ?? false,
             reserve: reserveReferral,
           })
@@ -1179,6 +1272,12 @@ export class OrdersService {
     const discounts = referral
       ? campaignDiscounts.map((amount, index) => amount + referral.lineAmounts[index])
       : campaignDiscounts;
+    const benefits = offerLines.map((line, index) =>
+      checkoutBenefitSegments(line, offerPlan?.offers ?? [], referral?.lineAmounts[index]),
+    );
+    const walletExclusions = benefits.map((segments, index) =>
+      checkoutWalletExclusion(segments, lines[index].unitSalePriceToman),
+    );
     const beforeWallet = referral
       ? {
           ...campaignTotals,
@@ -1196,6 +1295,7 @@ export class OrdersService {
           campaignPricing,
           discounts,
           dto.walletRequestedToman,
+          walletExclusions,
         )
       : null;
     const wallet = walletPreview?.allocation ?? null;
@@ -1240,6 +1340,7 @@ export class OrdersService {
       binding,
       referral,
       discounts,
+      benefits,
       walletUnavailableReason: walletPreview ? walletPreview.reason : ('POLICY_DISABLED' as const),
       walletMaximumToman: walletPreview?.maximumToman ?? 0,
       walletRedemptionBaseToman: walletPreview?.redemptionBaseToman ?? 0,

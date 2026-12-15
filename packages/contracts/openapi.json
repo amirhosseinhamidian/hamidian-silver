@@ -26268,6 +26268,14 @@
             "type": "boolean",
             "description": "Allows a free-shipping offer to combine with merchandise offers."
           },
+          "allowWalletCredit": {
+            "type": "boolean",
+            "description": "Wallet credit is allowed by default."
+          },
+          "allowPurchaseReward": {
+            "type": "boolean",
+            "description": "Purchase rewards are allowed by default."
+          },
           "limitBudget": {
             "type": "boolean",
             "description": "Applies the campaign budget limit when omitted."

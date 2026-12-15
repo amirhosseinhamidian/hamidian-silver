@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { walletQuoteReasons, type WalletPreviewDto } from '../../wallet/dto/customer-wallet.dto';
 import { Type } from 'class-transformer';
 import {
@@ -82,6 +82,18 @@ export class V2PromotionPolicyDto {
   @Type(() => Object)
   @IsBoolean()
   combineWithMerchandise?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean, description: 'Wallet credit is allowed by default.' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  allowWalletCredit?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean, description: 'Purchase rewards are allowed by default.' })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  allowPurchaseReward?: boolean;
 
   @ApiPropertyOptional({
     type: Boolean,
@@ -384,6 +396,10 @@ export class BasketOfferAllocationDto {
   @ApiProperty({ type: Number, nullable: true })
   budgetRemainingToman!: number | null;
   couponApplied!: boolean;
+  @ApiHideProperty()
+  allowWalletCredit?: false;
+  @ApiHideProperty()
+  allowPurchaseReward?: false;
   eligibleSubtotalToman!: number;
   merchandiseDiscountToman!: number;
   shippingDiscountToman!: number;

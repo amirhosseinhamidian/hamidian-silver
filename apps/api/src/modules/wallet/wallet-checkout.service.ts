@@ -112,6 +112,7 @@ export class WalletCheckoutService {
     promotion?: CheckoutPromotion | null,
     appliedDiscounts?: readonly number[],
     requestedToman?: number,
+    excludedNetAmounts?: readonly number[],
   ): Promise<WalletQuote> {
     if (this.config?.get<boolean>('WALLET_CHECKOUT_ENABLED') === false)
       return { allocation: null, reason: 'POLICY_DISABLED' };
@@ -142,7 +143,7 @@ export class WalletCheckoutService {
         productId,
         categoryIds: [...categoryIds],
         merchandiseToman: merchandise[index],
-        directDiscountToman: discounts[index],
+        directDiscountToman: discounts[index] + (excludedNetAmounts?.[index] ?? 0),
       })),
       couponApplied,
       availableToman,
