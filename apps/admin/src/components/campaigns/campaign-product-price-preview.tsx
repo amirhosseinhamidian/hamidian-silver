@@ -38,6 +38,9 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
   const showBase = preview?.prices.some(
     ({ campaignBasePriceToman }) => campaignBasePriceToman !== undefined,
   );
+  const showSpecialPrice = preview?.prices.some(
+    ({ specialPriceStatus }) => specialPriceStatus !== undefined,
+  );
 
   async function selectProduct(slug: string) {
     setBusy(true);
@@ -83,6 +86,7 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
                     'قیمت یا واریانت',
                     'قیمت عادی',
                     ...(showBase ? ['قیمت پایه'] : []),
+                    ...(showSpecialPrice ? ['قیمت ویژهٔ ثبت‌شده'] : []),
                     'تخفیف',
                     'قیمت نهایی',
                   ].map((label) => (
@@ -102,6 +106,7 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
                     offer,
                     campaignBasePriceToman,
                     specialPriceStatus,
+                    specialPriceToman,
                   }) => (
                     <tr key={variantId ?? 'default'}>
                       <th scope="row" className={cell}>
@@ -112,6 +117,9 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
                       {showBase && (
                         <td className={cell}>{money(campaignBasePriceToman ?? null)}</td>
                       )}
+                      {showSpecialPrice && (
+                        <td className={cell}>{money(specialPriceToman ?? null)}</td>
+                      )}
                       <td className={cell}>
                         {offer?.price
                           ? `${money(offer.price.discountToman)} (${toPersianDigits(String(offer.price.discountPercent).replace('.', '٫'))}٪)`
@@ -120,7 +128,9 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
                             '—'}
                       </td>
                       <td className={cell}>
-                        {money(offer?.price?.finalToman ?? (offer ? null : regularToman))}
+                        {specialPriceStatus === 'VALID' && offer && !offer.price
+                          ? 'مشروط'
+                          : money(offer?.price?.finalToman ?? (offer ? null : regularToman))}
                       </td>
                     </tr>
                   ),
