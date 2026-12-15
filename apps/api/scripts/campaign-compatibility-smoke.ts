@@ -307,6 +307,12 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
     manualSold: true,
     revision: true,
   } as const;
+  const quotaAllocationFields = {
+    quotaId: true,
+    orderId: true,
+    quantity: true,
+    state: true,
+  } as const;
   const campaigns = await db.campaign.findMany({
     where: { slug: { in: [legacySales, legacyMarketing, legacyFestival] } },
     select: {
@@ -342,7 +348,10 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
       revisions: { orderBy: { version: 'asc' } },
       quotas: {
         orderBy: { productId: 'asc' },
-        select: { ...quotaFields, allocations: { orderBy: { orderId: 'asc' } } },
+        select: {
+          ...quotaFields,
+          allocations: { orderBy: { orderId: 'asc' }, select: quotaAllocationFields },
+        },
       },
     },
     orderBy: { slug: 'asc' },
@@ -354,7 +363,31 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
       attribution: true,
       financeSnapshot: true,
       items: { orderBy: { id: 'asc' } },
-      payment: { include: { refunds: true } },
+      payment: {
+        include: {
+          refunds: {
+            select: {
+              id: true,
+              paymentId: true,
+              idempotencyKey: true,
+              status: true,
+              amountToman: true,
+              providerSnapshot: true,
+              originalProviderReferenceSnapshot: true,
+              externalReference: true,
+              requestNote: true,
+              resolutionNote: true,
+              requestedByUserId: true,
+              confirmedByUserId: true,
+              cancelledByUserId: true,
+              confirmedAt: true,
+              cancelledAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
+      },
     },
   });
   const costs = await db.growthCampaignCost.findMany({
@@ -369,7 +402,7 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
             priceQuote: true,
             campaignQuotaAllocations: {
               orderBy: { quotaId: 'asc' },
-              include: { quota: { select: quotaFields } },
+              select: { ...quotaAllocationFields, quota: { select: quotaFields } },
             },
           },
         }),
@@ -399,6 +432,25 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
         AND to_jsonb(quota.*)->>'variantId' IS NOT NULL
     `;
     assert.equal(variantAttached.length, 0, 'Legacy quotas must stay shared.');
+    const adjustedLegacy = await db.$queryRaw<{ id: string }[]>`
+      SELECT orders.id FROM orders
+      WHERE orders."orderNumber" IN (${orderNumber}, ${mcrOpenOrderNumber})
+        AND (
+          EXISTS (
+            SELECT 1 FROM campaign_quota_allocations a
+            WHERE a."orderId" = orders.id AND COALESCE(to_jsonb(a)->>'returnedQuantity', '0') <> '0'
+          )
+          OR EXISTS (
+            SELECT 1 FROM payments p JOIN payment_refunds r ON r."paymentId" = p.id
+            WHERE p."orderId" = orders.id AND to_jsonb(r)->>'orderReturnId' IS NOT NULL
+          )
+        )
+    `;
+    assert.equal(
+      adjustedLegacy.length,
+      0,
+      'Legacy orders must keep their original refund allocations.',
+    );
   }
   const serialized = JSON.stringify(
     { campaigns, order, costs, mcrEvidence },

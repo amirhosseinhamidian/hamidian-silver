@@ -27,6 +27,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { readPublicQuotas } from '../campaigns/campaign-quota';
 import { receiveInitialProductStock } from '../inventory/initial-product-stock';
 import {
+  bestPublicCatalogOffer,
   selectCatalogPromotion,
   type CatalogPromotionCandidate,
 } from '../promotions/promotion-presentation';
@@ -132,7 +133,13 @@ type PublicNamedSuggestionRow = {
 
 type CatalogPricingReader = Pick<
   PrismaService,
-  'product' | 'campaignPromotion' | 'orderPriceQuote' | 'campaignQuota' | 'campaignQuotaAllocation'
+  | 'product'
+  | 'campaign'
+  | 'campaignPromotion'
+  | 'orderPriceQuote'
+  | 'campaignQuota'
+  | 'campaignQuotaAllocation'
+  | 'campaignOfferCommitment'
 >;
 
 const retiredCategorySlugs = new Set(['watch', 'men-watch', 'women-watch', 'couple-watch']);
@@ -2018,7 +2025,7 @@ export class CatalogService {
 
       return product ? [product] : [];
     });
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       this.promotions && orderedPageProducts.length
         ? await Promise.all([
             pricing?.campaignPromotions ??
@@ -2029,6 +2036,9 @@ export class CatalogService {
               undefined,
               pricing?.previewCampaignId,
             ),
+            pricing?.previewCampaignId || pricing?.campaignPromotions
+              ? undefined
+              : this.promotions.catalogOfferPrices?.(reader, pageProductIds),
           ])
         : [];
 
@@ -2100,11 +2110,14 @@ export class CatalogService {
           ...(campaignQuota ? { campaignQuota } : {}),
           campaignOffer:
             availableQuantity > 0 && promotions
-              ? selectCatalogPromotion(
-                  promotions,
-                  promotionTarget(product),
-                  product.salePriceToman,
-                  campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+              ? bestPublicCatalogOffer(
+                  selectCatalogPromotion(
+                    promotions,
+                    promotionTarget(product),
+                    product.salePriceToman,
+                    campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+                  ),
+                  checkoutOffers?.products.get(product.id),
                 )
               : null,
           sizeMode: product.sizeMode,
@@ -2246,25 +2259,29 @@ export class CatalogService {
         : [];
     const productById = new Map(products.map((product) => [product.id, product] as const));
 
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       this.promotions && productIds.length
         ? await Promise.all([
             this.promotions.catalogPromotions(this.prisma),
             readPublicQuotas(this.prisma, productIds),
+            this.promotions.catalogOfferPrices?.(this.prisma, productIds),
           ])
         : [];
     const campaignOffers = new Map<
       string,
       NonNullable<ReturnType<typeof selectCatalogPromotion>>
     >();
-    if (promotions?.length) {
+    if (promotions) {
       for (const product of products) {
         const quota = quotas?.get(product.id);
-        const offer = selectCatalogPromotion(
-          promotions,
-          promotionTarget(product),
-          product.salePriceToman,
-          quota?.remaining === 0 ? quota.campaignId : undefined,
+        const offer = bestPublicCatalogOffer(
+          selectCatalogPromotion(
+            promotions,
+            promotionTarget(product),
+            product.salePriceToman,
+            quota?.remaining === 0 ? quota.campaignId : undefined,
+          ),
+          checkoutOffers?.products.get(product.id),
         );
         if (offer) campaignOffers.set(product.id, offer);
       }
@@ -2662,11 +2679,14 @@ export class CatalogService {
       product.attributes.map(({ key }) => key),
       reader,
     );
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       'slug' in scope && this.promotions
         ? await Promise.all([
             availableQuantity > 0 ? this.promotions.catalogPromotions(reader) : undefined,
             readPublicQuotas(reader, [product.id]),
+            availableQuantity > 0
+              ? this.promotions.catalogOfferPrices?.(reader, [product.id])
+              : undefined,
           ])
         : [];
     const campaignQuota = quotas?.get(product.id);
@@ -2698,11 +2718,14 @@ export class CatalogService {
       compareAtPriceToman: product.compareAtPriceToman,
       ...(campaignQuota ? { campaignQuota } : {}),
       campaignOffer: promotions
-        ? selectCatalogPromotion(
-            promotions,
-            target,
-            product.salePriceToman,
-            campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+        ? bestPublicCatalogOffer(
+            selectCatalogPromotion(
+              promotions,
+              target,
+              product.salePriceToman,
+              campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+            ),
+            checkoutOffers?.products.get(product.id),
           )
         : null,
       purchaseMode: product.purchaseMode,
@@ -2790,11 +2813,14 @@ export class CatalogService {
         ...variant,
         campaignOffer:
           promotions && variant.isAvailable
-            ? selectCatalogPromotion(
-                promotions,
-                { ...target, variantId: variant.id },
-                variant.salePriceToman,
-                campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+            ? bestPublicCatalogOffer(
+                selectCatalogPromotion(
+                  promotions,
+                  { ...target, variantId: variant.id },
+                  variant.salePriceToman,
+                  campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+                ),
+                checkoutOffers?.variants.get(variant.id),
               )
             : null,
       })),
@@ -2986,11 +3012,15 @@ export class CatalogService {
       },
     });
 
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       this.promotions && products.length
         ? await Promise.all([
             this.promotions.catalogPromotions(this.prisma),
             readPublicQuotas(
+              this.prisma,
+              products.map(({ id }) => id),
+            ),
+            this.promotions.catalogOfferPrices?.(
               this.prisma,
               products.map(({ id }) => id),
             ),
@@ -3019,11 +3049,14 @@ export class CatalogService {
         ...(campaignQuota ? { campaignQuota } : {}),
         campaignOffer:
           availableQuantity > 0 && promotions
-            ? selectCatalogPromotion(
-                promotions,
-                promotionTarget(product),
-                product.salePriceToman,
-                campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+            ? bestPublicCatalogOffer(
+                selectCatalogPromotion(
+                  promotions,
+                  promotionTarget(product),
+                  product.salePriceToman,
+                  campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+                ),
+                checkoutOffers?.products.get(product.id),
               )
             : null,
         sizeMode: product.sizeMode,

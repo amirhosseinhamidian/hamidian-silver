@@ -38,6 +38,7 @@ export type AdminOrderReturn = Readonly<{
   orderId: string;
   orderNumber: string;
   orderStatus: string;
+  hasCampaignOffer?: boolean;
   warehouseId: string;
   status: AdminOrderReturnStatus;
   reason: string | null;
@@ -166,6 +167,7 @@ function item(value: unknown): AdminOrderReturnItem | null {
 function parseReturn(value: unknown): AdminOrderReturn | null {
   const source = record(value);
   const order = record(source?.order);
+  const offerCommitments = record(order?.priceQuote)?.offerCommitments;
   const id = text(source?.id);
   const orderId = text(source?.orderId);
   const orderNumber = text(order?.orderNumber);
@@ -201,6 +203,7 @@ function parseReturn(value: unknown): AdminOrderReturn | null {
     orderId,
     orderNumber,
     orderStatus,
+    hasCampaignOffer: Array.isArray(offerCommitments) && offerCommitments.length > 0,
     warehouseId,
     status,
     reason: nullableText(source?.reason),

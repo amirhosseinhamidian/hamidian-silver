@@ -449,6 +449,7 @@ describe('OrderReturnsService', () => {
         findUnique: jest.fn().mockResolvedValue({
           id: returnId,
           status: OrderReturnStatus.REQUESTED,
+          order: { campaignQuotaRestricted: false },
           items: [
             {
               id: returnItemId,

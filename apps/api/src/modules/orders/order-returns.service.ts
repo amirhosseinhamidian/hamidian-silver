@@ -17,6 +17,7 @@ import {
   OrderStatus,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { adjustCampaignCapacityForReturn } from '../campaigns/campaign-return-adjustment';
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { returnedLineCredit } from '../wallet/wallet-checkout';
@@ -316,6 +317,8 @@ export class OrderReturnsService {
       if (orderReturn.status !== OrderReturnStatus.REQUESTED) {
         throw new ConflictException('Only requested returns can be received.');
       }
+      if (orderReturn.order.campaignQuotaRestricted && !this.walletCheckout)
+        await lockOrderRowForUpdate(transaction, orderReturn.orderId);
 
       if (dto.items.length !== orderReturn.items.length) {
         throw new BadRequestException(
@@ -428,6 +431,9 @@ export class OrderReturnsService {
         );
       }
 
+      if (orderReturn.order.campaignQuotaRestricted)
+        await adjustCampaignCapacityForReturn(transaction, orderReturn.orderId, orderReturn.id);
+
       if (this.walletCheckout) {
         const amountToman = orderReturn.items.reduce(
           (total, { orderItem, quantity }) =>
@@ -489,6 +495,7 @@ export class OrderReturnsService {
           order: {
             select: {
               userId: true,
+              campaignQuotaRestricted: true,
             },
           },
         },
@@ -516,6 +523,15 @@ export class OrderReturnsService {
 
       if (orderReturn.status !== OrderReturnStatus.REQUESTED) {
         throw new ConflictException('Only requested returns can be cancelled.');
+      }
+      if (orderReturn.order.campaignQuotaRestricted) {
+        await lockOrderRowForUpdate(transaction, orderReturn.orderId);
+        const refund = await transaction.paymentRefund.findFirst({
+          where: { orderReturnId: returnId, status: { in: ['PENDING', 'CONFIRMED'] } },
+          select: { id: true },
+        });
+        if (refund)
+          throw new ConflictException('این مرجوعی به بازپرداخت در انتظار یا تأییدشده متصل است.');
       }
 
       const claimed = await transaction.orderReturn.updateMany({
@@ -720,6 +736,9 @@ export class OrderReturnsService {
           orderNumber: true,
           status: true,
           warehouseId: true,
+          priceQuote: {
+            select: { offerCommitments: { take: 1, select: { orderId: true } } },
+          },
         },
       },
       items: {

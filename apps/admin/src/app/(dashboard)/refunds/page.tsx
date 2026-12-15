@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { loadRefundManagement } from '@/lib/refunds/refunds-data';
+import { loadOrderReturns } from '@/lib/returns/returns-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,11 @@ export default async function RefundsPage() {
     permissions: ['finance.read'],
     returnTo: '/refunds',
   });
-  const data = await loadRefundManagement();
+  const canWrite = user.permissions.includes('finance.write');
+  const [data, returnData] = await Promise.all([
+    loadRefundManagement(),
+    canWrite && user.permissions.includes('orders.read') ? loadOrderReturns() : undefined,
+  ]);
 
   return (
     <main className="admin-container py-6 sm:py-8 lg:py-10">
@@ -23,7 +28,7 @@ export default async function RefundsPage() {
           کامل اپراتورها را مشاهده کنید.
         </p>
       </header>
-      <RefundManagementView {...data} canWrite={user.permissions.includes('finance.write')} />
+      <RefundManagementView {...data} canWrite={canWrite} returns={returnData?.returns} />
     </main>
   );
 }

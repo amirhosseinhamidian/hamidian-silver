@@ -107,6 +107,15 @@ export function ProductDetailContent({
         isGeneratedProductFeature(key, generatedFeatureKeys),
       ),
     );
+  const cheapest = preview
+    ? undefined
+    : product.variants
+        .flatMap((variant) => {
+          const currentPrice = variant.campaignOffer?.price?.finalToman ?? variant.salePriceToman;
+          const sellable = variant.checkoutAvailableQuantity ?? variant.availableQuantity;
+          return sellable > 0 && currentPrice !== null ? [{ variant, currentPrice }] : [];
+        })
+        .sort((left, right) => left.currentPrice - right.currentPrice)[0]?.variant;
 
   return (
     <div className="grid gap-9 lg:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)] lg:gap-14">
@@ -148,14 +157,17 @@ export function ProductDetailContent({
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
-            {product.variants.length > 1 && (
-              <span className="text-xs text-[var(--sf-color-muted)]">قیمت پیش‌فرض محصول</span>
+            {product.variants.length > 1 && (cheapest || preview) && (
+              <span className="text-xs text-[var(--sf-color-muted)]">
+                {cheapest ? 'کمترین قیمت مدل‌های موجود' : 'قیمت پیش‌فرض محصول'}
+              </span>
             )}
             <CatalogPrice
-              sale={product.salePriceToman}
-              compare={product.compareAtPriceToman}
-              offer={product.campaignOffer}
+              sale={cheapest ? cheapest.salePriceToman : product.salePriceToman}
+              compare={cheapest ? cheapest.compareAtPriceToman : product.compareAtPriceToman}
+              offer={cheapest ? cheapest.campaignOffer : product.campaignOffer}
               priceClassName="text-2xl font-medium sm:text-3xl"
+              preview={preview}
             />
           </div>
           {!preview && (

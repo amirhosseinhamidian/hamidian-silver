@@ -43,14 +43,33 @@ export function promotionUsage(
 }
 
 export async function offerCommitmentUsage(
-  tx: Prisma.TransactionClient,
+  tx: Pick<Prisma.TransactionClient, 'campaignOfferCommitment'>,
   campaignId: string,
   order: Prisma.OrderWhereInput = {},
 ) {
   const usage = await tx.campaignOfferCommitment.aggregate({
-    where: { campaignId, state: { in: ['RESERVED', 'CAPTURED'] }, quote: { order } },
-    _sum: { merchandiseDiscountToman: true, shippingDiscountToman: true },
+    where: {
+      campaignId,
+      state: { in: ['RESERVED', 'CAPTURED'] },
+      fullyReversedAt: null,
+      quote: { order },
+    },
+    _sum: {
+      merchandiseDiscountToman: true,
+      shippingDiscountToman: true,
+      reversedMerchandiseToman: true,
+      reversedShippingToman: true,
+    },
     _count: { _all: true },
   });
-  return { ...usage, _sum: { ...usage._sum, referralRewardToman: null } };
+  return {
+    _count: usage._count,
+    _sum: {
+      merchandiseDiscountToman:
+        (usage._sum.merchandiseDiscountToman ?? 0) - (usage._sum.reversedMerchandiseToman ?? 0),
+      shippingDiscountToman:
+        (usage._sum.shippingDiscountToman ?? 0) - (usage._sum.reversedShippingToman ?? 0),
+      referralRewardToman: null,
+    },
+  };
 }

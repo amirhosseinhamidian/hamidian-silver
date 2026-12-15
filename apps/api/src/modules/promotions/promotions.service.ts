@@ -9,9 +9,16 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import { lockQuotaCampaigns, planQuotaAllocations } from '../campaigns/campaign-quota';
+import {
+  lockQuotaCampaigns,
+  planQuotaAllocations,
+  quotaStockByTarget,
+  quotaTargetKey,
+  type QuotaReader,
+} from '../campaigns/campaign-quota';
 import { readBasketOffers } from '../campaigns/campaign-offer-pricing';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { calculateV2Promotion } from './promotion-engine-v2';
 import {
   calculatePromotion,
   isPromotionTarget,
@@ -30,6 +37,7 @@ import {
 } from './promotion-budget';
 import type {
   AdminPromotionDto,
+  CatalogCampaignOfferDto,
   CampaignProductPricePreviewDto,
   PromotionPercentageOverrideDto,
   PublicPromotionsDto,
@@ -50,7 +58,11 @@ import {
   resolveV2SpecialPrice,
   v2RemainingBudget,
 } from './promotion-v2-policy';
-import { effectiveCampaignPrice, hasValidCampaignBase } from '../pricing/campaign-base-price';
+import {
+  campaignBasePriceSelect,
+  effectiveCampaignPrice,
+  hasValidCampaignBase,
+} from '../pricing/campaign-base-price';
 
 export function normalizeCoupon(value: string | undefined | null) {
   const coupon = value?.trim().toUpperCase() || null;
@@ -639,6 +651,96 @@ export class PromotionsService {
         is: { OR: [{ couponCode: null }, ...(coupon ? [{ couponCode: coupon }] : [])] },
       },
     };
+  }
+
+  async catalogOfferPrices(
+    tx: QuotaReader & Pick<Prisma.TransactionClient, 'campaign' | 'campaignOfferCommitment'>,
+    productIds: readonly string[],
+  ) {
+    const products = new Map<string, CatalogCampaignOfferDto>();
+    const variants = new Map<string, CatalogCampaignOfferDto>();
+    if (!productIds.length || !this.checkoutV2Enabled()) return { products, variants };
+    const offers = await tx.campaign.findMany({
+      where: this.checkoutSalesV2(new Date(), null),
+      orderBy: [{ promotion: { priority: 'desc' } }, { id: 'asc' }],
+      include: { promotion: true },
+      take: maxOfferCandidates + 1,
+    });
+    const publicOffers = offers.filter(
+      ({ audience, promotion }) =>
+        audience === 'ALL_CUSTOMERS' &&
+        (promotion?.kind === 'PERCENT' || promotion?.kind === 'FIXED_PRICE'),
+    );
+    if (!publicOffers.length || offers.length > maxOfferCandidates) return { products, variants };
+
+    const [listed, stock] = await Promise.all([
+      tx.product.findMany({
+        where: { id: { in: [...productIds] }, status: 'ACTIVE', deletedAt: null },
+        select: {
+          ...campaignBasePriceSelect,
+          categories: {
+            where: { category: { isActive: true, deletedAt: null } },
+            select: { categoryId: true },
+          },
+        },
+      }),
+      quotaStockByTarget(tx, [...productIds]),
+    ]);
+    const lines: BasketOfferLine[] = listed.flatMap((product) =>
+      product.variants.flatMap((variant) => {
+        const target = { productId: product.id, variantId: variant.id };
+        const price = effectiveCampaignPrice(product, variant, product.variants.length);
+        if (!price.ordinaryToman || !stock.get(quotaTargetKey(target))) return [];
+        return [
+          {
+            ...target,
+            lineId: variant.id,
+            quantity: 1,
+            categoryIds: product.categories.map(({ categoryId }) => categoryId),
+            activeVariantCount: product.variants.length,
+            unitSalePriceToman: price.ordinaryToman,
+            campaignBasePriceToman: price.baseToman,
+          },
+        ];
+      }),
+    );
+    const { candidates } = await readBasketOffers(tx, publicOffers, lines, {
+      coupon: null,
+      hasPaidOrder: false,
+    });
+    const endTimes = new Map(publicOffers.map(({ id, endsAt }) => [id, endsAt]));
+    const now = new Date();
+    for (const line of lines) {
+      for (const rule of candidates) {
+        const limit = rule.eligible.get(line.lineId);
+        const endsAt = endTimes.get(rule.campaignId)!;
+        if (!limit?.quantity || limit.limits.some(({ limit }) => limit < 1) || endsAt <= now)
+          continue;
+        const amounts = calculateV2Promotion(rule, [line], 0, rule.remainingToman, rule.policy);
+        const discountToman = amounts?.merchandiseDiscountToman ?? 0;
+        if (discountToman <= (variants.get(line.variantId)?.price?.discountToman ?? 0)) continue;
+        const regularToman = line.unitSalePriceToman;
+        variants.set(line.variantId, {
+          campaignId: rule.campaignId,
+          name: rule.name,
+          endsAt: endsAt.toISOString(),
+          conditions: [],
+          minimumToman: null,
+          price: {
+            regularToman,
+            discountToman,
+            discountPercent: Math.round((discountToman * 10_000) / regularToman) / 100,
+            finalToman: regularToman - discountToman,
+          },
+        });
+      }
+    }
+    for (const product of listed) {
+      if (product.variants.length !== 1) continue;
+      const offer = variants.get(product.variants[0].id);
+      if (offer) products.set(product.id, offer);
+    }
+    return { products, variants };
   }
 
   async lockCheckoutOfferCampaigns(

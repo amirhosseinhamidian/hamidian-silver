@@ -14,6 +14,8 @@ import {
   PaymentStatus,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { hasV2OfferCommitment } from '../campaigns/campaign-quota';
+import { adjustCampaignCapacityForReturn } from '../campaigns/campaign-return-adjustment';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { CancelPaymentRefundDto } from './dto/cancel-payment-refund.dto';
 import { ConfirmPaymentRefundDto } from './dto/confirm-payment-refund.dto';
@@ -109,7 +111,11 @@ export class PaymentRefundsService {
         });
 
         if (existing) {
-          if (existing.paymentId !== payment.id || existing.amountToman !== dto.amountToman) {
+          if (
+            existing.paymentId !== payment.id ||
+            existing.amountToman !== dto.amountToman ||
+            (existing.orderReturnId ?? null) !== (dto.orderReturnId ?? null)
+          ) {
             throw new ConflictException('Refund idempotency key is already in use.');
           }
 
@@ -145,6 +151,32 @@ export class PaymentRefundsService {
           );
         }
 
+        if (dto.orderReturnId) {
+          await lockOrderRowForUpdate(transaction, dto.orderId);
+          const orderReturn = await transaction.orderReturn.findFirst({
+            where: {
+              id: dto.orderReturnId,
+              orderId: dto.orderId,
+              status: { in: ['REQUESTED', 'RECEIVED'] },
+            },
+            select: { id: true },
+          });
+          if (!orderReturn || !(await hasV2OfferCommitment(transaction, dto.orderId)))
+            throw new ConflictException('مرجوعی معتبر مرتبط با پیشنهاد فروش این سفارش پیدا نشد.');
+          const linked = await transaction.paymentRefund.findFirst({
+            where: {
+              orderReturnId: orderReturn.id,
+              status: { in: ['PENDING', 'CONFIRMED'] },
+            },
+          });
+          if (
+            linked?.idempotencyKey === dto.idempotencyKey &&
+            linked.amountToman === dto.amountToman
+          )
+            return linked;
+          if (linked) throw new ConflictException('برای اقلام این مرجوعی بازپرداخت ثبت شده است.');
+        }
+
         const claimed = await transaction.payment.updateMany({
           where: {
             id: payment.id,
@@ -174,6 +206,7 @@ export class PaymentRefundsService {
             providerSnapshot: verifiedAttempt.provider,
             originalProviderReferenceSnapshot: verifiedAttempt.providerReference,
             requestNote: dto.note,
+            ...(dto.orderReturnId ? { orderReturnId: dto.orderReturnId } : {}),
             requestedByUserId: actorUserId,
           },
           include: this.refundInclude(),
@@ -206,7 +239,8 @@ export class PaymentRefundsService {
       if (
         !payment ||
         existing.paymentId !== payment.id ||
-        existing.amountToman !== dto.amountToman
+        existing.amountToman !== dto.amountToman ||
+        (existing.orderReturnId ?? null) !== (dto.orderReturnId ?? null)
       ) {
         throw new ConflictException('Refund idempotency key is already in use.');
       }
@@ -275,7 +309,7 @@ export class PaymentRefundsService {
           ? PaymentStatus.REFUNDED
           : PaymentStatus.PARTIALLY_REFUNDED;
       const confirmedAt = new Date();
-      if (this.walletCheckout) {
+      if (this.walletCheckout || refund.orderReturnId) {
         await lockOrderRowForUpdate(transaction, refund.payment.orderId);
       }
       let claimed: { count: number };
@@ -344,6 +378,14 @@ export class PaymentRefundsService {
       if (paymentClaimed.count !== 1) {
         throw new ConflictException('Payment refund totals changed; reload and retry.');
       }
+
+      if (refund.orderReturnId)
+        await adjustCampaignCapacityForReturn(
+          transaction,
+          refund.payment.orderId,
+          refund.orderReturnId,
+          refund.id,
+        );
 
       if (this.walletCheckout) {
         const order = await transaction.order.findUniqueOrThrow({

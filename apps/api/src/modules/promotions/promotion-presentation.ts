@@ -30,6 +30,14 @@ export type CatalogPromotionCandidate = Pick<
   percentageOverrides?: Prisma.JsonValue;
 };
 
+export function bestPublicCatalogOffer(
+  legacy: CatalogCampaignOfferDto | null,
+  current?: CatalogCampaignOfferDto,
+) {
+  if (!current?.price) return legacy;
+  return legacy?.price && legacy.price.finalToman <= current.price.finalToman ? legacy : current;
+}
+
 export function selectCatalogPromotion(
   candidates: readonly CatalogPromotionCandidate[],
   target: ProductTarget,

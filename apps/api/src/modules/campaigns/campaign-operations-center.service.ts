@@ -296,7 +296,7 @@ export class CampaignOperationsCenterService {
         SELECT id, "productId", "limit", "manualSold"
         FROM "campaign_quotas" WHERE "campaignId" = ${campaign.id}::uuid
       ), usage AS (
-        SELECT a."quotaId", SUM(a.quantity) AS units
+        SELECT a."quotaId", SUM(a.quantity - a."returnedQuantity") AS units
         FROM quotas q JOIN "campaign_quota_allocations" a ON a."quotaId" = q.id
         WHERE a.state IN ('RESERVED', 'CAPTURED')
         GROUP BY a."quotaId"

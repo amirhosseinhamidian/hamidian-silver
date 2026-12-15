@@ -98,6 +98,7 @@ describe('OrderReturnsService terminal concurrency', () => {
           .mockResolvedValueOnce({
             id: returnId,
             status: OrderReturnStatus.REQUESTED,
+            order: { campaignQuotaRestricted: false },
             items: [
               {
                 id: returnItemId,

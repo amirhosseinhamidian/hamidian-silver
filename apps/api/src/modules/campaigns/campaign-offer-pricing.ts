@@ -13,12 +13,12 @@ import {
   resolveV2SpecialPrice,
   v2RemainingBudget,
 } from '../promotions/promotion-v2-policy';
-import { readQuotaConstraints } from './campaign-quota';
+import { readQuotaConstraints, type QuotaReader } from './campaign-quota';
 
 type Offer = Campaign & { promotion: CampaignPromotion | null };
 
 export async function readBasketOffers(
-  tx: Prisma.TransactionClient,
+  tx: QuotaReader & Pick<Prisma.TransactionClient, 'campaignOfferCommitment'>,
   offers: readonly Offer[],
   lines: readonly BasketOfferLine[],
   context: { coupon: string | null; hasPaidOrder: boolean; customerId?: string },

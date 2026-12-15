@@ -60,9 +60,10 @@ export async function campaignQuotaTotals(
   const allocations = await reader.campaignQuotaAllocation.groupBy({
     by: ['state'],
     where: { quota: { campaignId }, state: { in: ['RESERVED', 'CAPTURED'] } },
-    _sum: { quantity: true },
+    _sum: { quantity: true, returnedQuantity: true },
   });
-  const siteSold = allocations.find(({ state }) => state === 'CAPTURED')?._sum.quantity ?? 0;
+  const captured = allocations.find(({ state }) => state === 'CAPTURED')?._sum;
+  const siteSold = (captured?.quantity ?? 0) - (captured?.returnedQuantity ?? 0);
   const reserved = allocations.find(({ state }) => state === 'RESERVED')?._sum.quantity ?? 0;
   const limit = products.reduce((sum, { _sum }) => sum + (_sum.limit ?? 0), 0);
   const manualSold = products.reduce((sum, { _sum }) => sum + (_sum.manualSold ?? 0), 0);
@@ -81,13 +82,14 @@ export async function quotaUsage(reader: QuotaReader, ids: string[]) {
     ? await reader.campaignQuotaAllocation.groupBy({
         by: ['quotaId', 'state'],
         where: { quotaId: { in: ids }, state: { in: ['RESERVED', 'CAPTURED'] } },
-        _sum: { quantity: true },
+        _sum: { quantity: true, returnedQuantity: true },
       })
     : [];
   const usage = new Map<string, { siteSold: number; reserved: number }>();
   for (const row of rows) {
     const counts = usage.get(row.quotaId) ?? { siteSold: 0, reserved: 0 };
-    counts[row.state === 'CAPTURED' ? 'siteSold' : 'reserved'] = row._sum.quantity ?? 0;
+    counts[row.state === 'CAPTURED' ? 'siteSold' : 'reserved'] =
+      (row._sum.quantity ?? 0) - (row._sum.returnedQuantity ?? 0);
     usage.set(row.quotaId, counts);
   }
   return usage;

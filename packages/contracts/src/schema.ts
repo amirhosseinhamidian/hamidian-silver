@@ -8358,6 +8358,8 @@ export interface components {
         };
         CreatePaymentRefundDto: {
             /** Format: uuid */
+            orderReturnId?: string;
+            /** Format: uuid */
             orderId: string;
             amountToman: number;
             idempotencyKey: string;

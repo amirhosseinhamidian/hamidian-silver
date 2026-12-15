@@ -26643,6 +26643,10 @@
       "CreatePaymentRefundDto": {
         "type": "object",
         "properties": {
+          "orderReturnId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "orderId": {
             "type": "string",
             "format": "uuid"

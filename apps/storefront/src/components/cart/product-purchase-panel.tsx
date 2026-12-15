@@ -508,14 +508,20 @@ function PurchaseOptions({
         >
           <div className="mx-auto w-full min-w-0 max-w-xl">
             <div className="space-y-1" aria-live="polite">
-              <CatalogPrice
-                sale={selectedSalePriceToman}
-                compare={selectedCompareAtPriceToman}
-                offer={campaignOffer}
-                extra={platingToman}
-                priceClassName="text-right text-xl font-semibold leading-none sm:text-2xl"
-                details
-              />
+              {needsVariantSelection && !selectedVariant ? (
+                <p className="text-sm text-[var(--sf-color-muted)]">
+                  قیمت پس از انتخاب مدل یا سایز
+                </p>
+              ) : (
+                <CatalogPrice
+                  sale={selectedSalePriceToman}
+                  compare={selectedCompareAtPriceToman}
+                  offer={campaignOffer}
+                  extra={platingToman}
+                  priceClassName="text-right text-xl font-semibold leading-none sm:text-2xl"
+                  details
+                />
+              )}
               {rewardStrip}
             </div>
 

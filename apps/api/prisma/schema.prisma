@@ -2226,6 +2226,9 @@ model CampaignOfferCommitment {
   campaignId                String                       @db.Uuid
   merchandiseDiscountToman Int
   shippingDiscountToman     Int
+  reversedMerchandiseToman  Int                          @default(0)
+  reversedShippingToman     Int                          @default(0)
+  fullyReversedAt           DateTime?                    @db.Timestamptz(3)
   state                     CampaignQuotaAllocationState @default(RESERVED)
   quote                     OrderPriceQuote              @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
   campaign                  Campaign                     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
@@ -2258,6 +2261,7 @@ model CampaignQuotaAllocation {
   quotaId  String                        @db.Uuid
   orderId  String                        @db.Uuid
   quantity Int
+  returnedQuantity Int                   @default(0)
   state    CampaignQuotaAllocationState  @default(RESERVED)
   quota    CampaignQuota                 @relation(fields: [quotaId], references: [id], onDelete: Restrict)
   order    Order                         @relation(fields: [orderId], references: [id], onDelete: Restrict)
@@ -2881,6 +2885,8 @@ model OrderReturn {
   updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
   order             Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
   items             OrderReturnItem[]
+  campaignAdjustment CampaignReturnAdjustment?
+  paymentRefunds     PaymentRefund[]
   requestedBy       User?             @relation("OrderReturnRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
   receivedBy        User?             @relation("OrderReturnReceiver", fields: [receivedByUserId], references: [id], onDelete: SetNull)
   cancelledBy       User?             @relation("OrderReturnCanceller", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
@@ -2892,6 +2898,17 @@ model OrderReturn {
   @@index([receivedByUserId])
   @@index([cancelledByUserId])
   @@map("order_returns")
+}
+
+model CampaignReturnAdjustment {
+  returnId      String        @id @db.Uuid
+  paymentRefundId String?      @db.Uuid
+  allocations   Json
+  recordedAt    DateTime      @default(now()) @db.Timestamptz(3)
+  orderReturn   OrderReturn   @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  paymentRefund PaymentRefund? @relation(fields: [paymentRefundId], references: [id], onDelete: Restrict)
+
+  @@map("campaign_return_adjustments")
 }
 
 model OrderReturnItem {
@@ -3061,6 +3078,7 @@ model Payment {
 model PaymentRefund {
   id                                String              @id @default(uuid()) @db.Uuid
   paymentId                         String              @db.Uuid
+  orderReturnId                     String?             @db.Uuid
   idempotencyKey                    String              @unique @db.VarChar(120)
   status                            PaymentRefundStatus @default(PENDING)
   amountToman                       Int
@@ -3077,11 +3095,14 @@ model PaymentRefund {
   createdAt                         DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt                         DateTime            @updatedAt @db.Timestamptz(3)
   payment                           Payment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  orderReturn                       OrderReturn?        @relation(fields: [orderReturnId], references: [id], onDelete: Restrict)
+  campaignAdjustments               CampaignReturnAdjustment[]
   requestedBy                       User?               @relation("PaymentRefundRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
   confirmedBy                       User?               @relation("PaymentRefundConfirmer", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
   cancelledBy                       User?               @relation("PaymentRefundCanceller", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
 
   @@index([paymentId, createdAt])
+  @@index([orderReturnId])
   @@index([status, createdAt])
   @@index([confirmedAt])
   @@index([requestedByUserId])
