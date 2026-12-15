@@ -67,6 +67,7 @@ type PlacementAppearance = Pick<
 const productPageSize = 24;
 const emptyProducts = emptyCampaignProducts();
 const publicationActions = ['PUBLISH', 'PUBLISH_NOW'];
+const publishedVersionActions = [...publicationActions, 'EXTEND'];
 const activeWindow = (now: Date) =>
   ({
     status: 'ACTIVE',
@@ -113,7 +114,7 @@ export class CampaignLandingsService {
         ? this.db.campaignRevision.findMany({
             where: {
               campaignId,
-              action: { in: publicationActions },
+              action: { in: publishedVersionActions },
               snapshot: { path: ['publishedLanding', 'schemaVersion'], equals: 1 },
             },
             select: { version: true, recordedAt: true },
@@ -190,20 +191,27 @@ export class CampaignLandingsService {
     };
   }
 
-  async recordPublication(tx: Prisma.TransactionClient, campaign: Campaign) {
+  async recordPublication(tx: Prisma.TransactionClient, campaign: Campaign, extend = false) {
     const landing = await tx.campaignLanding.findUniqueOrThrow({
       where: { campaignId: campaign.id },
       include: { placements: true },
     });
-    const publishedLanding = festivalPublication(campaign, landing);
+    const previous = extend
+      ? activeFestivalPublication(landing.publication, campaign.revision - 1)
+      : null;
+    const publishedLanding = previous
+      ? { ...previous, version: campaign.revision }
+      : festivalPublication(campaign, landing);
     await tx.campaignLanding.update({
       where: { campaignId: campaign.id },
       data: { publication: publishedLanding },
     });
     const mediaIds = new Set([
-      campaign.mediaId,
-      ...festivalDesignAssetIds(readFestivalDesign(landing.design)?.sections ?? []),
-      ...landing.placements.flatMap(({ mediaId, mobileMediaId, stillMediaId }) => [
+      publishedLanding.presentation.mediaId,
+      ...festivalDesignAssetIds(
+        readFestivalDesign(publishedLanding.landing.design)?.sections ?? [],
+      ),
+      ...publishedLanding.placements.flatMap(({ mediaId, mobileMediaId, stillMediaId }) => [
         mediaId,
         mobileMediaId,
         stillMediaId,
@@ -237,7 +245,7 @@ export class CampaignLandingsService {
           );
         }
         const source = await tx.campaignRevision.findFirst({
-          where: { campaignId, version: input.version, action: { in: publicationActions } },
+          where: { campaignId, version: input.version, action: { in: publishedVersionActions } },
           select: { snapshot: true },
         });
         const snapshot = source?.snapshot;

@@ -17,6 +17,7 @@ import {
   type QuotaReader,
 } from '../campaigns/campaign-quota';
 import { readBasketOffers } from '../campaigns/campaign-offer-pricing';
+import { sellableFestivalOwner } from '../campaigns/festival-activities';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import { calculateV2Promotion } from './promotion-engine-v2';
 import {
@@ -628,11 +629,11 @@ export class PromotionsService {
     return {
       activityVersion: 2,
       managementPurpose: 'SALES',
-      salesFestivalId: null,
       status: 'ACTIVE',
       archivedAt: null,
       startsAt: { lte: now },
       endsAt: { gt: now },
+      ...sellableFestivalOwner(now),
       promotion: { isNot: null },
     };
   }
@@ -903,6 +904,7 @@ export class PromotionsService {
       startsAt: { lte: now },
       endsAt: { gt: now },
       budgetToman: { gt: 0 },
+      ...sellableFestivalOwner(now),
     };
   }
 }

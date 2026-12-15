@@ -99,8 +99,50 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       bannerEnabled: false,
       bannerPriority: 0,
     };
+    const festival = await campaigns.create(
+      {
+        ...draft,
+        managementPurpose: undefined,
+        kind: 'FESTIVAL',
+        slug: 'quote-festival',
+        name: 'جشنوارهٔ آزمون',
+        budgetToman: 0,
+        productSlugs: [ring.slug],
+      },
+      buyer.id,
+    );
+    const landing = await landings.save(
+      festival.id,
+      {
+        expectedRevision: festival.revision,
+        slug: festival.slug,
+        seoMode: 'RECURRING',
+        title: festival.name,
+        story: 'معرفی جشنواره',
+        collectionMode: 'MANUAL',
+        manualProductSlugs: [ring.slug],
+        filters: {},
+        placements: [],
+      },
+      buyer.id,
+    );
+    await campaigns.transition(
+      festival.id,
+      {
+        action: 'APPROVE',
+        expectedRevision: landing.revision,
+        requestId: randomUUID(),
+      },
+      buyer.id,
+    );
     const first = await campaigns.create(
-      { ...draft, slug: 'quote-automatic', name: 'پیشنهاد خودکار', productSlugs: [ring.slug] },
+      {
+        ...draft,
+        slug: 'quote-automatic',
+        name: 'پیشنهاد خودکار',
+        productSlugs: [ring.slug],
+        salesFestivalId: festival.id,
+      },
       buyer.id,
     );
     const second = await campaigns.create(
@@ -153,15 +195,26 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       await campaigns.transition(
         offer.id,
         {
-          action: offer.id === first.id ? 'PUBLISH_NOW' : 'SCHEDULE',
+          action: 'SCHEDULE',
           expectedRevision: approved.revision,
           requestId: randomUUID(),
         },
         buyer.id,
       );
     }
-    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'ACTIVE' });
     expect(await campaigns.advance()).toBe(2);
+    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'SCHEDULED' });
+    await campaigns.transition(
+      festival.id,
+      {
+        action: 'PUBLISH_NOW',
+        expectedRevision: landing.revision + 1,
+        requestId: randomUUID(),
+      },
+      buyer.id,
+    );
+    expect(await campaigns.advance()).toBe(1);
+    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'ACTIVE' });
     expect(await promotions.publicPromotions()).toMatchObject({ available: true, items: [] });
     const basket = {
       couponCode: 'QUOTE10',
@@ -320,11 +373,34 @@ it('reserves and settles a signed mixed plan once, while preserving the original
     expect(await db.campaignQuotaAllocation.count({ where: { orderId, state: 'RESERVED' } })).toBe(
       1,
     );
+    await campaigns.transition(
+      festival.id,
+      {
+        action: 'PAUSE',
+        expectedRevision: landing.revision + 2,
+        requestId: randomUUID(),
+      },
+      buyer.id,
+    );
+    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'PAUSED' });
+    expect(await db.campaignQuotaAllocation.count({ where: { orderId, state: 'RESERVED' } })).toBe(
+      1,
+    );
+    await campaigns.transition(
+      festival.id,
+      {
+        action: 'END',
+        expectedRevision: landing.revision + 3,
+        requestId: randomUUID(),
+      },
+      buyer.id,
+    );
+    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'ENDED' });
     await db.campaign.updateMany({
-      where: { id: { in: [first.id, second.id, shipping.id] } },
+      where: { id: { in: [second.id, shipping.id] } },
       data: { endsAt: new Date(Date.now() - 1_000) },
     });
-    expect(await campaigns.advance()).toBe(3);
+    expect(await campaigns.advance()).toBe(2);
     const callbacks = await Promise.all(
       [0, 1].map(() => payments.verifyCallback(attempt.attemptId, attempt.attemptId)),
     );
@@ -375,7 +451,7 @@ it('reserves and settles a signed mixed plan once, while preserving the original
     // Keep the second half of the T10 regression on an active fixture whose quota is consumed.
     await db.campaign.update({
       where: { id: first.id },
-      data: { status: 'ACTIVE', endsAt: new Date(Date.now() + 3_600_000) },
+      data: { status: 'ACTIVE', salesFestivalId: null, endsAt: new Date(Date.now() + 3_600_000) },
     });
     const ordinary = { ...basket, items: basket.items.slice(0, 1), couponCode: undefined };
     const fallback = await orders.quotePrice(buyer.id, ordinary);

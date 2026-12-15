@@ -33,6 +33,22 @@ const messages: Record<string, string> = {
     'تاریخ و ساعت شمسی را با الگوی فرم وارد کنید.',
   'The end time must follow the start time.': 'زمان پایان باید بعد از زمان آغاز باشد.',
   'The campaign end time has passed.': 'زمان پایان کمپین گذشته است.',
+  'Provide a new end time only when extending a festival.':
+    'زمان پایان جدید جشنواره را انتخاب کنید.',
+  'Only a festival before its end can be extended.':
+    'تا قبل از پایان جشنواره می‌توانید آن را تمدید کنید.',
+  'The new end time must be later than the current end time.':
+    'زمان پایان جدید باید بعد از زمان پایان فعلی باشد.',
+  'Align the scheduled sales offers with the extended festival window.':
+    'زمان پیشنهادهای فروش مرتبط را با بازهٔ جدید جشنواره هماهنگ کنید.',
+  'A linked festival has ended. Review the activity relationship.':
+    'جشنوارهٔ مرتبط پایان یافته است. ارتباط این فعالیت را بازبینی کنید.',
+  'A linked festival is paused. Resume the festival first.':
+    'جشنوارهٔ مرتبط متوقف است. ابتدا همان جشنواره را از سر بگیرید.',
+  'The sales offer needs time within the linked festival window.':
+    'بازهٔ پیشنهاد فروش باید با زمان جشنواره اشتراک داشته باشد.',
+  'The linked festival must be active before publishing this sales offer.':
+    'پس از فعال‌شدن جشنوارهٔ مرتبط می‌توانید این پیشنهاد فروش را منتشر کنید.',
   'Drafts with relationships, usage, or prior operations cannot be discarded.':
     'این پیش‌نویس ارتباط، هزینه، استفاده یا سابقهٔ عملیاتی دارد و کنارگذاری آن ممکن نیست.',
   'Only dedicated marketing or version 2 drafts can be discarded.':

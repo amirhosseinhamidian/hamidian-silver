@@ -18920,9 +18920,16 @@
               "RESUME",
               "REOPEN",
               "END",
+              "EXTEND",
               "ARCHIVE"
             ],
             "type": "string"
+          },
+          "endsTehran": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16,
+            "description": "New Tehran end time for EXTEND."
           },
           "expectedRevision": {
             "type": "number",

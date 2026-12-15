@@ -173,3 +173,33 @@ test('admin smoke shows immediate publication and a localized scheduling conflic
   await expectNoHorizontalOverflow(page);
   await recordView(page, testInfo, errors);
 });
+
+test('admin smoke submits a festival extension in Tehran time', async ({ page }, testInfo) => {
+  const errors = await observePage(page);
+  const id = '70000000-0000-4000-8000-000000000017';
+  await signInAdmin(page, `/campaigns?view=festivals&id=${id}&step=review`);
+  await waitForClientHydration(page);
+  await page.getByText('تمدید زمان جشنواره', { exact: true }).click();
+  const submit = page.getByRole('button', { name: 'ثبت تمدید' });
+  await expect(submit).toBeDisabled();
+  await page.getByRole('button', { name: 'زمان پایان جدید به وقت تهران' }).click();
+  const picker = page.getByRole('dialog', { name: 'زمان پایان جدید به وقت تهران' });
+  await picker.getByRole('button', { name: '۲۶ آذر' }).click();
+  await picker.getByRole('button', { name: 'تأیید انتخاب' }).click();
+  await expect(submit).toBeEnabled();
+  await page.route(`**/api/campaigns/${id}/transitions`, (route) =>
+    route.fulfill({ json: { id, status: 'PAUSED', revision: 4 } }),
+  );
+  const [submitted] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith(`/api/campaigns/${id}/transitions`)),
+    submit.click(),
+  ]);
+  expect(submitted.postDataJSON()).toEqual({
+    action: 'EXTEND',
+    endsTehran: '1405/09/26 13:00',
+    expectedRevision: 3,
+    requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+  });
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});

@@ -386,7 +386,7 @@ it('keeps roles separate, manages activities in context, and preserves their own
         },
         owner.id,
       ),
-    ).rejects.toThrow('cannot be activated');
+    ).rejects.toThrow('Configure a promotion for this sales offer');
 
     const discard = { expectedRevision: 1, requestId: randomUUID(), reason: 'پیش‌نویس آزمایشی' };
     await http

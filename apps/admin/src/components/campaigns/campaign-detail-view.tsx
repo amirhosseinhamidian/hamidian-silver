@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
 import { campaignError, campaignMessage } from '@/lib/campaigns/campaign-api-errors';
 import {
   campaignActionLabels,
@@ -42,6 +43,9 @@ const historyLabels: Record<string, string> = {
   PUBLISH: 'انتشار خودکار',
   PUBLICATION_BLOCKED: 'توقف انتشار خودکار به‌دلیل خطای اعتبارسنجی',
   EXPIRE: 'پایان خودکار',
+  FESTIVAL_PAUSE: 'توقف همراه جشنواره',
+  FESTIVAL_RESUME: 'زمان‌بندی دوباره همراه جشنواره',
+  FESTIVAL_END: 'پایان همراه جشنواره',
   LANDING_EDIT: 'ویرایش صفحه و مجموعه',
   PUBLICATION_RESTORE: 'بازگردانی نسخهٔ منتشرشده در پیش‌نویس',
   PROMOTION_EDIT: 'ویرایش قانون تخفیف',
@@ -58,12 +62,15 @@ export function CampaignDetailView({
   detailPath?: string;
 }) {
   const router = useRouter();
-  const requests = useRef(new Map<CampaignAction, string>());
+  const requests = useRef(new Map<string, string>());
   const [pending, setPending] = useState<CampaignAction | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [newEnd, setNewEnd] = useState(campaign.endsTehran);
   const isFestival = campaign.kind === 'FESTIVAL';
   const isSalesOffer = campaign.managementPurpose === 'SALES';
   const isMarketing = Boolean(campaign.marketing);
+  const canExtend =
+    isFestival && ['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'].includes(campaign.status);
   const latest = campaign.historyPage === 1 ? campaign.history[0] : undefined;
   const publicationError =
     campaign.status === 'PAUSED' && latest?.action === 'PUBLICATION_BLOCKED'
@@ -87,9 +94,23 @@ export function CampaignDetailView({
   )
     actions.push('ARCHIVE');
 
-  async function transition(action: CampaignAction) {
+  async function transition(action: CampaignAction, endsTehran?: string) {
     if (pending) return;
-    if (action === 'END' && !window.confirm('پایان کمپین قطعی است. کمپین پایان یابد؟')) return;
+    if (
+      isFestival &&
+      action === 'PAUSE' &&
+      !window.confirm('جشنواره و فعالیت‌های درحال اجرا یا زمان‌بندی‌شدهٔ مرتبط متوقف شوند؟')
+    )
+      return;
+    if (
+      action === 'END' &&
+      !window.confirm(
+        isFestival
+          ? 'پایان جشنواره قطعی است. فعالیت‌های مرتبط آماده، زمان‌بندی‌شده، فعال یا متوقف هم پایان می‌یابند. ادامه می‌دهید؟'
+          : 'پایان کمپین قطعی است. کمپین پایان یابد؟',
+      )
+    )
+      return;
     if (
       action === 'ARCHIVE' &&
       !window.confirm(
@@ -99,15 +120,21 @@ export function CampaignDetailView({
       )
     )
       return;
-    const requestId = requests.current.get(action) ?? crypto.randomUUID();
-    requests.current.set(action, requestId);
+    const key = endsTehran ? `${action}:${endsTehran}` : action;
+    const requestId = requests.current.get(key) ?? crypto.randomUUID();
+    requests.current.set(key, requestId);
     setPending(action);
     setError(null);
     try {
       const response = await fetch(`/api/campaigns/${campaign.id}/transitions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, expectedRevision: campaign.revision, requestId }),
+        body: JSON.stringify({
+          action,
+          expectedRevision: campaign.revision,
+          requestId,
+          endsTehran,
+        }),
       });
       if (!response.ok) {
         setError(await campaignError(response));
@@ -205,6 +232,13 @@ export function CampaignDetailView({
             </Alert>
           </div>
         )}
+        {campaign.status === 'PAUSED' && latest?.action === 'FESTIVAL_PAUSE' && (
+          <div className="mt-4">
+            <Alert tone="info" title="این فعالیت همراه جشنواره متوقف شد">
+              هنگام ازسرگیری جشنواره، زمان و شرایط این فعالیت دوباره بررسی می‌شود.
+            </Alert>
+          </div>
+        )}
         {canWrite && actions.length > 0 && (
           <div className="mt-5 space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
@@ -240,6 +274,35 @@ export function CampaignDetailView({
                 </Button>
               ))}
             </div>
+            {canExtend && (
+              <details className="rounded-md border border-[var(--admin-color-border)] p-3">
+                <summary className="cursor-pointer font-semibold">تمدید زمان جشنواره</summary>
+                <form
+                  className="mt-3 max-w-md space-y-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void transition('EXTEND', newEnd);
+                  }}
+                >
+                  <DualCalendarPicker
+                    label="زمان پایان جدید به وقت تهران"
+                    value={newEnd}
+                    onChange={setNewEnd}
+                    required
+                  />
+                  <p className="text-sm text-[var(--admin-color-muted)]">
+                    زمان پایان هر فعالیت مرتبط بر اساس تنظیمات همان فعالیت محاسبه می‌شود.
+                  </p>
+                  <Button
+                    type="submit"
+                    disabled={!newEnd || newEnd === campaign.endsTehran || pending !== null}
+                    loading={pending === 'EXTEND'}
+                  >
+                    ثبت تمدید
+                  </Button>
+                </form>
+              </details>
+            )}
           </div>
         )}
       </Card>

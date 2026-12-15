@@ -214,7 +214,7 @@
 | `MCR-T14` | مدیریت ساده بازاریابی                | `MCR-P10` | `MCR-T06`، `MCR-T13`                       | `DONE`        | [گزارش MCR-T14](reports/MCR-T14.md) |
 | `MCR-T15` | لینک‌های ردیابی و انتساب             | `MCR-P10` | `MCR-T14`                                  | `DONE`        | [گزارش MCR-T15](reports/MCR-T15.md) |
 | `MCR-T16` | چرخه عمر مشترک و زمان                | `MCR-P09` | `MCR-T12`، `MCR-T15`                       | `DONE`        | [گزارش MCR-T16](reports/MCR-T16.md) |
-| `MCR-T17` | توقف، پایان و ازسرگیری هماهنگ        | `MCR-P09` | `MCR-T16`                                  | `NOT_STARTED` | `reports/MCR-T17.md`        |
+| `MCR-T17` | توقف، پایان و ازسرگیری هماهنگ        | `MCR-P09` | `MCR-T16`                                  | `IN_REVIEW`   | [گزارش MCR-T17](reports/MCR-T17.md) |
 | `MCR-T18` | نسخه، ویرایش فعال و عملیات امن       | `MCR-P09` | `MCR-T17`                                  | `NOT_STARTED` | `reports/MCR-T18.md`        |
 | `MCR-T19` | سایدبار و مسیرهای مستقل              | `MCR-P02` | `MCR-T18`                                  | `NOT_STARTED` | `reports/MCR-T19.md`        |
 | `MCR-T20` | فهرست‌های مدیریت و عملیات            | `MCR-P02` | `MCR-T19`                                  | `NOT_STARTED` | `reports/MCR-T20.md`        |

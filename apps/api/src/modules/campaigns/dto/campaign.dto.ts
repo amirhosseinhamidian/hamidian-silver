@@ -256,6 +256,17 @@ export class CampaignTransitionDto {
   @Type(() => Object)
   @IsUUID('4')
   requestId!: string;
+
+  @ApiPropertyOptional({
+    minLength: 16,
+    maxLength: 16,
+    description: 'New Tehran end time for EXTEND.',
+  })
+  @ValidateIf((_object, value) => value !== undefined)
+  @Type(() => Object)
+  @IsString()
+  @Length(16, 16)
+  endsTehran?: string;
 }
 
 export class CampaignPageQueryDto {

@@ -41,11 +41,16 @@ import {
   lockFestivalWindow,
   visibleFestivalId,
 } from './festival-window';
-import { assertExclusiveQuotaWindow } from './campaign-quota';
+import { assertExclusiveQuotaWindow, lockQuotaCampaigns } from './campaign-quota';
 import { CampaignLandingsService } from './campaign-landings.service';
 import { campaignBudget, simulateCampaign } from './campaign-operations';
 import { simulateV2Campaign } from './campaign-pricing-simulation';
 import { campaignTaxonomy, selectCampaignProducts } from './campaign-selection';
+import {
+  assertFestivalActivityAvailable,
+  festivalActivities,
+  overlappingActivityWindow,
+} from './festival-activities';
 import {
   prepareMarketingRelationships,
   prepareMarketingSettings,
@@ -173,19 +178,7 @@ export class CampaignsService {
         ...(view ? listFilters[view] : {}),
         revisions: { none: { action: campaignDraftDiscardAction } },
         ...(activityVersion ? { activityVersion } : {}),
-        ...(festivalId
-          ? {
-              AND: [
-                {
-                  OR: [
-                    { salesFestivalId: festivalId },
-                    { relatedFestivalId: festivalId },
-                    { relatedSalesCampaign: { salesFestivalId: festivalId } },
-                  ],
-                },
-              ],
-            }
-          : {}),
+        ...(festivalId ? { AND: [festivalActivities(festivalId)] } : {}),
         ...(view === 'sales' && salesKind
           ? { managementPurpose: salesKind === 'offers' ? 'SALES' : null }
           : {}),
@@ -238,10 +231,8 @@ export class CampaignsService {
             id: { not: id },
             OR: [
               { id: { in: linkedIds } },
-              { salesFestivalId: id },
-              { relatedFestivalId: id },
+              ...festivalActivities(id).OR,
               { relatedSalesCampaignId: id },
-              { relatedSalesCampaign: { salesFestivalId: id } },
             ],
           },
           include: { relatedSalesCampaign: salesFestivalSelection },
@@ -440,6 +431,7 @@ export class CampaignsService {
 
     try {
       return await this.db.$transaction(async (tx) => {
+        if (input.salesFestivalId || input.marketing) await lockFestivalWindow(tx);
         const draft = await this.prepareDraft(tx, input, kind, managementPurpose, activityVersion);
         await ensureCampaignLinkIdentity(tx, trackingId, trackingLabel);
         const campaign = await tx.campaign.create({
@@ -470,6 +462,7 @@ export class CampaignsService {
     actorUserId: string,
   ): Promise<CampaignSummaryDto> {
     return this.db.$transaction(async (tx) => {
+      await lockFestivalWindow(tx);
       const current = await this.lockCampaign(tx, id);
       this.assertRevision(current, input.expectedRevision);
       if (current.status !== 'DRAFT')
@@ -490,8 +483,6 @@ export class CampaignsService {
       const windowChanged =
         draft.startsAt.getTime() !== current.startsAt.getTime() ||
         draft.endsAt.getTime() !== current.endsAt.getTime();
-      if (kind === 'FESTIVAL' && (windowChanged || kind !== current.kind))
-        await lockFestivalWindow(tx);
       if (discountBudget(draft) < discountBudget(current)) {
         const usage = await (current.activityVersion === 2 ? offerCommitmentUsage : promotionUsage)(
           tx,
@@ -562,6 +553,7 @@ export class CampaignsService {
     };
     const fingerprint = campaignCommandFingerprint(input, links);
     return this.db.$transaction(async (tx) => {
+      await lockFestivalWindow(tx);
       const current = await this.lockCampaign(tx, id);
       if (
         await this.replayedDraftCommand(
@@ -725,21 +717,30 @@ export class CampaignsService {
     input: CampaignTransitionDto,
     actorUserId: string,
   ): Promise<CampaignSummaryDto> {
+    const { action, requestId, endsTehran } = input;
+    if (action !== 'EXTEND' && endsTehran !== undefined)
+      throw new BadRequestException('Provide a new end time only when extending a festival.');
+    const newEnd = endsTehran === undefined ? undefined : parseTehranDate(endsTehran);
     return this.db.$transaction(
       async (tx) => {
+        // Lock the graph before rows so edits, the scheduler, and a festival cascade serialize.
+        await lockFestivalWindow(tx);
         const current = await this.lockCampaign(tx, id);
         const previous = await tx.campaignRevision.findUnique({
           where: { campaignId_requestId: { campaignId: id, requestId: input.requestId } },
-          select: { action: true, actorUserId: true },
+          select: { action: true, actorUserId: true, snapshot: true },
         });
         if (previous) {
-          if (previous.action !== input.action || previous.actorUserId !== actorUserId) {
+          if (
+            previous.action !== action ||
+            previous.actorUserId !== actorUserId ||
+            (newEnd && (previous.snapshot as Prisma.JsonObject).endsAt !== newEnd.toISOString())
+          ) {
             throw new ConflictException('This transition request was already used.');
           }
           return summarize(current);
         }
         this.assertRevision(current, input.expectedRevision);
-        const { action, requestId } = input;
         if (
           action === 'PUBLISH_NOW' &&
           current.kind !== 'FESTIVAL' &&
@@ -750,8 +751,12 @@ export class CampaignsService {
             'Immediate publication is only available for dedicated campaign activities.',
           );
         }
-        if (current.kind === 'FESTIVAL') await lockFestivalWindow(tx);
         const now = new Date();
+        if (action === 'EXTEND') {
+          if (!newEnd)
+            throw new BadRequestException('Provide a new end time only when extending a festival.');
+          return this.extendFestival(tx, current, newEnd, now, actorUserId, requestId);
+        }
         if (action === 'ARCHIVE') {
           if (current.kind !== 'FESTIVAL' && !current.marketingDestinationPath)
             throw new ConflictException(
@@ -796,11 +801,15 @@ export class CampaignsService {
           throw new BadRequestException('The campaign start time has not arrived.');
         }
         if (status === 'APPROVED' || status === 'SCHEDULED' || status === 'ACTIVE') {
-          await this.validatePublication(tx, current, now);
+          await this.validatePublication(tx, current, now, status === 'ACTIVE');
         }
-        const updated = summarize(
-          await this.setStatus(tx, current, status, action, actorUserId, requestId),
-        );
+        const changed = await this.setStatus(tx, current, status, action, actorUserId, requestId);
+        if (
+          current.kind === 'FESTIVAL' &&
+          (action === 'PAUSE' || action === 'RESUME' || action === 'END')
+        )
+          await this.applyFestivalTransition(tx, changed, action, now, actorUserId);
+        const updated = summarize(changed);
         if (action !== 'PAUSE' && action !== 'PUBLISH_NOW') return updated;
         return attachHumanAuditEvent(updated, {
           title:
@@ -821,10 +830,18 @@ export class CampaignsService {
   async advance(now = new Date()): Promise<number> {
     const dueWindow = Prisma.sql`
       ("status" IN ('SCHEDULED', 'ACTIVE', 'PAUSED') AND "endsAt" <= ${now})
-      OR ("status" = 'SCHEDULED' AND "startsAt" <= ${now})
+      OR ("kind" = 'FESTIVAL' AND "status" = 'APPROVED' AND "endsAt" <= ${now})
+      OR ("status" = 'SCHEDULED' AND "startsAt" <= ${now} AND (
+        "salesFestivalId" IS NULL OR EXISTS (
+          SELECT 1 FROM "campaigns" festival
+          WHERE festival.id = candidate."salesFestivalId"
+            AND festival.status = 'ACTIVE' AND festival."archivedAt" IS NULL
+            AND festival."startsAt" <= ${now} AND festival."endsAt" > ${now}
+        )
+      ))
     `;
     const due = await this.db.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM "campaigns" WHERE ${dueWindow}
+      SELECT id FROM "campaigns" candidate WHERE ${dueWindow}
       ORDER BY "endsAt", id LIMIT 25
     `;
     let advanced = 0;
@@ -832,15 +849,17 @@ export class CampaignsService {
       try {
         const changed = await this.db.$transaction(
           async (tx) => {
+            await lockFestivalWindow(tx);
             const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
-              SELECT id FROM "campaigns" WHERE id = ${id}::uuid AND (${dueWindow})
+              SELECT id FROM "campaigns" candidate WHERE id = ${id}::uuid AND (${dueWindow})
               FOR UPDATE SKIP LOCKED
             `;
             if (!locked) return false;
             const campaign = await tx.campaign.findUniqueOrThrow({ where: { id } });
-            if (campaign.kind === 'FESTIVAL') await lockFestivalWindow(tx);
             if (campaign.endsAt <= now) {
-              await this.setStatus(tx, campaign, 'ENDED', 'EXPIRE', null);
+              const ended = await this.setStatus(tx, campaign, 'ENDED', 'EXPIRE', null);
+              if (campaign.kind === 'FESTIVAL')
+                await this.applyFestivalTransition(tx, ended, 'END', now, null);
               return true;
             }
             if (
@@ -849,7 +868,7 @@ export class CampaignsService {
               campaign.marketingDestinationPath
             ) {
               try {
-                await this.validatePublication(tx, campaign, now);
+                await this.validatePublication(tx, campaign, now, true);
               } catch (error) {
                 if (!(error instanceof BadRequestException || error instanceof ConflictException)) {
                   throw error;
@@ -878,6 +897,150 @@ export class CampaignsService {
       }
     }
     return advanced;
+  }
+
+  private async applyFestivalTransition(
+    tx: Prisma.TransactionClient,
+    festival: Campaign,
+    action: 'PAUSE' | 'RESUME' | 'END',
+    now: Date,
+    actorUserId: string | null,
+  ) {
+    const status = { PAUSE: 'PAUSED', RESUME: 'SCHEDULED', END: 'ENDED' } as const;
+    const cascade = {
+      PAUSE: 'FESTIVAL_PAUSE',
+      RESUME: 'FESTIVAL_RESUME',
+      END: 'FESTIVAL_END',
+    } as const;
+    const candidates = await tx.campaign.findMany({
+      where: {
+        ...festivalActivities(festival.id),
+        status: {
+          in:
+            action === 'PAUSE'
+              ? ['ACTIVE', 'SCHEDULED']
+              : action === 'RESUME'
+                ? ['PAUSED']
+                : ['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'],
+        },
+        ...(action === 'END' ? {} : { endsAt: { gt: now } }),
+      },
+      select: { id: true },
+    });
+    if (!candidates.length) return;
+    await lockQuotaCampaigns(
+      tx,
+      candidates.map(({ id }) => id),
+    );
+    const pausedAt =
+      action === 'RESUME'
+        ? await tx.campaignRevision.findFirst({
+            where: { campaignId: festival.id, action: 'PAUSE' },
+            orderBy: { version: 'desc' },
+            select: { version: true },
+          })
+        : null;
+    const activities = await tx.campaign.findMany({
+      where: { id: { in: candidates.map(({ id }) => id) } },
+      include: {
+        revisions: {
+          orderBy: { version: 'desc' },
+          take: 1,
+          select: { action: true, snapshot: true },
+        },
+      },
+      orderBy: { id: 'asc' },
+    });
+    for (const activity of activities) {
+      if (action === 'RESUME') {
+        const [latest] = activity.revisions ?? [];
+        const snapshot = latest?.snapshot as Prisma.JsonObject | undefined;
+        if (
+          !pausedAt ||
+          latest?.action !== 'FESTIVAL_PAUSE' ||
+          snapshot?.festivalId !== festival.id ||
+          snapshot.festivalRevision !== pausedAt.version
+        )
+          continue;
+        try {
+          await this.validatePublication(tx, activity, now);
+        } catch (error) {
+          if (error instanceof BadRequestException || error instanceof ConflictException) continue;
+          throw error;
+        }
+      }
+      await this.setStatus(
+        tx,
+        activity,
+        status[action],
+        cascade[action],
+        actorUserId,
+        undefined,
+        undefined,
+        {
+          festivalId: festival.id,
+          festivalRevision: festival.revision,
+          previousStatus: activity.status,
+        },
+      );
+    }
+  }
+
+  private async extendFestival(
+    tx: Prisma.TransactionClient,
+    current: Campaign,
+    endsAt: Date,
+    now: Date,
+    actorUserId: string,
+    requestId: string,
+  ) {
+    if (
+      current.kind !== 'FESTIVAL' ||
+      current.archivedAt ||
+      !['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'].includes(current.status) ||
+      current.endsAt <= now
+    )
+      throw new ConflictException('Only a festival before its end can be extended.');
+    if (endsAt <= current.endsAt)
+      throw new BadRequestException('The new end time must be later than the current end time.');
+
+    const extended = { ...current, endsAt };
+    await this.validatePublication(tx, extended, now);
+    const sales = await tx.campaign.findMany({
+      where: {
+        salesFestivalId: current.id,
+        status: { in: ['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'] },
+        endsAt: { gt: now },
+      },
+      select: { startsAt: true, endsAt: true },
+    });
+    if (sales.some((activity) => !overlappingActivityWindow(activity, extended, now)))
+      throw new ConflictException(
+        'Align the scheduled sales offers with the extended festival window.',
+      );
+
+    const updated = await tx.campaign.update({
+      where: { id: current.id },
+      data: { endsAt, revision: { increment: 1 } },
+    });
+    const publication =
+      updated.status === 'ACTIVE'
+        ? await this.landings?.recordPublication(tx, updated, true)
+        : undefined;
+    await this.recordRevision(tx, updated, 'EXTEND', actorUserId, { requestId, publication });
+    return attachHumanAuditEvent(summarize(updated), {
+      title: `مهلت جشنوارهٔ «${current.name}» تمدید شد.`,
+      entityName: current.name,
+      operationType: 'UPDATE',
+      changes: [
+        {
+          field: 'endsAt',
+          label: 'زمان پایان',
+          before: current.endsAt.toISOString(),
+          after: endsAt.toISOString(),
+        },
+      ],
+    });
   }
 
   async publicActivity(now = new Date()) {
@@ -1107,15 +1270,20 @@ export class CampaignsService {
     };
   }
 
-  private async validatePublication(tx: Prisma.TransactionClient, campaign: Campaign, now: Date) {
+  private async validatePublication(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    now: Date,
+    publishing = false,
+  ) {
     if (campaign.endsAt <= now) throw new BadRequestException('The campaign end time has passed.');
     if (campaign.kind === 'FESTIVAL') await assertFestivalWindowAvailable(tx, campaign, now);
+    await assertFestivalActivityAvailable(tx, campaign, now, publishing);
     if (campaign.managementPurpose === 'SALES' && campaign.activityVersion === 2) {
       const rule = await tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } });
       const readiness = await v2PromotionReadiness(tx, campaign, rule);
       if (!readiness.ready) throw new BadRequestException(readiness.blockers[0]);
       if (
-        campaign.salesFestivalId ||
         this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') !== true ||
         this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false
       )
@@ -1124,9 +1292,6 @@ export class CampaignsService {
         );
       return;
     }
-    // Linked offers need festival-aware lifecycle checks.
-    if (campaign.salesFestivalId)
-      throw new ConflictException('Version 2 sales offers cannot be activated yet.');
     if (campaign.marketingDestinationPath) {
       await validateMarketingDestination(tx, campaign.marketingDestinationPath, now);
       return;
@@ -1198,6 +1363,11 @@ export class CampaignsService {
     actorUserId: string | null,
     requestId?: string,
     publicationError?: string,
+    festivalTransition?: {
+      festivalId: string;
+      festivalRevision: number;
+      previousStatus: Campaign['status'];
+    },
   ) {
     const campaign = await tx.campaign.update({
       where: { id: current.id },
@@ -1211,6 +1381,7 @@ export class CampaignsService {
       requestId,
       publicationError,
       publication,
+      festivalTransition,
     });
     return campaign;
   }
@@ -1225,11 +1396,17 @@ export class CampaignsService {
       publicationError,
       publication,
       command,
+      festivalTransition,
     }: {
       requestId?: string;
       publicationError?: string;
       publication?: Awaited<ReturnType<CampaignLandingsService['recordPublication']>>;
       command?: { reason: string; fingerprint: string };
+      festivalTransition?: {
+        festivalId: string;
+        festivalRevision: number;
+        previousStatus: Campaign['status'];
+      };
     } = {},
   ) {
     const {
@@ -1264,6 +1441,7 @@ export class CampaignsService {
           ...(publicationError ? { publicationError } : {}),
           ...(publication ? { publishedLanding: publication.publishedLanding } : {}),
           ...(command ? { reason: command.reason, commandFingerprint: command.fingerprint } : {}),
+          ...festivalTransition,
         },
         ...(publication?.mediaIds.length
           ? {

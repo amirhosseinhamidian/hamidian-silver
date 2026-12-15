@@ -51,6 +51,7 @@ export const campaignActionLabels: Record<CampaignAction, string> = {
   RESUME: 'زمان‌بندی دوباره',
   REOPEN: 'بازگشت به پیش‌نویس',
   END: 'پایان کمپین',
+  EXTEND: 'تمدید زمان جشنواره',
   ARCHIVE: 'بایگانی جشنواره',
 };
 

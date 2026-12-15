@@ -6574,7 +6574,9 @@ export interface components {
         };
         CampaignTransitionDto: {
             /** @enum {string} */
-            action: "APPROVE" | "SCHEDULE" | "PUBLISH_NOW" | "PAUSE" | "RESUME" | "REOPEN" | "END" | "ARCHIVE";
+            action: "APPROVE" | "SCHEDULE" | "PUBLISH_NOW" | "PAUSE" | "RESUME" | "REOPEN" | "END" | "EXTEND" | "ARCHIVE";
+            /** @description New Tehran end time for EXTEND. */
+            endsTehran?: string;
             expectedRevision: number;
             /** Format: uuid */
             requestId: string;
