@@ -299,6 +299,14 @@ async function seedBaseline(db: PrismaService, mcr = false) {
 
 async function legacyFingerprint(db: PrismaService, mcr = false) {
   // Select the columns known to both versions so the digest covers records rather than schema.
+  const quotaFields = {
+    id: true,
+    campaignId: true,
+    productId: true,
+    limit: true,
+    manualSold: true,
+    revision: true,
+  } as const;
   const campaigns = await db.campaign.findMany({
     where: { slug: { in: [legacySales, legacyMarketing, legacyFestival] } },
     select: {
@@ -334,7 +342,7 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
       revisions: { orderBy: { version: 'asc' } },
       quotas: {
         orderBy: { productId: 'asc' },
-        include: { allocations: { orderBy: { orderId: 'asc' } } },
+        select: { ...quotaFields, allocations: { orderBy: { orderId: 'asc' } } },
       },
     },
     orderBy: { slug: 'asc' },
@@ -359,7 +367,10 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
           where: { orderNumber: mcrOpenOrderNumber },
           include: {
             priceQuote: true,
-            campaignQuotaAllocations: { orderBy: { quotaId: 'asc' }, include: { quota: true } },
+            campaignQuotaAllocations: {
+              orderBy: { quotaId: 'asc' },
+              include: { quota: { select: quotaFields } },
+            },
           },
         }),
         catalogPrice: await db.product.findUniqueOrThrow({
@@ -381,6 +392,13 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
         AND to_jsonb(rule.*)->>'v2PricingPolicy' IS NOT NULL
     `;
     assert.equal(policyAdded.length, 0, 'Legacy promotion rules must keep their original policy.');
+    const variantAttached = await db.$queryRaw<{ id: string }[]>`
+      SELECT quota.id FROM campaign_quotas AS quota
+      JOIN campaigns AS campaign ON campaign.id = quota."campaignId"
+      WHERE campaign.slug IN (${legacySales}, 'mcr-t05-legacy-explicit-sale')
+        AND to_jsonb(quota.*)->>'variantId' IS NOT NULL
+    `;
+    assert.equal(variantAttached.length, 0, 'Legacy quotas must stay shared.');
   }
   const serialized = JSON.stringify(
     { campaigns, order, costs, mcrEvidence },

@@ -493,8 +493,9 @@ export class CampaignsService {
           throw new BadRequestException('The discount budget is below existing commitments.');
       }
       if (
-        draft.startsAt.getTime() !== current.startsAt.getTime() ||
-        draft.endsAt.getTime() !== current.endsAt.getTime()
+        current.activityVersion !== 2 &&
+        (draft.startsAt.getTime() !== current.startsAt.getTime() ||
+          draft.endsAt.getTime() !== current.endsAt.getTime())
       ) {
         const quotas = await tx.campaignQuota.findMany({
           where: { campaignId: id },

@@ -16,7 +16,7 @@ import {
   promotionUsage,
 } from '../promotions/promotion-budget';
 import { selectCatalogPromotion } from '../promotions/promotion-presentation';
-import { quotaCounts, quotaUsage } from './campaign-quota';
+import { quotaCounts, quotaStockByTarget, quotaTargetKey, quotaUsage } from './campaign-quota';
 import type {
   CampaignProductOptionsDto,
   CampaignProductQueryDto,
@@ -141,9 +141,11 @@ export async function selectCampaignProducts(
     campaign
       ? tx.campaignQuota.findMany({ where: { campaignId: campaign.id, productId: { in: ids } } })
       : [],
-    campaign?.promotion ? promotionUsage(tx, campaign.id) : null,
+    campaign?.activityVersion !== 2 && campaign?.promotion ? promotionUsage(tx, campaign.id) : null,
   ]);
+  const v2 = campaign?.activityVersion === 2;
   const candidates =
+    !v2 &&
     campaign?.promotion &&
     (campaign.promotion.maxUses === null || (usage?._count._all ?? 0) < campaign.promotion.maxUses)
       ? [
@@ -155,13 +157,21 @@ export async function selectCampaignProducts(
           },
         ]
       : [];
-  const quotaUsageById = await quotaUsage(
-    tx,
-    quotas.map(({ id }) => id),
-  );
-  const quotaByProduct = new Map(
-    quotas.map((quota) => [quota.productId, quotaCounts(quota, quotaUsageById).remaining]),
-  );
+  const [quotaUsageById, quotaStock] = await Promise.all([
+    quotaUsage(
+      tx,
+      quotas.map(({ id }) => id),
+    ),
+    v2 ? quotaStockByTarget(tx, [...new Set(quotas.map(({ productId }) => productId))]) : null,
+  ]);
+  const quotaByProduct = new Map<string, number>();
+  for (const quota of quotas) {
+    const remaining = quotaCounts(quota, quotaUsageById).remaining;
+    const available = quotaStock
+      ? Math.min(remaining, quotaStock.get(quotaTargetKey(quota)) ?? 0)
+      : remaining;
+    quotaByProduct.set(quota.productId, (quotaByProduct.get(quota.productId) ?? 0) + available);
+  }
   const productsById = new Map(products.map((product) => [product.id, product]));
   return {
     page: requested ? 1 : page,
@@ -170,7 +180,11 @@ export async function selectCampaignProducts(
       const product = productsById.get(id);
       if (!product) return [];
       const image = product.media[0];
-      const remaining = quotaByProduct.get(id);
+      const quotaRemaining = quotaByProduct.get(id);
+      const remaining =
+        v2 && quotaRemaining !== undefined
+          ? Math.min(quotaRemaining, Number(available))
+          : quotaRemaining;
       const offer =
         remaining === 0
           ? null

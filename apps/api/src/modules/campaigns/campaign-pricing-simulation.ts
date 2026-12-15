@@ -1,16 +1,22 @@
 import { BadRequestException } from '@nestjs/common';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
-import { campaignBasePriceSelect, effectiveCampaignPrice } from '../pricing/campaign-base-price';
+import {
+  campaignBasePriceSelect,
+  effectiveCampaignPrice,
+  hasValidCampaignBase,
+} from '../pricing/campaign-base-price';
 import { committedDiscount, discountBudget, promotionUsage } from '../promotions/promotion-budget';
-import { isPromotionTarget } from '../promotions/promotion-engine';
+import { isPromotionTarget, matchesPromotionAudience } from '../promotions/promotion-engine';
 import { chooseV2Promotion, type V2PromotionCandidate } from '../promotions/promotion-engine-v2';
 import {
   isV2PromotionTarget,
   readV2PricingPolicy,
+  resolveV2SpecialPrice,
   v2RemainingBudget,
 } from '../promotions/promotion-v2-policy';
 import { normalizeCoupon } from '../promotions/promotions.service';
+import { planQuotaCapacity } from './campaign-quota';
 import type {
   CampaignSimulationDto,
   CampaignSimulationInputDto,
@@ -106,9 +112,16 @@ export async function simulateV2Campaign(
     );
   }
   const candidates: V2PromotionCandidate[] = [];
+  const limitedCampaigns = new Set<string>();
+  const coupon = normalizeCoupon(input.couponCode);
   let customerRequired = false;
   for (const offer of [{ ...campaign, promotion: rule }, ...others]) {
     if (!offer.promotion) continue;
+    if (
+      (offer.promotion.couponCode !== null && offer.promotion.couponCode !== coupon) ||
+      !matchesPromotionAudience(offer.audience, hasPaidOrder)
+    )
+      continue;
     const policy = readV2PricingPolicy(offer.promotion.v2PricingPolicy);
     if (!policy) continue;
     const usage = await promotionUsage(tx, offer.id);
@@ -121,22 +134,53 @@ export async function simulateV2Campaign(
       const customerUsage = await promotionUsage(tx, offer.id, { userId: customerId });
       if (customerUsage._count._all >= policy.maxUsesPerCustomer) continue;
     }
+    const { kind, bundleProductIds, value } = offer.promotion;
+    const eligible = lines
+      .filter((line) => {
+        if (!isV2PromotionTarget(offer, policy, line)) return false;
+        if (kind === 'FREE_SHIPPING') return true;
+        if (kind === 'FIXED_PRICE') {
+          const price = resolveV2SpecialPrice(policy, line);
+          return (
+            price.status === 'VALID' &&
+            price.priceToman !== null &&
+            price.priceToman < line.unitSalePriceToman
+          );
+        }
+        const base = line.campaignBasePriceToman;
+        if (base === null || !hasValidCampaignBase(line.unitSalePriceToman, base)) return false;
+        if (kind === 'PERCENT')
+          return base - Math.floor((base * value) / 10_000) < line.unitSalePriceToman;
+        return kind !== 'BUNDLE' || bundleProductIds.includes(line.productId);
+      })
+      .sort((a, b) => a.variantId.localeCompare(b.variantId));
+    const capacity = await planQuotaCapacity(tx, offer.id, eligible, true);
+    const quotaLimited = capacity.some(
+      ({ quantity }, index) => quantity < eligible[index].quantity,
+    );
+    if (quotaLimited) limitedCampaigns.add(offer.id);
+    const quotaEligibleLines = eligible.flatMap((line, index) => {
+      const { quantity } = capacity[index];
+      return quantity ? [{ ...line, quantity }] : [];
+    });
     candidates.push({
       ...offer.promotion,
       campaign: offer,
       policy,
+      ...(quotaLimited ? { quotaEligibleLines } : {}),
       remainingToman: v2RemainingBudget(discountBudget(offer) - committedDiscount(usage), policy),
     });
   }
   const selected = chooseV2Promotion(candidates, lines, {
     shippingToman: input.shippingToman,
     hasPaidOrder,
-    coupon: normalizeCoupon(input.couponCode),
+    coupon,
   });
   const merchandiseDiscountToman = selected?.merchandiseDiscountToman ?? 0;
   const shippingDiscountToman = selected?.shippingDiscountToman ?? 0;
   const primaryPolicy = readV2PricingPolicy(rule?.v2PricingPolicy);
   return {
+    quotaLimited: limitedCampaigns.has(selected?.campaignId ?? campaign.id),
     selectedCampaignId: selected?.campaignId ?? null,
     merchandiseToman,
     eligibleSubtotalToman:

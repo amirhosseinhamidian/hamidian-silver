@@ -8,7 +8,9 @@ import { CampaignQuotasService } from './campaign-quotas.service';
 import {
   CampaignQuotaAdminDto,
   CampaignQuotaProductDto,
+  CampaignQuotasResultDto,
   SaveCampaignQuotaDto,
+  SaveCampaignQuotasDto,
 } from './dto/campaign-quota.dto';
 
 @Controller({ path: 'campaigns', version: '1' })
@@ -19,7 +21,18 @@ export class CampaignQuotasController {
   @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
   @ApiOkResponse({ type: CampaignQuotaAdminDto })
   get(@Param('id', ParseUUIDPipe) id: string, @Query() query: CampaignQuotaProductDto) {
-    return this.quotas.get(id, query.slug);
+    return this.quotas.get(id, query.slug, query.variantId);
+  }
+
+  @Put(':id/quotas')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOkResponse({ type: CampaignQuotasResultDto })
+  saveBatch(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SaveCampaignQuotasDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ) {
+    return this.quotas.saveBatch(id, input.items, actor.userId);
   }
 
   @Put(':id/quota')

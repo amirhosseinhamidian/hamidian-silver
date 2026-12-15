@@ -14,7 +14,13 @@ import { confirmedGrowthOrders } from '../growth-attribution/growth-revenue-even
 import { readCampaignProducts } from './campaign-collection';
 import { scopedCampaignOrders } from './campaign-order-scope';
 import { CampaignLandingsService } from './campaign-landings.service';
-import { campaignQuotaTotals, quotaCounts, quotaStock, quotaUsage } from './campaign-quota';
+import {
+  campaignQuotaTotals,
+  quotaCounts,
+  quotaStockByTarget,
+  quotaTargetKey,
+  quotaUsage,
+} from './campaign-quota';
 import type {
   CampaignOperationsCenterDto,
   CampaignOperationsQueryDto,
@@ -153,12 +159,14 @@ export class CampaignOperationsCenterService {
         ? []
         : await tx.campaignQuota.findMany({
             where: { campaignId },
-            orderBy: { productId: 'asc' },
+            orderBy: [{ productId: 'asc' }, { variantId: 'asc' }, { id: 'asc' }],
             skip: (page - 1) * pageSize,
             take: pageSize + 1,
             select: {
               id: true,
               productId: true,
+              variantId: true,
+              variant: { select: { sku: true, name: true, salePriceToman: true } },
               limit: true,
               manualSold: true,
               revision: true,
@@ -192,7 +200,7 @@ export class CampaignOperationsCenterService {
       tx,
       items.map(({ id }) => id),
     );
-    const stock = await quotaStock(
+    const stock = await quotaStockByTarget(
       tx,
       items.map(({ productId }) => productId),
     );
@@ -201,22 +209,26 @@ export class CampaignOperationsCenterService {
       hasMoreQuotas: rows.length > pageSize,
       quotaItems: items.map((row) => {
         const counts = quotaCounts(row, usage);
-        const sellableStock = stock.get(row.productId) ?? 0;
+        const sellableStock = stock.get(quotaTargetKey(row)) ?? 0;
         const { product } = row;
         const image = product.media[0]?.media;
         return {
           slug: product.slug,
           name: product.name,
           productStatus: product.deletedAt ? ('DELETED' as const) : product.status,
-          defaultPriceToman: product.salePriceToman,
+          defaultPriceToman: row.variant?.salePriceToman ?? product.salePriceToman,
           imageUrl: image ? this.mediaUrls.resolve(image.storageKey) : null,
-          variants: product.variants.slice(0, variantPreviewSize).map((variant) => ({
+          variants: (row.variant
+            ? [row.variant]
+            : product.variants.slice(0, variantPreviewSize)
+          ).map((variant) => ({
             sku: variant.sku,
             name: variant.name,
             priceToman: variant.salePriceToman ?? product.salePriceToman,
           })),
-          hasMoreVariants: product.variants.length > variantPreviewSize,
+          hasMoreVariants: !row.variant && product.variants.length > variantPreviewSize,
           productId: row.productId,
+          ...(row.variantId ? { variantId: row.variantId } : {}),
           revision: row.revision,
           ...counts,
           sellableStock,

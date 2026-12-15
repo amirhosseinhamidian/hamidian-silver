@@ -25,6 +25,8 @@ import {
   PATCH as updateRelationships,
 } from '@/app/api/campaigns/[id]/relationships/route';
 import { POST as transitionCampaign } from '@/app/api/campaigns/[id]/transitions/route';
+import { GET as readQuota } from '@/app/api/campaigns/[id]/quota/route';
+import { PUT as saveQuotas } from '@/app/api/campaigns/[id]/quotas/route';
 
 const id = '10000000-0000-4000-8000-000000000001';
 const context = { params: Promise.resolve({ id }) };
@@ -80,7 +82,26 @@ describe('shared campaign BFF', () => {
     expect((await transitionCampaign(new Request(uri, { method: 'POST' }), context)).status).toBe(
       403,
     );
+    expect(
+      (await saveQuotas(new Request(`${uri}/quotas`, { method: 'PUT' }), context)).status,
+    ).toBe(403);
     expect(mocks.requestAdminCatalog).not.toHaveBeenCalled();
+  });
+
+  it('forwards a valid variant quota lookup with settings.read', async () => {
+    const variantId = '10000000-0000-4000-8000-000000000002';
+    mocks.getAdminCurrentUser.mockResolvedValue({ permissions: ['settings.read'] });
+    mocks.requestAdminCatalog.mockResolvedValueOnce(Response.json({ variantId }));
+    const invalid = await readQuota(new Request(`${uri}/quota?slug=ring&variantId=bad`), context);
+    expect(invalid.status).toBe(400);
+    const query = `slug=ring&variantId=${variantId}`;
+    const response = await readQuota(new Request(`${uri}/quota?${query}`), context);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ variantId });
+    expect(mocks.requestAdminCatalog).toHaveBeenCalledExactlyOnceWith(
+      `/api/v1/campaigns/${id}/quota?${query}`,
+      'session',
+    );
   });
 
   it('reports an unavailable auth service without forwarding the mutation', async () => {

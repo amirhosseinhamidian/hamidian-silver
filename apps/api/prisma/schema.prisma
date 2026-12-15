@@ -1320,11 +1320,13 @@ model ProductVariant {
   platingOptions                 ProductPlatingOption[]
   orderItems                     OrderItem[]
   campaignBasePriceHistory       CampaignBasePriceHistory[]
+  campaignQuotas                 CampaignQuota[]
   stockNotificationSubscriptions StockNotificationSubscription[]
   bundleComponents               ProductVariantComponent[]       @relation("BundleVariantComponents")
   componentOf                    ProductVariantComponent[]       @relation("ComponentVariantUsages")
 
   @@unique([productId, sizeId])
+  @@unique([id, productId])
   @@index([productId, isActive])
   @@index([sizeId])
   @@index([deletedAt])
@@ -2221,15 +2223,17 @@ model CampaignQuota {
   id            String                    @id @default(uuid()) @db.Uuid
   campaignId    String                    @db.Uuid
   productId     String                    @db.Uuid
+  variantId     String?                   @db.Uuid
   limit         Int
   manualSold    Int                       @default(0)
   revision      Int                       @default(1)
   campaign      Campaign                  @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   product       Product                   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant       ProductVariant?           @relation(fields: [variantId, productId], references: [id, productId], onDelete: Restrict)
   allocations   CampaignQuotaAllocation[]
   changes       CampaignQuotaChange[]
 
-  @@unique([campaignId, productId])
+  @@unique([campaignId, productId, variantId])
   @@index([productId])
   @@map("campaign_quotas")
 }
@@ -2253,12 +2257,16 @@ model CampaignQuotaChange {
   revision    Int
   limit       Int
   manualSold  Int
+  manualDelta Int?
+  reason      String?       @db.VarChar(500)
+  requestId   String?       @db.Uuid
   actorUserId String        @db.Uuid
   recordedAt  DateTime      @default(now()) @db.Timestamptz(3)
   quota       CampaignQuota @relation(fields: [quotaId], references: [id], onDelete: Restrict)
   actor       User          @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
 
   @@id([quotaId, revision])
+  @@unique([quotaId, requestId])
   @@map("campaign_quota_changes")
 }
 

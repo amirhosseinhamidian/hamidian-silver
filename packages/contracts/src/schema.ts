@@ -374,6 +374,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{id}/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CampaignQuotasController_saveBatch_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{id}/design": {
         parameters: {
             query?: never;
@@ -6491,6 +6507,7 @@ export interface components {
             hasPaidOrder: boolean;
         };
         CampaignSimulationDto: {
+            quotaLimited?: boolean;
             /** Format: uuid */
             selectedCampaignId?: string | null;
             reason: string | null;
@@ -6810,7 +6827,32 @@ export interface components {
             expectedRevision: number;
             version: number;
         };
+        CampaignQuotaVariantOptionDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            active: boolean;
+        };
+        CampaignQuotaChangeDto: {
+            manualDelta: number | null;
+            reason: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            actorUserId: string;
+            revision: number;
+            limit: number;
+            manualSold: number;
+        };
         CampaignQuotaAdminDto: {
+            /** Format: uuid */
+            variantId?: string | null;
+            /** @enum {string} */
+            mode?: "UNCONFIGURED" | "SHARED" | "VARIANT";
+            availableQuota?: number;
+            quotaStockShortfall?: number;
+            variantOptions?: components["schemas"]["CampaignQuotaVariantOptionDto"][];
+            history?: components["schemas"]["CampaignQuotaChangeDto"][];
             slug: string;
             name: string;
             limit: number;
@@ -6822,10 +6864,21 @@ export interface components {
             sellableStock: number;
         };
         SaveCampaignQuotaDto: {
+            /** Format: uuid */
+            variantId?: string;
             slug: string;
+            /** Format: uuid */
+            requestId?: string;
+            reason?: string;
             limit: number;
             manualSold: number;
             expectedRevision: number;
+        };
+        SaveCampaignQuotasDto: {
+            items: components["schemas"]["SaveCampaignQuotaDto"][];
+        };
+        CampaignQuotasResultDto: {
+            items: components["schemas"]["CampaignQuotaAdminDto"][];
         };
         FestivalThemeSourceDto: {
             name: string;
@@ -6999,6 +7052,14 @@ export interface components {
             sku: string;
         };
         CampaignQuotaOperationDto: {
+            /** Format: uuid */
+            variantId?: string | null;
+            /** @enum {string} */
+            mode?: "UNCONFIGURED" | "SHARED" | "VARIANT";
+            availableQuota?: number;
+            quotaStockShortfall?: number;
+            variantOptions?: components["schemas"]["CampaignQuotaVariantOptionDto"][];
+            history?: components["schemas"]["CampaignQuotaChangeDto"][];
             slug: string;
             name: string;
             limit: number;
@@ -12899,6 +12960,7 @@ export interface operations {
     CampaignQuotasController_get_v1: {
         parameters: {
             query: {
+                variantId?: string;
                 slug: string;
             };
             header?: never;
@@ -12940,6 +13002,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignQuotaAdminDto"];
+                };
+            };
+        };
+    };
+    CampaignQuotasController_saveBatch_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCampaignQuotasDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignQuotasResultDto"];
                 };
             };
         };

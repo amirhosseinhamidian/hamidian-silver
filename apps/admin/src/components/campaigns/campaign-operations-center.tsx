@@ -249,7 +249,11 @@ export function CampaignOperationsCenter({
   const active =
     !campaign.archivedAt && (campaign.status === 'ACTIVE' || campaign.status === 'SCHEDULED');
   const nearQuotaIds = new Set(
-    active ? data.quotaItems.filter(isQuotaNearEnd).map(({ productId }) => productId) : [],
+    active
+      ? data.quotaItems
+          .filter(isQuotaNearEnd)
+          .map(({ productId, variantId }) => variantId ?? productId)
+      : [],
   );
   const budgetLimit = campaign.budget.discountBudgetToman;
   const committedReward = campaign.budget.committedReferralRewardToman ?? 0;
@@ -645,9 +649,14 @@ export function CampaignOperationsCenter({
               </thead>
               <tbody className="divide-y divide-[var(--admin-color-border)]">
                 {data.quotaItems.map((row) => (
-                  <tr key={row.productId}>
+                  <tr key={row.variantId ?? row.productId}>
                     <th scope="row" className={cell}>
                       <QuotaProductName row={row} canEditCatalog={canEditCatalog} />
+                      {row.variantId && (
+                        <span className="text-xs text-[var(--admin-color-muted)]">
+                          {row.variants[0]?.name ?? row.variants[0]?.sku}
+                        </span>
+                      )}
                     </th>
                     <td className={cell}>{productStatusLabels[row.productStatus]}</td>
                     <td className={cell}>
@@ -676,13 +685,13 @@ export function CampaignOperationsCenter({
                         {row.stockShortfall > 0 && (
                           <Badge tone="warning">{integer(row.stockShortfall)} کسری</Badge>
                         )}
-                        {nearQuotaIds.has(row.productId) && (
+                        {nearQuotaIds.has(row.variantId ?? row.productId) && (
                           <Badge tone="warning">نزدیک اتمام سهمیه</Badge>
                         )}
                         {row.remaining === 0 && <Badge tone="neutral">سهمیه تمام شده</Badge>}
                         {row.stockShortfall === 0 &&
                           row.remaining > 0 &&
-                          !nearQuotaIds.has(row.productId) &&
+                          !nearQuotaIds.has(row.variantId ?? row.productId) &&
                           'دارای مانده'}
                       </div>
                     </td>

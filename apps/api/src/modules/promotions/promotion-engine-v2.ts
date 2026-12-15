@@ -26,6 +26,7 @@ export type V2PromotionCandidate = Rule &
     campaign: Pick<Campaign, 'allProducts' | 'productIds' | 'categoryIds' | 'audience'>;
     remainingToman: number;
     policy?: V2PricingPolicy;
+    quotaEligibleLines?: readonly V2PromotionLine[];
   };
 
 type BasedLine = V2PromotionLine & { campaignBasePriceToman: number };
@@ -177,7 +178,7 @@ export function chooseV2Promotion(
     if (!matchesPromotionAudience(rule.campaign.audience, context.hasPaidOrder)) return [];
     const amounts = calculateV2Promotion(
       rule,
-      lines.filter((line) =>
+      (rule.quotaEligibleLines ?? lines).filter((line) =>
         rule.policy
           ? isV2PromotionTarget(rule.campaign, rule.policy, line)
           : isPromotionTarget(rule.campaign, line),

@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
-import type { CampaignQuota, Prisma } from '../../generated/prisma/client';
+import { Prisma, type CampaignQuota } from '../../generated/prisma/client';
 import {
   availabilitySelect,
   productAvailableQuantity,
@@ -15,6 +15,13 @@ export type QuotaReader = Pick<
   'campaignQuota' | 'campaignQuotaAllocation' | 'product'
 >;
 type QuotaAllocation = { quotaId: string; quantity: number };
+type QuotaTarget = { productId: string; variantId?: string | null };
+type QuotaLine = QuotaTarget & { quantity: number };
+type ProductQuotaGroup = { shared?: CampaignQuota; variants: Map<string, CampaignQuota> };
+
+export function quotaTargetKey({ productId, variantId }: QuotaTarget) {
+  return `${productId}/${variantId ?? ''}`;
+}
 
 function activeQuotaCampaign(now: Date) {
   return { status: 'ACTIVE', startsAt: { lte: now }, endsAt: { gt: now } } as const;
@@ -24,10 +31,10 @@ export async function campaignQuotaTotals(
   reader: Pick<QuotaReader, 'campaignQuota' | 'campaignQuotaAllocation'>,
   campaignId: string,
 ) {
-  const totals = await reader.campaignQuota.aggregate({
+  const products = await reader.campaignQuota.groupBy({
+    by: ['productId'],
     where: { campaignId },
     _sum: { limit: true, manualSold: true },
-    _count: { _all: true },
   });
   const allocations = await reader.campaignQuotaAllocation.groupBy({
     by: ['state'],
@@ -36,10 +43,10 @@ export async function campaignQuotaTotals(
   });
   const siteSold = allocations.find(({ state }) => state === 'CAPTURED')?._sum.quantity ?? 0;
   const reserved = allocations.find(({ state }) => state === 'RESERVED')?._sum.quantity ?? 0;
-  const limit = totals._sum.limit ?? 0;
-  const manualSold = totals._sum.manualSold ?? 0;
+  const limit = products.reduce((sum, { _sum }) => sum + (_sum.limit ?? 0), 0);
+  const manualSold = products.reduce((sum, { _sum }) => sum + (_sum.manualSold ?? 0), 0);
   return {
-    products: totals._count._all,
+    products: products.length,
     limit,
     manualSold,
     siteSold,
@@ -83,7 +90,15 @@ const defaultWarehouse = { warehouse: { isDefault: true, isActive: true, deleted
 const defaultInventories = { ...availabilitySelect.inventories, where: defaultWarehouse };
 
 export async function quotaStock(reader: QuotaReader, ids: string[]) {
-  if (!ids.length) return new Map<string, number>();
+  const stock = await quotaStockByTarget(reader, ids);
+  return new Map(
+    ids.map((productId) => [productId, stock.get(quotaTargetKey({ productId })) ?? 0]),
+  );
+}
+
+export async function quotaStockByTarget(reader: QuotaReader, ids: string[]) {
+  const stock = new Map<string, number>();
+  if (!ids.length) return stock;
   const component = availabilitySelect.bundleComponents.select.componentVariant.select;
   const products = await reader.product.findMany({
     where: { id: { in: ids }, deletedAt: null, status: 'ACTIVE' },
@@ -94,6 +109,7 @@ export async function quotaStock(reader: QuotaReader, ids: string[]) {
       variants: {
         where: { isActive: true, deletedAt: null },
         select: {
+          id: true,
           ...availabilitySelect,
           inventories: defaultInventories,
           bundleComponents: {
@@ -106,15 +122,18 @@ export async function quotaStock(reader: QuotaReader, ids: string[]) {
       },
     },
   });
-  return new Map(
-    products.map((product) => [
-      product.id,
-      productAvailableQuantity(
-        product.purchaseMode,
-        product.variants.map((variant) => variantAvailableQuantity(variant, product.sizeMode)),
-      ),
-    ]),
-  );
+  for (const product of products) {
+    const quantities = product.variants.map((variant) => {
+      const quantity = variantAvailableQuantity(variant, product.sizeMode);
+      stock.set(quotaTargetKey({ productId: product.id, variantId: variant.id }), quantity);
+      return quantity;
+    });
+    stock.set(
+      quotaTargetKey({ productId: product.id }),
+      productAvailableQuantity(product.purchaseMode, quantities),
+    );
+  }
+  return stock;
 }
 
 export async function readPublicQuotas(
@@ -127,7 +146,11 @@ export async function readPublicQuotas(
   const configured = await reader.campaignQuota.findMany({
     where: {
       productId: { in: ids },
-      campaign: previewCampaignId ? { id: previewCampaignId } : activeQuotaCampaign(now),
+      variantId: null,
+      campaign: {
+        activityVersion: null,
+        ...(previewCampaignId ? { id: previewCampaignId } : activeQuotaCampaign(now)),
+      },
     },
     include: {
       campaign: {
@@ -192,25 +215,68 @@ export async function readPublicQuotas(
 export async function planQuotaAllocations(
   reader: QuotaReader,
   campaignId: string,
-  lines: readonly { productId: string; quantity: number }[],
+  lines: readonly QuotaLine[],
 ): Promise<QuotaAllocation[] | null> {
-  const quantities = new Map<string, number>();
-  for (const { productId, quantity } of lines)
-    quantities.set(productId, (quantities.get(productId) ?? 0) + quantity);
+  const plan = await planQuotaCapacity(reader, campaignId, lines);
+  if (plan.some(({ quantity }, index) => quantity !== lines[index].quantity)) return null;
+  const totals = new Map<string, number>();
+  for (const { quotaId, quantity } of plan) {
+    if (quotaId) totals.set(quotaId, (totals.get(quotaId) ?? 0) + quantity);
+  }
+  return [...totals]
+    .map(([quotaId, quantity]) => ({ quotaId, quantity }))
+    .sort((left, right) => left.quotaId.localeCompare(right.quotaId));
+}
+
+export async function planQuotaCapacity(
+  reader: QuotaReader,
+  campaignId: string,
+  lines: readonly QuotaLine[],
+  limitByStock = false,
+): Promise<Array<{ quotaId: string | null; quantity: number }>> {
+  if (!lines.length) return [];
+  const ids = [...new Set(lines.map(({ productId }) => productId))];
   const quotas = await reader.campaignQuota.findMany({
-    where: { campaignId, productId: { in: [...quantities.keys()] } },
+    where: { campaignId, productId: { in: ids } },
   });
+  if (!quotas.length) return lines.map(({ quantity }) => ({ quotaId: null, quantity }));
   const usage = await quotaUsage(
     reader,
     quotas.map(({ id }) => id),
   );
-  const allocations: QuotaAllocation[] = [];
+  const stock = limitByStock ? await quotaStockByTarget(reader, ids) : null;
+  const groups = new Map<string, ProductQuotaGroup>();
+  const capacity = new Map<string, number>();
   for (const quota of quotas) {
-    const quantity = quantities.get(quota.productId)!;
-    if (quantity > quotaCounts(quota, usage).remaining) return null;
-    allocations.push({ quotaId: quota.id, quantity });
+    const group: ProductQuotaGroup = groups.get(quota.productId) ?? { variants: new Map() };
+    if (quota.variantId) group.variants.set(quota.variantId, quota);
+    else group.shared = quota;
+    groups.set(quota.productId, group);
+    capacity.set(
+      quota.id,
+      Math.min(
+        quotaCounts(quota, usage).remaining,
+        stock ? (stock.get(quotaTargetKey(quota)) ?? 0) : Infinity,
+      ),
+    );
   }
-  return allocations.sort((left, right) => left.quotaId.localeCompare(right.quotaId));
+  const remainingVariantStock = new Map<string, number>();
+  return lines.map((line) => {
+    const group = groups.get(line.productId);
+    if (!group) return { quotaId: null, quantity: line.quantity };
+    const bucket = group.variants.size ? group.variants.get(line.variantId ?? '') : group.shared;
+    if (!bucket) return { quotaId: null, quantity: 0 };
+    const variantKey = quotaTargetKey(line);
+    const variantStock =
+      stock && line.variantId
+        ? (remainingVariantStock.get(variantKey) ?? stock.get(variantKey) ?? 0)
+        : Infinity;
+    const available = capacity.get(bucket.id) ?? 0;
+    const quantity = Math.min(line.quantity, available, variantStock);
+    capacity.set(bucket.id, available - quantity);
+    if (stock && line.variantId) remainingVariantStock.set(variantKey, variantStock - quantity);
+    return { quotaId: bucket.id, quantity };
+  });
 }
 
 export async function assertExclusiveQuotaWindow(
@@ -227,6 +293,7 @@ export async function assertExclusiveQuotaWindow(
       campaignId: { not: campaignId },
       productId: { in: productIds },
       campaign: {
+        activityVersion: null,
         status: { not: 'ENDED' },
         startsAt: { lt: window.endsAt },
         endsAt: { gt: window.startsAt },
@@ -240,6 +307,18 @@ export async function assertExclusiveQuotaWindow(
     );
 }
 
+export async function lockQuotaCampaigns(
+  tx: Prisma.TransactionClient,
+  campaignIds: readonly string[],
+) {
+  if (!campaignIds.length) return [];
+  return tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "campaigns"
+    WHERE id IN (${Prisma.join([...new Set(campaignIds)].map((id) => Prisma.sql`${id}::uuid`))})
+    ORDER BY id FOR UPDATE
+  `;
+}
+
 // Call under the order row lock. Campaign capacity is shared across all orders.
 export async function reacquireCampaignQuota(tx: Prisma.TransactionClient, orderId: string) {
   const released = await tx.campaignQuotaAllocation.findMany({
@@ -248,11 +327,10 @@ export async function reacquireCampaignQuota(tx: Prisma.TransactionClient, order
   });
   if (!released.length) return;
 
-  const { campaignId } = released[0].quota;
-  await tx.$queryRaw`SELECT id FROM "campaigns" WHERE id = ${campaignId}::uuid FOR UPDATE`;
-  const campaign = await tx.campaign.findFirst({
-    where: { id: campaignId, ...activeQuotaCampaign(new Date()) },
-    select: { id: true },
+  const campaignIds = [...new Set(released.map(({ quota }) => quota.campaignId))];
+  await lockQuotaCampaigns(tx, campaignIds);
+  const activeCampaignCount = await tx.campaign.count({
+    where: { id: { in: campaignIds }, ...activeQuotaCampaign(new Date()) },
   });
   const allocations = await tx.campaignQuotaAllocation.findMany({
     where: { orderId, state: 'RELEASED' },
@@ -263,7 +341,7 @@ export async function reacquireCampaignQuota(tx: Prisma.TransactionClient, order
     allocations.map(({ quotaId }) => quotaId),
   );
   if (
-    !campaign ||
+    activeCampaignCount !== campaignIds.length ||
     allocations.some(({ quota, quantity }) => quantity > quotaCounts(quota, usage).remaining)
   ) {
     throw new DomainException(
@@ -301,10 +379,11 @@ export async function releaseQuotaAfterFailedAttempt(
 }
 
 export async function captureCampaignQuota(tx: Prisma.TransactionClient, orderId: string) {
+  const allocations = await tx.campaignQuotaAllocation.count({ where: { orderId } });
   const captured = await tx.campaignQuotaAllocation.updateMany({
     where: { orderId, state: 'RESERVED' },
     data: { state: 'CAPTURED' },
   });
-  if (!captured.count)
+  if (!captured.count || captured.count !== allocations)
     throw new ConflictException('Campaign quota is no longer reserved for this order.');
 }

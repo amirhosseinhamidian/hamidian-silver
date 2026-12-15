@@ -8,7 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import { planQuotaAllocations } from '../campaigns/campaign-quota';
+import { lockQuotaCampaigns, planQuotaAllocations } from '../campaigns/campaign-quota';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import {
   calculatePromotion,
@@ -59,9 +59,7 @@ export class PromotionsService {
   ) {}
 
   async lockCampaign(tx: Prisma.TransactionClient, campaignId: string) {
-    const [campaign] = await tx.$queryRaw<
-      Array<{ id: string }>
-    >`SELECT id FROM "campaigns" WHERE id = ${campaignId}::uuid FOR UPDATE`;
+    const [campaign] = await lockQuotaCampaigns(tx, [campaignId]);
     if (!campaign) throw new NotFoundException('Campaign not found.');
   }
 

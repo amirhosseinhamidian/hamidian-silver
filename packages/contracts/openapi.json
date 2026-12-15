@@ -1284,6 +1284,15 @@
             }
           },
           {
+            "name": "variantId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "slug",
             "required": true,
             "in": "query",
@@ -1339,6 +1348,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CampaignQuotaAdminDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignQuotas"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/quotas": {
+      "put": {
+        "operationId": "CampaignQuotasController_saveBatch_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCampaignQuotasDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignQuotasResultDto"
                 }
               }
             }
@@ -18616,6 +18665,9 @@
       "CampaignSimulationDto": {
         "type": "object",
         "properties": {
+          "quotaLimited": {
+            "type": "boolean"
+          },
           "selectedCampaignId": {
             "type": "string",
             "nullable": true,
@@ -20092,9 +20144,101 @@
           "version"
         ]
       },
+      "CampaignQuotaVariantOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "active"
+        ]
+      },
+      "CampaignQuotaChangeDto": {
+        "type": "object",
+        "properties": {
+          "manualDelta": {
+            "type": "number",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "manualSold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "manualDelta",
+          "reason",
+          "recordedAt",
+          "actorUserId",
+          "revision",
+          "limit",
+          "manualSold"
+        ]
+      },
       "CampaignQuotaAdminDto": {
         "type": "object",
         "properties": {
+          "variantId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "mode": {
+            "enum": [
+              "UNCONFIGURED",
+              "SHARED",
+              "VARIANT"
+            ],
+            "type": "string"
+          },
+          "availableQuota": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quotaStockShortfall": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "variantOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignQuotaVariantOptionDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignQuotaChangeDto"
+            }
+          },
           "slug": {
             "type": "string"
           },
@@ -20138,10 +20282,23 @@
       "SaveCampaignQuotaDto": {
         "type": "object",
         "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "slug": {
             "type": "string",
             "minLength": 1,
             "maxLength": 220
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
           },
           "limit": {
             "type": "integer",
@@ -20163,6 +20320,36 @@
           "limit",
           "manualSold",
           "expectedRevision"
+        ]
+      },
+      "SaveCampaignQuotasDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaveCampaignQuotaDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CampaignQuotasResultDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignQuotaAdminDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "FestivalThemeSourceDto": {
@@ -20884,6 +21071,39 @@
       "CampaignQuotaOperationDto": {
         "type": "object",
         "properties": {
+          "variantId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "mode": {
+            "enum": [
+              "UNCONFIGURED",
+              "SHARED",
+              "VARIANT"
+            ],
+            "type": "string"
+          },
+          "availableQuota": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quotaStockShortfall": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "variantOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignQuotaVariantOptionDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignQuotaChangeDto"
+            }
+          },
           "slug": {
             "type": "string"
           },

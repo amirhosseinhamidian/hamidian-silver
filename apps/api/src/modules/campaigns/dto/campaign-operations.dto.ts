@@ -231,6 +231,9 @@ export class CampaignSimulationInputDto {
 }
 
 export class CampaignSimulationDto {
+  @ApiPropertyOptional({ type: Boolean })
+  quotaLimited?: boolean;
+
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   selectedCampaignId?: string | null;
 
