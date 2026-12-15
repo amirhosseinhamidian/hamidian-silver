@@ -66,7 +66,17 @@ function Frame({
       const preview = event.data.payload;
       setData({
         preview,
-        initialSeconds: Math.max(0, Math.ceil((Date.parse(preview.endsAt) - Date.now()) / 1000)),
+        initialSeconds:
+          preview.timing === 'BEFORE' || preview.timing === 'AFTER'
+            ? 0
+            : Math.max(
+                0,
+                Math.ceil(
+                  (Date.parse(preview.endsAt) -
+                    (preview.previewTime ? Date.parse(preview.previewTime) : Date.now())) /
+                    1000,
+                ),
+              ),
       });
     }
     window.addEventListener('message', receive);
@@ -79,6 +89,11 @@ function Frame({
 
   if (!data) return <p className="p-6">پیش‌نمایش را از پنل کمپین باز کنید.</p>;
   const { preview, initialSeconds } = data;
+  const timingLabel = {
+    BEFORE: 'قبل از شروع جشنواره',
+    ACTIVE: 'هنگام آغاز جشنواره',
+    AFTER: 'بعد از پایان جشنواره',
+  } as const;
   return (
     <div
       onClickCapture={preventNavigation}
@@ -91,6 +106,11 @@ function Frame({
         campaignCountdown={preview.announcement}
         navigationCategories={navigationCategories}
       />
+      {preview.timing && (
+        <p className="bg-[var(--sf-color-surface)] p-3 text-center text-sm">
+          پیش‌نمایش {timingLabel[preview.timing]}
+        </p>
+      )}
       <FestivalLanding
         preview
         {...preview}

@@ -33,6 +33,20 @@ const messages: Record<string, string> = {
     'تاریخ و ساعت شمسی را با الگوی فرم وارد کنید.',
   'The end time must follow the start time.': 'زمان پایان باید بعد از زمان آغاز باشد.',
   'The campaign end time has passed.': 'زمان پایان کمپین گذشته است.',
+  'This activity cannot be copied.': 'تکثیر برای این فعالیت در دسترس نیست.',
+  'This campaign copy identifier is already in use.':
+    'این درخواست قبلاً برای ساخت یک پیش‌نویس استفاده شده است.',
+  'The draft copy quota exceeds current sellable stock.':
+    'سقف سهمیهٔ مبدأ از موجودی قابل فروش فعلی بیشتر است.',
+  'The copy window must include all timed festival content.':
+    'بازهٔ نسخهٔ تازه را طوری انتخاب کنید که زمان همهٔ بخش‌ها و جایگاه‌های جشنواره در آن جا شود.',
+  'Live editing is only available during an active campaign.':
+    'ویرایش و انتشار مستقیم در بازهٔ فعال فعالیت در دسترس است.',
+  'Change at least one campaign field first.': 'دست‌کم یکی از فیلدهای فعالیت را تغییر دهید.',
+  'Enter the required campaign name and description.': 'نام و متن‌های الزامی فعالیت را وارد کنید.',
+  'Enter the reason for publishing this change.': 'دلیل انتشار تغییرات را وارد کنید.',
+  'Preview the current changes again before publishing.':
+    'پیش از انتشار دوباره پیش‌نمایش تغییرات را بگیرید.',
   'Provide a new end time only when extending a festival.':
     'زمان پایان جدید جشنواره را انتخاب کنید.',
   'Only a festival before its end can be extended.':

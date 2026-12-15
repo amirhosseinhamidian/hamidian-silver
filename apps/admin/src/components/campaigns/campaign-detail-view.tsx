@@ -25,6 +25,13 @@ import {
 } from '@/lib/presentation/formatters';
 
 import { CampaignPreview } from './campaign-preview';
+import {
+  CampaignPublicationGate,
+  CampaignTextChanges,
+  CopyCampaignDraft,
+  LiveCampaignEdit,
+} from './campaign-version-actions';
+import { CampaignDraftDiscard } from './marketing-draft-discard';
 
 const statusActions: Record<CampaignDetail['status'], readonly CampaignAction[]> = {
   DRAFT: ['APPROVE'],
@@ -50,7 +57,23 @@ const historyLabels: Record<string, string> = {
   PUBLICATION_RESTORE: 'بازگردانی نسخهٔ منتشرشده در پیش‌نویس',
   PROMOTION_EDIT: 'ویرایش قانون تخفیف',
   DISCARD_DRAFT: 'کنارگذاری پیش‌نویس',
+  COPY_DRAFT: 'تکثیر به پیش‌نویس',
+  LIVE_EDIT: 'انتشار تغییرات فعالیت فعال',
 };
+
+function isTextChange(value: unknown): value is {
+  field: 'name' | 'goal' | 'message';
+  before: string;
+  after: string;
+} {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  return (
+    ['name', 'goal', 'message'].includes(String(item.field)) &&
+    typeof item.before === 'string' &&
+    typeof item.after === 'string'
+  );
+}
 
 export function CampaignDetailView({
   campaign,
@@ -69,6 +92,19 @@ export function CampaignDetailView({
   const isFestival = campaign.kind === 'FESTIVAL';
   const isSalesOffer = campaign.managementPurpose === 'SALES';
   const isMarketing = Boolean(campaign.marketing);
+  const dedicated = isFestival || isSalesOffer || isMarketing;
+  const copyView = isFestival ? 'festivals' : isSalesOffer ? 'sales' : null;
+  const discarded = campaign.history.some(({ action }) => action === 'DISCARD_DRAFT');
+  const gateAction = {
+    DRAFT: 'APPROVE',
+    APPROVED: 'SCHEDULE',
+    SCHEDULED: 'PUBLISH_NOW',
+    PAUSED: 'RESUME',
+  } as const;
+  const publicationAction =
+    campaign.status === 'ACTIVE' || campaign.status === 'ENDED'
+      ? null
+      : gateAction[campaign.status];
   const canExtend =
     isFestival && ['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'].includes(campaign.status);
   const latest = campaign.historyPage === 1 ? campaign.history[0] : undefined;
@@ -86,12 +122,7 @@ export function CampaignDetailView({
   ) {
     actions.unshift('PUBLISH_NOW');
   }
-  if (
-    (isFestival || isMarketing) &&
-    campaign.status === 'ENDED' &&
-    !campaign.archivedAt &&
-    !campaign.history.some(({ action }) => action === 'DISCARD_DRAFT')
-  )
+  if (dedicated && campaign.status === 'ENDED' && !campaign.archivedAt && !discarded)
     actions.push('ARCHIVE');
 
   async function transition(action: CampaignAction, endsTehran?: string) {
@@ -116,7 +147,9 @@ export function CampaignDetailView({
       !window.confirm(
         isMarketing
           ? 'کمپین بازاریابی پایان‌یافته بایگانی شود؟'
-          : 'با بایگانی، لندینگ این دوره از فروشگاه خارج می‌شود. جشنواره بایگانی شود؟',
+          : isSalesOffer
+            ? 'پیشنهاد فروش پایان‌یافته بایگانی شود؟'
+            : 'با بایگانی، لندینگ این دوره از فروشگاه خارج می‌شود. جشنواره بایگانی شود؟',
       )
     )
       return;
@@ -270,7 +303,9 @@ export function CampaignDetailView({
                 >
                   {action === 'ARCHIVE' && isMarketing
                     ? 'بایگانی کمپین بازاریابی'
-                    : campaignActionLabels[action]}
+                    : action === 'ARCHIVE' && isSalesOffer
+                      ? 'بایگانی پیشنهاد فروش'
+                      : campaignActionLabels[action]}
                 </Button>
               ))}
             </div>
@@ -305,6 +340,28 @@ export function CampaignDetailView({
             )}
           </div>
         )}
+        {canWrite && dedicated && (
+          <div className="mt-4 flex flex-wrap items-start gap-2">
+            {campaign.status === 'ACTIVE' && <LiveCampaignEdit campaign={campaign} />}
+            {copyView && !discarded && <CopyCampaignDraft campaign={campaign} view={copyView} />}
+            {copyView && campaign.mayDiscardDraft && (
+              <CampaignDraftDiscard
+                id={campaign.id}
+                revision={campaign.revision}
+                listPath={`/campaigns?view=${copyView}`}
+              />
+            )}
+          </div>
+        )}
+        {publicationAction && (
+          <div className="mt-4">
+            <CampaignPublicationGate
+              key={`${campaign.revision}:${publicationAction}`}
+              id={campaign.id}
+              action={publicationAction}
+            />
+          </div>
+        )}
       </Card>
 
       {!isSalesOffer && !isMarketing && (
@@ -320,26 +377,36 @@ export function CampaignDetailView({
 
       <Card title="تاریخچهٔ نسخه‌ها">
         <ul className="divide-y divide-[var(--admin-color-border)] text-sm">
-          {campaign.history.map(({ version, action, actorUserId, snapshot, recordedAt }) => (
-            <li key={version} className="py-2">
-              <details>
-                <summary className="cursor-pointer font-medium">
-                  نسخهٔ {formatAdminInteger(version)} · {historyLabels[action] ?? action} ·{' '}
-                  {formatAdminDateTime(recordedAt)}
-                </summary>
-                <p className="my-2 text-xs">
-                  اعمال‌کننده{' '}
-                  {actorUserId ? <bdi className="font-mono">{actorUserId}</bdi> : 'زمان‌بند خودکار'}
-                </p>
-                <pre
-                  dir="ltr"
-                  className="max-h-64 overflow-auto rounded bg-[var(--admin-color-surface-subtle)] p-3 text-xs"
-                >
-                  {JSON.stringify(snapshot, null, 2)}
-                </pre>
-              </details>
-            </li>
-          ))}
+          {campaign.history.map(
+            ({ version, action, actorUserId, actorName, snapshot, recordedAt }) => (
+              <li key={version} className="py-2">
+                <details>
+                  <summary className="cursor-pointer font-medium">
+                    نسخهٔ {formatAdminInteger(version)} · {historyLabels[action] ?? action} ·{' '}
+                    {formatAdminDateTime(recordedAt)}
+                  </summary>
+                  <p className="my-2 text-xs">
+                    اعمال‌کننده {actorName || (actorUserId ? 'کاربر پنل' : 'زمان‌بند خودکار')}
+                  </p>
+                  {typeof snapshot.reason === 'string' && (
+                    <p className="my-2 text-sm">دلیل {snapshot.reason}</p>
+                  )}
+                  {Array.isArray(snapshot.changes) && (
+                    <CampaignTextChanges changes={snapshot.changes.filter(isTextChange)} />
+                  )}
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-xs">جزئیات فنی نسخه</summary>
+                    <pre
+                      dir="ltr"
+                      className="max-h-64 overflow-auto rounded bg-[var(--admin-color-surface-subtle)] p-3 text-xs"
+                    >
+                      {JSON.stringify({ actorUserId, snapshot }, null, 2)}
+                    </pre>
+                  </details>
+                </details>
+              </li>
+            ),
+          )}
         </ul>
         {campaign.historyPage > 1 || campaign.hasMoreHistory ? (
           <nav aria-label="صفحات تاریخچه" className="mt-4 flex flex-wrap gap-2">

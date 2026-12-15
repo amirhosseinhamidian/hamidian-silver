@@ -357,6 +357,29 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       },
     });
     const snapshot = registered.priceQuote!.snapshot;
+    const active = await campaigns.detail(first.id, 1);
+    const changes = {
+      expectedRevision: active.revision,
+      name: 'عنوان تازهٔ پیشنهاد فروش',
+      goal: active.goal,
+      message: active.message,
+    };
+    const proof = await campaigns.previewLiveEdit(first.id, changes);
+    await expect(
+      campaigns.publishLiveEdit(
+        first.id,
+        {
+          ...changes,
+          previewFingerprint: proof.previewFingerprint,
+          requestId: randomUUID(),
+          reason: 'آزمون ثبات سفارش رزروشده',
+        },
+        buyer.id,
+      ),
+    ).resolves.toMatchObject({ name: changes.name });
+    await expect(
+      db.orderPriceQuote.findUniqueOrThrow({ where: { orderId } }),
+    ).resolves.toMatchObject({ snapshot });
     const attempt = await payments.initiateOrderPayment(winner.id, orderId, {
       idempotencyKey: randomUUID(),
     });

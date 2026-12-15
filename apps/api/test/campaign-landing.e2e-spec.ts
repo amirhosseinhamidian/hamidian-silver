@@ -334,6 +334,24 @@ it('publishes only qualifying products, limits banner placements and archives a 
         ]),
       },
     });
+    for (const timing of ['BEFORE', 'ACTIVE', 'AFTER'] as const) {
+      const sample = await landings.previewDesign(created.id, { ...design, timing });
+      expect(sample).toMatchObject({
+        timing,
+        previewTime: new Date(
+          timing === 'BEFORE' ? +now - 120_001 : timing === 'ACTIVE' ? +now - 120_000 : +end,
+        ).toISOString(),
+      });
+      if (timing !== 'ACTIVE') {
+        expect(sample.announcement).toBeUndefined();
+        expect(
+          sample.products.items.every(
+            ({ campaignOffer, campaignQuota }) => !campaignOffer && !campaignQuota,
+          ),
+        ).toBe(true);
+      }
+    }
+    await expect(campaigns.detail(created.id, 1)).resolves.toMatchObject({ status: 'DRAFT' });
     await db.campaign.update({ where: { id: created.id }, data: { budgetToman: 10_000_000 } });
     await db.campaignPromotion.create({
       data: {

@@ -203,3 +203,44 @@ test('admin smoke submits a festival extension in Tehran time', async ({ page },
   await expectNoHorizontalOverflow(page);
   await recordView(page, testInfo, errors);
 });
+
+test('admin smoke previews and confirms an active campaign edit', async ({ page }, testInfo) => {
+  const errors = await observePage(page);
+  const id = '70000000-0000-4000-8000-000000000018';
+  await signInAdmin(page, `/campaigns?view=marketing&id=${id}`);
+  await waitForClientHydration(page);
+  const endpoint = `/api/campaigns/${id}/live-edit`;
+  const previewFingerprint = 'a'.repeat(64);
+  await page.route(`**${endpoint}/preview`, (route) =>
+    route.fulfill({
+      json: {
+        previewFingerprint,
+        changes: [{ field: 'name', before: 'بازاریابی آزمایشی', after: 'عنوان تازه' }],
+      },
+    }),
+  );
+  await page.route(`**${endpoint}`, (route) => route.fulfill({ json: { id, revision: 4 } }));
+  await page.getByRole('button', { name: 'ویرایش فعالیت فعال' }).click();
+  const dialog = page.getByRole('dialog', { name: 'ویرایش فعالیت فعال' });
+  await dialog.getByRole('textbox', { name: 'نام', exact: true }).fill('عنوان تازه');
+  await dialog.getByRole('button', { name: 'پیش‌نمایش تغییرات' }).click();
+  await expect(dialog.getByText('عنوان تازه')).toBeVisible();
+  const publish = dialog.getByRole('button', { name: 'تأیید و انتشار تغییرات' });
+  await expect(publish).toBeDisabled();
+  await dialog.getByLabel('دلیل انتشار تغییرات').fill('اصلاح عنوان آزمون');
+  const [submitted] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.method() === 'PATCH' && request.url().endsWith(endpoint),
+    ),
+    publish.click(),
+  ]);
+  expect(submitted.postDataJSON()).toMatchObject({
+    name: 'عنوان تازه',
+    reason: 'اصلاح عنوان آزمون',
+    previewFingerprint,
+    expectedRevision: 3,
+  });
+  await expect(dialog).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});

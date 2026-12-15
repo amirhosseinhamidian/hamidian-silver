@@ -864,6 +864,170 @@
         ]
       }
     },
+    "/api/v1/campaigns/{id}/publication-gate": {
+      "get": {
+        "operationId": "CampaignsController_publicationGate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "APPROVE",
+                "SCHEDULE",
+                "PUBLISH_NOW",
+                "RESUME"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignPublicationGateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/live-edit/preview": {
+      "post": {
+        "operationId": "CampaignsController_previewLiveEdit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignLiveEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignLiveEditPreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/live-edit": {
+      "patch": {
+        "operationId": "CampaignsController_publishLiveEdit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishCampaignLiveEditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/copy": {
+      "post": {
+        "operationId": "CampaignsController_copyDraft_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyCampaignDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
     "/api/v1/campaigns/{id}/simulation": {
       "post": {
         "operationId": "CampaignsController_simulate_v1",
@@ -17865,6 +18029,9 @@
             "type": "string",
             "nullable": true
           },
+          "actorName": {
+            "type": "string"
+          },
           "recordedAt": {
             "type": "string",
             "format": "date-time"
@@ -17951,6 +18118,9 @@
           "endsAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "mayDiscardDraft": {
+            "type": "boolean"
           },
           "marketing": {
             "$ref": "#/components/schemas/CampaignMarketingSettingsDto"
@@ -18578,6 +18748,178 @@
           "requestId",
           "reason",
           "expectedRevision"
+        ]
+      },
+      "CampaignPublicationGateDto": {
+        "type": "object",
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revision": {
+            "type": "number"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "blockers",
+          "warnings",
+          "revision",
+          "ready"
+        ]
+      },
+      "CampaignLiveEditDto": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "name",
+          "goal",
+          "message"
+        ]
+      },
+      "CampaignLiveEditChangeDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "enum": [
+              "name",
+              "goal",
+              "message"
+            ],
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "before",
+          "after"
+        ]
+      },
+      "CampaignLiveEditPreviewDto": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignLiveEditChangeDto"
+            }
+          },
+          "previewFingerprint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "changes",
+          "previewFingerprint"
+        ]
+      },
+      "PublishCampaignLiveEditDto": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "previewFingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "name",
+          "goal",
+          "message",
+          "requestId",
+          "reason",
+          "previewFingerprint"
+        ]
+      },
+      "CopyCampaignDraftDto": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startsTehran": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16
+          },
+          "endsTehran": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16
+          }
+        },
+        "required": [
+          "expectedRevision",
+          "requestId",
+          "startsTehran",
+          "endsTehran"
         ]
       },
       "CampaignBasketLineDto": {
@@ -20912,6 +21254,14 @@
               "$ref": "#/components/schemas/FestivalSectionDto"
             }
           },
+          "timing": {
+            "enum": [
+              "BEFORE",
+              "ACTIVE",
+              "AFTER"
+            ],
+            "type": "string"
+          },
           "landing": {
             "$ref": "#/components/schemas/CampaignLandingDraftDto"
           },
@@ -20931,6 +21281,18 @@
       "FestivalPreviewDto": {
         "type": "object",
         "properties": {
+          "timing": {
+            "enum": [
+              "BEFORE",
+              "ACTIVE",
+              "AFTER"
+            ],
+            "type": "string"
+          },
+          "previewTime": {
+            "type": "string",
+            "format": "date-time"
+          },
           "navigation": {
             "$ref": "#/components/schemas/CampaignBannerDto"
           },

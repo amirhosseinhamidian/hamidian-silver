@@ -314,6 +314,12 @@ export class FestivalPreviewDto {
   campaignId!: string;
   endsAt!: string;
 
+  @ApiPropertyOptional({ enum: ['BEFORE', 'ACTIVE', 'AFTER'] })
+  timing?: 'BEFORE' | 'ACTIVE' | 'AFTER';
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  previewTime?: string;
+
   @ApiPropertyOptional({ type: () => CampaignBannerDto })
   navigation?: CampaignBannerDto;
 

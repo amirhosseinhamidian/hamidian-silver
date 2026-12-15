@@ -4,6 +4,7 @@ import type { components } from '@hamidian/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/select';
 import { campaignError } from '@/lib/campaigns/campaign-api-errors';
 
 type Draft = components['schemas']['FestivalPreviewDraftDto'];
@@ -22,7 +23,10 @@ export function FestivalLivePreview({
   const connected = connectionVersion > 0;
   const [error, setError] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
-  const body = draft ? JSON.stringify(draft) : null;
+  const [timing, setTiming] = useState<NonNullable<Draft['timing']> | 'ALL'>('ALL');
+  const body = draft
+    ? JSON.stringify({ ...draft, timing: timing === 'ALL' ? undefined : timing })
+    : null;
 
   useEffect(() => () => viewer.current?.dispose(), []);
 
@@ -125,6 +129,21 @@ export function FestivalLivePreview({
       <Button variant="outline" onClick={open}>
         باز کردن پیش‌نمایش زنده
       </Button>
+      <Select
+        aria-label="زمان پیش‌نمایش جشنواره"
+        value={timing}
+        className="w-full sm:w-48"
+        onValueChange={(value) => {
+          if (value === 'ALL' || value === 'BEFORE' || value === 'ACTIVE' || value === 'AFTER')
+            setTiming(value);
+        }}
+        options={[
+          { value: 'ALL', label: 'همهٔ بخش‌های طرح' },
+          { value: 'BEFORE', label: 'قبل از شروع' },
+          { value: 'ACTIVE', label: 'هنگام آغاز' },
+          { value: 'AFTER', label: 'بعد از پایان' },
+        ]}
+      />
       <p role="status" className="text-xs text-[var(--admin-color-muted)]">
         {!body
           ? 'پس از تکمیل فیلدها و بارگذاری رسانه، پیش‌نمایش به‌روز می‌شود.'

@@ -11,6 +11,7 @@ const ADMIN_SMOKE = process.env.PLAYWRIGHT_UI_SMOKE === '1';
 const ADMIN_TOKEN = 'e2e-admin-token';
 const ADMIN_MARKETING_ID = '70000000-0000-4000-8000-000000000016';
 const ADMIN_FESTIVAL_ID = '70000000-0000-4000-8000-000000000017';
+const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
 const adminUser = {
   id: '80000000-0000-4000-8000-000000000002',
   phone: '09120000001',
@@ -711,15 +712,16 @@ async function handler(request, response) {
       return json(response, 200, { rule: null });
     }
     if (
-      [ADMIN_MARKETING_ID, ADMIN_FESTIVAL_ID].some(
+      [ADMIN_MARKETING_ID, ADMIN_FESTIVAL_ID, ADMIN_LIVE_ID].some(
         (id) => url.pathname === `/api/v1/campaigns/${id}`,
       )
     ) {
       const festival = url.pathname.endsWith(ADMIN_FESTIVAL_ID);
+      const live = url.pathname.endsWith(ADMIN_LIVE_ID);
       return json(response, 200, {
-        id: festival ? ADMIN_FESTIVAL_ID : ADMIN_MARKETING_ID,
+        id: festival ? ADMIN_FESTIVAL_ID : live ? ADMIN_LIVE_ID : ADMIN_MARKETING_ID,
         kind: festival ? 'FESTIVAL' : 'MARKETING',
-        status: festival ? 'PAUSED' : 'APPROVED',
+        status: festival ? 'PAUSED' : live ? 'ACTIVE' : 'APPROVED',
         slug: festival ? 'fixture-festival' : 'fixture-marketing',
         name: festival ? 'جشنوارهٔ آزمایشی' : 'بازاریابی آزمایشی',
         revision: 3,
@@ -728,6 +730,8 @@ async function handler(request, response) {
         startsTehran: '1405/09/24 13:00',
         endsTehran: '1405/09/25 13:00',
         ownerId: adminUser.id,
+        goal: '',
+        message: 'پیام نمونه',
         allProducts: true,
         productSlugs: [],
         categorySlugs: [],

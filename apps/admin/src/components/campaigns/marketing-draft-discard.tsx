@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { campaignError } from '@/lib/campaigns/campaign-api-errors';
 
-export function MarketingDraftDiscard({
+export function CampaignDraftDiscard({
   id,
   revision,
   listPath,
@@ -23,7 +23,7 @@ export function MarketingDraftDiscard({
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const formId = 'discard-marketing-draft';
+  const formId = 'discard-campaign-draft';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,7 +70,7 @@ export function MarketingDraftDiscard({
         <Button variant="outline">کنارگذاری پیش‌نویس</Button>
       </DialogTrigger>
       <DialogContent
-        title="کنارگذاری پیش‌نویس بازاریابی"
+        title="کنارگذاری پیش‌نویس"
         description="پیش‌نویس از فهرست خارج می‌شود و سابقهٔ عملیات برای ممیزی باقی می‌ماند."
         hideClose={pending}
         footer={

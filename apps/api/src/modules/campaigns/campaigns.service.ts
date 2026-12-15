@@ -34,7 +34,8 @@ import {
   salesFestivalSelection,
 } from './campaign-activity-relations';
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
-import { campaignTransition } from './campaign-lifecycle';
+import { campaignTransition, type CampaignAction } from './campaign-lifecycle';
+import { copyCampaignConfiguration } from './campaign-copy';
 import {
   assertFestivalWindowAvailable,
   excludeOtherFestivals,
@@ -77,10 +78,20 @@ import type {
   PublicCampaignDto,
   UpdateCampaignDto,
 } from './dto/campaign.dto';
+import type {
+  CampaignLiveEditDto,
+  CampaignLiveEditPreviewDto,
+  CampaignPublicationGateDto,
+  CampaignPublicationGateQueryDto,
+  CopyCampaignDraftDto,
+  PublishCampaignLiveEditDto,
+} from './dto/campaign-publication.dto';
 
 const pageSize = 25;
 const canonicalOrigin = 'https://campaign.invalid';
 const relationshipAction = 'EDIT_RELATIONSHIPS';
+const liveEditAction = 'LIVE_EDIT';
+const copyDraftAction = 'COPY_DRAFT';
 const relationshipLabels = {
   salesFestivalId: 'جشنوارهٔ مالک فروش',
   relatedFestivalId: 'جشنوارهٔ مرتبط با بازاریابی',
@@ -94,6 +105,22 @@ function campaignCommandFingerprint(input: CampaignDraftCommandDto, links?: unkn
   return createHash('sha256')
     .update(JSON.stringify([input.expectedRevision, input.reason, links]))
     .digest('hex');
+}
+
+function dedicatedActivity(campaign: Campaign) {
+  return (
+    campaign.kind === 'FESTIVAL' ||
+    campaign.managementPurpose === 'SALES' ||
+    Boolean(campaign.marketingDestinationPath)
+  );
+}
+
+function discardableDraft(campaign: Campaign) {
+  return (
+    campaign.status === 'DRAFT' &&
+    !campaign.archivedAt &&
+    (campaign.activityVersion === 2 || Boolean(campaign.marketingDestinationPath))
+  );
 }
 
 function campaignRelationshipChanges(before: Campaign, after: Campaign) {
@@ -261,6 +288,7 @@ export class CampaignsService {
         media: true,
         promotion: true,
         revisions: {
+          include: { actor: { select: { firstName: true, lastName: true } } },
           orderBy: { version: 'desc' },
           skip: (historyPage - 1) * pageSize,
           take: pageSize + 1,
@@ -268,7 +296,7 @@ export class CampaignsService {
       },
     });
     if (!campaign) throw new NotFoundException('Campaign not found.');
-    const [products, categories, budget] = await Promise.all([
+    const [products, categories, budget, mayDiscardDraft] = await Promise.all([
       this.db.product.findMany({
         where: { id: { in: campaign.productIds } },
         select: { slug: true },
@@ -280,6 +308,7 @@ export class CampaignsService {
         orderBy: { slug: 'asc' },
       }),
       campaignBudget(this.db, campaign, campaign.promotion, { warnings: true }),
+      discardableDraft(campaign) ? this.mayDiscardDraft(this.db, campaign) : false,
     ]);
     return {
       ...summarize(campaign),
@@ -303,6 +332,7 @@ export class CampaignsService {
       plannedChannelCostToman: campaign.plannedChannelCostToman,
       audience: campaign.audience,
       budget,
+      mayDiscardDraft,
       message: campaign.message,
       bannerEnabled: campaign.bannerEnabled,
       bannerPriority: campaign.bannerPriority,
@@ -311,13 +341,15 @@ export class CampaignsService {
       media: this.media(campaign.media),
       history: campaign.revisions
         .slice(0, pageSize)
-        .map(({ version, action, actorUserId, snapshot, recordedAt }) => {
+        .map(({ version, action, actorUserId, actor, snapshot, recordedAt }) => {
           const historySnapshot = { ...(snapshot as Prisma.JsonObject) };
           delete historySnapshot.commandFingerprint;
+          const actorName = [actor?.firstName, actor?.lastName].filter(Boolean).join(' ');
           return {
             version,
             action,
             actorUserId,
+            ...(actorName ? { actorName } : {}),
             recordedAt: recordedAt.toISOString(),
             snapshot: historySnapshot,
           };
@@ -622,46 +654,11 @@ export class CampaignsService {
       )
         return summarize(current);
       this.assertRevision(current, input.expectedRevision);
-      if (
-        current.status !== 'DRAFT' ||
-        current.archivedAt ||
-        (current.activityVersion !== 2 && !current.marketingDestinationPath)
-      )
+      if (!discardableDraft(current))
         throw new ConflictException(
           'Only dedicated marketing or version 2 drafts can be discarded.',
         );
-      const pristineDraft = await tx.campaign.findFirst({
-        where: {
-          id,
-          relatedFestivalId: null,
-          relatedSalesCampaignId: null,
-          salesFestivalId: null,
-          festivalMarketing: { none: {} },
-          salesMarketing: { none: {} },
-          festivalSales: { none: {} },
-          promotion: null,
-          landing: null,
-          quotas: { none: {} },
-          orderQuotes: { none: {} },
-          tracking: { costs: { none: {} } },
-          revisions: { every: { action: { in: ['CREATE', 'EDIT'] } } },
-        },
-        select: { id: true },
-      });
-      const trackedOrder =
-        pristineDraft &&
-        (await tx.orderAttribution.findFirst({
-          where: { campaignId: current.trackingId },
-          select: { orderId: true },
-        }));
-      const trackedEvent =
-        pristineDraft &&
-        !trackedOrder &&
-        (await tx.growthFunnelEvent.findFirst({
-          where: { campaignId: current.trackingId },
-          select: { id: true },
-        }));
-      if (!pristineDraft || trackedOrder || trackedEvent)
+      if (!(await this.mayDiscardDraft(tx, current)))
         throw new ConflictException(
           'Drafts with relationships, usage, or prior operations cannot be discarded.',
         );
@@ -684,6 +681,293 @@ export class CampaignsService {
         ],
       });
     });
+  }
+
+  private async mayDiscardDraft(tx: Prisma.TransactionClient, { id, trackingId }: Campaign) {
+    const pristineDraft = await tx.campaign.findFirst({
+      where: {
+        id,
+        relatedFestivalId: null,
+        relatedSalesCampaignId: null,
+        salesFestivalId: null,
+        festivalMarketing: { none: {} },
+        salesMarketing: { none: {} },
+        festivalSales: { none: {} },
+        promotion: null,
+        landing: null,
+        quotas: { none: {} },
+        orderQuotes: { none: {} },
+        offerCommitments: { none: {} },
+        tracking: { costs: { none: {} } },
+        revisions: { every: { action: { in: ['CREATE', 'EDIT', copyDraftAction] } } },
+      },
+      select: { id: true },
+    });
+    if (!pristineDraft) return false;
+    const [trackedOrder, trackedEvent] = await Promise.all([
+      tx.orderAttribution.findFirst({
+        where: { campaignId: trackingId },
+        select: { orderId: true },
+      }),
+      tx.growthFunnelEvent.findFirst({ where: { campaignId: trackingId }, select: { id: true } }),
+    ]);
+    return !trackedOrder && !trackedEvent;
+  }
+
+  async copyDraft(
+    id: string,
+    input: CopyCampaignDraftDto,
+    actorUserId: string,
+  ): Promise<CampaignSummaryDto> {
+    const startsAt = parseTehranDate(input.startsTehran);
+    const endsAt = parseTehranDate(input.endsTehran);
+    if (startsAt >= endsAt)
+      throw new BadRequestException('The end time must follow the start time.');
+    const slug = `copy-${createHash('sha256').update(`${id}:${input.requestId}`).digest('hex').slice(0, 40)}`;
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify([id, input.expectedRevision, startsAt, endsAt]))
+      .digest('hex');
+    return this.db.$transaction(
+      async (tx) => {
+        const current = await this.lockCampaign(tx, id);
+        const existing = await tx.campaign.findUnique({ where: { slug } });
+        if (existing) {
+          if (
+            await this.replayedDraftCommand(
+              tx,
+              existing.id,
+              input.requestId,
+              copyDraftAction,
+              actorUserId,
+              fingerprint,
+            )
+          )
+            return summarize(existing);
+          throw new ConflictException('This campaign copy identifier is already in use.');
+        }
+        this.assertRevision(current, input.expectedRevision);
+        if (
+          !dedicatedActivity(current) ||
+          (await tx.campaignRevision.findFirst({
+            where: { campaignId: id, action: campaignDraftDiscardAction },
+            select: { version: true },
+          }))
+        )
+          throw new ConflictException('This activity cannot be copied.');
+        if (endsAt <= new Date())
+          throw new BadRequestException('The campaign end time has passed.');
+        await this.validateScope(tx, current);
+        if (current.mediaId) await this.checkMedia(tx, current.mediaId);
+        if (current.marketingDestinationPath)
+          await validateMarketingDestination(tx, current.marketingDestinationPath, new Date());
+        await ensureCampaignLinkIdentity(tx, slug, slug);
+        const draft = await tx.campaign.create({
+          data: {
+            slug,
+            trackingId: slug,
+            ownerId: actorUserId,
+            name: `نسخهٔ جدید ${current.name}`.slice(0, 150),
+            startsAt,
+            endsAt,
+            kind: current.kind,
+            managementPurpose: current.managementPurpose,
+            activityVersion: current.activityVersion,
+            goal: current.goal,
+            message: current.message,
+            channel: current.channel,
+            allProducts: current.allProducts,
+            productIds: current.productIds,
+            categoryIds: current.categoryIds,
+            budgetToman: current.budgetToman,
+            plannedChannelCostToman: current.plannedChannelCostToman,
+            audience: current.audience,
+            marketingDestinationPath: current.marketingDestinationPath,
+            bannerEnabled: current.bannerEnabled,
+            bannerPriority: current.bannerPriority,
+            mediaId: current.mediaId,
+            ctaPath: current.ctaPath,
+            ctaLabel: current.ctaLabel,
+          },
+        });
+        const { assetIds, ...copyDetails } = await copyCampaignConfiguration(
+          tx,
+          current,
+          draft,
+          actorUserId,
+        );
+        await this.recordRevision(tx, draft, copyDraftAction, actorUserId, {
+          requestId: input.requestId,
+          command: { reason: 'تکثیر تنظیمات فعالیت', fingerprint },
+          details: { copiedFrom: id, ...copyDetails },
+          assetIds,
+        });
+        return summarize(draft);
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  async previewLiveEdit(
+    id: string,
+    input: CampaignLiveEditDto,
+  ): Promise<CampaignLiveEditPreviewDto> {
+    return this.db.$transaction(async (tx) => {
+      await lockFestivalWindow(tx);
+      const current = await this.lockCampaign(tx, id);
+      const { changes, previewFingerprint } = await this.prepareLiveEdit(tx, current, input);
+      return { changes, previewFingerprint };
+    });
+  }
+
+  async publishLiveEdit(
+    id: string,
+    input: PublishCampaignLiveEditDto,
+    actorUserId: string,
+  ): Promise<CampaignSummaryDto> {
+    const reason = sanitizeAuditText(input.reason, 500);
+    if (!reason) throw new BadRequestException('Enter the reason for publishing this change.');
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify([
+          input.expectedRevision,
+          reason,
+          input.previewFingerprint,
+          input.name.trim(),
+          input.goal.trim(),
+          input.message.trim(),
+        ]),
+      )
+      .digest('hex');
+    return this.db.$transaction(
+      async (tx) => {
+        await lockFestivalWindow(tx);
+        const current = await this.lockCampaign(tx, id);
+        if (
+          await this.replayedDraftCommand(
+            tx,
+            id,
+            input.requestId,
+            liveEditAction,
+            actorUserId,
+            fingerprint,
+          )
+        )
+          return summarize(current);
+        const { changes, data, previewFingerprint } = await this.prepareLiveEdit(
+          tx,
+          current,
+          input,
+        );
+        if (input.previewFingerprint !== previewFingerprint)
+          throw new ConflictException('Preview the current changes again before publishing.');
+        const updated = await tx.campaign.update({
+          where: { id },
+          data: { ...data, revision: { increment: 1 } },
+        });
+        const publication =
+          updated.kind === 'FESTIVAL'
+            ? await this.landings?.recordPublication(tx, updated, 'live-edit')
+            : undefined;
+        await this.recordRevision(tx, updated, liveEditAction, actorUserId, {
+          requestId: input.requestId,
+          publication,
+          command: { reason, fingerprint },
+          details: { changes },
+        });
+        const labels = { name: 'نام', goal: 'هدف', message: 'توضیحات یا پیام' };
+        return attachHumanAuditEvent(summarize(updated), {
+          title: `تغییرات «${updated.name}» منتشر شد.`,
+          entityName: updated.name,
+          operationType: 'UPDATE',
+          changes: changes.map((item) => ({ ...item, label: labels[item.field] })),
+        });
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  private async prepareLiveEdit(
+    tx: Prisma.TransactionClient,
+    current: Campaign,
+    input: CampaignLiveEditDto,
+  ) {
+    this.assertRevision(current, input.expectedRevision);
+    const now = new Date();
+    if (
+      !dedicatedActivity(current) ||
+      current.archivedAt ||
+      current.status !== 'ACTIVE' ||
+      current.startsAt > now ||
+      current.endsAt <= now
+    )
+      throw new ConflictException('Live editing is only available during an active campaign.');
+    const data = {
+      name: input.name.trim(),
+      goal: input.goal.trim(),
+      message: input.message.trim(),
+    };
+    if (!data.name || (!current.marketingDestinationPath && (!data.goal || !data.message)))
+      throw new BadRequestException('Enter the required campaign name and description.');
+    const changes = (['name', 'goal', 'message'] as const)
+      .filter((field) => data[field] !== current[field])
+      .map((field) => ({ field, before: current[field], after: data[field] }));
+    if (!changes.length) throw new BadRequestException('Change at least one campaign field first.');
+    await this.validatePublication(tx, { ...current, ...data }, now, true);
+    const previewFingerprint = createHash('sha256')
+      .update(JSON.stringify([current.id, current.revision, data]))
+      .digest('hex');
+    return { data, changes, previewFingerprint };
+  }
+
+  async publicationGate(
+    id: string,
+    action: CampaignPublicationGateQueryDto['action'],
+  ): Promise<CampaignPublicationGateDto> {
+    return this.db.$transaction(
+      async (tx) => {
+        const current = await tx.campaign.findUnique({
+          where: { id },
+          include: { promotion: true },
+        });
+        if (!current) throw new NotFoundException('Campaign not found.');
+        const blockers: string[] = [];
+        try {
+          await this.assertPublicationAction(tx, current, action, new Date());
+        } catch (error) {
+          if (!(error instanceof BadRequestException || error instanceof ConflictException))
+            throw error;
+          blockers.push(error.message);
+        }
+        const { warnings } = await campaignBudget(tx, current, current.promotion, {
+          warnings: true,
+        });
+        return { revision: current.revision, ready: blockers.length === 0, blockers, warnings };
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  private async assertPublicationAction(
+    tx: Prisma.TransactionClient,
+    current: Campaign,
+    action: Exclude<CampaignAction, 'ARCHIVE' | 'EXTEND'>,
+    now: Date,
+  ) {
+    const status = campaignTransition(current.status, action);
+    if (!status || current.archivedAt)
+      throw new ConflictException(
+        'This transition is unavailable for the current campaign status.',
+      );
+    if (status === current.status) return status;
+    if (action === 'PUBLISH_NOW' && !dedicatedActivity(current))
+      throw new ConflictException(
+        'Immediate publication is only available for dedicated campaign activities.',
+      );
+    if (action === 'PUBLISH_NOW' && current.startsAt > now)
+      throw new BadRequestException('The campaign start time has not arrived.');
+    if (status === 'APPROVED' || status === 'SCHEDULED' || status === 'ACTIVE')
+      await this.validatePublication(tx, current, now, status === 'ACTIVE');
+    return status;
   }
 
   private async replayedDraftCommand(
@@ -741,16 +1025,6 @@ export class CampaignsService {
           return summarize(current);
         }
         this.assertRevision(current, input.expectedRevision);
-        if (
-          action === 'PUBLISH_NOW' &&
-          current.kind !== 'FESTIVAL' &&
-          current.managementPurpose !== 'SALES' &&
-          !current.marketingDestinationPath
-        ) {
-          throw new ConflictException(
-            'Immediate publication is only available for dedicated campaign activities.',
-          );
-        }
         const now = new Date();
         if (action === 'EXTEND') {
           if (!newEnd)
@@ -758,10 +1032,8 @@ export class CampaignsService {
           return this.extendFestival(tx, current, newEnd, now, actorUserId, requestId);
         }
         if (action === 'ARCHIVE') {
-          if (current.kind !== 'FESTIVAL' && !current.marketingDestinationPath)
-            throw new ConflictException(
-              'Only festivals and dedicated marketing campaigns can be archived.',
-            );
+          if (!dedicatedActivity(current))
+            throw new ConflictException('Only dedicated campaign activities can be archived.');
           if (current.status !== 'ENDED') {
             throw new ConflictException('Archiving is unavailable until the activity ends.');
           }
@@ -790,19 +1062,8 @@ export class CampaignsService {
             ],
           });
         }
-        const status = campaignTransition(current.status, action);
-        if (!status)
-          throw new ConflictException(
-            'This transition is unavailable for the current campaign status.',
-          );
+        const status = await this.assertPublicationAction(tx, current, action, now);
         if (status === current.status) return summarize(current);
-
-        if (action === 'PUBLISH_NOW' && current.startsAt > now) {
-          throw new BadRequestException('The campaign start time has not arrived.');
-        }
-        if (status === 'APPROVED' || status === 'SCHEDULED' || status === 'ACTIVE') {
-          await this.validatePublication(tx, current, now, status === 'ACTIVE');
-        }
         const changed = await this.setStatus(tx, current, status, action, actorUserId, requestId);
         if (
           current.kind === 'FESTIVAL' &&
@@ -1025,7 +1286,7 @@ export class CampaignsService {
     });
     const publication =
       updated.status === 'ACTIVE'
-        ? await this.landings?.recordPublication(tx, updated, true)
+        ? await this.landings?.recordPublication(tx, updated, 'extend')
         : undefined;
     await this.recordRevision(tx, updated, 'EXTEND', actorUserId, { requestId, publication });
     return attachHumanAuditEvent(summarize(updated), {
@@ -1397,6 +1658,8 @@ export class CampaignsService {
       publication,
       command,
       festivalTransition,
+      details,
+      assetIds = publication?.mediaIds ?? [],
     }: {
       requestId?: string;
       publicationError?: string;
@@ -1407,6 +1670,8 @@ export class CampaignsService {
         festivalRevision: number;
         previousStatus: Campaign['status'];
       };
+      details?: Prisma.InputJsonObject;
+      assetIds?: string[];
     } = {},
   ) {
     const {
@@ -1442,11 +1707,12 @@ export class CampaignsService {
           ...(publication ? { publishedLanding: publication.publishedLanding } : {}),
           ...(command ? { reason: command.reason, commandFingerprint: command.fingerprint } : {}),
           ...festivalTransition,
+          ...details,
         },
-        ...(publication?.mediaIds.length
+        ...(assetIds.length
           ? {
               festivalAssets: {
-                createMany: { data: publication.mediaIds.map((mediaId) => ({ mediaId })) },
+                createMany: { data: assetIds.map((mediaId) => ({ mediaId })) },
               },
             }
           : {}),

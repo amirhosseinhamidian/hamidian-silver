@@ -230,6 +230,70 @@ export interface paths {
         patch: operations["CampaignsController_updateRelationships_v1"];
         trace?: never;
     };
+    "/api/v1/campaigns/{id}/publication-gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignsController_publicationGate_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/live-edit/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignsController_previewLiveEdit_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/live-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CampaignsController_publishLiveEdit_v1"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignsController_copyDraft_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{id}/simulation": {
         parameters: {
             query?: never;
@@ -6319,6 +6383,7 @@ export interface components {
         };
         CampaignRevisionDto: {
             actorUserId: string | null;
+            actorName?: string;
             /** Format: date-time */
             recordedAt: string;
             snapshot: {
@@ -6347,6 +6412,7 @@ export interface components {
             startsAt: string;
             /** Format: date-time */
             endsAt: string;
+            mayDiscardDraft?: boolean;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
             productSlugs: string[];
             categorySlugs: string[];
@@ -6492,6 +6558,45 @@ export interface components {
             requestId: string;
             reason: string;
             expectedRevision: number;
+        };
+        CampaignPublicationGateDto: {
+            blockers: string[];
+            warnings: string[];
+            revision: number;
+            ready: boolean;
+        };
+        CampaignLiveEditDto: {
+            expectedRevision: number;
+            name: string;
+            goal: string;
+            message: string;
+        };
+        CampaignLiveEditChangeDto: {
+            /** @enum {string} */
+            field: "name" | "goal" | "message";
+            before: string;
+            after: string;
+        };
+        CampaignLiveEditPreviewDto: {
+            changes: components["schemas"]["CampaignLiveEditChangeDto"][];
+            previewFingerprint: string;
+        };
+        PublishCampaignLiveEditDto: {
+            expectedRevision: number;
+            name: string;
+            goal: string;
+            message: string;
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            previewFingerprint: string;
+        };
+        CopyCampaignDraftDto: {
+            expectedRevision: number;
+            /** Format: uuid */
+            requestId: string;
+            startsTehran: string;
+            endsTehran: string;
         };
         CampaignBasketLineDto: {
             /** Format: uuid */
@@ -7017,11 +7122,17 @@ export interface components {
             theme: components["schemas"]["FestivalThemeDto"];
             themeSource?: components["schemas"]["FestivalThemeSourceDto"];
             sections: components["schemas"]["FestivalSectionDto"][];
+            /** @enum {string} */
+            timing?: "BEFORE" | "ACTIVE" | "AFTER";
             landing?: components["schemas"]["CampaignLandingDraftDto"];
             /** @enum {number} */
             schemaVersion: 1;
         };
         FestivalPreviewDto: {
+            /** @enum {string} */
+            timing?: "BEFORE" | "ACTIVE" | "AFTER";
+            /** Format: date-time */
+            previewTime?: string;
             navigation?: components["schemas"]["CampaignBannerDto"];
             announcement?: components["schemas"]["CampaignBannerDto"];
             design: components["schemas"]["PublicFestivalDesignDto"];
@@ -12833,6 +12944,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    CampaignsController_publicationGate_v1: {
+        parameters: {
+            query: {
+                action: "APPROVE" | "SCHEDULE" | "PUBLISH_NOW" | "RESUME";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPublicationGateDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_previewLiveEdit_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignLiveEditDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignLiveEditPreviewDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_publishLiveEdit_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishCampaignLiveEditDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_copyDraft_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyCampaignDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
             };
         };
     };

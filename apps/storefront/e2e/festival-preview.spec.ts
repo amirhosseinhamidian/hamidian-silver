@@ -87,7 +87,13 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   const popup = await popupPromise;
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
 
-  async function send(value: typeof snapshot, token: string) {
+  async function send(
+    value: Omit<typeof snapshot, 'announcement'> & {
+      announcement?: typeof snapshot.announcement;
+      timing?: 'BEFORE' | 'ACTIVE' | 'AFTER';
+    },
+    token: string,
+  ) {
     await page.evaluate(
       ({ value, token, origin }) => {
         const { previewPopup } = window as typeof window & { previewPopup?: Window | null };
@@ -124,5 +130,14 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   );
   await send({ ...snapshot, title: 'طرح خصوصی ویرایش‌شده' }, nonce);
   await expect(frame.getByRole('heading', { name: 'طرح خصوصی ویرایش‌شده' })).toBeVisible();
+  await send({ ...snapshot, timing: 'BEFORE', announcement: undefined }, nonce);
+  await expect(frame.getByText('پیش‌نمایش قبل از شروع جشنواره')).toBeVisible();
+  await expect(frame.getByText(snapshot.announcement.message)).toHaveCount(0);
+  await send({ ...snapshot, timing: 'ACTIVE' }, nonce);
+  await expect(frame.getByText('پیش‌نمایش هنگام آغاز جشنواره')).toBeVisible();
+  await expect(frame.getByText(snapshot.announcement.message)).toBeVisible();
+  await send({ ...snapshot, timing: 'AFTER', announcement: undefined }, nonce);
+  await expect(frame.getByText('پیش‌نمایش بعد از پایان جشنواره')).toBeVisible();
+  await expect(frame.getByText(snapshot.announcement.message)).toHaveCount(0);
   await popup.close();
 });

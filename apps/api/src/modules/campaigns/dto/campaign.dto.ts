@@ -451,6 +451,9 @@ export class CampaignRevisionDto {
   @ApiProperty({ type: String, nullable: true })
   actorUserId!: string | null;
 
+  @ApiPropertyOptional({ type: String })
+  actorName?: string;
+
   @ApiProperty({ format: 'date-time' })
   recordedAt!: string;
 
@@ -479,6 +482,9 @@ export class CampaignRelatedActivitiesDto extends CampaignListPageDto {
 }
 
 export class CampaignDetailDto extends CampaignSummaryDto {
+  @ApiPropertyOptional()
+  mayDiscardDraft?: boolean;
+
   @ApiPropertyOptional({ type: () => CampaignMarketingSettingsDto })
   marketing?: CampaignMarketingSettingsDto;
 

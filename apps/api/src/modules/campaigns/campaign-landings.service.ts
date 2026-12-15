@@ -67,7 +67,7 @@ type PlacementAppearance = Pick<
 const productPageSize = 24;
 const emptyProducts = emptyCampaignProducts();
 const publicationActions = ['PUBLISH', 'PUBLISH_NOW'];
-const publishedVersionActions = [...publicationActions, 'EXTEND'];
+const publishedVersionActions = [...publicationActions, 'EXTEND', 'LIVE_EDIT'];
 const activeWindow = (now: Date) =>
   ({
     status: 'ACTIVE',
@@ -191,16 +191,27 @@ export class CampaignLandingsService {
     };
   }
 
-  async recordPublication(tx: Prisma.TransactionClient, campaign: Campaign, extend = false) {
+  async recordPublication(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    mode?: 'extend' | 'live-edit',
+  ) {
     const landing = await tx.campaignLanding.findUniqueOrThrow({
       where: { campaignId: campaign.id },
       include: { placements: true },
     });
-    const previous = extend
+    const previous = mode
       ? activeFestivalPublication(landing.publication, campaign.revision - 1)
       : null;
     const publishedLanding = previous
-      ? { ...previous, version: campaign.revision }
+      ? {
+          ...previous,
+          version: campaign.revision,
+          presentation:
+            mode === 'live-edit'
+              ? { ...previous.presentation, name: campaign.name, message: campaign.message }
+              : previous.presentation,
+        }
       : festivalPublication(campaign, landing);
     await tx.campaignLanding.update({
       where: { campaignId: campaign.id },
@@ -350,16 +361,19 @@ export class CampaignLandingsService {
     );
   }
 
-  previewDesign(campaignId: string, { landing: draft, ...design }: FestivalPreviewDraftDto) {
+  previewDesign(
+    campaignId: string,
+    { landing: draft, timing, ...design }: FestivalPreviewDraftDto,
+  ) {
     if (!this.festivals) throw new NotFoundException('Festival design not found.');
-    return this.festivals.preview(campaignId, design, async (tx, saved, normalized) => {
+    return this.festivals.preview(campaignId, design, timing, async (tx, saved, normalized) => {
       const { campaign } = saved;
       this.assertLandingKind(campaign);
       const prepared = draft ? await this.prepare(tx, campaign, draft) : undefined;
       const landing = prepared
         ? { ...saved, ...prepared, filters: prepared.filters as Prisma.JsonObject }
         : saved;
-      let rows: PlacementAppearance[];
+      let rows: (PlacementAppearance & Pick<CampaignPlacement, 'startsAt'>)[];
       if (prepared) {
         const selected = prepared.placements.filter(
           ({ slot }) => slot === 'NAVIGATION' || slot === 'COUNTDOWN',
@@ -387,8 +401,16 @@ export class CampaignLandingsService {
           include: placementMedia,
         });
       }
-      const nav = rows.find(({ slot }) => slot === 'NAVIGATION');
-      const bar = rows.find(({ slot }) => slot === 'COUNTDOWN');
+      const placements =
+        timing === 'ACTIVE'
+          ? rows.filter(
+              ({ startsAt, endsAt }) =>
+                (!startsAt || startsAt <= campaign.startsAt) &&
+                (!endsAt || campaign.startsAt < endsAt),
+            )
+          : rows;
+      const nav = placements.find(({ slot }) => slot === 'NAVIGATION');
+      const bar = placements.find(({ slot }) => slot === 'COUNTDOWN');
       return {
         landing,
         placements: {

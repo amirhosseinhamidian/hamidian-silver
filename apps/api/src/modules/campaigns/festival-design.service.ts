@@ -325,6 +325,7 @@ export class FestivalDesignService {
   async preview(
     campaignId: string,
     input: FestivalDesignDto,
+    timing?: import('./dto/festival-preview.dto').FestivalPreviewTiming,
     resolve?: (
       tx: Prisma.TransactionClient,
       landing: PreviewLanding,
@@ -348,9 +349,20 @@ export class FestivalDesignService {
           placements: {},
         };
         const { slug, title, story } = landing;
+        const previewTime =
+          timing === 'BEFORE'
+            ? new Date(+campaign.startsAt - 1)
+            : timing === 'AFTER'
+              ? campaign.endsAt
+              : timing === 'ACTIVE'
+                ? campaign.startsAt
+                : new Date();
+        const offersVisible = timing === undefined || timing === 'ACTIVE';
         const pricing = {
-          previewCampaignId: campaignId,
-          campaignPromotions: await this.catalog.campaignCollectionPromotions(tx, campaignId),
+          ...(offersVisible ? { previewCampaignId: campaignId } : {}),
+          campaignPromotions: offersVisible
+            ? await this.catalog.campaignCollectionPromotions(tx, campaignId)
+            : [],
         };
         const loaded = await readCampaignProducts(
           this.catalog,
@@ -372,16 +384,24 @@ export class FestivalDesignService {
           story,
           campaignId,
           endsAt: campaign.endsAt.toISOString(),
-          products,
-          ...placements,
+          products: offersVisible
+            ? products
+            : {
+                ...products,
+                items: products.items.map(
+                  ({ campaignQuota: _quota, campaignOffer: _offer, ...product }) => product,
+                ),
+              },
+          ...(timing ? { timing, previewTime: previewTime.toISOString() } : {}),
+          ...(offersVisible ? placements : {}),
           design: await this.project(
             tx,
             campaign,
             landing,
             design,
             loaded,
-            new Date(),
-            true,
+            previewTime,
+            timing === undefined,
             false,
             pricing,
           ),

@@ -9,7 +9,7 @@ import { FestivalWorkspace } from '@/components/campaigns/festival-workspace';
 import { CampaignLandingEditor } from '@/components/campaigns/campaign-landing-editor';
 import { CampaignEditor } from '@/components/campaigns/campaign-editor';
 import { MarketingCampaignEditor } from '@/components/campaigns/marketing-campaign-editor';
-import { MarketingDraftDiscard } from '@/components/campaigns/marketing-draft-discard';
+import { CampaignDraftDiscard } from '@/components/campaigns/marketing-draft-discard';
 import { CampaignSalesPanel } from '@/components/campaigns/campaign-sales-panel';
 import { SalesCampaignFilters } from '@/components/campaigns/sales-campaign-filters';
 import { FestivalWizard } from '@/components/campaigns/festival-wizard';
@@ -214,11 +214,7 @@ export default async function CampaignsPage({ searchParams }: Props) {
       const editing = edit === '1' && canEdit;
       const copying = copy === '1' && canWrite && !editing;
       const tracking = step === 'links' && canWrite && !editing && !copying;
-      const canDiscard =
-        canEdit &&
-        !campaign.marketing.relatedFestivalId &&
-        !campaign.marketing.relatedSalesCampaignId &&
-        !campaign.history.some(({ action }) => action !== 'CREATE' && action !== 'EDIT');
+      const canDiscard = canEdit && campaign.mayDiscardDraft === true;
       const performance =
         canReadFinance && !editing && !tracking && !copying
           ? await loadCampaignPerformance(campaign.trackingId, parseGrowthFilters({}))
@@ -268,7 +264,7 @@ export default async function CampaignsPage({ searchParams }: Props) {
               </ButtonLink>
             )}
             {canDiscard && !editing && !tracking && !copying && (
-              <MarketingDraftDiscard
+              <CampaignDraftDiscard
                 id={campaign.id}
                 revision={campaign.revision}
                 listPath={listPath}

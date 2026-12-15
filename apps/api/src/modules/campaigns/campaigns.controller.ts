@@ -48,6 +48,14 @@ import {
   PublicCampaignDto,
   UpdateCampaignDto,
 } from './dto/campaign.dto';
+import {
+  CampaignLiveEditDto,
+  CampaignLiveEditPreviewDto,
+  CampaignPublicationGateDto,
+  CampaignPublicationGateQueryDto,
+  CopyCampaignDraftDto,
+  PublishCampaignLiveEditDto,
+} from './dto/campaign-publication.dto';
 
 @Controller({ path: 'campaigns', version: '1' })
 export class CampaignsController {
@@ -180,6 +188,48 @@ export class CampaignsController {
     @CurrentPrincipal() actor: AuthenticatedPrincipal,
   ): Promise<CampaignSummaryDto> {
     return this.campaigns.discardDraft(id, input, actor.userId);
+  }
+
+  @Get(':id/publication-gate')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: CampaignPublicationGateDto })
+  publicationGate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: CampaignPublicationGateQueryDto,
+  ) {
+    return this.campaigns.publicationGate(id, query.action);
+  }
+
+  @Post(':id/live-edit/preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOkResponse({ type: CampaignLiveEditPreviewDto })
+  previewLiveEdit(@Param('id', ParseUUIDPipe) id: string, @Body() input: CampaignLiveEditDto) {
+    return this.campaigns.previewLiveEdit(id, input);
+  }
+
+  @Patch(':id/live-edit')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOkResponse({ type: CampaignSummaryDto })
+  publishLiveEdit(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: PublishCampaignLiveEditDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ) {
+    return this.campaigns.publishLiveEdit(id, input, actor.userId);
+  }
+
+  @Post(':id/copy')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiCreatedResponse({ type: CampaignSummaryDto })
+  copyDraft(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CopyCampaignDraftDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ) {
+    return this.campaigns.copyDraft(id, input, actor.userId);
   }
 
   @Post(':id/simulation')

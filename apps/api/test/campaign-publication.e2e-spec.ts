@@ -1,0 +1,314 @@
+import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+import request from 'supertest';
+import { configureApiRouting } from '../src/app.setup';
+import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
+import { formatTehranDate } from '../src/modules/campaigns/campaign-calendar';
+import { CampaignLandingsService } from '../src/modules/campaigns/campaign-landings.service';
+import { CampaignsController } from '../src/modules/campaigns/campaigns.controller';
+import { CampaignsService } from '../src/modules/campaigns/campaigns.service';
+import type { CampaignTransitionDto } from '../src/modules/campaigns/dto/campaign.dto';
+import { CatalogService } from '../src/modules/catalog/catalog.service';
+import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { PromotionsService } from '../src/modules/promotions/promotions.service';
+import { createIsolatedTestDatabase } from './support/isolated-test-database';
+
+it('previews and publishes an active edit, copies settings, and protects used or ended activity', async () => {
+  const { db, close } = await createIsolatedTestDatabase();
+  const config = new ConfigService({ CAMPAIGN_V2_CHECKOUT_ENABLED: true });
+  const media = new PublicMediaUrlService(config);
+  const landings = new CampaignLandingsService(db, new CatalogService(db, media), media);
+  const campaigns = new CampaignsService(db, media, landings, config);
+  const module = await Test.createTestingModule({
+    controllers: [CampaignsController],
+    providers: [
+      { provide: CampaignsService, useValue: campaigns },
+      { provide: APP_GUARD, useClass: PermissionsGuard },
+    ],
+  }).compile();
+  const app = module.createNestApplication();
+  try {
+    const owner = await db.user.create({
+      data: { phone: '+982100004818', firstName: 'مدیر', lastName: 'آزمایشی' },
+    });
+    app.use((req: IncomingMessage & { auth?: unknown }, _res: unknown, next: () => void) => {
+      req.auth = {
+        userId: owner.id,
+        permissionCodes:
+          req.headers.authorization === 'editor'
+            ? ['settings.read', 'settings.write']
+            : ['settings.read'],
+      };
+      next();
+    });
+    configureApiRouting(app);
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    await app.listen(0, '127.0.0.1');
+    const http = request(await app.getUrl());
+    const root = '/api/v1/campaigns';
+    const warehouse = await db.warehouse.create({
+      data: { code: 'mcr-t18', name: 'انبار آزمون', isDefault: true },
+    });
+    const product = await db.product.create({
+      data: {
+        slug: 'mcr-t18-ring',
+        name: 'انگشتر آزمون',
+        status: 'ACTIVE',
+        salePriceToman: 500_000,
+        campaignBasePriceToman: 500_000,
+        variants: {
+          create: {
+            sku: 'MCR-T18-RING',
+            inventories: { create: { warehouseId: warehouse.id, onHand: 3 } },
+          },
+        },
+      },
+    });
+    const hour = 3_600_000;
+    const now = Date.now();
+    const draft = {
+      activityVersion: 2 as const,
+      name: 'عنوان اولیه',
+      goal: 'هدف آزمون',
+      message: 'پیام اولیه',
+      budgetToman: 0,
+      allProducts: true,
+      productSlugs: [],
+      categorySlugs: [],
+      startsTehran: formatTehranDate(new Date(now - hour)),
+      endsTehran: formatTehranDate(new Date(now + hour)),
+      bannerEnabled: true,
+      bannerPriority: 1,
+    };
+    const festival = await campaigns.create(
+      { ...draft, slug: 'mcr-t18-festival', kind: 'FESTIVAL' },
+      owner.id,
+    );
+    const path = `${root}/${festival.id}`;
+    const gate = (id: string, action: string) =>
+      http.get(`${root}/${id}/publication-gate`).query({ action });
+    const missing = await gate(festival.id, 'APPROVE')
+      .expect('Cache-Control', 'private, no-store')
+      .expect(200);
+    expect(missing.body).toMatchObject({
+      revision: 1,
+      ready: false,
+      blockers: [expect.stringContaining('landing')],
+    });
+    await landings.save(
+      festival.id,
+      {
+        expectedRevision: festival.revision,
+        slug: festival.slug,
+        seoMode: 'RECURRING',
+        title: 'عنوان صفحهٔ جشنواره',
+        story: 'معرفی جشنواره',
+        collectionMode: 'MANUAL',
+        manualProductSlugs: [product.slug],
+        placements: [
+          {
+            slot: 'NAVIGATION',
+            priority: 1,
+            startsTehran: formatTehranDate(new Date(now - hour / 2)),
+          },
+        ],
+        filters: {},
+      },
+      owner.id,
+    );
+    await expect(gate(festival.id, 'APPROVE').expect(200)).resolves.toMatchObject({
+      body: { revision: 2, ready: true, blockers: [] },
+    });
+    const move = async (id: string, action: CampaignTransitionDto['action']) =>
+      campaigns.transition(
+        id,
+        {
+          action,
+          requestId: randomUUID(),
+          expectedRevision: (await campaigns.detail(id, 1)).revision,
+        },
+        owner.id,
+      );
+    await move(festival.id, 'APPROVE');
+    await move(festival.id, 'PUBLISH_NOW');
+    const edit = {
+      expectedRevision: 4,
+      name: 'عنوان منتشرشده',
+      goal: 'هدف آزمون',
+      message: 'پیام تازه',
+    };
+    const previewPath = `${path}/live-edit/preview`;
+    const editPath = `${path}/live-edit`;
+    await http.post(previewPath).send(edit).expect(403);
+    await http.patch(editPath).send(edit).expect(403);
+    const preview = await http
+      .post(previewPath)
+      .set('authorization', 'editor')
+      .send(edit)
+      .expect(200);
+    expect(preview.body.changes).toEqual([
+      { field: 'name', before: draft.name, after: edit.name },
+      { field: 'message', before: draft.message, after: edit.message },
+    ]);
+    await expect(campaigns.detail(festival.id, 1)).resolves.toMatchObject({
+      name: draft.name,
+      revision: 4,
+    });
+    const command = {
+      ...edit,
+      previewFingerprint: preview.body.previewFingerprint,
+      reason: 'اصلاح متن کمپین',
+      requestId: randomUUID(),
+    };
+    await http
+      .patch(editPath)
+      .set('authorization', 'editor')
+      .send({ ...command, name: 'تغییر تأییدنشده' })
+      .expect(409);
+    const apply = () => http.patch(editPath).set('authorization', 'editor').send(command);
+    const edited = await Promise.all([apply(), apply()]);
+    expect(edited.map(({ status, body }) => [status, body.revision])).toEqual([
+      [200, 5],
+      [200, 5],
+    ]);
+    await http.post(previewPath).set('authorization', 'editor').send(edit).expect(409);
+    const live = await campaigns.detail(festival.id, 1);
+    expect(live).toMatchObject({
+      trackingId: expect.any(String),
+      revision: 5,
+      name: edit.name,
+      status: 'ACTIVE',
+    });
+    expect(live.history.filter(({ action }) => action === 'LIVE_EDIT')).toHaveLength(1);
+    expect(live.history[0]).toMatchObject({
+      actorName: 'مدیر آزمایشی',
+      snapshot: { changes: preview.body.changes, reason: command.reason },
+    });
+    await expect(landings.publicLanding(festival.slug, 1)).resolves.toMatchObject({
+      publicationVersion: 5,
+      title: 'عنوان صفحهٔ جشنواره',
+      active: true,
+    });
+    await expect(landings.placement('NAVIGATION', undefined)).resolves.toMatchObject({
+      banner: { message: edit.message },
+    });
+
+    const copy = {
+      expectedRevision: 5,
+      requestId: randomUUID(),
+      startsTehran: formatTehranDate(new Date(now + 2 * hour)),
+      endsTehran: formatTehranDate(new Date(now + 3 * hour)),
+    };
+    await http.post(`${path}/copy`).send(copy).expect(403);
+    const copied = await http
+      .post(`${path}/copy`)
+      .set('authorization', 'editor')
+      .send(copy)
+      .expect(201);
+    const copiedId: string = copied.body.id;
+    await http
+      .post(`${path}/copy`)
+      .set('authorization', 'editor')
+      .send(copy)
+      .expect(201)
+      .expect(copied.body);
+    const fresh = await campaigns.detail(copiedId, 1);
+    expect(fresh).toMatchObject({
+      status: 'DRAFT',
+      revision: 1,
+      message: edit.message,
+      archivedAt: null,
+    });
+    expect(fresh.trackingId).not.toBe(live.trackingId);
+    expect(fresh.slug).not.toBe(live.slug);
+    expect(fresh.history.map(({ action }) => action)).toEqual(['COPY_DRAFT']);
+    await expect(landings.editor(copiedId)).resolves.toMatchObject({
+      landing: {
+        title: 'عنوان صفحهٔ جشنواره',
+        manualProductSlugs: [product.slug],
+        placements: [
+          {
+            slot: 'NAVIGATION',
+            startsTehran: formatTehranDate(new Date(now + 2.5 * hour)),
+          },
+        ],
+      },
+    });
+    await expect(landings.publicLanding(fresh.slug, 1)).rejects.toThrow('not found');
+    const early = await gate(copiedId, 'PUBLISH_NOW').expect(200);
+    expect(early.body.ready).toBe(false);
+    await move(copiedId, 'APPROVE');
+    const upcoming = await gate(copiedId, 'PUBLISH_NOW').expect(200);
+    expect(upcoming.body.blockers).toEqual(['The campaign start time has not arrived.']);
+
+    const sales = await campaigns.create(
+      {
+        ...draft,
+        slug: 'mcr-t18-offer',
+        managementPurpose: 'SALES',
+        bannerEnabled: false,
+        bannerPriority: 0,
+        budgetToman: 100_000,
+      },
+      owner.id,
+    );
+    const offerPath = `${root}/${sales.id}`;
+    const rule = {
+      kind: 'PERCENT' as const,
+      value: 1000,
+      minSubtotalToman: 0,
+      maxDiscountToman: 75_000,
+      maxDiscountBps: 5000,
+      priority: 1,
+      bundleProductSlugs: [],
+      expectedVersion: 0,
+      v2Policy: { scopeMode: 'DYNAMIC' as const },
+    };
+    await new PromotionsService(db, config).save(sales.id, rule, owner.id);
+    await db.campaignQuota.create({
+      data: { campaignId: sales.id, productId: product.id, limit: 3, manualSold: 1 },
+    });
+    const sourceHistory = await campaigns.detail(sales.id, 1);
+    const salesCopyResponse = await http
+      .post(`${offerPath}/copy`)
+      .set('authorization', 'editor')
+      .send({ ...copy, expectedRevision: sourceHistory.revision })
+      .expect(201);
+    const salesCopyId = salesCopyResponse.body.id;
+    await expect(
+      db.campaignQuota.findFirst({ where: { campaignId: salesCopyId } }),
+    ).resolves.toMatchObject({ limit: 3, manualSold: 0, revision: 1 });
+    await expect(
+      db.campaignPromotion.findUnique({ where: { campaignId: salesCopyId } }),
+    ).resolves.toMatchObject({ version: 1, value: rule.value });
+    await expect(
+      db.campaignOfferCommitment.count({ where: { campaignId: salesCopyId } }),
+    ).resolves.toBe(0);
+    await http
+      .delete(`${root}/${salesCopyId}`)
+      .set('authorization', 'editor')
+      .send({ expectedRevision: 1, requestId: randomUUID(), reason: 'آزمون وابستگی' })
+      .expect(409);
+    await move(sales.id, 'APPROVE');
+    await move(sales.id, 'END');
+    await expect(move(sales.id, 'ARCHIVE')).resolves.toMatchObject({
+      status: 'ENDED',
+      archivedAt: expect.any(String),
+    });
+    await expect(move(sales.id, 'REOPEN')).rejects.toThrow('unavailable');
+    const archivedGate = await gate(sales.id, 'APPROVE').expect(200);
+    expect(archivedGate.body.ready).toBe(false);
+    await expect(
+      db.campaignPromotion.findUnique({ where: { campaignId: sales.id } }),
+    ).resolves.toMatchObject({ value: rule.value });
+  } finally {
+    await app.close();
+    await close();
+  }
+});
