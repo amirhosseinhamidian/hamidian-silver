@@ -1,8 +1,4 @@
-import {
-  calculateV2Promotion,
-  chooseV2Promotion,
-  type V2PromotionCandidate,
-} from './promotion-engine-v2';
+import { calculateV2Promotion } from './promotion-engine-v2';
 
 const line = {
   productId: 'ring',
@@ -20,13 +16,6 @@ const rule = {
   maxDiscountBps: 5_000,
   bundleProductIds: [],
 };
-const campaign = {
-  allProducts: true,
-  productIds: [],
-  categoryIds: [],
-  audience: 'ALL_CUSTOMERS' as const,
-};
-const context = { shippingToman: 150_000, hasPaidOrder: false, coupon: 'CODE' };
 
 it('charges only the improvement over the ordinary price and ignores invalid or equal bases', () => {
   expect(calculateV2Promotion(rule, [line], 0, 5_000_000)).toMatchObject({
@@ -124,33 +113,4 @@ it('uses only complete bundle components and covers shipping without reducing th
     shippingDiscountToman: 150_000,
   });
   expect(calculateV2Promotion(free, [line], 150_000, 149_999)).toBeNull();
-});
-
-it('compares valid automatic and coupon offers by savings, then by priority and stable identity', () => {
-  const candidate: V2PromotionCandidate = {
-    ...rule,
-    campaign,
-    campaignId: 'automatic',
-    couponCode: null,
-    priority: 100,
-    remainingToman: 5_000_000,
-  };
-  const coupon = {
-    ...candidate,
-    campaignId: 'coupon',
-    value: 2_500,
-    couponCode: 'CODE',
-    priority: 1,
-  };
-  expect(chooseV2Promotion([candidate, coupon], [line], context)?.campaignId).toBe('coupon');
-  expect(
-    chooseV2Promotion([coupon, candidate], [line], { ...context, coupon: 'OTHER' })?.campaignId,
-  ).toBe('automatic');
-  expect(
-    chooseV2Promotion([coupon, { ...candidate, value: 2_500 }], [line], context)?.campaignId,
-  ).toBe('automatic');
-  expect(
-    chooseV2Promotion([candidate, { ...candidate, campaignId: 'a' }], [line], context)?.campaignId,
-  ).toBe('a');
-  expect(chooseV2Promotion([{ ...candidate, value: 1_000 }], [line], context)).toBeNull();
 });

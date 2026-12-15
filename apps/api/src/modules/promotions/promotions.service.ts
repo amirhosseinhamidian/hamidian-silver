@@ -4,11 +4,13 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { lockQuotaCampaigns, planQuotaAllocations } from '../campaigns/campaign-quota';
+import { readBasketOffers } from '../campaigns/campaign-offer-pricing';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import {
   calculatePromotion,
@@ -33,6 +35,12 @@ import type {
   SavePromotionDto,
 } from './dto/promotion.dto';
 import { selectCatalogPromotion } from './promotion-presentation';
+import {
+  chooseOfferCombination,
+  maxOfferCandidates,
+  offerCombinationLimitMessage,
+  type BasketOfferLine,
+} from './promotion-combinations';
 import { prepareV2PricingPolicy, v2PromotionReadiness } from './promotion-v2-scope';
 import {
   isV2PromotionTarget,
@@ -381,8 +389,12 @@ export class PromotionsService {
 
   async publicPromotions(now = new Date()): Promise<PublicPromotionsDto> {
     const available = await this.catalogPromotions(this.db, now);
+    const checkoutV2 =
+      available.length === 0 && this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false
+        ? await this.db.campaign.findFirst({ where: this.activeSalesV2(now), select: { id: true } })
+        : null;
     return {
-      available: available.length > 0,
+      available: available.length > 0 || checkoutV2 !== null,
       items: available
         .filter(
           ({ couponCode, campaign }) =>
@@ -595,6 +607,81 @@ export class PromotionsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15_000 },
     );
+  }
+
+  private activeSalesV2(now: Date): Prisma.CampaignWhereInput {
+    return {
+      activityVersion: 2,
+      managementPurpose: 'SALES',
+      salesFestivalId: null,
+      status: 'ACTIVE',
+      archivedAt: null,
+      startsAt: { lte: now },
+      endsAt: { gt: now },
+      promotion: { isNot: null },
+    };
+  }
+
+  private checkoutSalesV2(now: Date, coupon: string | null): Prisma.CampaignWhereInput {
+    return {
+      ...this.activeSalesV2(now),
+      promotion: {
+        is: { OR: [{ couponCode: null }, ...(coupon ? [{ couponCode: coupon }] : [])] },
+      },
+    };
+  }
+
+  async lockCheckoutOfferCampaigns(
+    tx: Prisma.TransactionClient,
+    legacyCampaignId: string | null,
+    coupon: string | null,
+  ) {
+    const active = await tx.campaign.findMany({
+      where: this.checkoutSalesV2(new Date(), coupon),
+      orderBy: { id: 'asc' },
+      take: maxOfferCandidates + 1,
+      select: { id: true },
+    });
+    if (active.length > maxOfferCandidates)
+      throw new UnprocessableEntityException(offerCombinationLimitMessage);
+    await lockQuotaCampaigns(tx, [
+      ...active.map(({ id }) => id),
+      ...(legacyCampaignId ? [legacyCampaignId] : []),
+    ]);
+  }
+
+  async checkoutOfferPlan(
+    tx: Prisma.TransactionClient,
+    lines: readonly BasketOfferLine[],
+    shippingToman: number,
+    now: Date,
+    coupon: string | null,
+    userId: string,
+  ) {
+    if (this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false) return null;
+    const offers = await tx.campaign.findMany({
+      where: this.checkoutSalesV2(now, coupon),
+      include: { promotion: true },
+      orderBy: { id: 'asc' },
+      take: maxOfferCandidates + 1,
+    });
+    if (!offers.length) return null;
+    if (offers.length > maxOfferCandidates)
+      throw new UnprocessableEntityException(offerCombinationLimitMessage);
+    const hasPaidOrder =
+      offers.some(({ audience }) => audience !== 'ALL_CUSTOMERS') &&
+      Boolean(
+        await tx.order.findFirst({
+          where: { userId, paidAt: { not: null } },
+          select: { id: true },
+        }),
+      );
+    const { candidates } = await readBasketOffers(tx, offers, lines, {
+      coupon,
+      hasPaidOrder,
+      customerId: userId,
+    });
+    return chooseOfferCombination(candidates, lines, shippingToman, coupon);
   }
 
   async apply(

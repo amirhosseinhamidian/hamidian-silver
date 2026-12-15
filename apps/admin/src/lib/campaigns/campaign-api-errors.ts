@@ -44,6 +44,12 @@ const messages: Record<string, string> = {
     'دامنهٔ ثابت کوچک‌تری بسازید یا دامنهٔ پویا را انتخاب کنید.',
   'Choose a price target in the product scope. Use the product entry for a single variant.':
     'قیمت ویژه را برای محصول یا واریانت مشمول ثبت کنید. برای محصول تک‌واریانتی ردیف محصول را به‌کار ببرید.',
+  'Try fewer products or remove the coupon to price this basket.':
+    'برای محاسبه، سبد نمونه را کوچک‌تر کنید یا کد تخفیف را بردارید.',
+  'Choose a customer to evaluate the per-customer redemption limit.':
+    'برای بررسی سقف استفادهٔ هر مشتری، شناسهٔ مشتری آزمایشی را وارد کنید.',
+  'No eligible offer improves the ordinary price for the sample basket.':
+    'پیشنهاد واجد شرایطی با مبلغ کمتر برای این سبد پیدا نشد.',
   'The special price cannot exceed the current ordinary sale price.':
     'قیمت ویژه باید عدد صحیح مثبت و حداکثر برابر قیمت عادیِ فعلی باشد.',
   'Set a valid special price or explicitly exclude every affected price target.':

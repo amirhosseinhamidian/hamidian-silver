@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { walletQuoteReasons, type WalletPreviewDto } from '../../wallet/dto/customer-wallet.dto';
 import { Type } from 'class-transformer';
 import {
@@ -73,6 +73,15 @@ export class V2PromotionPolicyDto {
   @Type(() => Object)
   @IsBoolean()
   refreshFixedScope?: boolean;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Allows a free-shipping offer to combine with merchandise offers.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  combineWithMerchandise?: boolean;
 
   @ApiPropertyOptional({
     type: Boolean,
@@ -343,7 +352,105 @@ export class PromotionEstimateDto {
   campaignName!: string | null;
 }
 
+export const offerCouponStatuses = ['NONE', 'APPLIED', 'BETTER_OFFER', 'UNAVAILABLE'] as const;
+export type OfferCouponStatus = (typeof offerCouponStatuses)[number];
+
+export class BasketOfferItemDto {
+  lineId!: string;
+  variantId!: string;
+  quantity!: number;
+  unitRegularToman!: number;
+  @ApiProperty({ type: Number, nullable: true })
+  unitBaseToman!: number | null;
+  discountToman!: number;
+  @ApiProperty({ type: String, nullable: true })
+  quotaId!: string | null;
+}
+
+export class BasketShippingQualifierDto extends PickType(BasketOfferItemDto, [
+  'lineId',
+  'variantId',
+  'quantity',
+  'unitRegularToman',
+  'unitBaseToman',
+  'quotaId',
+] as const) {}
+
+export class BasketOfferAllocationDto {
+  campaignId!: string;
+  name!: string;
+  ruleVersion!: number;
+  priority!: number;
+  @ApiProperty({ type: Number, nullable: true })
+  budgetRemainingToman!: number | null;
+  couponApplied!: boolean;
+  eligibleSubtotalToman!: number;
+  merchandiseDiscountToman!: number;
+  shippingDiscountToman!: number;
+  @ApiProperty({ type: () => BasketOfferItemDto, isArray: true })
+  items!: BasketOfferItemDto[];
+  @ApiPropertyOptional({ type: () => BasketShippingQualifierDto, isArray: true })
+  shippingQualifiers?: BasketShippingQualifierDto[];
+}
+
+export class OrdinaryBasketItemDto {
+  lineId!: string;
+  variantId!: string;
+  quantity!: number;
+  unitRegularToman!: number;
+  quotaLimited!: boolean;
+}
+
+export class BasketOfferPlanDto {
+  @ApiProperty({ type: () => BasketOfferAllocationDto, isArray: true })
+  offers!: BasketOfferAllocationDto[];
+  @ApiProperty({ type: () => OrdinaryBasketItemDto, isArray: true })
+  ordinaryItems!: OrdinaryBasketItemDto[];
+  quotaLimited!: boolean;
+  @ApiProperty({ enum: [...offerCouponStatuses] })
+  couponStatus!: OfferCouponStatus;
+  merchandiseDiscountToman!: number;
+  shippingDiscountToman!: number;
+}
+
+export class CheckoutOfferItemDto extends PickType(BasketOfferItemDto, [
+  'lineId',
+  'variantId',
+  'quantity',
+  'unitRegularToman',
+  'discountToman',
+] as const) {}
+
+export class CheckoutOfferAllocationDto extends PickType(BasketOfferAllocationDto, [
+  'campaignId',
+  'name',
+  'merchandiseDiscountToman',
+  'shippingDiscountToman',
+] as const) {
+  @ApiProperty({ type: () => CheckoutOfferItemDto, isArray: true })
+  items!: CheckoutOfferItemDto[];
+}
+
+export class CheckoutOfferPlanDto extends PickType(BasketOfferPlanDto, [
+  'ordinaryItems',
+  'quotaLimited',
+  'couponStatus',
+  'merchandiseDiscountToman',
+  'shippingDiscountToman',
+] as const) {
+  @ApiProperty({ type: () => CheckoutOfferAllocationDto, isArray: true })
+  offers!: CheckoutOfferAllocationDto[];
+}
+
 export class CheckoutPriceQuoteDto extends PromotionEstimateDto {
+  @ApiPropertyOptional({ type: Number, enum: [2] })
+  quoteVersion?: 2;
+
+  @ApiPropertyOptional({ type: () => CheckoutOfferPlanDto })
+  offerPlan?: CheckoutOfferPlanDto;
+
+  @ApiPropertyOptional({ enum: [...offerCouponStatuses] })
+  couponStatus?: OfferCouponStatus;
   quoteToken!: string;
 
   @ApiPropertyOptional({

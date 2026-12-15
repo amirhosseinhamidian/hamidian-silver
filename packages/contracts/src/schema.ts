@@ -6506,7 +6506,57 @@ export interface components {
             shippingToman: number;
             hasPaidOrder: boolean;
         };
+        BasketOfferItemDto: {
+            unitBaseToman: number | null;
+            quotaId: string | null;
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+            discountToman: number;
+        };
+        BasketShippingQualifierDto: {
+            unitBaseToman: number | null;
+            quotaId: string | null;
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+        };
+        BasketOfferAllocationDto: {
+            budgetRemainingToman: number | null;
+            items: components["schemas"]["BasketOfferItemDto"][];
+            shippingQualifiers?: components["schemas"]["BasketShippingQualifierDto"][];
+            campaignId: string;
+            name: string;
+            ruleVersion: number;
+            priority: number;
+            couponApplied: boolean;
+            eligibleSubtotalToman: number;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+        };
+        OrdinaryBasketItemDto: {
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+            quotaLimited: boolean;
+        };
+        BasketOfferPlanDto: {
+            offers: components["schemas"]["BasketOfferAllocationDto"][];
+            ordinaryItems: components["schemas"]["OrdinaryBasketItemDto"][];
+            /** @enum {string} */
+            couponStatus: "NONE" | "APPLIED" | "BETTER_OFFER" | "UNAVAILABLE";
+            quotaLimited: boolean;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+        };
         CampaignSimulationDto: {
+            offerPlan?: components["schemas"]["BasketOfferPlanDto"];
+            variantLabels?: {
+                [key: string]: string;
+            };
             quotaLimited?: boolean;
             /** Format: uuid */
             selectedCampaignId?: string | null;
@@ -8216,6 +8266,8 @@ export interface components {
             /** @enum {string} */
             scopeMode: "FIXED" | "DYNAMIC";
             refreshFixedScope?: boolean;
+            /** @description Allows a free-shipping offer to combine with merchandise offers. */
+            combineWithMerchandise?: boolean;
             /** @description Applies the campaign budget limit when omitted. */
             limitBudget?: boolean;
             /** @description Applies the per-order amount limit when omitted. */
@@ -10031,6 +10083,8 @@ export interface components {
             useWalletCredit?: boolean;
             /** @description Apply the eligible introductory referral credit. */
             useReferralCredit?: boolean;
+            /** @description Confirms the ordinary price of units beyond the offer quota in this quote. */
+            confirmOrdinaryPrice?: boolean;
             attribution?: components["schemas"]["SessionAttributionDto"];
             /** @enum {string} */
             growthDevice?: "desktop" | "mobile" | "tablet";
@@ -10203,8 +10257,36 @@ export interface components {
             walletUnavailableReason: "MINIMUM_CASH" | "POLICY_DISABLED" | "NO_AVAILABLE_CREDIT" | "COUPON_EXCLUDED" | "NO_ELIGIBLE_ITEMS" | "POLICY_LIMIT" | null;
             walletAppliedToman: number;
         };
+        CheckoutOfferItemDto: {
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+            discountToman: number;
+        };
+        CheckoutOfferAllocationDto: {
+            campaignId: string;
+            name: string;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+            items: components["schemas"]["CheckoutOfferItemDto"][];
+        };
+        CheckoutOfferPlanDto: {
+            ordinaryItems: components["schemas"]["OrdinaryBasketItemDto"][];
+            /** @enum {string} */
+            couponStatus: "NONE" | "APPLIED" | "BETTER_OFFER" | "UNAVAILABLE";
+            quotaLimited: boolean;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+            offers: components["schemas"]["CheckoutOfferAllocationDto"][];
+        };
         CheckoutPriceQuoteDto: {
             campaignName: string | null;
+            /** @enum {number} */
+            quoteVersion?: 2;
+            offerPlan?: components["schemas"]["CheckoutOfferPlanDto"];
+            /** @enum {string} */
+            couponStatus?: "NONE" | "APPLIED" | "BETTER_OFFER" | "UNAVAILABLE";
             /** @description Introductory referral credit included in discountTotalToman. */
             referralDiscountToman?: number;
             /** @enum {string|null} */

@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DomainException } from '../../common/errors/domain-exception';
 
@@ -34,6 +40,12 @@ import {
   quoteTokenHash,
 } from '../promotions/promotion-quote';
 import { normalizeCoupon, PromotionsService } from '../promotions/promotions.service';
+import type {
+  BasketOfferAllocationDto,
+  CheckoutPriceQuoteDto,
+  OfferCouponStatus,
+} from '../promotions/dto/promotion.dto';
+import { effectiveCampaignPrice } from '../pricing/campaign-base-price';
 import { NotificationOutboxService } from '../notifications/notification-outbox.service';
 import { ShippingPricingService } from '../shipping/shipping-pricing.service';
 import { ShippingCarriersService } from '../shipping/shipping-carriers.service';
@@ -68,6 +80,23 @@ const LEGACY_CANCELLATION_REASON_TRANSLATIONS = new Map<string, string>([
   ['cancelled by management', 'لغو سفارش توسط مدیریت'],
   ['canceled by management', 'لغو سفارش توسط مدیریت'],
 ]);
+
+function checkoutBenefit(promotion: {
+  merchandiseDiscountToman: number;
+  shippingDiscountToman: number;
+}) {
+  return promotion.merchandiseDiscountToman + promotion.shippingDiscountToman;
+}
+
+function offerPrecedes(
+  left: { campaignId: string; priority: number },
+  right: { campaignId: string; priority: number },
+) {
+  return (
+    left.priority > right.priority ||
+    (left.priority === right.priority && left.campaignId < right.campaignId)
+  );
+}
 
 function customerFacingCancellationReason(reason: string | null | undefined): string | null {
   const normalizedReason = reason?.trim();
@@ -444,6 +473,7 @@ export class OrdersService {
     const quote = dto.quoteToken ? parseQuoteToken(dto.quoteToken) : null;
     if (
       (dto.quoteToken ||
+        dto.confirmOrdinaryPrice ||
         dto.couponCode ||
         dto.useWalletCredit ||
         dto.useReferralCredit ||
@@ -464,7 +494,14 @@ export class OrdersService {
         if (quote.expiresAt <= Date.now() || !this.promotions) throw this.quoteChanged();
         // Match payment's buyer, campaign, and referral budget lock order.
         if (dto.useReferralCredit) await lockReferralBuyer(transaction, userId);
-        if (quote.campaignId) await this.promotions.lockCampaign(transaction, quote.campaignId);
+        if (quote.version === 2)
+          await this.promotions.lockCheckoutOfferCampaigns(
+            transaction,
+            quote.campaignId,
+            normalizeCoupon(dto.couponCode),
+          );
+        else if (quote.campaignId)
+          await this.promotions.lockCampaign(transaction, quote.campaignId);
       }
       const shippingAddress = await this.resolveShippingAddress(transaction, userId, dto);
 
@@ -493,14 +530,22 @@ export class OrdersService {
         binding,
         referral,
         discounts,
+        offerPlan,
+        quoteVersion,
       } = await this.priceOrder(transaction, userId, dto, shippingAddress, Boolean(quote), true);
       if (
-        quote &&
-        (quote.campaignId !== (promotion?.campaignId ?? null) ||
-          !matchesQuote(this.quoteSecret(), quote, binding, new Date()))
+        (quoteVersion === 2 && !quote) ||
+        (quote &&
+          (quote.version !== quoteVersion ||
+            quote.campaignId !== (promotion?.campaignId ?? null) ||
+            !matchesQuote(this.quoteSecret(), quote, binding, new Date()))) ||
+        (offerPlan?.quotaLimited && !dto.confirmOrdinaryPrice)
       ) {
         throw this.quoteChanged();
       }
+      // T11 owns reservation, payment and budget accounting for applied V2 offers.
+      if (offerPlan?.offers.length)
+        throw new ConflictException('Version 2 campaign orders cannot be placed yet.');
       const {
         merchandiseTotalToman,
         platingTotalToman,
@@ -581,10 +626,11 @@ export class OrdersService {
                     merchandiseDiscountToman: promotion?.merchandiseDiscountToman ?? 0,
                     shippingDiscountToman: totals.shippingDiscountToman,
                     snapshot: {
-                      version: 1,
+                      version: quoteVersion,
                       ...totals,
                       baseShippingToman: shippingSelection.costToman,
                       rule: promotion?.rule ?? null,
+                      ...(offerPlan ? { offerPlan } : {}),
                       ...(referral ? { referral } : {}),
                       ...(wallet
                         ? {
@@ -753,41 +799,87 @@ export class OrdersService {
     });
   }
 
-  async quotePrice(userId: string, dto: CreateOrderDto) {
+  async quotePrice(userId: string, dto: CreateOrderDto): Promise<CheckoutPriceQuoteDto> {
     if (dto.items.length > 100)
       throw new BadRequestException('A quote can contain up to 100 lines.');
     this.assertUniqueItemSelections(dto.items);
-    return this.prisma.$transaction(async (tx) => {
-      const address = await this.resolveShippingAddress(tx, userId, dto);
-      if (dto.savedCartId) {
-        const available = await loadRecoveryItems(tx, dto.items);
-        if (available.some((item, index) => item?.quantity !== dto.items[index].quantity))
-          throw new DomainException(
-            ErrorCode.INVENTORY_NOT_AVAILABLE,
-            'Inventory is not available.',
-          );
-      }
-      const priced = await this.priceOrder(tx, userId, dto, address, true);
-      if (priced.binding.coupon && !priced.promotion) {
-        throw new BadRequestException('The coupon is unavailable for this basket.');
-      }
-      return {
-        ...priced.totals,
-        ...(dto.useWalletCredit
-          ? {
-              walletUnavailableReason: priced.walletUnavailableReason,
-              walletMaximumToman: priced.walletMaximumToman,
-              walletRedemptionBaseToman: priced.walletRedemptionBaseToman,
-            }
-          : {}),
-        ...createQuoteToken(
-          this.quoteSecret(),
-          priced.promotion?.campaignId ?? null,
-          priced.binding,
-          new Date(),
-        ),
-      };
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        const address = await this.resolveShippingAddress(tx, userId, dto);
+        if (dto.savedCartId) {
+          const available = await loadRecoveryItems(tx, dto.items);
+          if (available.some((item, index) => item?.quantity !== dto.items[index].quantity))
+            throw new DomainException(
+              ErrorCode.INVENTORY_NOT_AVAILABLE,
+              'Inventory is not available.',
+            );
+        }
+        const priced = await this.priceOrder(tx, userId, dto, address, true);
+        if (priced.binding.coupon && !priced.promotion && priced.quoteVersion === 1) {
+          throw new BadRequestException('The coupon is unavailable for this basket.');
+        }
+        return {
+          ...priced.totals,
+          ...(priced.quoteVersion === 2
+            ? {
+                quoteVersion: priced.quoteVersion,
+                ...(priced.offerPlan
+                  ? {
+                      offerPlan: {
+                        ...priced.offerPlan,
+                        offers: priced.offerPlan.offers.map(
+                          ({
+                            campaignId,
+                            name,
+                            merchandiseDiscountToman,
+                            shippingDiscountToman,
+                            items,
+                          }) => ({
+                            campaignId,
+                            name,
+                            merchandiseDiscountToman,
+                            shippingDiscountToman,
+                            items: items.map(
+                              ({
+                                lineId,
+                                variantId,
+                                quantity,
+                                unitRegularToman,
+                                discountToman,
+                              }) => ({
+                                lineId,
+                                variantId,
+                                quantity,
+                                unitRegularToman,
+                                discountToman,
+                              }),
+                            ),
+                          }),
+                        ),
+                      },
+                    }
+                  : {}),
+                couponStatus: priced.couponStatus,
+              }
+            : {}),
+          ...(dto.useWalletCredit
+            ? {
+                walletUnavailableReason: priced.walletUnavailableReason,
+                walletMaximumToman: priced.walletMaximumToman,
+                walletRedemptionBaseToman: priced.walletRedemptionBaseToman,
+              }
+            : {}),
+          ...createQuoteToken(
+            this.quoteSecret(),
+            priced.promotion?.campaignId ?? null,
+            priced.binding,
+            new Date(),
+            priced.quoteVersion,
+          ),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   private quoteSecret() {
@@ -824,6 +916,7 @@ export class OrdersService {
         size: true,
         product: {
           include: {
+            _count: { select: { variants: { where: { isActive: true, deletedAt: null } } } },
             categories: {
               where: { category: { isActive: true, deletedAt: null } },
               select: { categoryId: true },
@@ -883,17 +976,31 @@ export class OrdersService {
     );
     this.assertSafeTomanAmount(merchandiseTotalToman);
     this.assertSafeTomanAmount(platingTotalToman);
-    const lines = preparedItems.map((item) => {
+    const offerLines = preparedItems.map((item) => {
       const variant = variantById.get(item.variantId)!;
+      const activeVariantCount = variant.product._count?.variants ?? 1;
       return {
+        lineId: `${item.variantId}/${item.platingType ?? ''}`,
         productId: variant.productId,
         variantId: item.variantId,
         categoryIds: variant.product.categories?.map(({ categoryId }) => categoryId) ?? [],
         unitSalePriceToman: item.unitSalePriceToman,
         quantity: item.quantity,
+        activeVariantCount,
+        campaignBasePriceToman: effectiveCampaignPrice(variant.product, variant, activeVariantCount)
+          .baseToman,
       };
     });
-    return { preparedItems, lines, merchandiseTotalToman, platingTotalToman };
+    const lines = offerLines.map(
+      ({ productId, variantId, categoryIds, unitSalePriceToman, quantity }) => ({
+        productId,
+        variantId,
+        categoryIds,
+        unitSalePriceToman,
+        quantity,
+      }),
+    );
+    return { preparedItems, lines, offerLines, merchandiseTotalToman, platingTotalToman };
   }
 
   private async priceOrder(
@@ -907,7 +1014,7 @@ export class OrdersService {
     if (dto.walletRequestedToman != null && !dto.useWalletCredit) {
       throw new BadRequestException('فعال‌کردن مصرف اعتبار برای تعیین مبلغ الزامی است.');
     }
-    const { preparedItems, lines, merchandiseTotalToman, platingTotalToman } =
+    const { preparedItems, lines, offerLines, merchandiseTotalToman, platingTotalToman } =
       await this.preparePricingItems(tx, dto.items);
     const shippingSelection = await this.resolveShippingSelection(
       dto.shippingCarrierId,
@@ -917,16 +1024,90 @@ export class OrdersService {
     );
     const baseShipping = shippingSelection.costToman;
     const coupon = usePromotions ? normalizeCoupon(dto.couponCode) : null;
-    const promotion = usePromotions
-      ? await this.promotions?.apply(tx, lines, baseShipping, new Date(), coupon, userId)
+    const now = new Date();
+    const combined = await this.promotions?.checkoutOfferPlan?.(
+      tx,
+      offerLines,
+      baseShipping,
+      now,
+      coupon,
+      userId,
+    );
+    let promotion = usePromotions
+      ? await this.promotions?.apply(tx, lines, baseShipping, now, coupon, userId)
       : null;
+    const legacyCouponEligible = Boolean(promotion?.rule.coupon);
+    if (usePromotions && combined && coupon) {
+      const automatic = await this.promotions?.apply(tx, lines, baseShipping, now, null, userId);
+      if (
+        automatic &&
+        (!promotion ||
+          checkoutBenefit(automatic) > checkoutBenefit(promotion) ||
+          (checkoutBenefit(automatic) === checkoutBenefit(promotion) &&
+            offerPrecedes(
+              { campaignId: automatic.campaignId, priority: automatic.rule.priority },
+              { campaignId: promotion.campaignId, priority: promotion.rule.priority },
+            )))
+      )
+        promotion = automatic;
+    }
+    const leadingOffer = combined?.offers.reduce<BasketOfferAllocationDto | undefined>(
+      (leading, next) => (!leading || offerPrecedes(next, leading) ? next : leading),
+      undefined,
+    );
+    const equalPricePreference =
+      leadingOffer &&
+      promotion &&
+      offerPrecedes(leadingOffer, {
+        campaignId: promotion.campaignId,
+        priority: promotion.rule.priority,
+      });
+    const offerPlan =
+      combined &&
+      (!promotion ||
+        checkoutBenefit(combined) > checkoutBenefit(promotion) ||
+        (checkoutBenefit(combined) === checkoutBenefit(promotion) && equalPricePreference))
+        ? combined
+        : null;
+    if (offerPlan) promotion = null;
+    const quoteVersion: 1 | 2 = combined ? 2 : 1;
+    const couponStatus: OfferCouponStatus = !coupon
+      ? 'NONE'
+      : promotion?.rule.coupon || offerPlan?.couponStatus === 'APPLIED'
+        ? 'APPLIED'
+        : legacyCouponEligible ||
+            combined?.couponStatus === 'APPLIED' ||
+            combined?.couponStatus === 'BETTER_OFFER'
+          ? 'BETTER_OFFER'
+          : 'UNAVAILABLE';
+    const combinationPromotion = offerPlan?.offers.length
+      ? {
+          merchandiseDiscountToman: offerPlan.merchandiseDiscountToman,
+          shippingDiscountToman: offerPlan.shippingDiscountToman,
+          campaignName: offerPlan.offers.map(({ name }) => name).join('، '),
+          rule: {
+            coupon: couponStatus === 'APPLIED',
+            kind: 'COMBINATION',
+            bundleProductIds: [],
+            eligibleProductIds: [],
+          },
+        }
+      : null;
+    const campaignPricing = combinationPromotion ?? promotion;
     const campaignTotals = this.promotionTotals(
       merchandiseTotalToman,
       platingTotalToman,
       baseShipping,
-      promotion,
+      campaignPricing,
     );
-    const campaignDiscounts = allocateCheckoutDiscount(lines, promotion);
+    const lineDiscounts = new Map<string, number>();
+    for (const offer of offerPlan?.offers ?? []) {
+      for (const { lineId, discountToman } of offer.items)
+        lineDiscounts.set(lineId, (lineDiscounts.get(lineId) ?? 0) + discountToman);
+    }
+    const campaignDiscounts = offerPlan
+      ? offerLines.map(({ lineId }) => lineDiscounts.get(lineId) ?? 0)
+      : allocateCheckoutDiscount(lines, promotion);
     const referral =
       dto.useReferralCredit && this.config?.get<boolean>('REFERRALS_ENABLED', false) === true
         ? await quoteReferralCheckout(tx, {
@@ -934,8 +1115,8 @@ export class OrdersService {
             lines,
             discounts: campaignDiscounts,
             payableToman: campaignTotals.payableToman,
-            campaignId: promotion?.campaignId ?? null,
-            couponApplied: promotion?.rule.coupon ?? false,
+            campaignId: promotion?.campaignId ?? offerPlan?.offers[0]?.campaignId ?? null,
+            couponApplied: campaignPricing?.rule.coupon ?? false,
             reserve: reserveReferral,
           })
         : null;
@@ -956,7 +1137,7 @@ export class OrdersService {
           userId,
           lines,
           beforeWallet.payableToman,
-          promotion,
+          campaignPricing,
           discounts,
           dto.walletRequestedToman,
         )
@@ -977,6 +1158,7 @@ export class OrdersService {
       shippingSelection,
       totals,
       promotion,
+      ...(quoteVersion === 2 ? { offerPlan, couponStatus } : {}),
       ...(dto.useWalletCredit ? { wallet: wallet ?? null } : {}),
       ...(dto.useReferralCredit ? { referral } : {}),
       items: preparedItems.map(
@@ -994,6 +1176,9 @@ export class OrdersService {
       lines,
       shippingSelection,
       promotion,
+      offerPlan,
+      quoteVersion,
+      couponStatus,
       totals,
       wallet,
       binding,

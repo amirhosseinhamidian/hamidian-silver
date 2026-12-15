@@ -113,6 +113,15 @@ export class CreateOrderDto {
   @MaxLength(160)
   quoteToken?: string;
 
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Confirms the ordinary price of units beyond the offer quota in this quote.',
+  })
+  @IsOptional()
+  @Type(() => Object)
+  @IsBoolean()
+  confirmOrdinaryPrice?: boolean;
+
   @ApiPropertyOptional({ type: () => SessionAttributionDto })
   @Allow()
   attribution?: unknown;

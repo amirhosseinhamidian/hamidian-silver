@@ -234,12 +234,37 @@ export async function planQuotaCapacity(
   lines: readonly QuotaLine[],
   limitByStock = false,
 ): Promise<Array<{ quotaId: string | null; quantity: number }>> {
+  const capacity = await readQuotaConstraints(reader, campaignId, lines, limitByStock);
+  const remaining = new Map<string, number>();
+  return capacity.map(({ quotaId, quantity, limits }) => {
+    const available = Math.min(
+      quantity,
+      ...limits.map(({ key, limit }) => remaining.get(key) ?? limit),
+    );
+    for (const { key, limit } of limits)
+      remaining.set(key, (remaining.get(key) ?? limit) - available);
+    return { quotaId, quantity: available };
+  });
+}
+
+export type QuotaConstraint = {
+  quotaId: string | null;
+  quantity: number;
+  limits: readonly { key: string; limit: number }[];
+};
+
+export async function readQuotaConstraints(
+  reader: QuotaReader,
+  campaignId: string,
+  lines: readonly QuotaLine[],
+  limitByStock = false,
+): Promise<QuotaConstraint[]> {
   if (!lines.length) return [];
   const ids = [...new Set(lines.map(({ productId }) => productId))];
   const quotas = await reader.campaignQuota.findMany({
     where: { campaignId, productId: { in: ids } },
   });
-  if (!quotas.length) return lines.map(({ quantity }) => ({ quotaId: null, quantity }));
+  if (!quotas.length) return lines.map(({ quantity }) => ({ quotaId: null, quantity, limits: [] }));
   const usage = await quotaUsage(
     reader,
     quotas.map(({ id }) => id),
@@ -260,22 +285,17 @@ export async function planQuotaCapacity(
       ),
     );
   }
-  const remainingVariantStock = new Map<string, number>();
   return lines.map((line) => {
     const group = groups.get(line.productId);
-    if (!group) return { quotaId: null, quantity: line.quantity };
+    if (!group) return { quotaId: null, quantity: line.quantity, limits: [] };
     const bucket = group.variants.size ? group.variants.get(line.variantId ?? '') : group.shared;
-    if (!bucket) return { quotaId: null, quantity: 0 };
-    const variantKey = quotaTargetKey(line);
-    const variantStock =
-      stock && line.variantId
-        ? (remainingVariantStock.get(variantKey) ?? stock.get(variantKey) ?? 0)
-        : Infinity;
-    const available = capacity.get(bucket.id) ?? 0;
-    const quantity = Math.min(line.quantity, available, variantStock);
-    capacity.set(bucket.id, available - quantity);
-    if (stock && line.variantId) remainingVariantStock.set(variantKey, variantStock - quantity);
-    return { quotaId: bucket.id, quantity };
+    if (!bucket) return { quotaId: null, quantity: 0, limits: [] };
+    const limits = [{ key: bucket.id, limit: capacity.get(bucket.id) ?? 0 }];
+    if (stock && line.variantId) {
+      const variantKey = quotaTargetKey(line);
+      limits.push({ key: variantKey, limit: stock.get(variantKey) ?? 0 });
+    }
+    return { quotaId: bucket.id, quantity: line.quantity, limits };
   });
 }
 

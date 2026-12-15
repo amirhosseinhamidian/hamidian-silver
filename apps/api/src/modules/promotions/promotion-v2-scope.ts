@@ -133,6 +133,7 @@ export async function prepareV2PricingPolicy(
     limitOrderAmount: input.limitOrderAmount ?? true,
     limitOrderPercent: input.limitOrderPercent ?? true,
     maxUsesPerCustomer: input.maxUsesPerCustomer ?? null,
+    combineWithMerchandise: kind === 'FREE_SHIPPING' && input.combineWithMerchandise === true,
     specialPrices,
   };
 }

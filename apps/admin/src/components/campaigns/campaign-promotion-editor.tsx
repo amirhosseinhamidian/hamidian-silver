@@ -226,6 +226,8 @@ export function CampaignPromotionEditor({
               limitOrderAmount,
               limitOrderPercent,
               maxUsesPerCustomer,
+              combineWithMerchandise:
+                kind === 'FREE_SHIPPING' && fields.has('combineWithMerchandise'),
               refreshFixedScope: scopeMode === 'FIXED' && fields.has('refreshFixedScope'),
               specialPrices: kind === 'FIXED_PRICE' ? specialPrices : [],
             },
@@ -526,6 +528,13 @@ export function CampaignPromotionEditor({
                 label="اعمال سقف درصد انتخابی"
                 description="سقف ایمنی ۵۰٪ همیشه اعمال می‌شود."
               />
+              {kind === 'FREE_SHIPPING' && (
+                <Checkbox
+                  name="combineWithMerchandise"
+                  defaultChecked={rule?.v2Policy?.combineWithMerchandise ?? false}
+                  label="ترکیب ارسال رایگان با پیشنهاد تخفیف کالا"
+                />
+              )}
               <FormField
                 id="promotion-maxUsesPerCustomer"
                 label="سقف استفادهٔ هر مشتری"

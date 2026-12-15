@@ -18,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { TOMAN_INT_MAX } from '../../../common/toman';
+import { BasketOfferPlanDto } from '../../promotions/dto/promotion.dto';
 
 export class CampaignBudgetDto {
   @ApiPropertyOptional({ type: Boolean })
@@ -231,6 +232,11 @@ export class CampaignSimulationInputDto {
 }
 
 export class CampaignSimulationDto {
+  @ApiPropertyOptional({ type: () => BasketOfferPlanDto })
+  offerPlan?: BasketOfferPlanDto;
+
+  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string' } })
+  variantLabels?: Record<string, string>;
   @ApiPropertyOptional({ type: Boolean })
   quotaLimited?: boolean;
 

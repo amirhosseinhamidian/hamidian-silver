@@ -1,0 +1,77 @@
+import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
+import { hasValidCampaignBase } from '../pricing/campaign-base-price';
+import type { BasketOffer, BasketOfferLine } from '../promotions/promotion-combinations';
+import { committedDiscount, discountBudget, promotionUsage } from '../promotions/promotion-budget';
+import { matchesPromotionAudience } from '../promotions/promotion-engine';
+import {
+  isV2PromotionTarget,
+  readV2PricingPolicy,
+  resolveV2SpecialPrice,
+  v2RemainingBudget,
+} from '../promotions/promotion-v2-policy';
+import { readQuotaConstraints } from './campaign-quota';
+
+type Offer = Campaign & { promotion: CampaignPromotion | null };
+
+export async function readBasketOffers(
+  tx: Prisma.TransactionClient,
+  offers: readonly Offer[],
+  lines: readonly BasketOfferLine[],
+  context: { coupon: string | null; hasPaidOrder: boolean; customerId?: string },
+) {
+  const candidates: BasketOffer[] = [];
+  let customerRequired = false;
+  for (const offer of offers) {
+    const rule = offer.promotion;
+    const policy = readV2PricingPolicy(rule?.v2PricingPolicy);
+    if (
+      !rule ||
+      !policy ||
+      (rule.couponCode !== null && rule.couponCode !== context.coupon) ||
+      !matchesPromotionAudience(offer.audience, context.hasPaidOrder)
+    )
+      continue;
+
+    const { kind, bundleProductIds, value } = rule;
+    const eligible = lines.filter((line) => {
+      if (!isV2PromotionTarget(offer, policy, line)) return false;
+      if (kind === 'FREE_SHIPPING') return true;
+      if (kind === 'FIXED_PRICE') {
+        const price = resolveV2SpecialPrice(policy, line);
+        return (
+          price.status === 'VALID' &&
+          price.priceToman !== null &&
+          price.priceToman < line.unitSalePriceToman
+        );
+      }
+      const base = line.campaignBasePriceToman;
+      if (base === null || !hasValidCampaignBase(line.unitSalePriceToman, base)) return false;
+      if (kind === 'PERCENT')
+        return base - Math.floor((base * value) / 10_000) < line.unitSalePriceToman;
+      return kind !== 'BUNDLE' || bundleProductIds.includes(line.productId);
+    });
+    if (!eligible.length) continue;
+
+    const usage = await promotionUsage(tx, offer.id);
+    if (rule.maxUses !== null && usage._count._all >= rule.maxUses) continue;
+    if (policy.maxUsesPerCustomer !== null) {
+      if (!context.customerId) {
+        customerRequired = true;
+        continue;
+      }
+      const customerUsage = await promotionUsage(tx, offer.id, { userId: context.customerId });
+      if (customerUsage._count._all >= policy.maxUsesPerCustomer) continue;
+    }
+    const quotas = await readQuotaConstraints(tx, offer.id, eligible, true);
+    const budgetRemainingToman = discountBudget(offer) - committedDiscount(usage);
+    candidates.push({
+      ...rule,
+      name: offer.name,
+      policy,
+      eligible: new Map(eligible.map(({ lineId }, index) => [lineId, quotas[index]])),
+      remainingToman: v2RemainingBudget(budgetRemainingToman, policy),
+      budgetRemainingToman: policy.limitBudget ? budgetRemainingToman : null,
+    });
+  }
+  return { candidates, customerRequired };
+}

@@ -18662,9 +18662,215 @@
           "hasPaidOrder"
         ]
       },
+      "BasketOfferItemDto": {
+        "type": "object",
+        "properties": {
+          "unitBaseToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "quotaId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitRegularToman": {
+            "type": "number"
+          },
+          "discountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "unitBaseToman",
+          "quotaId",
+          "lineId",
+          "variantId",
+          "quantity",
+          "unitRegularToman",
+          "discountToman"
+        ]
+      },
+      "BasketShippingQualifierDto": {
+        "type": "object",
+        "properties": {
+          "unitBaseToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "quotaId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitRegularToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "unitBaseToman",
+          "quotaId",
+          "lineId",
+          "variantId",
+          "quantity",
+          "unitRegularToman"
+        ]
+      },
+      "BasketOfferAllocationDto": {
+        "type": "object",
+        "properties": {
+          "budgetRemainingToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketOfferItemDto"
+            }
+          },
+          "shippingQualifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketShippingQualifierDto"
+            }
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "number"
+          },
+          "priority": {
+            "type": "number"
+          },
+          "couponApplied": {
+            "type": "boolean"
+          },
+          "eligibleSubtotalToman": {
+            "type": "number"
+          },
+          "merchandiseDiscountToman": {
+            "type": "number"
+          },
+          "shippingDiscountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "budgetRemainingToman",
+          "items",
+          "campaignId",
+          "name",
+          "ruleVersion",
+          "priority",
+          "couponApplied",
+          "eligibleSubtotalToman",
+          "merchandiseDiscountToman",
+          "shippingDiscountToman"
+        ]
+      },
+      "OrdinaryBasketItemDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitRegularToman": {
+            "type": "number"
+          },
+          "quotaLimited": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lineId",
+          "variantId",
+          "quantity",
+          "unitRegularToman",
+          "quotaLimited"
+        ]
+      },
+      "BasketOfferPlanDto": {
+        "type": "object",
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketOfferAllocationDto"
+            }
+          },
+          "ordinaryItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrdinaryBasketItemDto"
+            }
+          },
+          "couponStatus": {
+            "enum": [
+              "NONE",
+              "APPLIED",
+              "BETTER_OFFER",
+              "UNAVAILABLE"
+            ],
+            "type": "string"
+          },
+          "quotaLimited": {
+            "type": "boolean"
+          },
+          "merchandiseDiscountToman": {
+            "type": "number"
+          },
+          "shippingDiscountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "offers",
+          "ordinaryItems",
+          "couponStatus",
+          "quotaLimited",
+          "merchandiseDiscountToman",
+          "shippingDiscountToman"
+        ]
+      },
       "CampaignSimulationDto": {
         "type": "object",
         "properties": {
+          "offerPlan": {
+            "$ref": "#/components/schemas/BasketOfferPlanDto"
+          },
+          "variantLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "quotaLimited": {
             "type": "boolean"
           },
@@ -26057,6 +26263,10 @@
           },
           "refreshFixedScope": {
             "type": "boolean"
+          },
+          "combineWithMerchandise": {
+            "type": "boolean",
+            "description": "Allows a free-shipping offer to combine with merchandise offers."
           },
           "limitBudget": {
             "type": "boolean",
@@ -33624,6 +33834,10 @@
             "type": "boolean",
             "description": "Apply the eligible introductory referral credit."
           },
+          "confirmOrdinaryPrice": {
+            "type": "boolean",
+            "description": "Confirms the ordinary price of units beyond the offer quota in this quote."
+          },
           "attribution": {
             "$ref": "#/components/schemas/SessionAttributionDto"
           },
@@ -34338,12 +34552,130 @@
           "walletAppliedToman"
         ]
       },
+      "CheckoutOfferItemDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitRegularToman": {
+            "type": "number"
+          },
+          "discountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "variantId",
+          "quantity",
+          "unitRegularToman",
+          "discountToman"
+        ]
+      },
+      "CheckoutOfferAllocationDto": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "merchandiseDiscountToman": {
+            "type": "number"
+          },
+          "shippingDiscountToman": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutOfferItemDto"
+            }
+          }
+        },
+        "required": [
+          "campaignId",
+          "name",
+          "merchandiseDiscountToman",
+          "shippingDiscountToman",
+          "items"
+        ]
+      },
+      "CheckoutOfferPlanDto": {
+        "type": "object",
+        "properties": {
+          "ordinaryItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrdinaryBasketItemDto"
+            }
+          },
+          "couponStatus": {
+            "enum": [
+              "NONE",
+              "APPLIED",
+              "BETTER_OFFER",
+              "UNAVAILABLE"
+            ],
+            "type": "string"
+          },
+          "quotaLimited": {
+            "type": "boolean"
+          },
+          "merchandiseDiscountToman": {
+            "type": "number"
+          },
+          "shippingDiscountToman": {
+            "type": "number"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutOfferAllocationDto"
+            }
+          }
+        },
+        "required": [
+          "ordinaryItems",
+          "couponStatus",
+          "quotaLimited",
+          "merchandiseDiscountToman",
+          "shippingDiscountToman",
+          "offers"
+        ]
+      },
       "CheckoutPriceQuoteDto": {
         "type": "object",
         "properties": {
           "campaignName": {
             "type": "string",
             "nullable": true
+          },
+          "quoteVersion": {
+            "type": "number",
+            "enum": [
+              2
+            ]
+          },
+          "offerPlan": {
+            "$ref": "#/components/schemas/CheckoutOfferPlanDto"
+          },
+          "couponStatus": {
+            "enum": [
+              "NONE",
+              "APPLIED",
+              "BETTER_OFFER",
+              "UNAVAILABLE"
+            ],
+            "type": "string"
           },
           "referralDiscountToman": {
             "type": "number",
