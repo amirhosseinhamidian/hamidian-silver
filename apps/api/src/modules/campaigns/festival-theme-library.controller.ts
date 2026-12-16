@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Post, Query } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
@@ -6,6 +6,8 @@ import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import {
   ArchiveFestivalThemeDto,
+  DeletedFestivalThemeDto,
+  DeleteFestivalThemeDto,
   FestivalLibraryThemeDto,
   FestivalThemeHistoryQueryDto,
   FestivalThemeLibraryHistoryDto,
@@ -49,5 +51,12 @@ export class FestivalThemeLibraryController {
   @ApiOkResponse({ type: FestivalLibraryThemeDto })
   archive(@Body() input: ArchiveFestivalThemeDto) {
     return this.library.archive(input);
+  }
+
+  @Delete()
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @ApiOkResponse({ type: DeletedFestivalThemeDto })
+  delete(@Body() input: DeleteFestivalThemeDto) {
+    return this.library.delete(input);
   }
 }

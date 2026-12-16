@@ -65,6 +65,8 @@ const messages: Record<string, string> = {
   'That theme name is already in use.': 'این نام تم قبلاً استفاده شده است.',
   'The festival theme has changed or was archived.':
     'تم تغییر کرده یا بایگانی شده است. فهرست را تازه کنید و دوباره نسخهٔ موردنظر را باز کنید.',
+  'This festival theme is in use. Archive it instead.':
+    'این تم در تنظیمات یا سابقهٔ یک جشنواره استفاده شده است. می‌توانید آن را بایگانی کنید.',
   'Festival theme version was not found.': 'نسخهٔ انتخاب‌شدهٔ تم پیدا نشد.',
   'Enter an unambiguous Solar Hijri date and time in Tehran.':
     'تاریخ و ساعت شمسی را با الگوی فرم وارد کنید.',

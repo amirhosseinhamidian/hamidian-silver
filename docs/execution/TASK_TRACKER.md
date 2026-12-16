@@ -225,7 +225,7 @@
 | `MCR-T25` | ویزارد هشت‌مرحله‌ای جشنواره          | `MCR-P05` | `MCR-T24`، `MCR-T18`                       | `DONE`        | [گزارش MCR-T25](reports/MCR-T25.md) |
 | `MCR-T26` | عضویت محصولات و اتصال پیشنهادها      | `MCR-P05` | `MCR-T25`                                  | `DONE`        | [گزارش MCR-T26](reports/MCR-T26.md) |
 | `MCR-T27` | هماهنگی مراحل نمایش و بازبینی        | `MCR-P05` | `MCR-T26`                                  | `DONE`        | [گزارش MCR-T27](reports/MCR-T27.md) |
-| `MCR-T28` | کتابخانه تصویری و نسخه‌بندی          | `MCR-P06` | `MCR-T27`                                  | `NOT_STARTED` | `reports/MCR-T28.md`        |
+| `MCR-T28` | کتابخانه تصویری و نسخه‌بندی          | `MCR-P06` | `MCR-T27`                                  | `IN_REVIEW`   | [گزارش MCR-T28](reports/MCR-T28.md) |
 | `MCR-T29` | ویرایشگر مشترک تم                    | `MCR-P06` | `MCR-T28`                                  | `NOT_STARTED` | `reports/MCR-T29.md`        |
 | `MCR-T30` | سه ستون و کتابخانه سکشن‌ها           | `MCR-P07` | `MCR-T29`                                  | `NOT_STARTED` | `reports/MCR-T30.md`        |
 | `MCR-T31` | تنظیمات رسانه و محتوای سکشن          | `MCR-P07` | `MCR-T30`                                  | `NOT_STARTED` | `reports/MCR-T31.md`        |

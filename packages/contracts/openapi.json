@@ -1974,6 +1974,35 @@
         "tags": [
           "FestivalThemeLibrary"
         ]
+      },
+      "delete": {
+        "operationId": "FestivalThemeLibraryController_delete_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteFestivalThemeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedFestivalThemeDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FestivalThemeLibrary"
+        ]
       }
     },
     "/api/v1/festival-themes/history": {
@@ -22308,6 +22337,41 @@
         "required": [
           "name",
           "expectedVersion"
+        ]
+      },
+      "DeleteFestivalThemeDto": {
+        "type": "object",
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "expectedUpdatedAt",
+          "name",
+          "expectedVersion"
+        ]
+      },
+      "DeletedFestivalThemeDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ]
       },
       "CampaignOrderCountsDto": {

@@ -544,7 +544,7 @@ export interface paths {
         get: operations["FestivalThemeLibraryController_list_v1"];
         put?: never;
         post: operations["FestivalThemeLibraryController_save_v1"];
-        delete?: never;
+        delete: operations["FestivalThemeLibraryController_delete_v1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7362,6 +7362,15 @@ export interface components {
             name: string;
             expectedVersion: number;
         };
+        DeleteFestivalThemeDto: {
+            /** Format: date-time */
+            expectedUpdatedAt: string;
+            name: string;
+            expectedVersion: number;
+        };
+        DeletedFestivalThemeDto: {
+            name: string;
+        };
         CampaignOrderCountsDto: {
             registered: number;
             confirmed: number;
@@ -13749,6 +13758,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalLibraryThemeDto"];
+                };
+            };
+        };
+    };
+    FestivalThemeLibraryController_delete_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteFestivalThemeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedFestivalThemeDto"];
                 };
             };
         };

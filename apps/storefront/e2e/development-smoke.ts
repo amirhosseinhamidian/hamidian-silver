@@ -538,6 +538,65 @@ test('admin smoke keeps calendar access for campaign readers without finance', a
   await expect(page.getByRole('link', { name: 'گزارش تفصیلی همین بازه' })).toHaveCount(0);
 });
 
+test('admin smoke manages festival theme cards and immutable library versions', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/campaigns/festivals/themes');
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  for (const preset of ['بلک فرایدی', 'یلدا', 'نوروز', 'مناسبت ویژه']) {
+    await expect(page.getByRole('heading', { name: preset, exact: true })).toBeVisible();
+    await expect(page.getByRole('img', { name: `پیش‌نمایش رنگ‌های ${preset}` })).toBeVisible();
+  }
+  await page.screenshot({
+    path: testInfo.outputPath('festival-theme-cards.png'),
+    animations: 'disabled',
+  });
+  const baseTheme = page.getByRole('button', { name: 'مشاهده نوروز', exact: true });
+  await baseTheme.focus();
+  await baseTheme.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'نوروز' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'حذف تم' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'بایگانی تم' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'تکثیر تم' }).click();
+  const name = `تم نسخه‌بندی ${testInfo.project.name}`;
+  await dialog.getByRole('textbox', { name: 'نام تم' }).fill(name);
+  await dialog.getByRole('button', { name: 'ذخیرهٔ تم', exact: true }).click();
+  await expect(dialog.getByText('نسخهٔ ۱ ذخیره شد.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'ساخت نسخهٔ جدید' }).click();
+  await dialog.getByRole('textbox', { name: 'توضیحات' }).fill('نسخهٔ دوم آزمون');
+  await dialog.getByRole('button', { name: 'ذخیرهٔ نسخهٔ جدید' }).click();
+  await expect(dialog.getByText('نسخهٔ ۲ ذخیره شد.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'بستن', exact: true }).click();
+
+  await page.getByRole('button', { name: `نسخه‌های ${name}` }).click();
+  await page.getByRole('button', { name: 'مشاهده نسخهٔ ۱', exact: true }).click();
+  await expect(dialog.getByText('نسخهٔ ۱', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('نسخهٔ دوم آزمون')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'بایگانی تم', exact: true }).click();
+  await dialog.getByRole('button', { name: 'تأیید بایگانی' }).click();
+  await expect(dialog.getByText('تم بایگانی شد.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'بستن', exact: true }).click();
+  await page.getByRole('combobox', { name: 'وضعیت تم' }).click();
+  await page.getByRole('option', { name: 'بایگانی‌شده', exact: true }).click();
+  const archived = page.getByRole('button', { name: `مشاهده ${name}`, exact: true });
+  await archived.click();
+  await dialog.getByRole('button', { name: 'حذف تم', exact: true }).click();
+  await expect(dialog.getByText(/برای همیشه حذف می‌شوند/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'انصراف', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name })).toBeVisible();
+  await dialog.getByRole('button', { name: 'حذف تم', exact: true }).click();
+  await dialog.getByRole('button', { name: 'حذف قطعی' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('تم حذف شد.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ساخت تم' })).toBeFocused();
+  await expect(archived).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});
+
 test('admin smoke saves, resumes and reviews the eight-step festival wizard', async ({
   page,
 }, testInfo) => {
@@ -612,6 +671,12 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   await page.getByRole('link', { name: 'مرحلهٔ قبل' }).click();
   await expect(minimum).toHaveValue('۳');
   await steps.getByRole('link', { name: /تم جشنواره/ }).click();
+  await expect(page.getByText('الگوی پایهٔ خنثی')).toBeVisible();
+  await expect(page.getByLabel('پس‌زمینه', { exact: true })).toHaveValue('#f8f6f3');
+  await page.getByRole('button', { name: 'انتخاب تم از کتابخانه' }).click();
+  const themePicker = page.getByRole('dialog', { name: 'انتخاب تم جشنواره' });
+  await themePicker.getByRole('button', { name: 'انتخاب نوروز', exact: true }).click();
+  await expect(page.getByText('الگوی پایهٔ نوروز · نسخهٔ ۱')).toBeVisible();
   await page.getByRole('combobox', { name: 'نقش پس‌زمینه' }).click();
   await page.getByRole('option', { name: 'نقطه‌ای' }).click();
   await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
@@ -698,6 +763,15 @@ test('admin smoke gives festival readers read-only navigation and public identit
   await management.getByRole('link', { name: 'بازاریابی اختیاری' }).click();
   await expect(page.getByRole('heading', { name: 'بازاریابی اختیاری' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ساخت لینک ردیابی' })).toHaveCount(0);
+  await page.goto(`${adminOrigin}/campaigns/festivals/themes`);
+  await page.getByRole('button', { name: 'مشاهده یلدا', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'یلدا' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تکثیر تم' })).toHaveCount(0);
+  const removal = await page.request.delete(`${adminOrigin}/api/festival-themes`, {
+    data: { name: 'یلدا', expectedVersion: 1, expectedUpdatedAt: '2026-12-16T00:00:00.000Z' },
+  });
+  expect(removal.status()).toBe(403);
+  await page.getByRole('button', { name: 'بستن', exact: true }).click();
   await recordView(page, testInfo, errors);
 });
 

@@ -6,6 +6,15 @@ import { Input } from '@/components/ui/form-control';
 import { Select } from '@/components/ui/select';
 
 export type FestivalTheme = components['schemas']['FestivalThemeDto'];
+
+export const neutralFestivalTheme: FestivalTheme = {
+  background: '#f8f6f3',
+  surface: '#ffffff',
+  foreground: '#251c24',
+  accent: '#67344a',
+  decoration: 'NONE',
+  motion: 'STILL',
+};
 type CardTheme = NonNullable<FestivalTheme['card']>;
 
 const colors = [
@@ -193,25 +202,57 @@ export function FestivalThemeFields({
 }
 
 export function FestivalThemePreview({ theme, name }: { theme: FestivalTheme; name: string }) {
-  const backgroundImage = theme.gradient
-    ? `linear-gradient(155deg, ${theme.gradient}, ${theme.background})`
-    : undefined;
+  const patternColor = `${theme.foreground}24`;
+  const pattern =
+    theme.decoration === 'DOTS'
+      ? `radial-gradient(${patternColor} 1px, transparent 1px)`
+      : theme.decoration === 'LINES'
+        ? `repeating-linear-gradient(45deg, transparent 0 7px, ${patternColor} 7px 8px)`
+        : undefined;
+  const surface = theme.card?.surface ?? theme.surface;
+  const border = theme.card?.border ?? theme.accent;
+
   return (
     <div
-      className="rounded-md border p-3 text-sm"
-      style={{ backgroundColor: theme.background, color: theme.foreground, backgroundImage }}
-      aria-label="پیش‌نمایش رنگ‌های تم"
+      role="img"
+      aria-label={`پیش‌نمایش رنگ‌های ${name}`}
+      className="flex aspect-[2/1] flex-col overflow-hidden rounded-md border p-3"
+      style={{
+        backgroundColor: theme.background,
+        backgroundImage: theme.gradient
+          ? `linear-gradient(155deg, ${theme.gradient}, ${theme.background})`
+          : undefined,
+      }}
     >
-      <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
-      <p
-        className="mt-2 rounded-md border px-2 py-1 text-xs"
+      <div
+        aria-hidden="true"
+        className="flex flex-1 items-center rounded-sm px-3"
         style={{
-          backgroundColor: theme.card?.surface ?? theme.surface,
-          borderColor: theme.card?.border ?? theme.accent,
+          backgroundImage: pattern,
+          backgroundSize: theme.decoration === 'DOTS' ? '8px 8px' : undefined,
         }}
       >
-        نمونهٔ متن روی سطح کارت
-      </p>
+        <div className="w-5/12 space-y-1">
+          <div className="h-1.5 rounded-full" style={{ backgroundColor: theme.foreground }} />
+          <div className="h-1 w-2/3 rounded-full" style={{ backgroundColor: theme.foreground }} />
+          <div className="h-2 w-1/2 rounded-sm" style={{ backgroundColor: theme.accent }} />
+        </div>
+      </div>
+      <div aria-hidden="true" className="mt-2 grid h-[38%] grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((card) => (
+          <div
+            key={card}
+            className="flex min-w-0 flex-col justify-end gap-1 rounded-sm border p-1.5"
+            style={{ backgroundColor: surface, borderColor: border }}
+          >
+            <div className="h-1 w-2/3 rounded-full" style={{ backgroundColor: theme.foreground }} />
+            <div
+              className="h-1 w-1/2 rounded-full"
+              style={{ backgroundColor: theme.card?.price ?? theme.accent }}
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -16,7 +16,7 @@ import { toAsciiDigits } from '@/lib/presentation/formatters';
 import { useFestivalDraftChanges } from './festival-draft-guard';
 import { FestivalSectionEditor } from './festival-section-editor';
 import { FestivalThemeBrowser } from './festival-theme-browser';
-import { FestivalThemeFields } from './festival-theme-fields';
+import { FestivalThemeFields, neutralFestivalTheme } from './festival-theme-fields';
 
 type Editor = components['schemas']['FestivalDesignEditorDto'];
 type Design = components['schemas']['FestivalDesignDto'];
@@ -50,8 +50,7 @@ export function initialFestivalDesign(editor: Editor): Design {
   return (
     editor.design ?? {
       schemaVersion: 1,
-      theme: editor.presets[0].theme,
-      themeSource: { name: editor.presets[0].name, version: 1 },
+      theme: neutralFestivalTheme,
       sections: defaults,
     }
   );
@@ -236,6 +235,7 @@ export function FestivalDesigner({
                     size="lg"
                   >
                     <FestivalThemeBrowser
+                      selected={design.themeSource}
                       onChoose={({ name, version, theme }) => {
                         changed();
                         setDesign((current) => ({
@@ -256,12 +256,16 @@ export function FestivalDesigner({
                 >
                   مدیریت کتابخانه
                 </ButtonLink>
-                {design.themeSource && (
-                  <span className="text-xs [overflow-wrap:anywhere]">
-                    الگوی پایهٔ {design.themeSource.name} · نسخهٔ{' '}
-                    {design.themeSource.version.toLocaleString('fa-IR')}
-                  </span>
-                )}
+                <span className="text-xs [overflow-wrap:anywhere]">
+                  {design.themeSource ? (
+                    <>
+                      الگوی پایهٔ {design.themeSource.name} · نسخهٔ{' '}
+                      {design.themeSource.version.toLocaleString('fa-IR')}
+                    </>
+                  ) : (
+                    'الگوی پایهٔ خنثی'
+                  )}
+                </span>
               </div>
               <FestivalThemeFields theme={design.theme} onChange={setTheme} />
             </>

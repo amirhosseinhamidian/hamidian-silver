@@ -31,6 +31,39 @@ const festivalPreset = {
     motion: 'STILL',
   },
 };
+const festivalLibraryPresets = [
+  { name: 'بلک فرایدی', theme: { ...festivalPreset.theme, decoration: 'LINES' } },
+  {
+    name: 'یلدا',
+    theme: {
+      ...festivalPreset.theme,
+      background: '#fff3f5',
+      surface: '#ffffff',
+      foreground: '#37111a',
+      decoration: 'DOTS',
+    },
+  },
+  {
+    name: 'نوروز',
+    theme: {
+      ...festivalPreset.theme,
+      background: '#eff7ed',
+      surface: '#ffffff',
+      foreground: '#16372c',
+      decoration: 'DOTS',
+    },
+  },
+  {
+    name: 'مناسبت ویژه',
+    theme: {
+      ...festivalPreset.theme,
+      background: '#f6f3ee',
+      surface: '#ffffff',
+      foreground: '#2a2021',
+    },
+  },
+];
+const festivalLibraryThemes = new Map();
 const salesWizardRules = new Map();
 const salesWizardQuotas = new Map();
 const salesWizardPages = new Map();
@@ -809,6 +842,57 @@ async function handler(request, response) {
     ADMIN_SMOKE &&
     adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
 
+  if (adminAccount && /^\/api\/v1\/festival-themes(\/(history|archive))?$/.test(url.pathname)) {
+    if (request.method === 'GET') {
+      if (url.pathname.endsWith('/history')) {
+        const entry = festivalLibraryThemes.get(url.searchParams.get('name'));
+        return entry
+          ? json(response, 200, {
+              template: entry.template,
+              items: entry.history,
+              page: 1,
+              hasMore: false,
+            })
+          : json(response, 404, {});
+      }
+      const q = url.searchParams.get('q') ?? '';
+      const archived = url.searchParams.get('status') === 'archived';
+      return json(response, 200, {
+        presets: archived ? [] : festivalLibraryPresets.filter(({ name }) => name.includes(q)),
+        items: [...festivalLibraryThemes.values()]
+          .map(({ template }) => template)
+          .filter(({ name, archivedAt }) => name.includes(q) && Boolean(archivedAt) === archived),
+        page: 1,
+        hasMore: false,
+      });
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { name, expectedVersion, expectedUpdatedAt, theme, description } = await body(request);
+    if (festivalLibraryPresets.some((preset) => preset.name === name))
+      return json(response, 400, {});
+    const entry = festivalLibraryThemes.get(name);
+    if (expectedVersion ? entry?.template.version !== expectedVersion : entry)
+      return json(response, 409, {});
+    const updatedAt = new Date().toISOString();
+    if (request.method === 'DELETE') {
+      if (entry.template.updatedAt !== expectedUpdatedAt) return json(response, 409, {});
+      festivalLibraryThemes.delete(name);
+      return json(response, 200, { name });
+    }
+    if (url.pathname.endsWith('/archive')) {
+      entry.template = { ...entry.template, archivedAt: updatedAt, updatedAt };
+      return json(response, 200, entry.template);
+    }
+    const version = (expectedVersion ?? 0) + 1;
+    const template = { name, version, theme, description, updatedAt, archivedAt: null };
+    const history = [
+      { name, version, theme, description, createdAt: updatedAt },
+      ...(entry?.history ?? []),
+    ];
+    festivalLibraryThemes.set(name, { template, history });
+    return json(response, 200, template);
+  }
+
   const wizardId = url.pathname.match(/^\/api\/v1\/(campaigns|promotions)\/([^/]+)$/)?.[2];
   const festivalPath = url.pathname.match(
     /^\/api\/v1\/(campaigns|promotions)\/([^/]+)(?:\/(landing|design|relationships))?$/,
@@ -1370,9 +1454,6 @@ async function handler(request, response) {
           drafts: items.filter(({ status }) => status === 'DRAFT').length,
         },
       });
-    }
-    if (url.pathname === '/api/v1/festival-themes') {
-      return json(response, 200, { items: [], page: 1, hasMore: false });
     }
     if (url.pathname === '/api/v1/cart-recovery/admin/report') {
       return json(response, 200, {
