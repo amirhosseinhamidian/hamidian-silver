@@ -240,6 +240,7 @@ it('reconciles confirmed orders and dated refunds, filters reports and records c
             campaignAttributedOrders: 2,
             newCustomers: 1,
             netCollectedToman: 20_000,
+            recordedSpendToman: 4_000,
             walletAppliedToman: null,
           }),
         ]);
@@ -479,6 +480,9 @@ it('reconciles confirmed orders and dated refunds, filters reports and records c
         ).toEqual([
           [period.from, 20_000],
           [nextDay.from, -500],
+        ]);
+        expect(extended.daily.map(({ recordedSpendToman }) => recordedSpendToman)).toEqual([
+          4_000, 1_000,
         ]);
         await db.orderFinanceSnapshot.createMany({
           data: [first.id, second.id].map((orderId) => ({

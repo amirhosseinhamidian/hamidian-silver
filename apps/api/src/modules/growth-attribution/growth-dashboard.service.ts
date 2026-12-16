@@ -172,6 +172,8 @@ function dashboardDays(
       netCollectedToman: exactNumber((row?.collectedToman ?? 0n) - (row?.refundedToman ?? 0n)),
       newCustomers: exactNumber(row?.newCustomers ?? 0n),
       orderDiscountToman: exactNumber(row?.orderDiscountToman ?? 0n),
+      recordedSpendToman:
+        row?.recordedSpendToman == null ? null : exactNumber(row.recordedSpendToman),
       walletAppliedToman:
         row?.walletAppliedToman === null ? null : exactNumber(row?.walletAppliedToman ?? 0n),
     });

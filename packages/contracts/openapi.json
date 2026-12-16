@@ -597,6 +597,77 @@
         ]
       }
     },
+    "/api/v1/campaigns/overview": {
+      "get": {
+        "operationId": "CampaignsController_overview_v1",
+        "parameters": [
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "festivals",
+                "sales",
+                "marketing"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "APPROVED",
+                "SCHEDULED",
+                "ACTIVE",
+                "PAUSED",
+                "ENDED"
+              ]
+            }
+          },
+          {
+            "name": "fromTehran",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 16,
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "name": "toTehran",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 16,
+              "maxLength": 16,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignOverviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ]
+      }
+    },
     "/api/v1/campaigns/selection-taxonomy": {
       "get": {
         "operationId": "CampaignsController_selectionTaxonomy_v1",
@@ -17835,6 +17906,170 @@
           "hasMore"
         ]
       },
+      "CampaignOverviewReferenceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "LEGACY",
+              "MARKETING",
+              "FESTIVAL"
+            ],
+            "type": "string"
+          },
+          "managementPurpose": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "SALES"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "managementPurpose",
+          "id",
+          "name"
+        ]
+      },
+      "CampaignOverviewActivityDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "LEGACY",
+              "MARKETING",
+              "FESTIVAL"
+            ],
+            "type": "string"
+          },
+          "managementPurpose": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "SALES"
+            ]
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "APPROVED",
+              "SCHEDULED",
+              "ACTIVE",
+              "PAUSED",
+              "ENDED"
+            ],
+            "type": "string"
+          },
+          "archivedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignOverviewReferenceDto"
+            }
+          },
+          "startsTehran": {
+            "type": "string"
+          },
+          "endsTehran": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "managementPurpose",
+          "status",
+          "archivedAt",
+          "related",
+          "startsTehran",
+          "endsTehran",
+          "id",
+          "name"
+        ]
+      },
+      "CampaignOverviewAlertDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "PUBLICATION_BLOCKED",
+              "ENDING_SOON",
+              "PAUSED"
+            ],
+            "type": "string"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/CampaignOverviewReferenceDto"
+          }
+        },
+        "required": [
+          "kind",
+          "activity"
+        ]
+      },
+      "CampaignOverviewEndedDto": {
+        "type": "object",
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/CampaignOverviewReferenceDto"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "activity",
+          "endedAt"
+        ]
+      },
+      "CampaignOverviewDto": {
+        "type": "object",
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignOverviewActivityDto"
+            }
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignOverviewAlertDto"
+            }
+          },
+          "recentlyEnded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignOverviewEndedDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "activities",
+          "alerts",
+          "recentlyEnded",
+          "hasMore"
+        ]
+      },
       "CampaignProductQueryDto": {
         "type": "object",
         "properties": {
@@ -32064,6 +32299,10 @@
           "day": {
             "type": "string",
             "format": "date"
+          },
+          "recordedSpendToman": {
+            "type": "number",
+            "nullable": true
           },
           "walletAppliedToman": {
             "type": "number",

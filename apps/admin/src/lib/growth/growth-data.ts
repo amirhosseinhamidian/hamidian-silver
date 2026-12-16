@@ -19,7 +19,7 @@ async function apiClient() {
   return token ? createAdminApiClient(token) : null;
 }
 
-async function loadResource(path: ReportEndpoint, filters: GrowthFilters) {
+async function loadResource(path: ReportEndpoint, filters: GrowthFilters, limit?: number) {
   try {
     const client = await apiClient();
     if (!client) return { data: null, status: 401 };
@@ -29,6 +29,7 @@ async function loadResource(path: ReportEndpoint, filters: GrowthFilters) {
       from: filters.from,
       to: filters.to,
       page: costs ? filters.costPage : filters.page,
+      ...(limit === undefined ? {} : { limit }),
     };
     const result = await client.GET(path, { params: { query }, cache: 'no-store' });
     return { data: result.data ?? null, status: result.response.status };
@@ -96,4 +97,9 @@ export async function loadGrowthExport(filters: GrowthFilters): Promise<{
 }> {
   const { data, status } = await loadResource('/api/v1/growth-attribution/dashboard', filters);
   return { data: data && 'totals' in data ? data : null, status };
+}
+
+export async function loadGrowthOverview(filters: GrowthFilters) {
+  const { data } = await loadResource('/api/v1/growth-attribution/dashboard', filters, 1);
+  return data && 'totals' in data ? data : null;
 }

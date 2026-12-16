@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignsController_overview_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/selection-taxonomy": {
         parameters: {
             query?: never;
@@ -6333,6 +6349,44 @@ export interface components {
             page: number;
             hasMore: boolean;
         };
+        CampaignOverviewReferenceDto: {
+            /** @enum {string} */
+            kind: "LEGACY" | "MARKETING" | "FESTIVAL";
+            /** @enum {string|null} */
+            managementPurpose: "SALES" | null;
+            id: string;
+            name: string;
+        };
+        CampaignOverviewActivityDto: {
+            /** @enum {string} */
+            kind: "LEGACY" | "MARKETING" | "FESTIVAL";
+            /** @enum {string|null} */
+            managementPurpose: "SALES" | null;
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
+            archivedAt: string | null;
+            related: components["schemas"]["CampaignOverviewReferenceDto"][];
+            startsTehran: string;
+            endsTehran: string;
+            id: string;
+            name: string;
+        };
+        CampaignOverviewAlertDto: {
+            /** @enum {string} */
+            kind: "PUBLICATION_BLOCKED" | "ENDING_SOON" | "PAUSED";
+            activity: components["schemas"]["CampaignOverviewReferenceDto"];
+        };
+        CampaignOverviewEndedDto: {
+            activity: components["schemas"]["CampaignOverviewReferenceDto"];
+            /** Format: date-time */
+            endedAt: string;
+        };
+        CampaignOverviewDto: {
+            activities: components["schemas"]["CampaignOverviewActivityDto"][];
+            alerts: components["schemas"]["CampaignOverviewAlertDto"][];
+            recentlyEnded: components["schemas"]["CampaignOverviewEndedDto"][];
+            hasMore: boolean;
+        };
         CampaignProductQueryDto: {
             q?: string;
             page?: number;
@@ -9677,6 +9731,7 @@ export interface components {
         GrowthDashboardDayDto: {
             /** Format: date */
             day: string;
+            recordedSpendToman?: number | null;
             walletAppliedToman: number | null;
             collectedToman: number;
             netCollectedToman: number;
@@ -12781,6 +12836,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignProductOptionsDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_overview_v1: {
+        parameters: {
+            query: {
+                view?: "festivals" | "sales" | "marketing";
+                status?: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
+                fromTehran: string;
+                toTehran: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOverviewDto"];
                 };
             };
         };

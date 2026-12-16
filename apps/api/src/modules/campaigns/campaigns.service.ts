@@ -37,6 +37,7 @@ import { formatTehranDate, parseTehranDate } from './campaign-calendar';
 import { campaignTransition, type CampaignAction } from './campaign-lifecycle';
 import { copyCampaignConfiguration } from './campaign-copy';
 import { campaignRevisionChanges, readCampaignSnapshot } from './campaign-history';
+import { readCampaignOverview } from './campaign-overview';
 import {
   assertFestivalWindowAvailable,
   excludeOtherFestivals,
@@ -64,6 +65,7 @@ import type {
   CampaignProductQueryDto,
   CampaignSimulationInputDto,
 } from './dto/campaign-operations.dto';
+import type { CampaignOverviewQueryDto } from './dto/campaign-overview.dto';
 import type {
   CampaignDetailDto,
   CampaignDraftCommandDto,
@@ -269,6 +271,15 @@ export class CampaignsService {
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  overview(filters: CampaignOverviewQueryDto, now = new Date()) {
+    return readCampaignOverview(
+      this.db,
+      filters,
+      filters.view ? listFilters[filters.view] : undefined,
+      now,
     );
   }
 

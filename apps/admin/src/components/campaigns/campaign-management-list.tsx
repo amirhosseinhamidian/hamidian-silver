@@ -12,6 +12,7 @@ import {
 } from '@/lib/campaigns/campaign-model';
 import {
   campaignDetailView,
+  campaignListPath,
   campaignsPath,
   type CampaignListView,
 } from '@/lib/campaigns/campaign-routes';
@@ -121,7 +122,7 @@ export function CampaignManagementList({
       <CampaignListActions
         campaign={row}
         links={links}
-        listPath={campaignsPath(view, listQuery)}
+        listPath={campaignListPath(view, listQuery)}
         listQuery={listQuery}
         copyView={canWrite ? (festival ? 'festivals' : sales ? 'sales' : undefined) : undefined}
         canArchive={
@@ -183,7 +184,7 @@ export function CampaignManagementList({
         }
         emptyAction={
           Object.keys(filters).length ? (
-            <ButtonLink href={campaignsPath(section)} variant="outline">
+            <ButtonLink href={campaignListPath(section)} variant="outline">
               نمایش همهٔ فعالیت‌ها
             </ButtonLink>
           ) : undefined
@@ -216,7 +217,7 @@ export function CampaignManagementList({
         <nav aria-label="صفحات کمپین‌ها" className="flex flex-wrap items-center gap-3 text-sm">
           {page > 1 && (
             <ButtonLink
-              href={campaignsPath(section, {
+              href={campaignListPath(section, {
                 ...filters,
                 page: page > 2 ? String(page - 1) : undefined,
               })}
@@ -229,7 +230,7 @@ export function CampaignManagementList({
           <span>صفحهٔ {formatAdminInteger(page)}</span>
           {hasMore && page < 10_000 && (
             <ButtonLink
-              href={campaignsPath(section, { ...filters, page: String(page + 1) })}
+              href={campaignListPath(section, { ...filters, page: String(page + 1) })}
               variant="outline"
               size="sm"
             >

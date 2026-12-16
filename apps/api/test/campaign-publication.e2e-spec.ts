@@ -42,7 +42,9 @@ it('previews and publishes an active edit, copies settings, and protects used or
         permissionCodes:
           req.headers.authorization === 'editor'
             ? ['settings.read', 'settings.write']
-            : ['settings.read'],
+            : req.headers.authorization === 'forbidden'
+              ? []
+              : ['settings.read'],
       };
       next();
     });
@@ -257,6 +259,7 @@ it('previews and publishes an active edit, copies settings, and protects used or
         ...draft,
         slug: 'mcr-t18-offer',
         managementPurpose: 'SALES',
+        salesFestivalId: festival.id,
         bannerEnabled: false,
         bannerPriority: 0,
         budgetToman: 100_000,
@@ -374,6 +377,58 @@ it('previews and publishes an active edit, copies settings, and protects used or
     const legacy = await http.get(root).query({ view: 'sales' }).expect(200);
     expect(legacy.body).not.toHaveProperty('counts');
     expect(legacy.body.items[0]).not.toHaveProperty('mayDiscardDraft');
+
+    await db.campaign.update({
+      where: { id: copiedId },
+      data: {
+        status: 'PAUSED',
+        revision: { increment: 1 },
+        revisions: {
+          create: { version: 3, action: 'PUBLICATION_BLOCKED', snapshot: {} },
+        },
+      },
+    });
+    const overviewQuery = {
+      fromTehran: formatTehranDate(new Date(now - 13 * hour)),
+      toTehran: formatTehranDate(new Date(now + 13 * hour)),
+    };
+    await http
+      .get(`${root}/overview`)
+      .query(overviewQuery)
+      .set('authorization', 'forbidden')
+      .expect(403);
+    const overview = await http
+      .get(`${root}/overview`)
+      .query(overviewQuery)
+      .expect('Cache-Control', 'private, no-store')
+      .expect(200);
+    expect(overview.body.activities).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: festival.id,
+          related: expect.arrayContaining([expect.objectContaining({ id: sales.id })]),
+        }),
+        expect.objectContaining({
+          id: sales.id,
+          related: [expect.objectContaining({ id: festival.id })],
+        }),
+      ]),
+    );
+    expect(new Set(overview.body.activities.map(({ id }: { id: string }) => id)).size).toBe(
+      overview.body.activities.length,
+    );
+    expect(overview.body.alerts.slice(0, 2)).toMatchObject([
+      { kind: 'PUBLICATION_BLOCKED', activity: { id: copiedId } },
+      { kind: 'ENDING_SOON', activity: { id: festival.id } },
+    ]);
+    expect(overview.body.recentlyEnded).toContainEqual(
+      expect.objectContaining({ activity: expect.objectContaining({ id: sales.id }) }),
+    );
+    const filteredOverview = await http
+      .get(`${root}/overview`)
+      .query({ ...overviewQuery, view: 'sales', status: 'ENDED' })
+      .expect(200);
+    expect(filteredOverview.body.activities).toMatchObject([{ id: sales.id }]);
   } finally {
     await app.close();
     await close();

@@ -31,6 +31,7 @@ import {
 import { festivalStep } from '@/lib/campaigns/festival-wizard';
 import {
   campaignDetailView,
+  campaignListPath,
   campaignListView,
   campaignsPath,
   festivalThemesPath,
@@ -658,7 +659,7 @@ export async function CampaignsWorkspacePage({
           )}
         </div>
         {!showingList ? (
-          <ButtonLink href={campaignsHref(returnView, listPage, filters)} variant="outline">
+          <ButtonLink href={campaignListPath(returnView, listQuery)} variant="outline">
             {returnView ? `بازگشت به ${listViews[returnView].title}` : 'بازگشت به فهرست کمپین‌ها'}
           </ButtonLink>
         ) : (

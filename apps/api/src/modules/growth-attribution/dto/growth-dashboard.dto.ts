@@ -246,6 +246,9 @@ export class GrowthDashboardDayDto {
   newCustomers!: number;
   orderDiscountToman!: number;
 
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  recordedSpendToman?: number | null;
+
   @ApiProperty({ type: Number, nullable: true })
   walletAppliedToman!: number | null;
 }

@@ -24,6 +24,7 @@ import type { AuthenticatedPrincipal } from '../authorization/authorization.type
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CampaignsService } from './campaigns.service';
+import { CampaignOverviewDto, CampaignOverviewQueryDto } from './dto/campaign-overview.dto';
 import {
   CampaignCollectionOptionsDto,
   CampaignCollectionOptionsQueryDto,
@@ -89,6 +90,14 @@ export class CampaignsController {
   @ApiOkResponse({ type: CampaignProductOptionsDto })
   selectProducts(@Query() query: CampaignProductQueryDto): Promise<CampaignProductOptionsDto> {
     return this.campaigns.selectProducts(query);
+  }
+
+  @Get('overview')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: CampaignOverviewDto })
+  overview(@Query() query: CampaignOverviewQueryDto): Promise<CampaignOverviewDto> {
+    return this.campaigns.overview(query);
   }
 
   @Post('product-options')

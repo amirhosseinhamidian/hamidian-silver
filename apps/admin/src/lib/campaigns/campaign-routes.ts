@@ -25,6 +25,10 @@ export function campaignsPath(view?: CampaignListView, params: CampaignQuery = {
   return query.size ? `${path}?${query}` : path;
 }
 
+export function campaignListPath(view?: CampaignListView, params?: CampaignQuery) {
+  return campaignsPath(view, view ? params : { ...params, panel: 'activities' });
+}
+
 export function campaignDetailView(campaign: {
   activityRole?: string;
   kind: string;

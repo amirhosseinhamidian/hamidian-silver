@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { campaignStatusLabels } from '@/lib/campaigns/campaign-model';
-import { campaignsPath, type CampaignListView } from '@/lib/campaigns/campaign-routes';
+import { campaignListPath, type CampaignListView } from '@/lib/campaigns/campaign-routes';
 
 type Query = NonNullable<paths['/api/v1/campaigns']['get']['parameters']['query']>;
 const statuses = [
@@ -32,10 +32,11 @@ export function CampaignListFilters({
   section?: CampaignListView;
 }) {
   const sales = section === 'sales';
-  const listPath = campaignsPath(section);
+  const listPath = campaignListPath(section);
   return (
     <Card title={sales ? 'جست‌وجو و فیلتر پیشنهادهای فروش' : 'جست‌وجو و فیلتر فعالیت‌ها'}>
       <form action={listPath} method="get" className="space-y-4">
+        {!section && <input type="hidden" name="panel" value="activities" />}
         <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <FormField id="campaign-search" label={sales ? 'نام پیشنهاد یا کمپین' : 'نام فعالیت'}>
             {(control) => <Input {...control} name="q" defaultValue={filters.q} maxLength={150} />}

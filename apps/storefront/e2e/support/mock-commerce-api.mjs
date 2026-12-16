@@ -720,6 +720,64 @@ async function handler(request, response) {
     if (url.pathname === '/api/v1/profile') {
       return json(response, 200, { firstName: 'مدیر', lastName: 'آزمایشی' });
     }
+    if (url.pathname === '/api/v1/campaigns/overview') {
+      const festival = {
+        id: ADMIN_FESTIVAL_ID,
+        name: 'جشنوارهٔ آزمایشی',
+        kind: 'FESTIVAL',
+        managementPurpose: null,
+      };
+      const sale = {
+        id: ADMIN_ENDED_ID,
+        name: 'پیشنهاد پایان‌یافته',
+        kind: 'LEGACY',
+        managementPurpose: 'SALES',
+      };
+      const view = url.searchParams.get('view');
+      const status = url.searchParams.get('status');
+      const startsTehran = '1405/09/24 13:00';
+      const endsTehran = '1405/09/25 13:00';
+      return json(response, 200, {
+        activities:
+          (!view || view === 'festivals') &&
+          (!status || status === 'PAUSED') &&
+          url.searchParams.get('fromTehran') < endsTehran &&
+          url.searchParams.get('toTehran') > startsTehran
+            ? [{ ...festival, startsTehran, endsTehran, status: 'PAUSED', related: [sale] }]
+            : [],
+        hasMore: false,
+        alerts: [{ kind: 'PUBLICATION_BLOCKED', activity: festival }],
+        recentlyEnded: [{ activity: sale, endedAt: '2026-12-15T10:00:00Z' }],
+      });
+    }
+    if (
+      url.pathname === '/api/v1/growth-attribution/dashboard' &&
+      url.searchParams.get('limit') === '1'
+    ) {
+      if (!adminAccount.user.permissions.includes('finance.read')) return json(response, 403, {});
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      if (from === '2026-10-01') return json(response, 503, {});
+      const cost = from === '2026-10-02' ? null : 0;
+      return json(response, 200, {
+        period: { from, to, timezone: 'Asia/Tehran' },
+        totals: {
+          confirmedOrders: 2,
+          campaignAttributedOrders: 1,
+          netCollectedToman: 200000,
+          orderDiscountToman: 12000,
+          recordedSpendToman: cost,
+        },
+        daily: [
+          {
+            day: to,
+            netCollectedToman: 200000,
+            orderDiscountToman: 12000,
+            recordedSpendToman: cost,
+          },
+        ],
+      });
+    }
     if (url.pathname === '/api/v1/campaigns') {
       const view = url.searchParams.get('view');
       const rows = [

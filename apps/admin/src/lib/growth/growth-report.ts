@@ -153,11 +153,15 @@ export function growthTrendPoints(
     } else if (interval === 'week') {
       key = String(date.valueOf() - ((date.getUTCDay() + 1) % 7) * calendarDayMilliseconds);
     }
-    const value = day[metric];
+    const value = day[metric] ?? null;
     const last = points.at(-1);
     if (last && key === previousKey) {
       last.to = day.day;
-      last.value = last.value === null || value === null ? null : last.value + value;
+      if (metric === 'recordedSpendToman') {
+        if (value !== null) last.value = (last.value ?? 0) + value;
+      } else {
+        last.value = last.value === null || value === null ? null : last.value + value;
+      }
     } else {
       points.push({ from: day.day, to: day.day, value });
     }

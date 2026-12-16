@@ -41,7 +41,7 @@ async function recordView(page: Page, testInfo: TestInfo, errors: string[]) {
     await document.fonts.ready;
   });
   const screenshot = testInfo.outputPath('screen.png');
-  await page.screenshot({ path: screenshot, animations: 'disabled' });
+  await page.screenshot({ path: screenshot, animations: 'disabled', caret: 'initial' });
   const consoleLog = testInfo.outputPath('browser-errors.json');
   await writeFile(consoleLog, JSON.stringify(errors, null, 2));
   await testInfo.attach('screen', { path: screenshot, contentType: 'image/png' });
@@ -464,4 +464,64 @@ test('admin smoke filters management lists and hides write actions from a reader
   await page.goto(`${adminOrigin}/campaigns/marketing?${broken}`);
   await expect(page.getByText('دریافت فهرست کمپین‌ها ممکن نشد.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'تلاش دوباره' })).toBeVisible();
+});
+
+test('admin smoke uses the marketing overview, monthly calendar and finance report', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  const base = '/campaigns?day=2026-12-16';
+  await signInAdmin(page, base, '09120000002');
+  await waitForClientHydration(page);
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  await expect(page.getByRole('link', { name: '۳۰ روز اخیر' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.getByRole('button', { name: 'ایجاد فعالیت' }).click();
+  await expect(page.getByRole('menuitem', { name: 'پیشنهاد فروش جدید' })).toHaveAttribute(
+    'href',
+    '/campaigns/sales?create=sales',
+  );
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('۰ تومان', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'هشدارهای اولویت‌دار' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'بررسی وضعیت جشنوارهٔ آزمایشی' })).toHaveAttribute(
+    'href',
+    '/campaigns/festivals?id=70000000-0000-4000-8000-000000000017&step=review#campaign-actions',
+  );
+  await expect(page.getByText('فعالیت‌های مرتبط', { exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'شاخص روند' }).click();
+  await page.getByRole('option', { name: 'هزینهٔ تبلیغات ثبت‌شده' }).click();
+  await page.getByText('جدول داده‌های روند', { exact: true }).click();
+  await expect(page.getByRole('table').getByText('۰ تومان', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'تقویم کامل' }).click();
+  await expect(page.getByRole('heading', { name: 'تقویم کامل فعالیت‌ها' })).toBeVisible();
+  await page.getByRole('link', { name: 'ماهانه' }).click();
+  await expect(page.getByRole('list', { name: 'روزهای ماه' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'نوع فعالیت' }).click();
+  await page.getByRole('option', { name: 'کمپین‌های بازاریابی' }).click();
+  await page.getByRole('button', { name: 'اعمال فیلتر تقویم' }).click();
+  await expect(
+    page.getByText('در این بازه، فعالیتی با فیلترهای انتخابی ثبت نشده است.'),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.goto(`${adminOrigin}${base}&period=custom&from=2026-10-02&to=2026-10-02`);
+  await expect(page.getByText('هزینه‌ای ثبت نشده', { exact: true })).toBeVisible();
+  await page.goto(`${adminOrigin}${base}&period=custom&from=2026-10-01&to=2026-10-01`);
+  await expect(page.getByText('گزارش عملکرد در دسترس نیست.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'تقویم فعالیت‌ها' })).toBeVisible();
+  await page.goto(`${adminOrigin}${base}`);
+  await waitForClientHydration(page);
+  await recordView(page, testInfo, errors);
+});
+
+test('admin smoke keeps calendar access for campaign readers without finance', async ({ page }) => {
+  await signInAdmin(page, '/campaigns?day=2026-12-16', '09120000003');
+  await expect(
+    page.getByText('نمایش شاخص‌های مالی به مجوز مشاهدهٔ گزارش مالی نیاز دارد.'),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'تقویم فعالیت‌ها' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'گزارش تفصیلی همین بازه' })).toHaveCount(0);
 });
