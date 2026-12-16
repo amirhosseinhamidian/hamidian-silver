@@ -12,6 +12,7 @@ import { campaignMessage } from '@/lib/campaigns/campaign-api-errors';
 import {
   campaignDetailView,
   campaignsPath,
+  salesCampaignManagementPath,
   type CampaignListView,
 } from '@/lib/campaigns/campaign-routes';
 import {
@@ -44,6 +45,7 @@ type OperationCampaign = Pick<
   | 'revision'
   | 'kind'
   | 'managementPurpose'
+  | 'activityVersion'
   | 'status'
   | 'name'
   | 'trackingId'
@@ -216,14 +218,20 @@ export function CampaignOperationsCenter({
     campaign.kind === 'FESTIVAL'
       ? `/growth/festivals/${encodeURIComponent(campaign.id)}`
       : `/growth/campaigns/${encodeURIComponent(campaign.trackingId)}`;
-  const campaignPath = (step: string) =>
-    campaignsPath(section, { id: campaign.id, step, ...listQuery });
+  const managedSales =
+    campaign.managementPurpose === 'SALES' &&
+    campaign.activityVersion === 2 &&
+    campaign.status !== 'DRAFT';
+  const workspacePath = (query: Record<string, string | undefined>) =>
+    managedSales
+      ? salesCampaignManagementPath(campaign.id, query)
+      : campaignsPath(section, { id: campaign.id, ...query });
+  const campaignPath = (step: string) => workspacePath({ step, ...listQuery });
   const reviewPath = campaignPath('review');
   const salesPath = campaignPath('promotion');
-  const landingPath = campaignPath('landing');
+  const landingPath = campaignPath(managedSales ? 'sales-page' : 'landing');
   const operationPath = (orderPage: number, quotaPage: number, filter = orderState) =>
-    campaignsPath(section, {
-      id: campaign.id,
+    workspacePath({
       step: 'operations',
       ...listQuery,
       orderPage: orderPage > 1 ? String(orderPage) : undefined,
@@ -523,11 +531,11 @@ export function CampaignOperationsCenter({
           می‌توانند هم‌زمان با وضعیت‌های دیگر ثبت شوند.
         </p>
         <form
-          action={`${campaignsPath(section)}#campaign-orders`}
+          action={`${managedSales ? salesCampaignManagementPath(campaign.id) : campaignsPath(section)}#campaign-orders`}
           method="get"
           className="mt-4 flex flex-wrap items-end gap-2"
         >
-          <input type="hidden" name="id" value={campaign.id} />
+          {!managedSales && <input type="hidden" name="id" value={campaign.id} />}
           <input type="hidden" name="step" value="operations" />
           {Object.entries(listQuery ?? {}).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />

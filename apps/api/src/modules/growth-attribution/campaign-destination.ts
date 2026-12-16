@@ -1,11 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
 import { excludeOtherFestivals, visibleFestivalId } from '../campaigns/festival-window';
+import { salesPageWindow } from '../campaigns/sales-campaign-page';
 
 export async function assertAvailableCampaignDestination(
   tx: Prisma.TransactionClient,
   url: URL,
   now: Date,
+  salesEnabled = false,
 ) {
   const [, collection, encodedSlug] = url.pathname.split('/');
   if (!encodedSlug) return;
@@ -42,13 +44,22 @@ export async function assertAvailableCampaignDestination(
         where: {
           slug,
           campaign: {
-            kind: { not: 'MARKETING' },
-            managementPurpose: null,
-            status: 'ACTIVE',
-            archivedAt: null,
-            startsAt: { lte: now },
-            endsAt: { gt: now },
-            ...excludeOtherFestivals(await visibleFestivalId(tx, now)),
+            AND: [
+              {
+                OR: [
+                  {
+                    kind: { not: 'MARKETING' },
+                    managementPurpose: null,
+                    status: 'ACTIVE',
+                    archivedAt: null,
+                    startsAt: { lte: now },
+                    endsAt: { gt: now },
+                  },
+                  ...(salesEnabled ? [salesPageWindow(now)] : []),
+                ],
+              },
+              excludeOtherFestivals(await visibleFestivalId(tx, now)),
+            ],
           },
         },
         select: { campaignId: true },

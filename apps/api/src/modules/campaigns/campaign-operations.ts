@@ -15,6 +15,8 @@ import {
   readPercentageOverrides,
 } from '../promotions/promotion-engine';
 import { isV2PromotionTarget, readV2PricingPolicy } from '../promotions/promotion-v2-policy';
+import { eligibleProducts } from '../promotions/promotion-v2-scope';
+import { isV2SalesOffer, salesPageScope } from './sales-campaign-page';
 import type {
   CampaignBudgetDto,
   CampaignSimulationDto,
@@ -114,7 +116,12 @@ export async function campaignBudget(
           ))
       )
         warnings.push('The percentage cap reduces the configured discount rate.');
-      if (rule.couponCode === null && (await hasConcurrentPromotion(tx, campaign))) {
+      if (isV2SalesOffer(campaign)) {
+        if (await hasOverlappingSalesScope(tx, campaign, rule))
+          warnings.push(
+            'Another sales offer overlaps this period and product scope. Checkout applies the eligible combination.',
+          );
+      } else if (rule.couponCode === null && (await hasConcurrentPromotion(tx, campaign))) {
         warnings.push('An automatic promotion overlaps this period. Only one rule can apply.');
       }
     }
@@ -130,6 +137,59 @@ export async function campaignBudget(
     blockers,
     warnings,
   };
+}
+
+async function hasOverlappingSalesScope(
+  tx: Prisma.TransactionClient,
+  campaign: Campaign,
+  rule: CampaignPromotion,
+) {
+  const whereFor = (
+    selected: Campaign,
+    promotion: CampaignPromotion | null,
+  ): Prisma.ProductWhereInput[] => {
+    const scope = salesPageScope(selected, promotion);
+    if (!scope) return [{ id: { in: [] } }];
+    return [
+      eligibleProducts(scope.campaign),
+      ...(scope.candidateIds ? [{ id: { in: scope.candidateIds } }] : []),
+    ];
+  };
+  const now = new Date();
+  const candidates = await tx.campaign.findMany({
+    where: {
+      id: { not: campaign.id },
+      managementPurpose: 'SALES',
+      activityVersion: 2,
+      archivedAt: null,
+      status: { in: ['APPROVED', 'SCHEDULED', 'ACTIVE'] },
+      startsAt: { lt: campaign.endsAt },
+      endsAt: { gt: campaign.startsAt > now ? campaign.startsAt : now },
+      ...(campaign.audience === 'ALL_CUSTOMERS'
+        ? {}
+        : { audience: { in: ['ALL_CUSTOMERS', campaign.audience] } }),
+      promotion: { isNot: null },
+    },
+    include: { promotion: true },
+  });
+  return (
+    candidates.length > 0 &&
+    Boolean(
+      await tx.product.findFirst({
+        where: {
+          AND: [
+            ...whereFor(campaign, rule),
+            {
+              OR: candidates.map((candidate) => ({
+                AND: whereFor(candidate, candidate.promotion),
+              })),
+            },
+          ],
+        },
+        select: { id: true },
+      }),
+    )
+  );
 }
 
 async function hasConcurrentPromotion(tx: Prisma.TransactionClient, campaign: Campaign) {

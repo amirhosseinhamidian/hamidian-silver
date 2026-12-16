@@ -406,6 +406,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{id}/sales-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignLandingsController_salesPage_v1"];
+        put: operations["CampaignLandingsController_saveSalesPage_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{id}/landing/preview": {
         parameters: {
             query?: never;
@@ -6782,6 +6798,11 @@ export interface components {
             /** Format: uuid */
             requestId: string;
         };
+        PublicSalesCampaignPageDto: {
+            conditions: ("COUPON" | "CUSTOMER" | "MINIMUM" | "ORDER_AMOUNT" | "BUNDLE" | "SHIPPING")[];
+            minimumToman: number | null;
+            showCountdown: boolean;
+        };
         PublicCatalogFacetOptionDto: {
             value: string;
             label: string;
@@ -6971,6 +6992,7 @@ export interface components {
         };
         PublicCampaignLandingDto: {
             isFestival?: boolean;
+            salesOffer?: components["schemas"]["PublicSalesCampaignPageDto"];
             /** @enum {string} */
             seoMode: "TEMPORARY" | "RECURRING";
             /** Format: uuid */
@@ -7063,6 +7085,29 @@ export interface components {
             placementMedia?: components["schemas"]["CampaignPlacementMediaDto"][];
             publishedVersions?: components["schemas"]["FestivalPublishedVersionDto"][];
             revision: number;
+        };
+        SalesCampaignPageDto: {
+            slug: string;
+            title: string;
+            story: string;
+            showCountdown: boolean;
+            banner: components["schemas"]["CampaignMediaDto"] | null;
+        };
+        SalesCampaignPageEditorDto: {
+            page: components["schemas"]["SalesCampaignPageDto"] | null;
+            revision: number;
+        };
+        SalesCampaignPageDraftDto: {
+            slug: string;
+            title: string;
+            story: string;
+            /** Format: uuid */
+            bannerMediaId?: string | null;
+            showCountdown: boolean;
+        };
+        SaveSalesCampaignPageDto: {
+            page: components["schemas"]["SalesCampaignPageDraftDto"] | null;
+            expectedRevision: number;
         };
         SaveCampaignLandingDto: {
             /** @enum {string} */
@@ -13351,6 +13396,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignLandingEditorDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_salesPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesCampaignPageEditorDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_saveSalesPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSalesCampaignPageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesCampaignPageEditorDto"];
                 };
             };
         };

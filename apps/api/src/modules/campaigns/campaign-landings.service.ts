@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   Prisma,
   type Campaign,
+  type CampaignPromotion,
   type CampaignBannerSlot,
   type CampaignLanding,
   type CampaignPlacement,
@@ -35,6 +36,13 @@ import {
 } from './festival-publication';
 import { excludeOtherFestivals, visibleFestivalId } from './festival-window';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
+import { catalogCampaignConditions } from '../promotions/promotion-presentation';
+import {
+  isV2SalesOffer,
+  lockCampaignLandingPath,
+  salesPageScope,
+  salesPageWindow,
+} from './sales-campaign-page';
 import {
   readCampaignPlacementDisplay,
   validateCampaignPlacementAppearance,
@@ -51,6 +59,8 @@ import type {
   CampaignSitemapDto,
   PublicCampaignLandingDto,
   SaveCampaignLandingDto,
+  SalesCampaignPageEditorDto,
+  SaveSalesCampaignPageDto,
 } from './dto/campaign-landing.dto';
 
 const placementMedia = { media: true, mobileMedia: true, stillMedia: true } as const;
@@ -90,6 +100,165 @@ export class CampaignLandingsService {
     @Optional() private readonly festivals?: FestivalDesignService,
     @Optional() private readonly config?: ConfigService,
   ) {}
+
+  async salesPageEditor(campaignId: string): Promise<SalesCampaignPageEditorDto> {
+    return this.db.$transaction((tx) => this.readSalesPageEditor(tx, campaignId), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
+  }
+
+  private async readSalesPageEditor(
+    tx: Prisma.TransactionClient,
+    campaignId: string,
+  ): Promise<SalesCampaignPageEditorDto> {
+    const campaign = await tx.campaign.findUnique({
+      where: { id: campaignId },
+      include: { landing: { include: { placements: { include: { media: true } } } } },
+    });
+    if (!campaign) throw new NotFoundException('Campaign not found.');
+    if (!isV2SalesOffer(campaign)) throw new BadRequestException('Choose a version 2 sales offer.');
+    const landing = campaign.landing;
+    return {
+      revision: campaign.revision,
+      page: landing
+        ? {
+            slug: landing.slug,
+            title: landing.title,
+            story: landing.story,
+            showCountdown: landing.placements.some(({ slot }) => slot === 'COUNTDOWN'),
+            banner: this.media(
+              landing.placements.find(({ slot }) => slot === 'HOME')?.media ?? null,
+            ),
+          }
+        : null,
+    };
+  }
+
+  async saveSalesPage(campaignId: string, input: SaveSalesCampaignPageDto, actorUserId: string) {
+    return this.db.$transaction(
+      async (tx) => {
+        const [locked] = await tx.$queryRaw<
+          Array<{ id: string }>
+        >`SELECT id FROM "campaigns" WHERE id = ${campaignId}::uuid FOR UPDATE`;
+        if (!locked) throw new NotFoundException('Campaign not found.');
+        const campaign = await tx.campaign.findUniqueOrThrow({
+          where: { id: campaignId },
+          include: { landing: { select: { slug: true, title: true } } },
+        });
+        if (!isV2SalesOffer(campaign))
+          throw new BadRequestException('Choose a version 2 sales offer.');
+        if (campaign.status !== 'DRAFT' || campaign.revision !== input.expectedRevision)
+          throw new ConflictException('Only the current draft revision can be edited.');
+        const previous = campaign.landing;
+        const page = input.page;
+        if (page) {
+          await lockCampaignLandingPath(tx, page.slug);
+          await this.assertSalesPagePath(tx, campaignId, page.slug);
+          await this.checkSalesBanner(tx, page.bannerMediaId);
+          const values = { slug: page.slug, title: page.title, story: page.story };
+          await tx.campaignLanding.upsert({
+            where: { campaignId },
+            create: {
+              campaignId,
+              ...values,
+              seoMode: 'TEMPORARY',
+              collectionMode: 'FILTERED',
+              filters: {},
+            },
+            update: values,
+          });
+          await tx.campaignPlacement.deleteMany({ where: { campaignId } });
+          const placements: Prisma.CampaignPlacementCreateManyInput[] = [];
+          if (page.bannerMediaId)
+            placements.push({ campaignId, slot: 'HOME', priority: 0, mediaId: page.bannerMediaId });
+          if (page.showCountdown) placements.push({ campaignId, slot: 'COUNTDOWN', priority: 0 });
+          if (placements.length) await tx.campaignPlacement.createMany({ data: placements });
+        } else if (previous) {
+          await lockCampaignLandingPath(tx, previous.slug);
+          await tx.campaignLanding.delete({ where: { campaignId } });
+        } else {
+          return { revision: campaign.revision, page: null };
+        }
+        const { revision } = await tx.campaign.update({
+          where: { id: campaignId },
+          data: { revision: { increment: 1 } },
+          select: { revision: true },
+        });
+        await tx.campaignRevision.create({
+          data: {
+            campaignId,
+            version: revision,
+            actorUserId,
+            action: 'SALES_PAGE_EDIT',
+            snapshot: {
+              previousSalesPage: previous,
+              salesPage: page ? { ...page, bannerMediaId: page.bannerMediaId ?? null } : null,
+            },
+          },
+        });
+        return this.readSalesPageEditor(tx, campaignId);
+      },
+      { timeout: 10_000 },
+    );
+  }
+
+  private async assertSalesPagePath(
+    tx: Prisma.TransactionClient,
+    campaignId: string,
+    slug: string,
+  ) {
+    const collision = await tx.campaignLanding.findFirst({
+      where: { slug, campaignId: { not: campaignId } },
+      select: { campaignId: true },
+    });
+    if (collision) throw new ConflictException('The landing path is already assigned.');
+  }
+
+  private async checkSalesBanner(tx: Prisma.TransactionClient, mediaId?: string | null) {
+    if (
+      mediaId &&
+      !(await tx.media.findFirst({
+        where: {
+          id: mediaId,
+          deletedAt: null,
+          mimeType: { in: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] },
+        },
+        select: { id: true },
+      }))
+    )
+      throw new BadRequestException('Choose an available campaign image.');
+  }
+
+  async validateSalesPageForPublication(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    rule: CampaignPromotion | null,
+  ) {
+    const landing = await tx.campaignLanding.findUnique({
+      where: { campaignId: campaign.id },
+      include: { placements: true },
+    });
+    if (!landing) return;
+    await lockCampaignLandingPath(tx, landing.slug);
+    await this.assertSalesPagePath(tx, campaign.id, landing.slug);
+    await this.checkSalesBanner(
+      tx,
+      landing.placements.find(({ slot }) => slot === 'HOME')?.mediaId,
+    );
+    const scope = salesPageScope(campaign, rule);
+    if (!scope) return;
+    const { total } = await readCampaignProducts(
+      this.catalog,
+      tx,
+      scope.campaign,
+      landing,
+      1,
+      0,
+      {},
+      { candidateIds: scope.candidateIds },
+    );
+    if (total === 0) throw new BadRequestException('The sales page has no sellable products.');
+  }
 
   async editor(campaignId: string): Promise<CampaignLandingEditorDto> {
     const campaign = await this.db.campaign.findUnique({
@@ -455,8 +624,13 @@ export class CampaignLandingsService {
           where: {
             slug: input.slug,
             campaignId: { not: campaignId },
-            campaign: { managementPurpose: null },
-            ...(input.seoMode === 'RECURRING' ? { seoMode: 'TEMPORARY' } : {}),
+            OR: [
+              { campaign: { managementPurpose: 'SALES', activityVersion: 2 } },
+              {
+                campaign: { managementPurpose: null },
+                ...(input.seoMode === 'RECURRING' ? { seoMode: 'TEMPORARY' } : {}),
+              },
+            ],
           },
           select: { campaignId: true },
         });
@@ -524,10 +698,15 @@ export class CampaignLandingsService {
         slug: landing.slug,
         campaignId: { not: campaign.id },
         campaign: {
-          managementPurpose: null,
-          ...(campaign.kind !== 'FESTIVAL' && landing.seoMode !== 'RECURRING'
-            ? { kind: 'FESTIVAL' }
-            : {}),
+          OR: [
+            { managementPurpose: 'SALES', activityVersion: 2 },
+            {
+              managementPurpose: null,
+              ...(campaign.kind !== 'FESTIVAL' && landing.seoMode !== 'RECURRING'
+                ? { kind: 'FESTIVAL' }
+                : {}),
+            },
+          ],
           status: { in: ['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'] },
           startsAt: { lt: campaign.endsAt },
           endsAt: { gt: campaign.startsAt > now ? campaign.startsAt : now },
@@ -579,12 +758,17 @@ export class CampaignLandingsService {
   ): Promise<PublicCampaignLandingDto> {
     return this.db.$transaction(
       async (tx) => {
+        const salesEnabled =
+          this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') === true &&
+          this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false;
         const live = await tx.campaignLanding.findFirst({
           where: {
             slug,
             campaign: {
-              ...activeWindow(now),
-              ...excludeOtherFestivals(await visibleFestivalId(tx, now)),
+              AND: [
+                { OR: [activeWindow(now), ...(salesEnabled ? [salesPageWindow(now)] : [])] },
+                excludeOtherFestivals(await visibleFestivalId(tx, now)),
+              ],
             },
           },
           include: { campaign: { include: { media: true } } },
@@ -593,6 +777,8 @@ export class CampaignLandingsService {
         const stored =
           live ?? (page === 1 && !productsOnly ? await this.archivedLanding(tx, slug, now) : null);
         if (!stored) throw new NotFoundException('Campaign landing not found.');
+        if (live && isV2SalesOffer(live.campaign))
+          return this.publicSalesPage(tx, live, page, selected);
         const published = live
           ? activeFestivalPublication(stored.publication, stored.campaign.revision)
           : readFestivalPublication(stored.publication);
@@ -654,6 +840,54 @@ export class CampaignLandingsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10_000 },
     );
+  }
+
+  private async publicSalesPage(
+    tx: Prisma.TransactionClient,
+    landing: CampaignLanding & { campaign: Campaign },
+    page: number,
+    selected: CampaignProductFilters,
+  ): Promise<PublicCampaignLandingDto> {
+    const campaign = landing.campaign;
+    const [rule, placements] = await Promise.all([
+      tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } }),
+      tx.campaignPlacement.findMany({
+        where: { campaignId: campaign.id },
+        include: { media: true },
+      }),
+    ]);
+    const scope = salesPageScope(campaign, rule);
+    if (!scope || !rule) throw new NotFoundException('Campaign landing not found.');
+    const { facets: _facets, ...products } = await readCampaignProducts(
+      this.catalog,
+      tx,
+      scope.campaign,
+      landing,
+      page,
+      productPageSize,
+      selected,
+      { candidateIds: scope.candidateIds },
+    );
+    if (page > 1 && page > products.totalPages)
+      throw new NotFoundException('Collection page not found.');
+    return {
+      slug: landing.slug,
+      title: landing.title,
+      story: landing.story,
+      seoMode: 'TEMPORARY',
+      active: true,
+      campaignId: campaign.id,
+      endsAt: campaign.endsAt.toISOString(),
+      salesOffer: {
+        showCountdown: placements.some(({ slot }) => slot === 'COUNTDOWN'),
+        conditions: catalogCampaignConditions(campaign, rule, scope.policy),
+        minimumToman: rule.minSubtotalToman || null,
+      },
+      media: this.media(placements.find(({ slot }) => slot === 'HOME')?.media ?? null),
+      ctaPath: '/products',
+      ctaLabel: 'مشاهدهٔ محصولات فروشگاه',
+      products,
+    };
   }
 
   private async archivedLanding(tx: Prisma.TransactionClient, slug: string, now: Date) {
@@ -1110,7 +1344,7 @@ export class CampaignLandingsService {
   }
 
   private async lockPath(tx: Prisma.TransactionClient, slug: string) {
-    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`campaign-landing:${slug}`}, 0))`;
+    await lockCampaignLandingPath(tx, slug);
   }
 
   private media(media: Media | null) {

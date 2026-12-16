@@ -11,6 +11,22 @@ import {
 
 type ProductTarget = Pick<PromotionLine, 'productId' | 'categoryIds' | 'variantId'>;
 
+export function catalogCampaignConditions(
+  campaign: Pick<Campaign, 'audience'>,
+  rule: Pick<CampaignPromotion, 'couponCode' | 'minSubtotalToman' | 'kind'>,
+  policy?: V2PricingPolicy | null,
+): CampaignCondition[] {
+  const conditions: CampaignCondition[] = [];
+  if (rule.couponCode) conditions.push('COUPON');
+  if (campaign.audience !== 'ALL_CUSTOMERS' || policy?.maxUsesPerCustomer != null)
+    conditions.push('CUSTOMER');
+  if (rule.minSubtotalToman > 0) conditions.push('MINIMUM');
+  if (rule.kind === 'FIXED' || rule.kind === 'THRESHOLD') conditions.push('ORDER_AMOUNT');
+  if (rule.kind === 'BUNDLE') conditions.push('BUNDLE');
+  if (rule.kind === 'FREE_SHIPPING') conditions.push('SHIPPING');
+  return conditions;
+}
+
 export type CatalogPromotionCandidate = Pick<
   CampaignPromotion,
   | 'campaignId'
@@ -76,15 +92,7 @@ export function selectCatalogPromotion(
     )
       continue;
 
-    const conditions: CampaignCondition[] = [];
-    if (rule.couponCode) conditions.push('COUPON');
-    const customerCondition =
-      rule.campaign.audience !== 'ALL_CUSTOMERS' || previewV2?.policy.maxUsesPerCustomer != null;
-    if (customerCondition) conditions.push('CUSTOMER');
-    if (rule.minSubtotalToman > 0) conditions.push('MINIMUM');
-    if (rule.kind === 'FIXED' || rule.kind === 'THRESHOLD') conditions.push('ORDER_AMOUNT');
-    if (rule.kind === 'BUNDLE') conditions.push('BUNDLE');
-    if (rule.kind === 'FREE_SHIPPING') conditions.push('SHIPPING');
+    const conditions = catalogCampaignConditions(rule.campaign, rule, previewV2?.policy);
 
     const offer: CatalogCampaignOfferDto = {
       campaignId: rule.campaignId,
@@ -94,7 +102,7 @@ export function selectCatalogPromotion(
       minimumToman: rule.minSubtotalToman || null,
       price: null,
     };
-    const automatic = !rule.couponCode && !customerCondition;
+    const automatic = !conditions.includes('COUPON') && !conditions.includes('CUSTOMER');
     const amounts = !automatic
       ? null
       : previewV2

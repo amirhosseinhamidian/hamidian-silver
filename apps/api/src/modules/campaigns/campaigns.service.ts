@@ -35,6 +35,7 @@ import {
 } from './campaign-activity-relations';
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
 import { campaignTransition, type CampaignAction } from './campaign-lifecycle';
+import { isV2SalesOffer } from './sales-campaign-page';
 import { copyCampaignConfiguration } from './campaign-copy';
 import { campaignRevisionChanges, readCampaignSnapshot } from './campaign-history';
 import { readCampaignOverview } from './campaign-overview';
@@ -341,7 +342,7 @@ export class CampaignsService {
       },
     });
     if (!campaign) throw new NotFoundException('Campaign not found.');
-    const [products, categories, budget, mayDiscardDraft] = await Promise.all([
+    const [products, categories, budget, mayDiscardDraft, quotaProducts] = await Promise.all([
       this.db.product.findMany({
         where: { id: { in: campaign.productIds } },
         select: { slug: true },
@@ -354,6 +355,9 @@ export class CampaignsService {
       }),
       campaignBudget(this.db, campaign, campaign.promotion, { warnings: true }),
       this.mayDiscardDraft(this.db, campaign),
+      isV2SalesOffer(campaign)
+        ? this.db.campaignQuota.groupBy({ by: ['productId'], where: { campaignId: id } })
+        : null,
     ]);
     return {
       ...summarize(campaign),
@@ -371,8 +375,17 @@ export class CampaignsService {
           }
         : {}),
       allProducts: campaign.allProducts,
-      ...(campaign.managementPurpose === 'SALES' && campaign.activityVersion === 2
-        ? { salesScopeMode: campaign.salesScopeMode }
+      ...(quotaProducts
+        ? {
+            salesScopeMode: campaign.salesScopeMode,
+            salesDetails: {
+              allProducts: campaign.allProducts,
+              selectedProducts: campaign.productIds.length,
+              selectedCategories: campaign.categoryIds.length,
+              discountBudgetToman: budget.discountBudgetToman,
+              quotaProducts: quotaProducts.length,
+            },
+          }
         : {}),
       productSlugs: products.map(({ slug }) => slug),
       categorySlugs: categories.map(({ slug }) => slug),
@@ -991,16 +1004,36 @@ export class CampaignsService {
         if (!current) throw new NotFoundException('Campaign not found.');
         const blockers: string[] = [];
         try {
-          await this.assertPublicationAction(tx, current, action, new Date());
+          await this.assertPublicationAction(tx, current, action, new Date(), blockers);
         } catch (error) {
           if (!(error instanceof BadRequestException || error instanceof ConflictException))
             throw error;
           blockers.push(error.message);
         }
-        const { warnings } = await campaignBudget(tx, current, current.promotion, {
-          warnings: true,
-        });
-        return { revision: current.revision, ready: blockers.length === 0, blockers, warnings };
+        const { warnings, blockers: budgetBlockers } = await campaignBudget(
+          tx,
+          current,
+          current.promotion,
+          {
+            warnings: true,
+          },
+        );
+        const reviewBlockers = isV2SalesOffer(current)
+          ? [
+              ...new Set([
+                ...blockers,
+                ...budgetBlockers.filter(
+                  (message) => message !== 'Configure a promotion for this sales offer.',
+                ),
+              ]),
+            ]
+          : blockers;
+        return {
+          revision: current.revision,
+          ready: reviewBlockers.length === 0,
+          blockers: reviewBlockers,
+          warnings,
+        };
       },
       { timeout: 10_000 },
     );
@@ -1011,8 +1044,15 @@ export class CampaignsService {
     current: Campaign,
     action: Exclude<CampaignAction, 'ARCHIVE' | 'EXTEND'>,
     now: Date,
+    reviewBlockers?: string[],
   ) {
-    const status = campaignTransition(current.status, action);
+    const directSale = current.status === 'DRAFT' && isV2SalesOffer(current);
+    const status =
+      directSale && action === 'PUBLISH_NOW'
+        ? 'ACTIVE'
+        : directSale && action === 'SCHEDULE'
+          ? 'SCHEDULED'
+          : campaignTransition(current.status, action);
     if (!status || current.archivedAt)
       throw new ConflictException(
         'This transition is unavailable for the current campaign status.',
@@ -1022,10 +1062,18 @@ export class CampaignsService {
       throw new ConflictException(
         'Immediate publication is only available for dedicated campaign activities.',
       );
-    if (action === 'PUBLISH_NOW' && current.startsAt > now)
-      throw new BadRequestException('The campaign start time has not arrived.');
+    const timeBlocker =
+      action === 'PUBLISH_NOW' && current.startsAt > now
+        ? 'The campaign start time has not arrived.'
+        : directSale && action === 'SCHEDULE' && current.startsAt <= now
+          ? 'Choose a future start time to schedule this sales offer.'
+          : null;
+    if (timeBlocker) {
+      if (!reviewBlockers || !isV2SalesOffer(current)) throw new BadRequestException(timeBlocker);
+      reviewBlockers.push(timeBlocker);
+    }
     if (status === 'APPROVED' || status === 'SCHEDULED' || status === 'ACTIVE')
-      await this.validatePublication(tx, current, now, status === 'ACTIVE');
+      await this.validatePublication(tx, current, now, status === 'ACTIVE', reviewBlockers);
     return status;
   }
 
@@ -1130,12 +1178,16 @@ export class CampaignsService {
         )
           await this.applyFestivalTransition(tx, changed, action, now, actorUserId);
         const updated = summarize(changed);
-        if (action !== 'PAUSE' && action !== 'PUBLISH_NOW') return updated;
+        const directlyScheduled =
+          action === 'SCHEDULE' && current.status === 'DRAFT' && isV2SalesOffer(current);
+        if (action !== 'PAUSE' && action !== 'PUBLISH_NOW' && !directlyScheduled) return updated;
         return attachHumanAuditEvent(updated, {
           title:
             action === 'PAUSE'
               ? `کمپین «${current.name}» متوقف شد.`
-              : `«${current.name}» منتشر شد.`,
+              : directlyScheduled
+                ? `«${current.name}» زمان‌بندی شد.`
+                : `«${current.name}» منتشر شد.`,
           entityName: current.name,
           operationType: 'STATUS_CHANGE',
           changes: [
@@ -1618,23 +1670,45 @@ export class CampaignsService {
     campaign: Campaign,
     now: Date,
     publishing = false,
+    reviewBlockers?: string[],
   ) {
-    if (campaign.endsAt <= now) throw new BadRequestException('The campaign end time has passed.');
-    if (campaign.kind === 'FESTIVAL') await assertFestivalWindowAvailable(tx, campaign, now);
-    await assertFestivalActivityAvailable(tx, campaign, now, publishing);
-    if (campaign.managementPurpose === 'SALES' && campaign.activityVersion === 2) {
+    if (isV2SalesOffer(campaign)) {
+      const blocking = (message: string) => {
+        if (!reviewBlockers) throw new BadRequestException(message);
+        reviewBlockers.push(message);
+      };
+      const check = async (validate: () => Promise<unknown>) => {
+        try {
+          await validate();
+        } catch (error) {
+          if (
+            !reviewBlockers ||
+            !(error instanceof BadRequestException || error instanceof ConflictException)
+          )
+            throw error;
+          reviewBlockers.push(error.message);
+        }
+      };
+      if (campaign.endsAt <= now) blocking('The campaign end time has passed.');
+      await check(() => assertFestivalActivityAvailable(tx, campaign, now, publishing));
       const rule = await tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } });
       const readiness = await v2PromotionReadiness(tx, campaign, rule);
-      if (!readiness.ready) throw new BadRequestException(readiness.blockers[0]);
+      for (const reason of readiness.blockers) blocking(reason);
       if (
         this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') !== true ||
         this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false
       )
-        throw new ConflictException(
-          'Version 2 sales offers cannot be activated in this environment.',
-        );
+        await check(async () => {
+          throw new ConflictException(
+            'Version 2 sales offers cannot be activated in this environment.',
+          );
+        });
+      await check(async () => this.landings?.validateSalesPageForPublication(tx, campaign, rule));
       return;
     }
+    if (campaign.endsAt <= now) throw new BadRequestException('The campaign end time has passed.');
+    if (campaign.kind === 'FESTIVAL') await assertFestivalWindowAvailable(tx, campaign, now);
+    await assertFestivalActivityAvailable(tx, campaign, now, publishing);
     if (campaign.marketingDestinationPath) {
       await validateMarketingDestination(tx, campaign.marketingDestinationPath, now);
       return;

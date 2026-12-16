@@ -20,6 +20,7 @@ const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
 const salesWizardDrafts = new Map();
 const salesWizardRules = new Map();
 const salesWizardQuotas = new Map();
+const salesWizardPages = new Map();
 const wizardSize = '90000000-0000-4000-8000-000000000052';
 const salesWizardProducts = Array.from({ length: 72 }, (_, index) => ({
   id: randomUUID(),
@@ -798,11 +799,68 @@ async function handler(request, response) {
   const wizardId = url.pathname.match(/^\/api\/v1\/(campaigns|promotions)\/([^/]+)$/)?.[2];
   const wizardDraft = salesWizardDrafts.get(wizardId);
   const wizardEndpoint = url.pathname.match(
-    /^\/api\/v1\/(?:campaigns|promotions)\/([^/]+)\/(price-preview|quota|quotas)$/,
+    /^\/api\/v1\/(?:campaigns|promotions)\/([^/]+)\/(price-preview|product-preview|quota|quotas|sales-page|publication-gate|transitions)$/,
   );
   const wizardCampaign = wizardEndpoint && salesWizardDrafts.get(wizardEndpoint[1]);
   if (adminAccount && wizardCampaign) {
     const [, id, endpoint] = wizardEndpoint;
+    if (endpoint === 'product-preview') {
+      const slug = url.searchParams.get('slug');
+      if (!salesWizardProducts.some((item) => item.slug === slug)) return json(response, 404, {});
+      const { items } = wizardPricePreview(wizardCampaign, { productSlugs: [slug] });
+      return json(response, 200, items[0]);
+    }
+    if (endpoint === 'publication-gate') {
+      const blockers = salesWizardRules.has(id)
+        ? []
+        : ['Configure an explicit scope for the version 2 sales offer.'];
+      return json(response, 200, {
+        revision: wizardCampaign.revision,
+        ready: blockers.length === 0,
+        blockers,
+        warnings: blockers.length
+          ? []
+          : [
+              'Another sales offer overlaps this period and product scope. Checkout applies the eligible combination.',
+            ],
+      });
+    }
+    if (endpoint === 'sales-page' && request.method === 'GET') {
+      return json(response, 200, {
+        revision: wizardCampaign.revision,
+        page: salesWizardPages.get(id) ?? null,
+      });
+    }
+    if (endpoint === 'sales-page' || endpoint === 'transitions') {
+      if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+      const input = await body(request);
+      if (wizardCampaign.revision !== input.expectedRevision) return json(response, 409, {});
+      wizardCampaign.revision++;
+      if (endpoint === 'sales-page') {
+        const page = input.page ? { ...input.page, banner: null } : null;
+        salesWizardPages.set(id, page);
+        return json(response, 200, { revision: wizardCampaign.revision, page });
+      }
+      if (!salesWizardRules.has(id)) return json(response, 400, {});
+      wizardCampaign.status = input.action === 'SCHEDULE' ? 'SCHEDULED' : 'ACTIVE';
+      wizardCampaign.history = [
+        {
+          version: wizardCampaign.revision,
+          recordedAt: new Date().toISOString(),
+          action: input.action,
+          actorName: 'مدیر آزمایشی',
+          snapshot: {},
+          displayChanges: [
+            {
+              label: 'وضعیت',
+              before: 'پیش‌نویس',
+              after: wizardCampaign.status === 'ACTIVE' ? 'فعال' : 'زمان‌بندی‌شده',
+            },
+          ],
+        },
+      ];
+      return json(response, 200, wizardCampaign);
+    }
     if (endpoint === 'price-preview') {
       const input = await body(request);
       if (!Array.isArray(input.productSlugs)) return json(response, 400, {});
@@ -1274,6 +1332,37 @@ async function handler(request, response) {
   if (request.method === 'GET' && url.pathname.startsWith('/api/v1/campaigns/public/landing/')) {
     const slug = url.pathname.split('/').at(-1);
     const page = Number(url.searchParams.get('page') ?? '1');
+    const sales = [...salesWizardPages.entries()].find(([, landing]) => landing?.slug === slug);
+    if (sales) {
+      const [id, landing] = sales;
+      const campaign = salesWizardDrafts.get(id);
+      const rule = salesWizardRules.get(id);
+      if (campaign?.status !== 'ACTIVE' || page !== 1) return json(response, 404, {});
+      return json(response, 200, {
+        slug,
+        title: landing.title,
+        story: landing.story,
+        salesOffer: {
+          showCountdown: landing.showCountdown,
+          conditions: rule?.couponCode ? ['COUPON', 'MINIMUM'] : [],
+          minimumToman: rule?.minSubtotalToman || null,
+        },
+        seoMode: 'TEMPORARY',
+        campaignId: id,
+        active: true,
+        endsAt: new Date(Date.now() + 3600000).toISOString(),
+        media: null,
+        ctaPath: '/products',
+        ctaLabel: 'مشاهدهٔ محصولات فروشگاه',
+        products: {
+          items: [{ ...product, campaignOffer: null }],
+          total: 1,
+          totalPages: 1,
+          page: 1,
+          pageSize: 24,
+        },
+      });
+    }
     const liveFestival = slug === 'festival-nowruz';
     const endedFestival = slug === 'festival-ended';
     const festival = liveFestival || endedFestival;

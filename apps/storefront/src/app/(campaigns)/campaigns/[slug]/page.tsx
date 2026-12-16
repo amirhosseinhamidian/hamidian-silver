@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { FestivalLanding } from '@/components/campaigns/festival-landing';
 import { FestivalProducts } from '@/components/campaigns/festival-products';
 import { getInitialCountdownSeconds } from '@/components/layout/storefront-announcement-config';
+import { Countdown } from '@/components/layout/storefront-announcement';
 import {
   campaignFilterParams,
   campaignFilters,
@@ -16,6 +17,7 @@ import { StorefrontImage } from '@/components/media/storefront-image';
 import { StorefrontBreadcrumbs } from '@/components/seo/storefront-breadcrumbs';
 import { ButtonLink } from '@/components/ui/button';
 import { getPublicCampaignLanding } from '@/lib/campaigns/public-campaigns';
+import { catalogOfferConditionLabel } from '@/lib/catalog/offer-conditions';
 import { buildStorefrontPageMetadata, type StorefrontSearchParams } from '@/lib/seo/metadata';
 import { getPublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 
@@ -55,6 +57,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     description: landing.story.slice(0, 160),
     ...(hasCampaignFilters(filters) ? { seoCanonicalPath: `/campaigns/${landing.slug}` } : {}),
     seoNoIndex:
+      Boolean(landing.salesOffer) ||
       landing.isFestival === true ||
       hasCampaignFilters(filters) ||
       landing.seoMode !== 'RECURRING' ||
@@ -71,6 +74,11 @@ export default async function CampaignLandingPage(props: Props) {
   const pathname = `/campaigns/${landing.slug}`;
   const hasProducts = landing.active && landing.products.total > 0;
   const historicalFestival = landing.isFestival === true && !landing.active;
+  const salesOffer = landing.salesOffer;
+  const countdown =
+    salesOffer?.showCountdown && landing.endsAt
+      ? { mode: 'deadline' as const, endsAt: landing.endsAt }
+      : undefined;
   const visibleSlugs = landing.products.items.map(({ slug }) => slug);
   const recommendations = hasProducts && visibleSlugs.length > 0 && (
     <ProductRecommendations
@@ -130,6 +138,27 @@ export default async function CampaignLandingPage(props: Props) {
           <p className="mt-5 whitespace-pre-line text-sm leading-8 text-[var(--sf-color-muted)]">
             {landing.story}
           </p>
+          {salesOffer && salesOffer.conditions.length > 0 && (
+            <section aria-label="شرایط پیشنهاد فروش" className="mt-4 space-y-2 text-sm leading-7">
+              <p>مبلغ این پیشنهاد پس از بررسی شرایط در سبد خرید مشخص می‌شود.</p>
+              <ul className="list-disc ps-5">
+                {salesOffer.conditions.map((condition) => (
+                  <li key={condition}>
+                    {catalogOfferConditionLabel(condition, salesOffer.minimumToman)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {countdown && (
+            <div className="mt-4 space-y-2">
+              <p className="text-sm font-semibold">زمان باقی‌مانده تا پایان پیشنهاد</p>
+              <Countdown
+                announcement={{ enabled: true, message: landing.title, countdown }}
+                initialSeconds={getInitialCountdownSeconds(countdown) ?? 0}
+              />
+            </div>
+          )}
           {historicalFestival && (
             <p className="mt-4 text-sm font-semibold">این نوبت جشنواره به پایان رسیده است.</p>
           )}

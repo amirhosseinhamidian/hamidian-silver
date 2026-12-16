@@ -1437,6 +1437,74 @@
         ]
       }
     },
+    "/api/v1/campaigns/{id}/sales-page": {
+      "get": {
+        "operationId": "CampaignLandingsController_salesPage_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesCampaignPageEditorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignLandings"
+        ]
+      },
+      "put": {
+        "operationId": "CampaignLandingsController_saveSalesPage_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesCampaignPageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesCampaignPageEditorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignLandings"
+        ]
+      }
+    },
     "/api/v1/campaigns/{id}/landing/preview": {
       "post": {
         "operationId": "CampaignLandingsController_preview_v1",
@@ -19676,6 +19744,37 @@
           "requestId"
         ]
       },
+      "PublicSalesCampaignPageDto": {
+        "type": "object",
+        "properties": {
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COUPON",
+                "CUSTOMER",
+                "MINIMUM",
+                "ORDER_AMOUNT",
+                "BUNDLE",
+                "SHIPPING"
+              ]
+            }
+          },
+          "minimumToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "showCountdown": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "conditions",
+          "minimumToman",
+          "showCountdown"
+        ]
+      },
       "PublicCatalogFacetOptionDto": {
         "type": "object",
         "properties": {
@@ -20543,6 +20642,9 @@
           "isFestival": {
             "type": "boolean"
           },
+          "salesOffer": {
+            "$ref": "#/components/schemas/PublicSalesCampaignPageDto"
+          },
           "seoMode": {
             "enum": [
               "TEMPORARY",
@@ -20983,6 +21085,122 @@
         "required": [
           "landing",
           "revision"
+        ]
+      },
+      "SalesCampaignPageDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "story": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "showCountdown": {
+            "type": "boolean"
+          },
+          "banner": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignMediaDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "story",
+          "showCountdown",
+          "banner"
+        ]
+      },
+      "SalesCampaignPageEditorDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesCampaignPageDto"
+              }
+            ]
+          },
+          "revision": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "revision"
+        ]
+      },
+      "SalesCampaignPageDraftDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "story": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          },
+          "bannerMediaId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "showCountdown": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "story",
+          "showCountdown"
+        ]
+      },
+      "SaveSalesCampaignPageDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesCampaignPageDraftDto"
+              }
+            ]
+          },
+          "expectedRevision": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "page",
+          "expectedRevision"
         ]
       },
       "SaveCampaignLandingDto": {

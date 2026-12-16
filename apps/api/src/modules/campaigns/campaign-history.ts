@@ -103,6 +103,18 @@ export function campaignRevisionChanges(
     if (after && after !== before)
       changes.push({ label: 'عنوان لندینگ', before: before ?? 'عنوان قبلی در دسترس نیست', after });
   }
+  if (action === 'SALES_PAGE_EDIT') {
+    const previous = readCampaignSnapshot(snapshot.previousSalesPage);
+    const page = readCampaignSnapshot(snapshot.salesPage);
+    for (const [key, label] of [
+      ['title', 'عنوان صفحهٔ عمومی'],
+      ['slug', 'نشانی صفحهٔ عمومی'],
+    ] as const) {
+      const before = text(previous[key]) ?? 'ثبت نشده';
+      const after = text(page[key]) ?? 'ثبت نشده';
+      if (before !== after) changes.push({ label, before, after });
+    }
+  }
   if (action === 'FESTIVAL_EDIT' || action === 'FESTIVAL_RESTORE') {
     const olderDesign = relevant
       .map(({ design, landing }) => design ?? readCampaignSnapshot(landing).design)

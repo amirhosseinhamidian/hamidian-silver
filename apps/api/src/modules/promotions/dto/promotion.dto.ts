@@ -265,7 +265,7 @@ export class PublicPromotionsDto {
   items!: PublicPromotionDto[];
 }
 
-const campaignConditions = [
+export const campaignConditions = [
   'COUPON',
   'CUSTOMER',
   'MINIMUM',

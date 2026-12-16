@@ -54,6 +54,7 @@ const historyLabels: Record<string, string> = {
   FESTIVAL_RESUME: 'زمان‌بندی دوباره همراه جشنواره',
   FESTIVAL_END: 'پایان همراه جشنواره',
   LANDING_EDIT: 'ویرایش صفحه و مجموعه',
+  SALES_PAGE_EDIT: 'ویرایش صفحهٔ عمومی پیشنهاد',
   PUBLICATION_RESTORE: 'بازگردانی نسخهٔ منتشرشده در پیش‌نویس',
   PROMOTION_EDIT: 'ویرایش قانون تخفیف',
   DISCARD_DRAFT: 'کنارگذاری پیش‌نویس',
@@ -69,11 +70,13 @@ export function CampaignDetailView({
   canWrite,
   listQuery,
   detailPath = campaignsPath(campaignDetailView(campaign), { id: campaign.id }),
+  showPublicationActions = true,
 }: {
   campaign: CampaignDetail;
   canWrite: boolean;
   listQuery?: Record<string, string>;
   detailPath?: string;
+  showPublicationActions?: boolean;
 }) {
   const router = useRouter();
   const requests = useRef(new Map<string, string>());
@@ -265,7 +268,7 @@ export function CampaignDetailView({
             </Alert>
           </div>
         )}
-        {canWrite && actions.length > 0 && (
+        {showPublicationActions && canWrite && actions.length > 0 && (
           <div className="mt-5 space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
             {campaign.status === 'PAUSED' && (
@@ -352,7 +355,7 @@ export function CampaignDetailView({
             )}
           </div>
         )}
-        {publicationAction && (
+        {showPublicationActions && publicationAction && (
           <div className="mt-4">
             <CampaignPublicationGate
               key={`${campaign.revision}:${publicationAction}`}

@@ -6,16 +6,9 @@ import { useCampaignVisibility } from '@/lib/campaigns/campaign-visibility';
 import { DiscountBadge } from '@/components/catalog/discount-badge';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import { getDiscountPercent } from '@/lib/catalog/pricing';
+import { catalogOfferConditionLabel } from '@/lib/catalog/offer-conditions';
 
 type Offer = components['schemas']['CatalogCampaignOfferDto'];
-const labels: Record<Offer['conditions'][number], string> = {
-  COUPON: 'نیاز به کد تخفیف',
-  CUSTOMER: 'ویژهٔ مشتریان واجد شرایط',
-  MINIMUM: 'حداقل مبلغ خرید',
-  ORDER_AMOUNT: 'تخفیف روی مبلغ سفارش',
-  BUNDLE: 'ویژهٔ خرید بستهٔ ترکیبی',
-  SHIPPING: 'ارسال رایگان با شرایط کمپین',
-};
 
 export function CatalogPrice({
   sale,
@@ -74,11 +67,7 @@ export function CatalogPrice({
       {active && !price && active.conditions.length > 0 && (
         <p className="text-xs leading-5 text-[var(--sf-color-muted)]">
           {active.conditions
-            .map((condition) =>
-              condition === 'MINIMUM' && active.minimumToman !== null
-                ? `حداقل خرید ${formatTomanPrice(active.minimumToman)}`
-                : labels[condition],
-            )
+            .map((condition) => catalogOfferConditionLabel(condition, active.minimumToman))
             .join('، ')}
         </p>
       )}

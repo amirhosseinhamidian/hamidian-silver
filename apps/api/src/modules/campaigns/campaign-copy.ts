@@ -1,9 +1,10 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type Campaign } from '../../generated/prisma/client';
 import { assertExclusiveQuotaWindow, quotaStockByTarget, quotaTargetKey } from './campaign-quota';
 import { readFestivalPublication } from './festival-publication';
 import { festivalDesignAssetIds, readFestivalDesign } from './festival-design.service';
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
+import { isV2SalesOffer, lockCampaignLandingPath } from './sales-campaign-page';
 
 export async function copyCampaignConfiguration(
   tx: Prisma.TransactionClient,
@@ -24,6 +25,19 @@ export async function copyCampaignConfiguration(
   ]);
   let assetIds: string[] = [];
   if (landing) {
+    await lockCampaignLandingPath(tx, draft.slug);
+    if (
+      await tx.campaignLanding.findFirst({
+        where: {
+          slug: draft.slug,
+          ...(isV2SalesOffer(source)
+            ? {}
+            : { campaign: { managementPurpose: 'SALES', activityVersion: 2 } }),
+        },
+        select: { campaignId: true },
+      })
+    )
+      throw new ConflictException('The landing path is already assigned.');
     const published =
       source.status === 'DRAFT' ? null : readFestivalPublication(landing.publication);
     const { title, story, seoMode, collectionMode, filters, manualProductIds, design } =

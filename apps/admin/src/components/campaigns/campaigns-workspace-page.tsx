@@ -1,6 +1,6 @@
 import type { paths } from '@hamidian/contracts';
 import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { CampaignOperationsCenter } from '@/components/campaigns/campaign-operations-center';
 import { CampaignDetailView } from '@/components/campaigns/campaign-detail-view';
@@ -12,6 +12,7 @@ import { MarketingCampaignEditor } from '@/components/campaigns/marketing-campai
 import { CampaignDraftDiscard } from '@/components/campaigns/marketing-draft-discard';
 import { CampaignSalesPanel } from '@/components/campaigns/campaign-sales-panel';
 import { SalesOfferWizard } from '@/components/campaigns/sales-offer-wizard';
+import { SalesCampaignPageEditor } from '@/components/campaigns/sales-campaign-page-editor';
 import { CampaignListFilters } from '@/components/campaigns/campaign-list-filters';
 import { CampaignManagementList } from '@/components/campaigns/campaign-management-list';
 import { RetryButton } from '@/components/ui/retry-button';
@@ -35,6 +36,7 @@ import {
   campaignListPath,
   campaignListView,
   campaignsPath,
+  salesCampaignManagementPath,
   festivalThemesPath,
   type CampaignListView,
 } from '@/lib/campaigns/campaign-routes';
@@ -130,14 +132,19 @@ function campaignFilters(
 export async function CampaignsWorkspacePage({
   searchParams,
   section,
-}: CampaignWorkspacePageProps & { section?: CampaignListView }) {
-  const params = await searchParams;
+  salesManagementId,
+}: CampaignWorkspacePageProps & { section?: CampaignListView; salesManagementId?: string }) {
+  const query = await searchParams;
+  const params = salesManagementId ? { ...query, id: salesManagementId, create: undefined } : query;
   const legacyView = campaignListView(params.view);
   const user = await requireAdminSession({
     permissions: ['settings.read'],
-    returnTo: campaignsPath(section ?? legacyView, params),
+    returnTo: salesManagementId
+      ? salesCampaignManagementPath(salesManagementId, query)
+      : campaignsPath(section ?? legacyView, params),
   });
   if (!section && legacyView) redirect(campaignsPath(legacyView, params));
+  if (salesManagementId && !isCampaignId(salesManagementId)) notFound();
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const {
     id,
@@ -218,6 +225,13 @@ export async function CampaignsWorkspacePage({
             .catch(() => null)
         : null;
     const campaign = result?.data;
+    if (salesManagementId) {
+      if (campaign && (campaign.managementPurpose !== 'SALES' || campaign.activityVersion !== 2))
+        notFound();
+      if (!campaign && result?.response.status === 404) notFound();
+      if (campaign?.status === 'DRAFT')
+        redirect(campaignsPath('sales', { ...listQuery, id: campaign.id, step: 'review' }));
+    }
     const activityView = campaign && campaignDetailView(campaign);
     if (!section && activityView) redirect(campaignsPath(activityView, params));
     if (campaign?.marketing) {
@@ -441,6 +455,7 @@ export async function CampaignsWorkspacePage({
       );
     } else if (campaign) {
       const isSalesOffer = campaign.managementPurpose === 'SALES';
+      const v2Sales = isSalesOffer && campaign.activityVersion === 2;
       const canConfigureLanding = !isSalesOffer && campaign.kind !== 'MARKETING';
       const canBuildLinks = canWrite && campaign.kind !== 'FESTIVAL';
       const [promotion, landing, festival] =
@@ -475,12 +490,25 @@ export async function CampaignsWorkspacePage({
       const editing = edit === '1' && canWrite && campaign.status === 'DRAFT';
       const currentStep =
         step === 'operations' ||
+        (step === 'sales-page' && v2Sales && campaign.status !== 'DRAFT') ||
         (step === 'landing' && canConfigureLanding) ||
         step === 'promotion' ||
         (step === 'links' && canBuildLinks)
           ? step
           : 'review';
-      const url = campaignsHref(returnView, listPage, { id: campaign.id, ...filters });
+      const management = v2Sales && campaign.status !== 'DRAFT';
+      const url = management
+        ? salesCampaignManagementPath(campaign.id, { ...listQuery, step: 'review' })
+        : campaignsHref(returnView, listPage, { id: campaign.id, ...filters });
+      const salesPage =
+        v2Sales && (currentStep === 'sales-page' || currentStep === 'links')
+          ? await client
+              .GET('/api/v1/campaigns/{id}/sales-page', {
+                params: { path: { id: campaign.id } },
+                cache: 'no-store',
+              })
+              .catch(() => null)
+          : null;
       let panel;
       if (editing) {
         panel = (
@@ -526,6 +554,19 @@ export async function CampaignsWorkspacePage({
               : 'مشاهدهٔ مرکز عملیات به دسترسی خواندن سفارش‌ها نیاز دارد.'}
           </Alert>
         );
+      } else if (currentStep === 'sales-page') {
+        panel = salesPage?.data ? (
+          <SalesCampaignPageEditor
+            key={`sales-page-${salesPage.data.revision}`}
+            campaign={campaign}
+            editor={salesPage.data}
+            canWrite={canWrite}
+          />
+        ) : (
+          <Alert tone="danger" action={<RetryButton />}>
+            دریافت تنظیمات صفحهٔ عمومی ممکن نشد.
+          </Alert>
+        );
       } else if (currentStep === 'landing') {
         panel =
           landing?.data?.landing && festival?.data ? (
@@ -558,7 +599,9 @@ export async function CampaignsWorkspacePage({
           />
         );
       } else if (currentStep === 'links') {
-        const destination = landing?.data?.landing?.slug;
+        const destination =
+          (campaign.status === 'ACTIVE' ? salesPage?.data?.page?.slug : undefined) ??
+          landing?.data?.landing?.slug;
         panel = (
           <CampaignLinkBuilder
             campaignName={campaign.name}
@@ -597,12 +640,26 @@ export async function CampaignsWorkspacePage({
         ...(canReadOperations ? [{ id: 'operations', title: 'مرکز عملیات' }] : []),
         ...(canConfigureLanding ? [{ id: 'landing', title: 'صفحه و مجموعه' }] : []),
         { id: 'promotion', title: isSalesOffer ? 'تخفیف، سهمیه و پیش‌نمایش' : 'قانون و کوپن' },
-        { id: 'review', title: isSalesOffer ? 'تأیید و زمان‌بندی' : 'پیش‌نمایش و انتشار' },
+        {
+          id: 'review',
+          title: management
+            ? 'وضعیت و سابقه'
+            : isSalesOffer
+              ? 'تأیید و زمان‌بندی'
+              : 'پیش‌نمایش و انتشار',
+        },
+        ...(management ? [{ id: 'sales-page', title: 'صفحهٔ عمومی' }] : []),
         ...(canBuildLinks ? [{ id: 'links', title: 'لینک ردیابی' }] : []),
       ];
       content = (
         <>
-          <nav className="flex flex-wrap gap-2" aria-label="مراحل کمپین">
+          {management && (
+            <h2 className="break-words text-lg font-bold">مدیریت پیشنهاد فروش · {campaign.name}</h2>
+          )}
+          <nav
+            className="flex flex-wrap gap-2"
+            aria-label={management ? 'مدیریت پیشنهاد فروش' : 'مراحل کمپین'}
+          >
             {campaign.status === 'DRAFT' && canWrite && (
               <ButtonLink
                 href={`${url}&edit=1`}
@@ -615,7 +672,11 @@ export async function CampaignsWorkspacePage({
             {steps.map(({ id, title }) => (
               <ButtonLink
                 key={id}
-                href={`${url}&step=${id}`}
+                href={
+                  management
+                    ? salesCampaignManagementPath(campaign.id, { ...listQuery, step: id })
+                    : `${url}&step=${id}`
+                }
                 variant={!editing && currentStep === id ? 'secondary' : 'outline'}
                 aria-current={!editing && currentStep === id ? 'step' : undefined}
               >

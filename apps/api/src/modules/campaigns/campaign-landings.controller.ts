@@ -30,6 +30,8 @@ import {
   PublicCampaignLandingQueryDto,
   RestoreFestivalPublicationDto,
   SaveCampaignLandingDto,
+  SalesCampaignPageEditorDto,
+  SaveSalesCampaignPageDto,
 } from './dto/campaign-landing.dto';
 
 @Controller({ path: 'campaigns', version: '1' })
@@ -72,6 +74,26 @@ export class CampaignLandingsController {
   @ApiOkResponse({ type: CampaignLandingEditorDto })
   edit(@Param('id', ParseUUIDPipe) id: string) {
     return this.landings.editor(id);
+  }
+
+  @Get(':id/sales-page')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SalesCampaignPageEditorDto })
+  salesPage(@Param('id', ParseUUIDPipe) id: string) {
+    return this.landings.salesPageEditor(id);
+  }
+
+  @Put(':id/sales-page')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SalesCampaignPageEditorDto })
+  saveSalesPage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SaveSalesCampaignPageDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ) {
+    return this.landings.saveSalesPage(id, input, actor.userId);
   }
 
   @Put(':id/landing')

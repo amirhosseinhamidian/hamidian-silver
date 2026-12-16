@@ -15,14 +15,28 @@ export function campaignListView(value: unknown): CampaignListView | undefined {
     return value as CampaignListView;
 }
 
-export function campaignsPath(view?: CampaignListView, params: CampaignQuery = {}) {
+function campaignPath(path: string, params: CampaignQuery) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (key === 'view' || value === undefined) continue;
     for (const item of Array.isArray(value) ? value : [value]) query.append(key, item);
   }
-  const path = view ? campaignSectionPaths[view] : '/campaigns';
   return query.size ? `${path}?${query}` : path;
+}
+
+export function campaignsPath(view?: CampaignListView, params: CampaignQuery = {}) {
+  return campaignPath(view ? campaignSectionPaths[view] : '/campaigns', params);
+}
+
+export function salesCampaignManagementPath(id: string, params: CampaignQuery = {}) {
+  return campaignPath(`${campaignSectionPaths.sales}/${encodeURIComponent(id)}`, params);
+}
+
+export function salesCampaignPublicUrl(slug: string) {
+  const origin =
+    process.env.NEXT_PUBLIC_STOREFRONT_URL ||
+    (process.env.NODE_ENV === 'development' ? 'http://localhost:3001' : 'https://hamidian.shop');
+  return new URL(`/campaigns/${encodeURIComponent(slug)}`, origin).toString();
 }
 
 export function campaignListPath(view?: CampaignListView, params?: CampaignQuery) {

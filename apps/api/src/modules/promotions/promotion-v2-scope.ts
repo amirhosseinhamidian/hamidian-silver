@@ -43,7 +43,7 @@ export function matchesSalesScope(campaign: Campaign, policy: V2PricingPolicy) {
   );
 }
 
-function eligibleProducts(
+export function eligibleProducts(
   campaign: Campaign,
   fixedProductIds?: string[],
 ): Prisma.ProductWhereInput {

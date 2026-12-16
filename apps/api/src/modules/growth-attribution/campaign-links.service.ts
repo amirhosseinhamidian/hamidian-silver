@@ -107,7 +107,13 @@ export class CampaignLinksService {
     const page = destination.searchParams.get('page');
     if (page !== null && (!/^[1-9]\d{0,3}$/.test(page) || Number(page) > 1000))
       throw new BadRequestException('Choose a supported campaign destination page.');
-    await assertAvailableCampaignDestination(this.prisma, destination, new Date());
+    await assertAvailableCampaignDestination(
+      this.prisma,
+      destination,
+      new Date(),
+      this.config.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') === true &&
+        this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false,
+    );
     await ensureCampaignLinkIdentity(this.prisma, link.campaignId, link.campaign);
     return link;
   }

@@ -808,3 +808,134 @@ test('admin smoke previews group prices and saves shared and variant quotas', as
   await quota.getByRole('heading', { name: 'ثبت گروهی سهمیه' }).scrollIntoViewIfNeeded();
   await recordView(page, testInfo, errors);
 });
+
+test('admin smoke reviews and publishes a sales offer with a conditional catalog page', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/campaigns/sales');
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  const headers = { Origin: adminOrigin };
+  const draft = {
+    name: `پیشنهاد انتشار ${testInfo.project.name}`,
+    goal: 'بررسی انتشار',
+    message: 'آزمون انتشار',
+    allProducts: false,
+    productSlugs: [],
+    categorySlugs: [],
+    budgetToman: 1_000_000,
+    startsTehran: '1405/09/24 13:00',
+    endsTehran: '1405/09/26 13:00',
+    bannerPriority: 0,
+    bannerEnabled: false,
+    audience: 'ALL_CUSTOMERS',
+  };
+  const suffix = testInfo.project.name.toLowerCase().replaceAll(' ', '-');
+  const create = await page.request.post(`${adminOrigin}/api/campaigns`, {
+    headers,
+    data: {
+      ...draft,
+      slug: `offer-publish-${suffix}`,
+      managementPurpose: 'SALES',
+      activityVersion: 2,
+      salesScopeMode: null,
+    },
+  });
+  expect(create.ok()).toBe(true);
+  const { id } = await create.json();
+  const update = await page.request.patch(`${adminOrigin}/api/campaigns/${id}`, {
+    headers,
+    data: {
+      ...draft,
+      productSlugs: ['wizard-ring-1'],
+      salesScopeMode: 'DYNAMIC',
+      expectedRevision: 1,
+    },
+  });
+  expect(update.ok()).toBe(true);
+  await page.goto(`${adminOrigin}/campaigns/sales?id=${id}&step=review`);
+  await waitForClientHydration(page);
+  const checklist = page.getByRole('region', { name: 'چک‌لیست انتشار' });
+  await expect(page.getByRole('button', { name: 'انتشار فوری', exact: true })).toBeDisabled();
+  await expect(checklist.getByRole('link', { name: 'بازکردن بخش مربوط' })).toHaveAttribute(
+    'href',
+    `/campaigns/sales?id=${id}&step=promotion`,
+  );
+  await page.getByRole('radio', { name: 'زمان‌بندی انتشار' }).check();
+  await expect(page.getByRole('button', { name: 'زمان‌بندی انتشار', exact: true })).toBeDisabled();
+  const rule = await page.request.put(`${adminOrigin}/api/promotions/${id}`, {
+    headers,
+    data: {
+      kind: 'PERCENT',
+      value: 1000,
+      minSubtotalToman: 1_000_000,
+      maxDiscountToman: 500_000,
+      maxDiscountBps: 5000,
+      priority: 1,
+      bundleProductSlugs: [],
+      expectedVersion: 0,
+      couponCode: 'T24-ONLY',
+      v2Policy: { scopeMode: 'DYNAMIC' },
+    },
+  });
+  expect(rule.ok()).toBe(true);
+  await page.reload();
+  await waitForClientHydration(page);
+  await expect(checklist.getByText('شرایط این اقدام برقرار است.')).toBeVisible();
+  await expect(checklist.getByText(/پیشنهاد فروش دیگری در این بازه/)).toBeVisible();
+  await page.getByRole('checkbox', { name: 'صفحهٔ عمومی کاتالوگ داشته باشد' }).check();
+  const title = 'پیشنهاد محدود انگشتر نقره';
+  const slug = `catalog-offer-${suffix}`;
+  await page.getByRole('textbox', { name: 'عنوان عمومی' }).fill(title);
+  await page.getByRole('textbox', { name: 'بخش پایانی نشانی' }).fill(slug);
+  await page
+    .getByRole('textbox', { name: 'توضیح صفحه' })
+    .fill('شرایط پیشنهاد در سبد خرید بررسی می‌شود.');
+  await page.getByRole('checkbox', { name: 'نمایش شمارش معکوس تا پایان پیشنهاد' }).check();
+  await expect(page.getByRole('heading', { name: 'پیش‌نمایش سربرگ صفحه' })).toBeVisible();
+  const [savedPage] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        response.url().endsWith(`/api/campaigns/${id}/sales-page`),
+    ),
+    page.getByRole('button', { name: 'ذخیرهٔ تنظیمات صفحهٔ عمومی' }).click(),
+  ]);
+  expect(savedPage.ok()).toBe(true);
+  expect((await page.request.get(`/campaigns/${slug}`)).status()).toBe(404);
+  await expect(page.getByRole('button', { name: 'انتشار فوری', exact: true })).toBeEnabled();
+  await expectNoHorizontalOverflow(page);
+  await page
+    .getByRole('heading', { name: 'بازبینی و انتشار پیشنهاد فروش' })
+    .scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: testInfo.outputPath('sales-review.png'),
+    animations: 'disabled',
+    caret: 'initial',
+  });
+  await page.getByRole('button', { name: 'انتشار فوری', exact: true }).click();
+  await expect(page).toHaveURL(`${adminOrigin}/campaigns/sales/${id}`);
+  const management = page.getByRole('navigation', { name: 'مدیریت پیشنهاد فروش' });
+  await expect(management.getByRole('link', { name: 'وضعیت و سابقه' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'مراحل پیشنهاد فروش' })).toHaveCount(0);
+  await management.getByRole('link', { name: 'صفحهٔ عمومی', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'بازکردن صفحه در فروشگاه' })).toHaveAttribute(
+    'href',
+    `http://localhost:4310/campaigns/${slug}`,
+  );
+  await page.goto(`/campaigns/${slug}`);
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'شرایط پیشنهاد فروش' }).getByText('نیاز به کد تخفیف'),
+  ).toBeVisible();
+  await expect(page.getByText('زمان باقی‌مانده تا پایان پیشنهاد')).toBeVisible();
+  await expect(page.getByText('T24-ONLY', { exact: true })).toHaveCount(0);
+  await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+    'href',
+    `http://localhost:4310/campaigns/${slug}`,
+  );
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});

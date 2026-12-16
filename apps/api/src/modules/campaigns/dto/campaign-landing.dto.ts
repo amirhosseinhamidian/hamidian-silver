@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsInt,
   IsObject,
@@ -14,6 +15,7 @@ import {
   Matches,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -28,6 +30,7 @@ import { PublicCatalogProductListDto } from '../../catalog/dto/public-catalog-re
 import { CampaignMediaDto } from './campaign.dto';
 import { CampaignPlacementDisplayDto } from './campaign-placement-display.dto';
 import { PublicFestivalDesignDto } from './festival-design.dto';
+import { campaignConditions, type CampaignCondition } from '../../promotions/dto/promotion.dto';
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -202,6 +205,60 @@ export class SaveCampaignLandingDto extends CampaignLandingDraftDto {
   expectedRevision!: number;
 }
 
+export class SalesCampaignPageDraftDto extends PickType(CampaignLandingDraftDto, [
+  'slug',
+  'title',
+  'story',
+]) {
+  @IsBoolean()
+  showCountdown!: boolean;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  bannerMediaId?: string | null;
+}
+
+export class SaveSalesCampaignPageDto {
+  @IsInt()
+  @Min(1)
+  expectedRevision!: number;
+
+  @ApiProperty({ type: () => SalesCampaignPageDraftDto, nullable: true })
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SalesCampaignPageDraftDto)
+  page!: SalesCampaignPageDraftDto | null;
+}
+
+class SalesCampaignPageDto extends PickType(SalesCampaignPageDraftDto, [
+  'slug',
+  'title',
+  'story',
+  'showCountdown',
+]) {
+  @ApiProperty({ type: () => CampaignMediaDto, nullable: true })
+  banner!: CampaignMediaDto | null;
+}
+
+export class SalesCampaignPageEditorDto {
+  revision!: number;
+
+  @ApiProperty({ type: () => SalesCampaignPageDto, nullable: true })
+  page!: SalesCampaignPageDto | null;
+}
+
+class PublicSalesCampaignPageDto {
+  showCountdown!: boolean;
+
+  @ApiProperty({ enum: [...campaignConditions], isArray: true })
+  conditions!: CampaignCondition[];
+
+  @ApiProperty({ type: Number, nullable: true })
+  minimumToman!: number | null;
+}
+
 export class CampaignPlacementMediaDto {
   @ApiProperty({ enum: CampaignBannerSlot })
   slot!: CampaignBannerSlot;
@@ -293,6 +350,9 @@ export class PublicCampaignLandingQueryDto extends PickType(PublicCatalogFacetsQ
 export class PublicCampaignLandingDto {
   @ApiPropertyOptional({ type: Boolean })
   isFestival?: boolean;
+
+  @ApiPropertyOptional({ type: () => PublicSalesCampaignPageDto })
+  salesOffer?: PublicSalesCampaignPageDto;
 
   slug!: string;
   title!: string;

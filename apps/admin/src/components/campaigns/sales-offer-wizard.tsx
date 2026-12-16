@@ -12,7 +12,10 @@ import {
 import { CampaignBudgetReview } from './campaign-budget-review';
 import { CampaignDetailView } from './campaign-detail-view';
 import { CampaignEditor } from './campaign-editor';
+import { CampaignProductPricePreview } from './campaign-product-price-preview';
 import { CampaignSalesPanel } from './campaign-sales-panel';
+import { SalesCampaignPageEditor } from './sales-campaign-page-editor';
+import { SalesOfferPublication } from './sales-offer-publication';
 import { SalesOfferWizardNavigation } from './sales-offer-wizard-navigation';
 
 export async function SalesOfferWizard({
@@ -46,14 +49,24 @@ export async function SalesOfferWizard({
     (step === 'review' ||
       (hasSelection &&
         (step === 'promotion' || (step === 'products' && !campaign.salesScopeMode))));
-  const promotion = needsRule
-    ? await client
-        .GET('/api/v1/promotions/{campaignId}', {
-          params: { path: { campaignId: campaign.id } },
-          cache: 'no-store',
-        })
-        .catch(() => null)
-    : null;
+  const [promotion, publicPage] = await Promise.all([
+    needsRule
+      ? client
+          .GET('/api/v1/promotions/{campaignId}', {
+            params: { path: { campaignId: campaign.id } },
+            cache: 'no-store',
+          })
+          .catch(() => null)
+      : null,
+    campaign && step === 'review'
+      ? client
+          .GET('/api/v1/campaigns/{id}/sales-page', {
+            params: { path: { id: campaign.id } },
+            cache: 'no-store',
+          })
+          .catch(() => null)
+      : null,
+  ]);
   const rule = promotion?.data?.rule;
 
   return (
@@ -97,6 +110,25 @@ export async function SalesOfferWizard({
         )
       ) : campaign ? (
         <>
+          <SalesOfferPublication
+            key={campaign.revision}
+            campaign={campaign}
+            rule={rule}
+            canWrite={canWrite}
+            listQuery={listQuery}
+          />
+          {publicPage?.data ? (
+            <SalesCampaignPageEditor
+              key={`sales-page-${publicPage.data.revision}`}
+              campaign={campaign}
+              editor={publicPage.data}
+              canWrite={canWrite}
+            />
+          ) : (
+            <Alert tone="danger" action={<RetryButton />}>
+              دریافت تنظیمات صفحهٔ عمومی ممکن نشد.
+            </Alert>
+          )}
           <div className="flex flex-wrap gap-2">
             {canReadOperations && (
               <ButtonLink
@@ -136,12 +168,14 @@ export async function SalesOfferWizard({
               دریافت قانون تخفیف ممکن نشد.
             </Alert>
           )}
+          {rule && <CampaignProductPricePreview campaignId={campaign.id} />}
           <CampaignDetailView
             key={`${campaign.id}-${campaign.revision}`}
             campaign={campaign}
             canWrite={canWrite}
             listQuery={listQuery}
             detailPath={salesOfferStepHref(campaign.id, 'review', listQuery)}
+            showPublicationActions={false}
           />
         </>
       ) : null}

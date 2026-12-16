@@ -1,6 +1,12 @@
 import type { CampaignFieldError } from './campaign-form';
 
 const messages: Record<string, string> = {
+  'Choose a future start time to schedule this sales offer.':
+    'برای زمان‌بندی، زمان آغاز پیشنهاد را در آینده قرار دهید.',
+  'Another sales offer overlaps this period and product scope. Checkout applies the eligible combination.':
+    'پیشنهاد فروش دیگری در این بازه برای بعضی از همین محصولات وجود دارد. مبلغ نهایی در تسویه‌حساب براساس پیشنهادهای واجد شرایط تعیین می‌شود.',
+  'The sales page has no sellable products.':
+    'برای صفحهٔ عمومی دست‌کم یک محصول قابل فروش لازم است. محدوده و موجودی محصولات را بررسی کنید.',
   'A group price adjustment requires a fixed offer price draft.':
     'برای محاسبهٔ گروهی، نوع تخفیف را روی قیمت ویژه بگذارید.',
   'The group percentage cannot exceed 50 percent.': 'درصد گروهی نمی‌تواند بیشتر از ۵۰ باشد.',
