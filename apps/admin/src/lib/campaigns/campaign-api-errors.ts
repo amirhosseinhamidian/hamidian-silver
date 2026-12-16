@@ -1,6 +1,17 @@
 import type { CampaignFieldError } from './campaign-form';
 
 const messages: Record<string, string> = {
+  'The activity dates do not overlap the festival.':
+    'زمان این فعالیت با بازهٔ جشنواره هم‌پوشانی ندارد.',
+  'Some offer products are outside the linked festival and will not receive this discount.':
+    'بعضی محصولات پیشنهاد خارج از جشنواره‌اند. تخفیف فقط روی محصولات مشترک اعمال می‌شود.',
+  'Choose products eligible for both the sales offer and its festival.':
+    'محصولات مشترک پیشنهاد و جشنواره را بررسی کنید. در بستهٔ ترکیبی، همهٔ محصولات بسته باید در جشنواره باشند.',
+  'Choose an existing collection for the festival.': 'یک مجموعهٔ دیگر برای جشنواره انتخاب کنید.',
+  'Choose valid festival members and exclusions.': 'محصولات انتخابی و استثناها را بررسی کنید.',
+  'Choose available festival products.': 'بعضی از محصولات انتخاب‌شده دیگر در کاتالوگ فعال نیستند.',
+  'Choose at most 5000 products for a fixed festival group.':
+    'تعداد محصولات یک گروه ثابت حداکثر ۵٬۰۰۰ است.',
   'Choose a future start time to schedule this sales offer.':
     'برای زمان‌بندی، زمان آغاز پیشنهاد را در آینده قرار دهید.',
   'Another sales offer overlaps this period and product scope. Checkout applies the eligible combination.':

@@ -6572,6 +6572,7 @@ export interface components {
             /** Format: date-time */
             endsAt: string;
             relationships: ("FESTIVAL_OWNER" | "FESTIVAL_VIA_SALES" | "SALES_OFFER" | "MARKETING_FESTIVAL_TARGET" | "MARKETING_SALES_TARGET" | "DIRECT_MARKETING" | "MARKETING_VIA_SALES")[];
+            warnings?: string[];
             id: string;
             slug: string;
             name: string;
@@ -6580,8 +6581,14 @@ export interface components {
             endsTehran: string;
             revision: number;
         };
+        FestivalActivityTotalsDto: {
+            recordedMarketingCostToman?: number | null;
+            salesBudgetToman: number;
+            plannedMarketingCostToman: number;
+        };
         CampaignRelatedActivitiesDto: {
             items: components["schemas"]["CampaignRelatedActivityDto"][];
+            totals?: components["schemas"]["FestivalActivityTotalsDto"];
             page: number;
             hasMore: boolean;
         };
@@ -7043,6 +7050,17 @@ export interface components {
             sort?: "newest" | "price-asc" | "price-desc" | "name-asc" | "availability" | "best-selling" | "featured";
             minimumQuantity?: number;
         };
+        FestivalMembershipDto: {
+            /** @enum {string} */
+            mode: "ALL" | "MANUAL" | "RULES" | "EXISTING";
+            /** @enum {string} */
+            stability: "FIXED" | "DYNAMIC";
+            /** Format: uuid */
+            sourceId?: string;
+            includeSlugs: string[];
+            excludeSlugs: string[];
+            showOutOfStock: boolean;
+        };
         CampaignPlacementAppearanceDto: {
             /** Format: uuid */
             mediaId?: string | null;
@@ -7072,6 +7090,7 @@ export interface components {
             /** @enum {string} */
             collectionMode: "FILTERED" | "MANUAL";
             filters: components["schemas"]["CampaignCollectionFiltersDto"];
+            festivalMembership?: components["schemas"]["FestivalMembershipDto"];
             manualProductSlugs: string[];
             placements: components["schemas"]["CampaignPlacementDraftDto"][];
             slug: string;
@@ -7091,6 +7110,7 @@ export interface components {
         };
         CampaignLandingEditorDto: {
             landing: components["schemas"]["CampaignLandingDraftDto"] | null;
+            membershipSourceTitle?: string;
             placementMedia?: components["schemas"]["CampaignPlacementMediaDto"][];
             publishedVersions?: components["schemas"]["FestivalPublishedVersionDto"][];
             revision: number;
@@ -7124,6 +7144,7 @@ export interface components {
             /** @enum {string} */
             collectionMode: "FILTERED" | "MANUAL";
             filters: components["schemas"]["CampaignCollectionFiltersDto"];
+            festivalMembership?: components["schemas"]["FestivalMembershipDto"];
             manualProductSlugs: string[];
             placements: components["schemas"]["CampaignPlacementDraftDto"][];
             slug: string;
@@ -12992,7 +13013,7 @@ export interface operations {
             query?: {
                 q?: string;
                 page?: number;
-                visibility?: "live";
+                visibility?: "live" | "library";
             };
             header?: never;
             path?: never;
@@ -13094,6 +13115,9 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                role?: "SALES" | "MARKETING";
+                selection?: "available";
+                q?: string;
             };
             header?: never;
             path: {

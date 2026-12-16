@@ -52,8 +52,14 @@ import type { CampaignBannerDto, FestivalPageIdentityDto } from './dto/campaign.
 import type { FestivalThemeDto } from './dto/festival-design.dto';
 import type { RestoreFestivalPublicationDto } from './dto/campaign-landing.dto';
 import type { FestivalPreviewDraftDto } from './dto/festival-preview.dto';
+import {
+  collectionRules,
+  defaultFestivalMembership,
+  festivalMembershipJson,
+  prepareFestivalMembership,
+  storedFestivalMembership,
+} from './festival-membership';
 import type {
-  CampaignCollectionFiltersDto,
   CampaignLandingDraftDto,
   CampaignLandingEditorDto,
   CampaignSitemapDto,
@@ -274,7 +280,9 @@ export class CampaignLandingsService {
     this.assertLandingKind(campaign);
     const landing = campaign.landing;
     if (!landing) return { revision: campaign.revision, landing: null };
-    const [products, versions, categories, targets] = await Promise.all([
+    const membership = storedFestivalMembership(landing.filters);
+    const sourceId = membership?.config.sourceId;
+    const [products, versions, categories, targets, membershipSource] = await Promise.all([
       this.db.product.findMany({
         where: { id: { in: landing.manualProductIds } },
         select: { id: true, slug: true },
@@ -311,10 +319,17 @@ export class CampaignLandingsService {
         },
         select: { id: true, slug: true },
       }),
+      sourceId
+        ? this.db.campaignLanding.findUnique({
+            where: { campaignId: sourceId },
+            select: { title: true },
+          })
+        : null,
     ]);
     const slugs = new Map(products.map((row) => [row.id, row.slug]));
     return {
       revision: campaign.revision,
+      membershipSourceTitle: membershipSource?.title,
       publishedVersions: versions.map(({ version, recordedAt }) => ({
         version,
         recordedAt: recordedAt.toISOString(),
@@ -335,7 +350,8 @@ export class CampaignLandingsService {
         title: landing.title,
         story: landing.story,
         collectionMode: landing.collectionMode,
-        filters: landing.filters as CampaignCollectionFiltersDto,
+        filters: collectionRules(landing.filters),
+        festivalMembership: membership?.config,
         manualProductSlugs: landing.manualProductIds.flatMap((id) => slugs.get(id) ?? []),
         placements: landing.placements.map((row) => ({
           slot: row.slot,
@@ -663,6 +679,7 @@ export class CampaignLandingsService {
     tx: Prisma.TransactionClient,
     campaignId: string,
     input: FestivalPageIdentityDto,
+    version2 = false,
   ) {
     const saved = await tx.campaignLanding.findUnique({
       where: { campaignId },
@@ -679,7 +696,12 @@ export class CampaignLandingsService {
         title,
         story,
         collectionMode: 'FILTERED',
-        filters: { minimumQuantity: 1 },
+        filters: {
+          minimumQuantity: 1,
+          ...(version2
+            ? { festivalMembership: festivalMembershipJson(defaultFestivalMembership) }
+            : {}),
+        },
       },
       update: { title, story },
       select: { title: true, story: true, slug: true, seoMode: true },
@@ -778,7 +800,16 @@ export class CampaignLandingsService {
       }
     }
     await this.festivals?.checkPublish(tx, campaign, landing);
-    const { total } = await this.readCollection(tx, campaign, landing, 1, 0);
+    const { total } = await readCampaignProducts(
+      this.catalog,
+      tx,
+      campaign,
+      landing,
+      1,
+      0,
+      {},
+      { forceInStock: true },
+    );
     if (total === 0) throw new BadRequestException('The collection has no sellable products.');
   }
 
@@ -1276,7 +1307,7 @@ export class CampaignLandingsService {
       this.checkWindow(campaign, placement);
       placements.push(placement);
     }
-    const storedFilters: Prisma.InputJsonObject = {
+    const storedFilters = {
       ...(collectionMode === 'FILTERED'
         ? {
             categories: filters.categories ?? [],
@@ -1294,13 +1325,26 @@ export class CampaignLandingsService {
         : {}),
       minimumQuantity: filters.minimumQuantity ?? 1,
     };
+    const saved =
+      campaign.activityVersion === 2 && campaign.kind === 'FESTIVAL' && !input.festivalMembership
+        ? await tx.campaignLanding.findUnique({
+            where: { campaignId: campaign.id },
+            select: { filters: true },
+          })
+        : null;
+    const membership = input.festivalMembership
+      ? await prepareFestivalMembership(tx, campaign, input.festivalMembership, storedFilters)
+      : saved && storedFestivalMembership(saved.filters);
     return {
       slug,
       seoMode,
       title,
       story,
       collectionMode,
-      filters: storedFilters,
+      filters: {
+        ...storedFilters,
+        ...(membership ? { festivalMembership: festivalMembershipJson(membership) } : {}),
+      } satisfies Prisma.InputJsonObject,
       manualProductIds: manualProductSlugs.map((key) => idsBySlug.get(key)!),
       placements,
     };

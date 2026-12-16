@@ -643,6 +643,139 @@ test('admin smoke gives festival readers read-only navigation and public identit
   await recordView(page, testInfo, errors);
 });
 
+test('admin smoke configures festival membership and works on related activities inside the wizard', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/campaigns/festivals');
+  await waitForClientHydration(page);
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  const suffix = testInfo.project.name.toLowerCase().replaceAll(' ', '-');
+  const headers = { Origin: adminOrigin };
+  const slug = `festival-membership-${suffix}`;
+  const draft = {
+    name: `جشنوارهٔ گروه ${suffix}`,
+    goal: 'آزمون',
+    message: 'آزمون',
+    allProducts: true,
+    productSlugs: [],
+    categorySlugs: [],
+    budgetToman: 0,
+    startsTehran: '1405/09/24 13:00',
+    endsTehran: '1405/09/26 13:00',
+    bannerEnabled: false,
+    bannerPriority: 0,
+  };
+  const create = await page.request.post(`${adminOrigin}/api/campaigns`, {
+    headers,
+    data: {
+      ...draft,
+      slug,
+      kind: 'FESTIVAL',
+      activityVersion: 2,
+      festivalPage: {
+        slug,
+        title: 'جشنوارهٔ آزمون عضویت',
+        seoMode: 'TEMPORARY',
+        story: 'معرفی جشنواره',
+      },
+    },
+  });
+  expect(create.ok()).toBe(true);
+  const { id } = await create.json();
+  const festival = `${adminOrigin}/campaigns/festivals?id=${id}`;
+  const existingName = `پیشنهاد مستقل ${suffix}`;
+  const existing = await page.request.post(`${adminOrigin}/api/campaigns`, {
+    headers,
+    data: {
+      ...draft,
+      name: existingName,
+      slug: `festival-existing-sale-${suffix}`,
+      managementPurpose: 'SALES',
+      activityVersion: 2,
+      salesScopeMode: null,
+      allProducts: false,
+    },
+  });
+  expect(existing.ok()).toBe(true);
+  await page.goto(`${festival}&step=products`);
+  const mode = page.getByRole('combobox', { name: 'روش عضویت محصولات' });
+  await expect(mode).toHaveText('همهٔ محصولات');
+  await mode.click();
+  await page.getByRole('option', { name: 'انتخاب دستی' }).click();
+  await expect(page.getByRole('combobox', { name: 'نوع گروه' })).toBeDisabled();
+  await mode.click();
+  await page.getByRole('option', { name: 'مجموعهٔ موجود', exact: true }).click();
+  await page.getByText('انتخاب مجموعهٔ موجود', { exact: true }).click();
+  await expect(page.getByText('مجموعهٔ نمونه')).toBeVisible();
+  await page.getByRole('button', { name: 'انتخاب', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'نمایش محصولات ناموجود در فروشگاه' }).check();
+  const [saved] = await Promise.all([
+    page.waitForRequest(
+      (request) =>
+        request.method() === 'PUT' && request.url().endsWith(`/api/campaigns/${id}/landing`),
+    ),
+    page.getByRole('button', { name: 'ذخیره و ادامه' }).click(),
+  ]);
+  expect(saved.postDataJSON().festivalMembership).toMatchObject({
+    mode: 'EXISTING',
+    sourceId: '70000000-0000-4000-8000-000000000017',
+    showOutOfStock: true,
+  });
+  await expect(page).toHaveURL(`${festival}&step=promotion`);
+  await expect(page.getByText(/جشنواره می‌تواند بدون تخفیف منتشر شود/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /سقف کل بودجه/ })).toHaveCount(0);
+  await page.getByText('انتخاب پیشنهاد فروش موجود', { exact: true }).click();
+  await page.getByRole('searchbox', { name: 'جست‌وجوی پیش‌نویس قابل اتصال' }).fill(existingName);
+  await page.getByRole('button', { name: 'اتصال به جشنواره', exact: true }).click();
+  await expect(page.getByRole('link', { name: existingName, exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'ساخت پیشنهاد فروش' }).click();
+  await expect(page).toHaveURL(/step=promotion&activity=new/);
+  await page.getByRole('textbox', { name: 'نام پیشنهاد' }).fill('پیشنهاد درون جشنواره');
+  await page.getByRole('textbox', { name: 'هدف' }).fill('آزمون گردش درجا');
+  const [offer] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url().endsWith('/api/campaigns'),
+    ),
+    page.getByRole('button', { name: 'ذخیره و ادامه' }).click(),
+  ]);
+  expect(offer.postDataJSON()).toMatchObject({ salesFestivalId: id, activityVersion: 2 });
+  await expect(page).toHaveURL(/offerStep=products/);
+  await page.getByRole('combobox', { name: 'محدودهٔ محصولات' }).click();
+  await page.getByRole('option', { name: 'همهٔ محصولات', exact: true }).click();
+  await page.getByRole('combobox', { name: 'نوع دامنه' }).click();
+  await page.getByRole('option', { name: /پویا/ }).click();
+  await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
+  await expect(page).toHaveURL(/step=promotion&activity=.*&offerStep=budget/);
+  await page.getByRole('textbox', { name: /سقف بودجهٔ تخفیف/ }).fill('100000');
+  await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
+  await expect(page).toHaveURL(/step=promotion&activity=.*&offerStep=promotion/);
+  await page
+    .getByRole('navigation', { name: 'مراحل پیشنهاد فروش' })
+    .getByRole('link', { name: 'سهمیه و پیش‌نمایش قیمت' })
+    .click();
+  await expect(page).toHaveURL(/step=promotion&activity=.*&offerStep=quota/);
+  await page.getByRole('link', { name: 'بازگشت به پیشنهادهای جشنواره' }).click();
+  await expect(page.getByRole('link', { name: 'پیشنهاد درون جشنواره' })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'مراحل جشنواره' })
+    .getByRole('link', { name: /بازاریابی اختیاری/ })
+    .click();
+  await page.getByRole('link', { name: 'ساخت کمپین بازاریابی' }).click();
+  await page.getByRole('textbox', { name: /نام کمپین/ }).fill('بازاریابی درون جشنواره');
+  const [marketing] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url().endsWith('/api/campaigns'),
+    ),
+    page.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }).click(),
+  ]);
+  expect(marketing.postDataJSON()).toMatchObject({ marketing: { relatedFestivalId: id } });
+  await expect(page.getByRole('link', { name: 'بازاریابی درون جشنواره' })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});
+
 test('admin smoke saves and resumes the six-step sales offer wizard', async ({
   page,
 }, testInfo) => {

@@ -41,6 +41,9 @@ export type CampaignCollectionSelection = Readonly<{
   candidateIds?: readonly string[];
   minimumQuantity: number;
   includeFilterOptions?: boolean;
+  members?: Prisma.Sql;
+  includeUnavailable?: boolean;
+  idsOnly?: boolean;
 }>;
 
 export function buildPublicCatalogFacetsQuery(
@@ -179,6 +182,7 @@ export function buildPublicCatalogFacetsQuery(
             ? Prisma.sql`AND product.id = ANY(${uuidArray(collection.candidateIds)})`
             : Prisma.empty
         }
+        ${collection?.members ? Prisma.sql`AND product.id IN (${collection.members})` : Prisma.empty}
         ${
           collection && !collection.allProducts
             ? Prisma.sql`AND (product.id = ANY(${uuidArray(collection.productIds)}) OR EXISTS (
@@ -242,7 +246,7 @@ export function buildPublicCatalogFacetsQuery(
       SELECT product.scope, variant.*
       FROM product_contexts product
       JOIN variant_candidates variant ON variant."productId" = product.id
-      WHERE variant.quantity > 0
+      WHERE ${collection?.includeUnavailable ? Prisma.sql`TRUE` : Prisma.sql`variant.quantity > 0`}
         ${
           sizes.length
             ? Prisma.sql`
@@ -278,7 +282,7 @@ export function buildPublicCatalogFacetsQuery(
     ),
     variant_totals AS (
       SELECT scope, "productId", SUM(quantity) AS units, MAX(quantity) AS bundle_units,
-        MIN("salePriceToman") AS price
+        ${collection?.includeUnavailable ? Prisma.sql`COALESCE(MIN("salePriceToman") FILTER (WHERE quantity > 0), MIN("salePriceToman"))` : Prisma.sql`MIN("salePriceToman")`} AS price
       FROM selected_variants GROUP BY scope, "productId"
     ),
     eligible_products AS MATERIALIZED (
@@ -306,11 +310,19 @@ export function buildPublicCatalogFacetsQuery(
       }
       ${
         collection
-          ? Prisma.sql`AND v.price IS NOT NULL
+          ? Prisma.sql`AND v.price IS NOT NULL ${
+              collection.includeUnavailable
+                ? Prisma.empty
+                : Prisma.sql`
             AND (CASE WHEN p."purchaseMode" = 'COMPOSITE' THEN v.bundle_units ELSE v.units END) >= ${collection.minimumQuantity}`
+            }`
           : Prisma.empty
       }
-    ),
+    )
+    ${
+      collection?.idsOnly
+        ? Prisma.sql`SELECT id FROM eligible_products WHERE scope = 'results'`
+        : Prisma.sql`,
     ${ranking.ctes}
     result_page AS (
       SELECT p.*, row_number() OVER (ORDER BY ${manualOrder} ${ranking.order}) AS position
@@ -380,6 +392,7 @@ export function buildPublicCatalogFacetsQuery(
         'lengthMm', ${range('length', Prisma.sql`v."lengthMm"`)},
         'attributes', COALESCE((SELECT facets FROM attribute_facets), '[]'::jsonb)
       )`
-      } AS facets
+      } AS facets`
+    }
   `;
 }

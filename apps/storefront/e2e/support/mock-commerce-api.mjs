@@ -19,6 +19,7 @@ const ADMIN_DRAFT_ID = '70000000-0000-4000-8000-000000000020';
 const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
 const salesWizardDrafts = new Map();
 const festivalWizardDrafts = new Map();
+const festivalMarketingDrafts = new Map();
 const festivalPreset = {
   name: 'تم نمونه',
   theme: {
@@ -828,8 +829,53 @@ async function handler(request, response) {
       if (domain === 'promotions') return json(response, 200, { rule: null });
       if (view === 'landing') return json(response, 200, editor());
       if (view === 'design') return json(response, 200, design());
-      if (view === 'relationships')
-        return json(response, 200, { items: [], page: 1, hasMore: false });
+      if (view === 'relationships') {
+        const role = url.searchParams.get('role');
+        const available = url.searchParams.get('selection') === 'available';
+        const sales = [...salesWizardDrafts.values()].filter(
+          (item) => item.salesFestivalId === campaign.id,
+        );
+        const marketing = [...festivalMarketingDrafts.values()].filter(
+          (item) => item.marketing.relatedFestivalId === campaign.id,
+        );
+        const q = url.searchParams.get('q') ?? '';
+        const items = available
+          ? role === 'SALES'
+            ? [...salesWizardDrafts.values()].filter(
+                (item) => !item.salesFestivalId && item.status === 'DRAFT',
+              )
+            : []
+          : role === 'SALES'
+            ? sales
+            : role === 'MARKETING'
+              ? marketing
+              : [...sales, ...marketing];
+        return json(response, 200, {
+          items: items
+            .filter((item) => item.name.includes(q))
+            .map((item) => ({
+              ...item,
+              relationships: available
+                ? []
+                : item.kind === 'MARKETING'
+                  ? ['DIRECT_MARKETING']
+                  : ['SALES_OFFER'],
+            })),
+          page: 1,
+          hasMore: false,
+          ...(!available
+            ? {
+                totals: {
+                  salesBudgetToman: sales.reduce((total, item) => total + item.budgetToman, 0),
+                  plannedMarketingCostToman: marketing.reduce(
+                    (total, item) => total + item.budgetToman,
+                    0,
+                  ),
+                },
+              }
+            : {}),
+        });
+      }
       return json(response, 200, campaign);
     }
     if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
@@ -848,6 +894,19 @@ async function handler(request, response) {
     Object.assign(campaign, input);
     if (festivalPage) Object.assign(festivalDraft.landing, festivalPage);
     return json(response, 200, campaign);
+  }
+  if (adminAccount && request.method === 'PATCH' && festivalPath?.[3] === 'relationships') {
+    const activity =
+      salesWizardDrafts.get(festivalPath[2]) ?? festivalMarketingDrafts.get(festivalPath[2]);
+    if (activity) {
+      if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+      const { expectedRevision, salesFestivalId, relatedFestivalId } = await body(request);
+      if (expectedRevision !== activity.revision) return json(response, 409, {});
+      if (activity.kind === 'MARKETING') activity.marketing.relatedFestivalId = relatedFestivalId;
+      else activity.salesFestivalId = salesFestivalId;
+      activity.revision += 1;
+      return json(response, 200, activity);
+    }
   }
   const wizardDraft = salesWizardDrafts.get(wizardId);
   const wizardEndpoint = url.pathname.match(
@@ -995,10 +1054,25 @@ async function handler(request, response) {
           filters: { minimumQuantity: 1 },
           manualProductSlugs: [],
           placements: [],
+          festivalMembership:
+            input.activityVersion === 2
+              ? {
+                  mode: 'ALL',
+                  stability: 'DYNAMIC',
+                  includeSlugs: [],
+                  excludeSlugs: [],
+                  showOutOfStock: false,
+                }
+              : undefined,
         },
         design: null,
       });
       return json(response, 201, campaign);
+    }
+    if (input.kind === 'MARKETING' && !wizardDraft) {
+      const item = { ...input, id: randomUUID(), status: 'DRAFT', revision: 1 };
+      festivalMarketingDrafts.set(item.id, item);
+      return json(response, 201, item);
     }
     if (
       !wizardDraft &&
@@ -1055,6 +1129,13 @@ async function handler(request, response) {
         },
       ],
       brands: [{ id: 'wizard-brand', slug: 'wizard-brand', name: 'برند آزمون' }],
+    });
+  }
+  if (adminAccount && url.pathname === '/api/v1/campaigns/collection-options') {
+    return json(response, 200, {
+      items: [{ id: ADMIN_FESTIVAL_ID, slug: 'fixture-festival', name: 'مجموعهٔ نمونه' }],
+      page: 1,
+      hasMore: false,
     });
   }
   if (adminAccount && url.pathname === '/api/v1/campaigns/product-options') {

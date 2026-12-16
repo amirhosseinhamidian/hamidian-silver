@@ -720,7 +720,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "live"
+                "live",
+                "library"
               ]
             }
           }
@@ -884,6 +885,38 @@
               "maximum": 10000,
               "default": 1,
               "type": "number"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SALES",
+                "MARKETING"
+              ]
+            }
+          },
+          {
+            "name": "selection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "available"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 96,
+              "type": "string"
             }
           }
         ],
@@ -18784,6 +18817,12 @@
               ]
             }
           },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -18822,6 +18861,25 @@
           "revision"
         ]
       },
+      "FestivalActivityTotalsDto": {
+        "type": "object",
+        "properties": {
+          "recordedMarketingCostToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "salesBudgetToman": {
+            "type": "number"
+          },
+          "plannedMarketingCostToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "salesBudgetToman",
+          "plannedMarketingCostToman"
+        ]
+      },
       "CampaignRelatedActivitiesDto": {
         "type": "object",
         "properties": {
@@ -18830,6 +18888,9 @@
             "items": {
               "$ref": "#/components/schemas/CampaignRelatedActivityDto"
             }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/FestivalActivityTotalsDto"
           },
           "page": {
             "type": "number"
@@ -20872,6 +20933,61 @@
           }
         }
       },
+      "FestivalMembershipDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "ALL",
+              "MANUAL",
+              "RULES",
+              "EXISTING"
+            ],
+            "type": "string"
+          },
+          "stability": {
+            "enum": [
+              "FIXED",
+              "DYNAMIC"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "includeSlugs": {
+            "uniqueItems": true,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1
+            }
+          },
+          "excludeSlugs": {
+            "uniqueItems": true,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1
+            }
+          },
+          "showOutOfStock": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "stability",
+          "includeSlugs",
+          "excludeSlugs",
+          "showOutOfStock"
+        ]
+      },
       "CampaignPlacementAppearanceDto": {
         "type": "object",
         "properties": {
@@ -20985,6 +21101,9 @@
           },
           "filters": {
             "$ref": "#/components/schemas/CampaignCollectionFiltersDto"
+          },
+          "festivalMembership": {
+            "$ref": "#/components/schemas/FestivalMembershipDto"
           },
           "manualProductSlugs": {
             "uniqueItems": true,
@@ -21105,6 +21224,9 @@
                 "$ref": "#/components/schemas/CampaignLandingDraftDto"
               }
             ]
+          },
+          "membershipSourceTitle": {
+            "type": "string"
           },
           "placementMedia": {
             "type": "array",
@@ -21262,6 +21384,9 @@
           },
           "filters": {
             "$ref": "#/components/schemas/CampaignCollectionFiltersDto"
+          },
+          "festivalMembership": {
+            "$ref": "#/components/schemas/FestivalMembershipDto"
           },
           "manualProductSlugs": {
             "uniqueItems": true,

@@ -15,14 +15,21 @@ type Props = {
   disabled?: boolean;
 } & (
   | { campaignId: string; onApply: (filters: Filters) => void }
-  | { selectedSlug?: string; onSelect: (option: Option) => void }
+  | {
+      selectedSlug?: string;
+      onSelect: (option: Option) => void;
+      festivalId?: string;
+      selectedId?: string;
+    }
 );
 
 export function CampaignCollectionPicker(props: Props) {
   const { disabled } = props;
   const choosingLink = 'onSelect' in props;
+  const membershipFestival = choosingLink ? props.festivalId : undefined;
+  const selectedId = choosingLink ? props.selectedId : undefined;
   const selectedSlug = 'onSelect' in props ? props.selectedSlug : undefined;
-  const excludedId = 'campaignId' in props ? props.campaignId : undefined;
+  const excludedId = 'campaignId' in props ? props.campaignId : membershipFestival;
   const id = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -32,7 +39,7 @@ export function CampaignCollectionPicker(props: Props) {
   const q = query.trim();
   const data = useCampaignSelection<components['schemas']['CampaignCollectionOptionsDto']>(
     open && q.length !== 1
-      ? `/api/campaigns/collection-options?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page), ...(choosingLink ? { visibility: 'live' } : {}) })}`
+      ? `/api/campaigns/collection-options?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page), ...(choosingLink ? { visibility: membershipFestival ? 'library' : 'live' } : {}) })}`
       : null,
     250,
   );
@@ -67,7 +74,11 @@ export function CampaignCollectionPicker(props: Props) {
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer text-sm font-semibold">
-        {choosingLink ? 'انتخاب صفحهٔ فعال کمپین' : 'استفاده از قواعد یک مجموعهٔ هوشمند'}
+        {membershipFestival
+          ? 'انتخاب مجموعهٔ موجود'
+          : choosingLink
+            ? 'انتخاب صفحهٔ فعال کمپین'
+            : 'استفاده از قواعد یک مجموعهٔ هوشمند'}
       </summary>
       {!choosingLink && (
         <p className="text-xs text-[var(--admin-color-muted)]">
@@ -126,12 +137,17 @@ export function CampaignCollectionPicker(props: Props) {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={disabled || Boolean(pending) || selectedSlug === option.slug}
+                disabled={
+                  disabled ||
+                  Boolean(pending) ||
+                  selectedSlug === option.slug ||
+                  selectedId === option.id
+                }
                 loading={pending === option.id}
                 onClick={() => void apply(option)}
               >
                 {choosingLink
-                  ? selectedSlug === option.slug
+                  ? selectedSlug === option.slug || selectedId === option.id
                     ? 'انتخاب‌شده'
                     : 'انتخاب'
                   : 'کپی قواعد'}

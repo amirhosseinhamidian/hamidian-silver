@@ -41,6 +41,7 @@ import {
   CampaignListDto,
   CampaignListQueryDto,
   CampaignPageQueryDto,
+  CampaignRelatedActivitiesQueryDto,
   CampaignRelatedActivitiesDto,
   CampaignRelationshipsUpdateDto,
   CampaignSummaryDto,
@@ -140,9 +141,15 @@ export class CampaignsController {
   @ApiOkResponse({ type: CampaignRelatedActivitiesDto })
   relatedActivities(
     @Param('id', ParseUUIDPipe) id: string,
-    @Query() query: CampaignPageQueryDto,
+    @Query() query: CampaignRelatedActivitiesQueryDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
   ): Promise<CampaignRelatedActivitiesDto> {
-    return this.campaigns.relatedActivities(id, query.page ?? 1);
+    return this.campaigns.relatedActivities(
+      id,
+      query.page ?? 1,
+      query,
+      actor.permissionCodes.includes(PERMISSION_CODES.FINANCE_READ),
+    );
   }
 
   @Post()

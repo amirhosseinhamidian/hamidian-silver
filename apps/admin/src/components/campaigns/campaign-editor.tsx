@@ -22,7 +22,11 @@ import {
 } from '@/lib/campaigns/campaign-form';
 import { addCampaignSelection, useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
 import { campaignDetailView, campaignsPath } from '@/lib/campaigns/campaign-routes';
-import { festivalStepHref, suggestedFestivalSlug } from '@/lib/campaigns/festival-wizard';
+import {
+  festivalStepHref,
+  suggestedFestivalSlug,
+  type FestivalActivityContext,
+} from '@/lib/campaigns/festival-wizard';
 import {
   salesOfferStepHref,
   salesOfferSteps,
@@ -86,6 +90,7 @@ export function CampaignEditor({
   existingSalesScopeMode,
   festivalWizard = false,
   festivalPage,
+  festivalSales,
 }: {
   campaign?: CampaignDetail;
   createKind?: 'FESTIVAL' | 'MARKETING' | 'SALES';
@@ -96,6 +101,7 @@ export function CampaignEditor({
   existingSalesScopeMode?: SalesOfferScopeMode;
   festivalWizard?: boolean;
   festivalPage?: CampaignDraft['festivalPage'] | null;
+  festivalSales?: FestivalActivityContext;
 }) {
   const router = useRouter();
   const { changed, saved: markSaved } = useFestivalDraftChanges();
@@ -137,7 +143,9 @@ export function CampaignEditor({
   const editingSalesProducts = salesStep === 'products';
   const activeSalesStepIndex = salesOfferSteps.findIndex(({ id }) => id === salesStep);
   const disabled = !canWrite || pending;
-  const salesListPath = campaignsPath('sales', listQuery);
+  const salesListPath = festivalSales
+    ? festivalStepHref(festivalSales.id, 'promotion', listQuery)
+    : campaignsPath('sales', listQuery);
   const salesDetailPath = (id: string, step?: string) =>
     campaignsPath('sales', { ...listQuery, id, step });
   const errorFor = (field: string) =>
@@ -281,11 +289,14 @@ export function CampaignEditor({
             ? {
                 managementPurpose: 'SALES' as const,
                 ...(salesStep ? { activityVersion: 2 as const } : {}),
+                ...(festivalSales ? { salesFestivalId: festivalSales.id } : {}),
               }
             : {
                 kind: createKind,
                 ...(isFestival
-                  ? {}
+                  ? festivalWizard
+                    ? { activityVersion: 2 as const }
+                    : {}
                   : {
                       trackingId: value('trackingId') || slug,
                       trackingLabel: value('trackingLabel') || slug,
@@ -323,7 +334,12 @@ export function CampaignEditor({
         if (campaign && stay) setSaved(true);
         else
           router.push(
-            salesOfferStepHref(result.id, salesOfferSteps[activeSalesStepIndex + 1]?.id, listQuery),
+            salesOfferStepHref(
+              result.id,
+              salesOfferSteps[activeSalesStepIndex + 1]?.id,
+              listQuery,
+              festivalSales?.id,
+            ),
           );
       } else if (isSalesOffer) {
         router.replace(salesDetailPath(result.id, campaign ? 'review' : 'promotion'));
@@ -631,7 +647,7 @@ export function CampaignEditor({
                   label="زمان آغاز"
                   name="startsTehran"
                   error={errorFor('startsTehran')}
-                  defaultValue={campaign?.startsTehran}
+                  defaultValue={campaign?.startsTehran ?? festivalSales?.startsTehran}
                   onChange={changed}
                   required
                 />
@@ -639,7 +655,7 @@ export function CampaignEditor({
                   label="زمان پایان"
                   name="endsTehran"
                   error={errorFor('endsTehran')}
-                  defaultValue={campaign?.endsTehran}
+                  defaultValue={campaign?.endsTehran ?? festivalSales?.endsTehran}
                   onChange={changed}
                   required
                 />

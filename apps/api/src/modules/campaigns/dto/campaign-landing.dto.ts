@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsObject,
   IsOptional,
@@ -54,6 +55,43 @@ export class CampaignCollectionFiltersDto extends PickType(PublicCatalogFacetsQu
   @Min(1)
   @Max(999)
   minimumQuantity?: number;
+}
+
+const festivalMembershipModes = ['ALL', 'MANUAL', 'RULES', 'EXISTING'] as const;
+const festivalMembershipStability = ['FIXED', 'DYNAMIC'] as const;
+export class FestivalMembershipDto {
+  @ApiProperty({ enum: festivalMembershipModes })
+  @IsIn(festivalMembershipModes)
+  mode!: (typeof festivalMembershipModes)[number];
+
+  @ApiProperty({ enum: festivalMembershipStability })
+  @IsIn(festivalMembershipStability)
+  stability!: (typeof festivalMembershipStability)[number];
+
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  sourceId?: string;
+
+  @Type(() => Object)
+  @IsBoolean()
+  showOutOfStock!: boolean;
+
+  @ApiProperty({ type: String, isArray: true, maxItems: 500 })
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @Length(1, 220, { each: true })
+  includeSlugs!: string[];
+
+  @ApiProperty({ type: String, isArray: true, maxItems: 500 })
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @Length(1, 220, { each: true })
+  excludeSlugs!: string[];
 }
 
 export class CampaignPlacementAppearanceDto {
@@ -180,6 +218,13 @@ export class CampaignLandingDraftDto {
   @Type(() => CampaignCollectionFiltersDto)
   filters!: CampaignCollectionFiltersDto;
 
+  @ApiPropertyOptional({ type: () => FestivalMembershipDto })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FestivalMembershipDto)
+  festivalMembership?: FestivalMembershipDto;
+
   @ApiProperty({ type: String, isArray: true, maxItems: 48 })
   @IsArray()
   @ArrayUnique()
@@ -278,6 +323,9 @@ export class CampaignLandingEditorDto {
   landing!: CampaignLandingDraftDto | null;
 
   revision!: number;
+
+  @ApiPropertyOptional({ type: String })
+  membershipSourceTitle?: string;
 
   @ApiPropertyOptional({ type: () => CampaignPlacementMediaDto, isArray: true })
   placementMedia?: CampaignPlacementMediaDto[];

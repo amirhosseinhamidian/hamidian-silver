@@ -12,6 +12,12 @@ export const festivalSteps = [
 ] as const;
 
 export type FestivalStep = (typeof festivalSteps)[number]['id'];
+export type FestivalActivityContext = {
+  id: string;
+  name: string;
+  startsTehran: string;
+  endsTehran: string;
+};
 
 export function festivalStep(value: string | null | undefined): FestivalStep | undefined {
   if (value === 'preview') return 'review';

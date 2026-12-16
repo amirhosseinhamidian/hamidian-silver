@@ -536,11 +536,43 @@ export class CampaignListDto extends CampaignListPageDto {
 export class CampaignRelatedActivityDto extends CampaignSummaryDto {
   @ApiProperty({ enum: [...campaignRelationshipKinds], isArray: true })
   relationships!: CampaignRelationshipKind[];
+
+  @ApiPropertyOptional({ type: String, isArray: true })
+  warnings?: string[];
+}
+
+export class FestivalActivityTotalsDto {
+  salesBudgetToman!: number;
+  plannedMarketingCostToman!: number;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  recordedMarketingCostToman?: number | null;
+}
+
+export class CampaignRelatedActivitiesQueryDto extends CampaignPageQueryDto {
+  @ApiPropertyOptional({ enum: ['SALES', 'MARKETING'] })
+  @IsOptional()
+  @IsIn(['SALES', 'MARKETING'])
+  role?: 'SALES' | 'MARKETING';
+
+  @ApiPropertyOptional({ enum: ['available'] })
+  @IsOptional()
+  @IsIn(['available'])
+  selection?: 'available';
+
+  @ApiPropertyOptional({ maxLength: 96 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(96)
+  q?: string;
 }
 
 export class CampaignRelatedActivitiesDto extends CampaignListPageDto {
   @ApiProperty({ type: () => CampaignRelatedActivityDto, isArray: true })
   items!: CampaignRelatedActivityDto[];
+
+  @ApiPropertyOptional({ type: () => FestivalActivityTotalsDto })
+  totals?: FestivalActivityTotalsDto;
 }
 
 export class CampaignDetailDto extends CampaignSummaryDto {

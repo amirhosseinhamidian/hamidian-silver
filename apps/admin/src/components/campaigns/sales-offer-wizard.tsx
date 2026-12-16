@@ -4,6 +4,7 @@ import { RetryButton } from '@/components/ui/retry-button';
 import type { createAdminApiClient } from '@/lib/auth/server-api';
 import type { CampaignDetail } from '@/lib/campaigns/campaign-model';
 import { campaignsPath } from '@/lib/campaigns/campaign-routes';
+import type { FestivalActivityContext } from '@/lib/campaigns/festival-wizard';
 import {
   hasSalesOfferSelection,
   salesOfferStep,
@@ -28,6 +29,7 @@ export async function SalesOfferWizard({
   canReadOperations = false,
   canReadFinance = false,
   listQuery,
+  festival,
 }: {
   accountId: string;
   client: ReturnType<typeof createAdminApiClient>;
@@ -38,6 +40,7 @@ export async function SalesOfferWizard({
   canReadOperations?: boolean;
   canReadFinance?: boolean;
   listQuery?: Record<string, string>;
+  festival?: FestivalActivityContext;
 }) {
   const hasSelection = Boolean(campaign && hasSalesOfferSelection(campaign));
   const step =
@@ -77,6 +80,7 @@ export async function SalesOfferWizard({
         id={campaign?.id}
         step={step}
         listQuery={listQuery}
+        festivalId={festival?.id}
       />
       {step === 'basics' || step === 'products' || step === 'budget' ? (
         <CampaignEditor
@@ -88,6 +92,7 @@ export async function SalesOfferWizard({
           existingSalesScopeMode={rule?.v2Policy?.scopeMode}
           canWrite={canWrite}
           listQuery={listQuery}
+          festivalSales={festival}
         />
       ) : campaign && (step === 'promotion' || step === 'quota') ? (
         hasSelection ? (
@@ -99,7 +104,7 @@ export async function SalesOfferWizard({
               <ButtonLink
                 size="sm"
                 variant="outline"
-                href={salesOfferStepHref(campaign.id, 'products', listQuery)}
+                href={salesOfferStepHref(campaign.id, 'products', listQuery, festival?.id)}
               >
                 انتخاب محصولات
               </ButtonLink>
@@ -116,6 +121,7 @@ export async function SalesOfferWizard({
             rule={rule}
             canWrite={canWrite}
             listQuery={listQuery}
+            festivalId={festival?.id}
           />
           {publicPage?.data ? (
             <SalesCampaignPageEditor
@@ -174,7 +180,7 @@ export async function SalesOfferWizard({
             campaign={campaign}
             canWrite={canWrite}
             listQuery={listQuery}
-            detailPath={salesOfferStepHref(campaign.id, 'review', listQuery)}
+            detailPath={salesOfferStepHref(campaign.id, 'review', listQuery, festival?.id)}
             showPublicationActions={false}
           />
         </>

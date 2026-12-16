@@ -62,6 +62,8 @@ export type CampaignWorkspacePageProps = {
     edit?: string;
     copy?: string;
     step?: string;
+    activity?: string;
+    offerStep?: string;
     orderPage?: string;
     quotaPage?: string;
     orderState?: string;
@@ -432,6 +434,8 @@ export async function CampaignsWorkspacePage({
           canWrite={canWrite}
           canReadOperations={canReadOperations}
           canReadFinance={canReadFinance}
+          activity={params.activity}
+          offerStep={params.offerStep}
         />
       );
     } else if (

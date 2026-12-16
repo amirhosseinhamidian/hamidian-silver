@@ -14,11 +14,13 @@ import {
   v2RemainingBudget,
 } from '../promotions/promotion-v2-policy';
 import { readQuotaConstraints, type QuotaReader } from './campaign-quota';
+import { linkedFestivalMemberships, readFestivalMemberIds } from './festival-membership';
 
 type Offer = Campaign & { promotion: CampaignPromotion | null };
 
 export async function readBasketOffers(
-  tx: QuotaReader & Pick<Prisma.TransactionClient, 'campaignOfferCommitment'>,
+  tx: QuotaReader &
+    Pick<Prisma.TransactionClient, 'campaignOfferCommitment' | 'campaignLanding' | '$queryRaw'>,
   offers: readonly Offer[],
   lines: readonly BasketOfferLine[],
   context: {
@@ -30,6 +32,15 @@ export async function readBasketOffers(
 ) {
   const candidates: BasketOffer[] = [];
   let customerRequired = false;
+  const owners = [
+    ...new Set(offers.flatMap(({ salesFestivalId }) => (salesFestivalId ? [salesFestivalId] : []))),
+  ];
+  const memberships = await linkedFestivalMemberships(tx, lines.length ? owners : []);
+  const productIds = [...new Set(lines.map(({ productId }) => productId))];
+  const eligibleByFestival = new Map<string, Set<string>>();
+  for (const [id, membership] of memberships) {
+    eligibleByFestival.set(id, await readFestivalMemberIds(tx, membership, productIds));
+  }
   for (const offer of offers) {
     const rule = offer.promotion;
     const policy = readV2PricingPolicy(rule?.v2PricingPolicy);
@@ -42,7 +53,11 @@ export async function readBasketOffers(
       continue;
 
     const { kind, bundleProductIds, value } = rule;
+    const festival = offer.salesFestivalId
+      ? eligibleByFestival.get(offer.salesFestivalId)
+      : undefined;
     const eligible = lines.filter((line) => {
+      if (festival && !festival.has(line.productId)) return false;
       if (!isV2PromotionTarget(offer, policy, line)) return false;
       if (kind === 'FREE_SHIPPING') return true;
       if (kind === 'FIXED_PRICE') {

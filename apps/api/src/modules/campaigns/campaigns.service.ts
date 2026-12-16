@@ -35,6 +35,11 @@ import {
 } from './campaign-activity-relations';
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
 import { campaignTransition, type CampaignAction } from './campaign-lifecycle';
+import {
+  festivalOfferCoverage,
+  missingFestivalScope,
+  outsideFestivalScope,
+} from './festival-offer-scope';
 import { isV2SalesOffer, lockCampaignLandingPath } from './sales-campaign-page';
 import { copyCampaignConfiguration } from './campaign-copy';
 import { campaignRevisionChanges, readCampaignSnapshot } from './campaign-history';
@@ -76,6 +81,7 @@ import type {
   CampaignListQueryDto,
   CampaignListView,
   CampaignRelatedActivitiesDto,
+  CampaignRelatedActivitiesQueryDto,
   CampaignRelationshipsUpdateDto,
   CampaignSummaryDto,
   CampaignTransitionDto,
@@ -285,7 +291,12 @@ export class CampaignsService {
     );
   }
 
-  async relatedActivities(id: string, page: number): Promise<CampaignRelatedActivitiesDto> {
+  async relatedActivities(
+    id: string,
+    page: number,
+    options: CampaignRelatedActivitiesQueryDto = {},
+    canReadFinance = false,
+  ): Promise<CampaignRelatedActivitiesDto> {
     return this.db.$transaction(
       async (tx) => {
         const source = await tx.campaign.findUnique({
@@ -293,33 +304,93 @@ export class CampaignsService {
           include: { relatedSalesCampaign: salesFestivalSelection },
         });
         if (!source) throw new NotFoundException('Campaign not found.');
+        const festivalV2 = source.kind === 'FESTIVAL' && source.activityVersion === 2;
+        const available = options.selection === 'available';
+        if (available && (!festivalV2 || !options.role))
+          throw new BadRequestException('Choose a festival activity role.');
+        if (options.q?.includes('\0')) throw new BadRequestException('Invalid campaign search.');
         const linkedIds = [
           source.salesFestivalId,
           source.relatedFestivalId,
           source.relatedSalesCampaignId,
           source.relatedSalesCampaign?.salesFestivalId,
         ].filter((value): value is string => Boolean(value));
+        const relationshipWhere = {
+          id: { not: id },
+          OR: [
+            { id: { in: linkedIds } },
+            ...festivalActivities(id).OR,
+            { relatedSalesCampaignId: id },
+          ],
+        } satisfies Prisma.CampaignWhereInput;
+        const roleWhere =
+          options.role === 'SALES'
+            ? { managementPurpose: 'SALES' as const }
+            : options.role === 'MARKETING'
+              ? { marketingDestinationPath: { not: null } }
+              : {};
+        const availableWhere: Prisma.CampaignWhereInput = {
+          status: 'DRAFT',
+          archivedAt: null,
+          activityVersion: 2,
+          ...(options.role === 'SALES'
+            ? { salesFestivalId: null }
+            : { relatedFestivalId: null, relatedSalesCampaignId: null }),
+        };
         const related = await tx.campaign.findMany({
           where: {
-            id: { not: id },
-            OR: [
-              { id: { in: linkedIds } },
-              ...festivalActivities(id).OR,
-              { relatedSalesCampaignId: id },
-            ],
+            ...(available ? availableWhere : relationshipWhere),
+            ...roleWhere,
+            ...(options.q?.trim()
+              ? { name: { contains: options.q.trim(), mode: 'insensitive' } }
+              : {}),
           },
           include: { relatedSalesCampaign: salesFestivalSelection },
           orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
           skip: (page - 1) * pageSize,
           take: pageSize + 1,
         });
+        let totals: CampaignRelatedActivitiesDto['totals'];
+        if (festivalV2 && !available) {
+          const sums = await tx.campaign.groupBy({
+            by: ['managementPurpose', 'kind'],
+            where: { ...relationshipWhere, archivedAt: null },
+            _sum: { budgetToman: true, plannedChannelCostToman: true },
+          });
+          totals = {
+            salesBudgetToman:
+              sums.find(({ managementPurpose }) => managementPurpose === 'SALES')?._sum
+                .budgetToman ?? 0,
+            plannedMarketingCostToman:
+              sums.find(({ kind }) => kind === 'MARKETING')?._sum.plannedChannelCostToman ?? 0,
+          };
+          if (canReadFinance) {
+            const costs = await tx.growthCampaignCost.aggregate({
+              where: {
+                campaign: {
+                  lifecycle: { is: { ...relationshipWhere, archivedAt: null, kind: 'MARKETING' } },
+                },
+              },
+              _sum: { amountToman: true },
+            });
+            totals.recordedMarketingCostToman = costs._sum.amountToman;
+          }
+        }
         return {
           items: related.slice(0, pageSize).map((activity) => ({
             ...summarize(activity),
             relationships: describeCampaignRelationships(source, activity),
+            ...(festivalV2
+              ? {
+                  warnings: !overlappingActivityWindow(activity, source, source.startsAt)
+                    ? ['The activity dates do not overlap the festival.']
+                    : [],
+                }
+              : {}),
           })),
           page,
           hasMore: related.length > pageSize,
+          ...(totals ? { totals } : {}),
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -437,12 +508,12 @@ export class CampaignsService {
     return campaignTaxonomy(this.db);
   }
 
-  async selectCollections(q?: string, page = 1, visibility?: 'live', now = new Date()) {
+  async selectCollections(q?: string, page = 1, visibility?: 'live' | 'library', now = new Date()) {
     if (q?.includes('\0')) throw new BadRequestException('Invalid collection search.');
     const liveFestival = visibility === 'live' ? await visibleFestivalId(this.db, now) : undefined;
     const rows = await this.db.campaignLanding.findMany({
       where: {
-        ...(visibility === 'live' ? {} : { collectionMode: 'FILTERED' }),
+        ...(visibility ? {} : { collectionMode: 'FILTERED' }),
         campaign: {
           kind: { not: 'MARKETING' },
           managementPurpose: null,
@@ -668,7 +739,12 @@ export class CampaignsService {
     if (!input.festivalPage) return null;
     if (campaign.kind !== 'FESTIVAL' || !this.landings)
       throw new BadRequestException('Public festival identity requires a festival.');
-    return this.landings.saveFestivalPageIdentity(tx, campaign.id, input.festivalPage);
+    return this.landings.saveFestivalPageIdentity(
+      tx,
+      campaign.id,
+      input.festivalPage,
+      campaign.activityVersion === 2,
+    );
   }
 
   async updateRelationships(
@@ -1040,8 +1116,16 @@ export class CampaignsService {
         });
         if (!current) throw new NotFoundException('Campaign not found.');
         const blockers: string[] = [];
+        const scopeWarnings: string[] = [];
         try {
-          await this.assertPublicationAction(tx, current, action, new Date(), blockers);
+          await this.assertPublicationAction(
+            tx,
+            current,
+            action,
+            new Date(),
+            blockers,
+            scopeWarnings,
+          );
         } catch (error) {
           if (!(error instanceof BadRequestException || error instanceof ConflictException))
             throw error;
@@ -1069,7 +1153,7 @@ export class CampaignsService {
           revision: current.revision,
           ready: reviewBlockers.length === 0,
           blockers: reviewBlockers,
-          warnings,
+          warnings: [...warnings, ...scopeWarnings],
         };
       },
       { timeout: 10_000 },
@@ -1082,6 +1166,7 @@ export class CampaignsService {
     action: Exclude<CampaignAction, 'ARCHIVE' | 'EXTEND'>,
     now: Date,
     reviewBlockers?: string[],
+    reviewWarnings?: string[],
   ) {
     const directSale = current.status === 'DRAFT' && isV2SalesOffer(current);
     const status =
@@ -1110,7 +1195,14 @@ export class CampaignsService {
       reviewBlockers.push(timeBlocker);
     }
     if (status === 'APPROVED' || status === 'SCHEDULED' || status === 'ACTIVE')
-      await this.validatePublication(tx, current, now, status === 'ACTIVE', reviewBlockers);
+      await this.validatePublication(
+        tx,
+        current,
+        now,
+        status === 'ACTIVE',
+        reviewBlockers,
+        reviewWarnings,
+      );
     return status;
   }
 
@@ -1708,6 +1800,7 @@ export class CampaignsService {
     now: Date,
     publishing = false,
     reviewBlockers?: string[],
+    reviewWarnings?: string[],
   ) {
     if (isV2SalesOffer(campaign)) {
       const blocking = (message: string) => {
@@ -1731,6 +1824,14 @@ export class CampaignsService {
       const rule = await tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } });
       const readiness = await v2PromotionReadiness(tx, campaign, rule);
       for (const reason of readiness.blockers) blocking(reason);
+      const coverage = await festivalOfferCoverage(tx, campaign, rule);
+      if (
+        coverage &&
+        (!coverage.shared || (rule?.kind === 'BUNDLE' && coverage.shared < coverage.total))
+      )
+        blocking(missingFestivalScope);
+      else if (coverage && coverage.shared < coverage.total)
+        reviewWarnings?.push(outsideFestivalScope);
       if (
         this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') !== true ||
         this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false

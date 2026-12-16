@@ -32,6 +32,7 @@ import { CampaignTaxonomyPicker } from './campaign-taxonomy-picker';
 import { useFestivalDraftChanges } from './festival-draft-guard';
 
 type Draft = components['schemas']['CampaignLandingDraftDto'];
+type Membership = components['schemas']['FestivalMembershipDto'];
 type Editor = components['schemas']['CampaignLandingEditorDto'];
 type AttributeMode = 'choices' | 'range';
 type Slot = Draft['placements'][number]['slot'];
@@ -66,6 +67,12 @@ const seoOptions = [
   { value: 'RECURRING', label: 'مناسبت تکرارشونده' },
 ];
 const collectionOptions = Object.entries(labels).map(([value, label]) => ({ value, label }));
+const membershipModes = [
+  { value: 'ALL', label: 'همهٔ محصولات' },
+  { value: 'MANUAL', label: 'انتخاب دستی' },
+  { value: 'RULES', label: 'قواعد کاتالوگ' },
+  { value: 'EXISTING', label: 'مجموعهٔ موجود' },
+] as const;
 const attributeOptions = [
   { value: 'choices', label: 'گزینه‌ای' },
   { value: 'range', label: 'بازهٔ عددی' },
@@ -118,6 +125,7 @@ export function CampaignLandingEditor({
   const editable = canWrite && campaign.status === 'DRAFT';
   const showDetails = view !== 'placements' && !(view === 'collection' && continueHref);
   const showCollection = view === 'all' || view === 'collection';
+  const festivalV2 = campaign.kind === 'FESTIVAL' && campaign.activityVersion === 2;
   const showPlacements = view === 'all' || view === 'placements';
   const title =
     view === 'placements'
@@ -128,6 +136,18 @@ export function CampaignLandingEditor({
           ? 'مجموعهٔ صفحهٔ جشنواره'
           : 'صفحه و مجموعهٔ کمپین';
   const [mode, setMode] = useState<Draft['collectionMode']>(draft?.collectionMode ?? 'FILTERED');
+  const [membership, setMembership] = useState<Membership>(
+    () =>
+      draft?.festivalMembership ?? {
+        mode: draft?.collectionMode === 'MANUAL' ? 'MANUAL' : 'ALL',
+        stability: draft?.collectionMode === 'MANUAL' ? 'FIXED' : 'DYNAMIC',
+        includeSlugs: draft?.manualProductSlugs ?? [],
+        excludeSlugs: [],
+        showOutOfStock: false,
+      },
+  );
+  const [sourceName, setSourceName] = useState(editor.membershipSourceTitle ?? '');
+  const showRules = festivalV2 ? membership.mode === 'RULES' : mode === 'FILTERED';
   const [filterDefaults, setFilterDefaults] = useState(draft?.filters);
   const [filterVersion, setFilterVersion] = useState(0);
   const [manualProducts, setManualProducts] = useState(draft?.manualProductSlugs ?? []);
@@ -197,6 +217,7 @@ export function CampaignLandingEditor({
     formChanges,
     manualProducts,
     mode,
+    membership,
     placementMedia,
     placementTargets,
     seoMode,
@@ -225,7 +246,7 @@ export function CampaignLandingEditor({
     const filters: Draft['filters'] = {
       minimumQuantity: readOptionalNumber(text('minimumQuantity')) ?? 1,
     };
-    if (showCollection && mode === 'FILTERED') {
+    if (showCollection && showRules) {
       Object.assign(filters, {
         categories,
         brands,
@@ -251,13 +272,23 @@ export function CampaignLandingEditor({
       slug: draft?.slug ?? text('slug'),
       seoMode,
       ...details,
-      collectionMode: showCollection ? mode : (draft?.collectionMode ?? mode),
+      collectionMode: showCollection
+        ? festivalV2
+          ? 'FILTERED'
+          : mode
+        : (draft?.collectionMode ?? mode),
       filters: showCollection ? filters : (draft?.filters ?? filters),
-      manualProductSlugs: showCollection
-        ? mode === 'MANUAL'
-          ? manualProducts
-          : []
-        : (draft?.manualProductSlugs ?? []),
+      ...(festivalV2
+        ? { festivalMembership: showCollection ? membership : draft?.festivalMembership }
+        : {}),
+      manualProductSlugs:
+        showCollection && festivalV2
+          ? []
+          : showCollection
+            ? mode === 'MANUAL'
+              ? manualProducts
+              : []
+            : (draft?.manualProductSlugs ?? []),
       placements: showPlacements
         ? enabledSlots.map((slot) => ({
             slot,
@@ -354,6 +385,12 @@ export function CampaignLandingEditor({
     void submit('save', event.currentTarget, advance);
   }
 
+  function changeMembership(values: Partial<Membership>) {
+    changed();
+    setCount(null);
+    setMembership((current) => ({ ...current, ...values }));
+  }
+
   if (!editable && !draft) {
     return (
       <Card title={title}>
@@ -366,15 +403,19 @@ export function CampaignLandingEditor({
     count === null
       ? null
       : count > 0
-        ? `${formatAdminInteger(count)} محصول قابل فروش پیدا شد.`
-        : 'با قواعد فعلی محصول قابل فروشی وجود ندارد.';
+        ? `${formatAdminInteger(count)} ${festivalV2 && membership.showOutOfStock ? 'محصول برای نمایش' : 'محصول قابل فروش'} پیدا شد.`
+        : festivalV2 && membership.showOutOfStock
+          ? 'با عضویت فعلی محصولی برای نمایش وجود ندارد.'
+          : 'با قواعد فعلی محصول قابل فروشی وجود ندارد.';
 
   if (!editable && draft) {
     return (
       <Card title={title}>
         <div className="grid gap-3 text-sm">
           <p>
-            {draft.title} · {labels[draft.collectionMode]}
+            {draft.title} ·{' '}
+            {membershipModes.find(({ value }) => value === draft.festivalMembership?.mode)?.label ??
+              labels[draft.collectionMode]}
           </p>
           <p dir="ltr" className="w-fit break-all">
             /campaigns/{draft.slug}
@@ -482,21 +523,128 @@ export function CampaignLandingEditor({
           )}
           {showCollection && (
             <>
-              <FormField id="landing-mode" label="روش انتخاب محصولات">
-                {(control) => (
-                  <Select
-                    {...control}
-                    value={mode}
-                    disabled={Boolean(busy)}
-                    options={collectionOptions}
-                    onValueChange={(value) => {
-                      changed();
-                      setMode(value as Draft['collectionMode']);
-                      setCount(null);
-                    }}
-                  />
-                )}
-              </FormField>
+              {festivalV2 ? (
+                <>
+                  <FormField id="festival-membership" label="روش عضویت محصولات">
+                    {(control) => (
+                      <Select
+                        {...control}
+                        options={membershipModes}
+                        value={membership.mode}
+                        onValueChange={(value) => {
+                          const next = value as Membership['mode'];
+                          changeMembership({
+                            mode: next,
+                            sourceId: next === 'EXISTING' ? membership.sourceId : undefined,
+                            ...(next === 'MANUAL' ? { stability: 'FIXED', excludeSlugs: [] } : {}),
+                          });
+                        }}
+                      />
+                    )}
+                  </FormField>
+                  <FormField id="festival-membership-stability" label="نوع گروه">
+                    {(control) => (
+                      <Select
+                        {...control}
+                        disabled={membership.mode === 'MANUAL'}
+                        value={membership.stability}
+                        options={[
+                          { value: 'DYNAMIC', label: 'پویا بر اساس کاتالوگ' },
+                          { value: 'FIXED', label: 'ثابت بر اساس محصولات هنگام ذخیره' },
+                        ]}
+                        onValueChange={(value) =>
+                          changeMembership({ stability: value as Membership['stability'] })
+                        }
+                      />
+                    )}
+                  </FormField>
+                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={membership.showOutOfStock}
+                      onChange={(event) =>
+                        changeMembership({ showOutOfStock: event.currentTarget.checked })
+                      }
+                    />
+                    نمایش محصولات ناموجود در فروشگاه
+                  </label>
+                  {membership.mode === 'EXISTING' && (
+                    <div className="space-y-2 sm:col-span-2">
+                      <CampaignCollectionPicker
+                        festivalId={campaign.id}
+                        selectedId={membership.sourceId}
+                        onSelect={(option) => {
+                          changeMembership({ sourceId: option.id });
+                          setSourceName(option.name);
+                        }}
+                      />
+                      {membership.sourceId && (
+                        <p className="text-sm">
+                          {sourceName || 'مجموعهٔ انتخاب‌شده ذخیره شده است.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <fieldset className="space-y-3 sm:col-span-2">
+                    <legend>
+                      {membership.mode === 'MANUAL' ? 'محصولات جشنواره' : 'افزودن دستی کنار گروه'}
+                    </legend>
+                    <CampaignProductSearch
+                      taxonomy={taxonomy.data}
+                      selected={membership.includeSlugs}
+                      max={500}
+                      onSelect={(slug) =>
+                        changeMembership({
+                          includeSlugs: addCampaignSelection(membership.includeSlugs, slug, 500),
+                          excludeSlugs: membership.excludeSlugs.filter((item) => item !== slug),
+                        })
+                      }
+                      onRemove={(slug) =>
+                        changeMembership({
+                          includeSlugs: membership.includeSlugs.filter((item) => item !== slug),
+                        })
+                      }
+                    />
+                  </fieldset>
+                  {membership.mode !== 'MANUAL' && (
+                    <fieldset className="space-y-3 sm:col-span-2">
+                      <legend>مستثنی‌کردن محصولات</legend>
+                      <CampaignProductSearch
+                        taxonomy={taxonomy.data}
+                        selected={membership.excludeSlugs}
+                        max={500}
+                        onSelect={(slug) =>
+                          changeMembership({
+                            excludeSlugs: addCampaignSelection(membership.excludeSlugs, slug, 500),
+                            includeSlugs: membership.includeSlugs.filter((item) => item !== slug),
+                          })
+                        }
+                        onRemove={(slug) =>
+                          changeMembership({
+                            excludeSlugs: membership.excludeSlugs.filter((item) => item !== slug),
+                          })
+                        }
+                      />
+                    </fieldset>
+                  )}
+                </>
+              ) : (
+                <FormField id="landing-mode" label="روش انتخاب محصولات">
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={mode}
+                      disabled={Boolean(busy)}
+                      options={collectionOptions}
+                      onValueChange={(value) => {
+                        changed();
+                        setMode(value as Draft['collectionMode']);
+                        setCount(null);
+                      }}
+                    />
+                  )}
+                </FormField>
+              )}
               <FormField
                 key={`stock-${filterVersion}`}
                 id="landing-stock"
@@ -514,7 +662,7 @@ export function CampaignLandingEditor({
                   />
                 )}
               </FormField>
-              {mode === 'MANUAL' ? (
+              {!festivalV2 && mode === 'MANUAL' ? (
                 <div className="space-y-2 sm:col-span-2">
                   <p className="text-xs text-[var(--admin-color-muted)]">
                     محصولات به ترتیب انتخاب در فهرست ثابت ذخیره می‌شوند.
@@ -539,190 +687,194 @@ export function CampaignLandingEditor({
                   />
                 </div>
               ) : (
-                <>
-                  <div className="space-y-2 sm:col-span-2">
-                    <CampaignCollectionPicker
+                showRules && (
+                  <>
+                    <div className="space-y-2 sm:col-span-2">
+                      {!festivalV2 && (
+                        <CampaignCollectionPicker
+                          campaignId={campaign.id}
+                          disabled={Boolean(busy)}
+                          onApply={applyCollection}
+                        />
+                      )}
+                      {taxonomy.loading && (
+                        <p role="status" className="text-sm">
+                          در حال دریافت دسته‌ها و برندها…
+                        </p>
+                      )}
+                      {taxonomy.failed && (
+                        <Alert tone="danger">
+                          دریافت دسته‌ها و برندها ممکن نشد.{' '}
+                          <Button size="sm" variant="outline" onClick={taxonomy.retry}>
+                            تلاش دوباره
+                          </Button>
+                        </Alert>
+                      )}
+                    </div>
+                    <CampaignTaxonomyPicker
+                      taxonomy={taxonomy.data ?? { categories: [], brands: [] }}
+                      kind="categories"
+                      selected={categories}
+                      onChange={(selected) => {
+                        changed();
+                        setCategories(selected);
+                        setCount(null);
+                      }}
+                      max={16}
                       campaignId={campaign.id}
                       disabled={Boolean(busy)}
-                      onApply={applyCollection}
                     />
-                    {taxonomy.loading && (
-                      <p role="status" className="text-sm">
-                        در حال دریافت دسته‌ها و برندها…
-                      </p>
-                    )}
-                    {taxonomy.failed && (
-                      <Alert tone="danger">
-                        دریافت دسته‌ها و برندها ممکن نشد.{' '}
-                        <Button size="sm" variant="outline" onClick={taxonomy.retry}>
-                          تلاش دوباره
-                        </Button>
-                      </Alert>
-                    )}
-                  </div>
-                  <CampaignTaxonomyPicker
-                    taxonomy={taxonomy.data ?? { categories: [], brands: [] }}
-                    kind="categories"
-                    selected={categories}
-                    onChange={(selected) => {
-                      changed();
-                      setCategories(selected);
-                      setCount(null);
-                    }}
-                    max={16}
-                    campaignId={campaign.id}
-                    disabled={Boolean(busy)}
-                  />
-                  <CampaignTaxonomyPicker
-                    taxonomy={taxonomy.data ?? { categories: [], brands: [] }}
-                    kind="brands"
-                    selected={brands}
-                    campaignId={campaign.id}
-                    onChange={(selected) => {
-                      changed();
-                      setBrands(selected);
-                      setCount(null);
-                    }}
-                    max={16}
-                    disabled={Boolean(busy)}
-                  />
-                  <FormField
-                    key={`min-${filterVersion}`}
-                    id="landing-min"
-                    label="حداقل قیمت (تومان)"
-                  >
-                    {(control) => (
-                      <MoneyInput
-                        {...control}
-                        name="minPrice"
-                        defaultValue={filterDefaults?.minPriceToman}
-                      />
-                    )}
-                  </FormField>
-                  <FormField
-                    key={`max-${filterVersion}`}
-                    id="landing-max"
-                    label="حداکثر قیمت (تومان)"
-                  >
-                    {(control) => (
-                      <MoneyInput
-                        {...control}
-                        name="maxPrice"
-                        defaultValue={filterDefaults?.maxPriceToman}
-                      />
-                    )}
-                  </FormField>
-                  <fieldset
-                    key={filterVersion}
-                    className="min-w-0 space-y-4 rounded-lg border border-[var(--admin-color-border)] p-3 sm:col-span-2"
-                  >
-                    <legend className="px-2 text-sm font-semibold">فیلتر ویژگی‌ها</legend>
-                    {attributeRows.map(({ key, mode: attributeMode, filter }) => (
-                      <div className="grid gap-3 sm:grid-cols-2" key={key}>
-                        <FormField id={`attribute-code-${key}`} label="کد ویژگی" required>
-                          {(control) => (
-                            <Input
-                              {...control}
-                              name={control.id}
-                              dir="ltr"
-                              defaultValue={filter.code}
-                              maxLength={64}
-                              required
-                            />
-                          )}
-                        </FormField>
-                        <FormField id={`attribute-type-${key}`} label="نوع فیلتر">
-                          {(control) => (
-                            <Select
-                              {...control}
-                              options={attributeOptions}
-                              value={attributeMode}
-                              disabled={Boolean(busy)}
-                              onValueChange={(value) => {
-                                changed();
-                                setAttributeRows((rows) =>
-                                  rows.map((row) =>
-                                    row.key === key
-                                      ? { ...row, mode: value as AttributeMode }
-                                      : row,
-                                  ),
-                                );
-                                setCount(null);
-                              }}
-                            />
-                          )}
-                        </FormField>
-                        {attributeMode === 'choices' ? (
-                          <FormField
-                            id={`attribute-values-${key}`}
-                            label="کد گزینه‌ها"
-                            hint="با ویرگول جدا کنید."
-                            required
-                          >
+                    <CampaignTaxonomyPicker
+                      taxonomy={taxonomy.data ?? { categories: [], brands: [] }}
+                      kind="brands"
+                      selected={brands}
+                      campaignId={campaign.id}
+                      onChange={(selected) => {
+                        changed();
+                        setBrands(selected);
+                        setCount(null);
+                      }}
+                      max={16}
+                      disabled={Boolean(busy)}
+                    />
+                    <FormField
+                      key={`min-${filterVersion}`}
+                      id="landing-min"
+                      label="حداقل قیمت (تومان)"
+                    >
+                      {(control) => (
+                        <MoneyInput
+                          {...control}
+                          name="minPrice"
+                          defaultValue={filterDefaults?.minPriceToman}
+                        />
+                      )}
+                    </FormField>
+                    <FormField
+                      key={`max-${filterVersion}`}
+                      id="landing-max"
+                      label="حداکثر قیمت (تومان)"
+                    >
+                      {(control) => (
+                        <MoneyInput
+                          {...control}
+                          name="maxPrice"
+                          defaultValue={filterDefaults?.maxPriceToman}
+                        />
+                      )}
+                    </FormField>
+                    <fieldset
+                      key={filterVersion}
+                      className="min-w-0 space-y-4 rounded-lg border border-[var(--admin-color-border)] p-3 sm:col-span-2"
+                    >
+                      <legend className="px-2 text-sm font-semibold">فیلتر ویژگی‌ها</legend>
+                      {attributeRows.map(({ key, mode: attributeMode, filter }) => (
+                        <div className="grid gap-3 sm:grid-cols-2" key={key}>
+                          <FormField id={`attribute-code-${key}`} label="کد ویژگی" required>
                             {(control) => (
                               <Input
                                 {...control}
                                 name={control.id}
                                 dir="ltr"
-                                defaultValue={filter.values?.join(', ')}
+                                defaultValue={filter.code}
+                                maxLength={64}
                                 required
                               />
                             )}
                           </FormField>
-                        ) : (
-                          <>
-                            <FormField id={`attribute-min-${key}`} label="حداقل">
+                          <FormField id={`attribute-type-${key}`} label="نوع فیلتر">
+                            {(control) => (
+                              <Select
+                                {...control}
+                                options={attributeOptions}
+                                value={attributeMode}
+                                disabled={Boolean(busy)}
+                                onValueChange={(value) => {
+                                  changed();
+                                  setAttributeRows((rows) =>
+                                    rows.map((row) =>
+                                      row.key === key
+                                        ? { ...row, mode: value as AttributeMode }
+                                        : row,
+                                    ),
+                                  );
+                                  setCount(null);
+                                }}
+                              />
+                            )}
+                          </FormField>
+                          {attributeMode === 'choices' ? (
+                            <FormField
+                              id={`attribute-values-${key}`}
+                              label="کد گزینه‌ها"
+                              hint="با ویرگول جدا کنید."
+                              required
+                            >
                               {(control) => (
                                 <Input
                                   {...control}
                                   name={control.id}
-                                  defaultValue={filter.min}
-                                  inputMode="decimal"
+                                  dir="ltr"
+                                  defaultValue={filter.values?.join(', ')}
+                                  required
                                 />
                               )}
                             </FormField>
-                            <FormField id={`attribute-max-${key}`} label="حداکثر">
-                              {(control) => (
-                                <Input
-                                  {...control}
-                                  name={control.id}
-                                  defaultValue={filter.max}
-                                  inputMode="decimal"
-                                />
-                              )}
-                            </FormField>
-                          </>
-                        )}
-                        <Button
-                          className="w-fit"
-                          variant="ghost"
-                          onClick={() => {
-                            changed();
-                            setAttributeRows((rows) => rows.filter((row) => row.key !== key));
-                            setCount(null);
-                          }}
-                        >
-                          حذف ویژگی
-                        </Button>
-                      </div>
-                    ))}
-                    <Button
-                      variant="outline"
-                      disabled={attributeRows.length >= 8}
-                      onClick={() => {
-                        changed();
-                        const key = nextKey.current++;
-                        setAttributeRows((rows) => [
-                          ...rows,
-                          { key, mode: 'choices', filter: { code: '' } },
-                        ]);
-                        setCount(null);
-                      }}
-                    >
-                      افزودن ویژگی
-                    </Button>
-                  </fieldset>
-                </>
+                          ) : (
+                            <>
+                              <FormField id={`attribute-min-${key}`} label="حداقل">
+                                {(control) => (
+                                  <Input
+                                    {...control}
+                                    name={control.id}
+                                    defaultValue={filter.min}
+                                    inputMode="decimal"
+                                  />
+                                )}
+                              </FormField>
+                              <FormField id={`attribute-max-${key}`} label="حداکثر">
+                                {(control) => (
+                                  <Input
+                                    {...control}
+                                    name={control.id}
+                                    defaultValue={filter.max}
+                                    inputMode="decimal"
+                                  />
+                                )}
+                              </FormField>
+                            </>
+                          )}
+                          <Button
+                            className="w-fit"
+                            variant="ghost"
+                            onClick={() => {
+                              changed();
+                              setAttributeRows((rows) => rows.filter((row) => row.key !== key));
+                              setCount(null);
+                            }}
+                          >
+                            حذف ویژگی
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        variant="outline"
+                        disabled={attributeRows.length >= 8}
+                        onClick={() => {
+                          changed();
+                          const key = nextKey.current++;
+                          setAttributeRows((rows) => [
+                            ...rows,
+                            { key, mode: 'choices', filter: { code: '' } },
+                          ]);
+                          setCount(null);
+                        }}
+                      >
+                        افزودن ویژگی
+                      </Button>
+                    </fieldset>
+                  </>
+                )
               )}
             </>
           )}

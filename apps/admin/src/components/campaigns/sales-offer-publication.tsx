@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { campaignError, campaignMessage } from '@/lib/campaigns/campaign-api-errors';
 import { campaignAudienceLabels, type CampaignDetail } from '@/lib/campaigns/campaign-model';
 import { salesCampaignManagementPath } from '@/lib/campaigns/campaign-routes';
+import { festivalStepHref } from '@/lib/campaigns/festival-wizard';
 import { useCampaignSelection } from '@/lib/campaigns/campaign-selection';
 import {
   hasSalesOfferSelection,
@@ -39,6 +40,7 @@ const ruleLabels: Record<Rule['kind'], string> = {
 };
 
 const corrections: Record<string, SalesOfferStep | 'page'> = {
+  'Choose products eligible for both the sales offer and its festival.': 'products',
   'The campaign end time has passed.': 'basics',
   'The campaign start time has not arrived.': 'basics',
   'Choose a future start time to schedule this sales offer.': 'basics',
@@ -63,11 +65,13 @@ export function SalesOfferPublication({
   rule,
   canWrite,
   listQuery,
+  festivalId,
 }: {
   campaign: CampaignDetail;
   rule?: Rule | null;
   canWrite: boolean;
   listQuery?: Record<string, string>;
+  festivalId?: string;
 }) {
   const router = useRouter();
   const modeName = useId();
@@ -97,7 +101,11 @@ export function SalesOfferPublication({
         gate.retry();
         return;
       }
-      router.push(salesCampaignManagementPath(campaign.id, listQuery));
+      router.push(
+        festivalId
+          ? festivalStepHref(festivalId, 'promotion', listQuery)
+          : salesCampaignManagementPath(campaign.id, listQuery),
+      );
       router.refresh();
     } catch {
       setError('پاسخ انتشار دریافت نشد. برای بررسی همان درخواست دوباره تلاش کنید.');
@@ -254,7 +262,7 @@ export function SalesOfferPublication({
               step === 'page'
                 ? '#sales-page'
                 : step
-                  ? salesOfferStepHref(campaign.id, step, listQuery)
+                  ? salesOfferStepHref(campaign.id, step, listQuery, festivalId)
                   : null;
             return (
               <Alert

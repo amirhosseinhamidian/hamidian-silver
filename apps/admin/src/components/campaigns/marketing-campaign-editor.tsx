@@ -26,9 +26,11 @@ import {
   type CampaignDraft,
 } from '@/lib/campaigns/campaign-model';
 import { campaignsPath } from '@/lib/campaigns/campaign-routes';
+import { festivalStepHref, type FestivalActivityContext } from '@/lib/campaigns/festival-wizard';
 import { useCampaignSelection } from '@/lib/campaigns/campaign-selection';
 import { parseAdminWholeToman } from '@/lib/presentation/formatters';
 import { CampaignDestinationPicker } from './campaign-destination-picker';
+import { useFestivalDraftChanges } from './festival-draft-guard';
 
 const marketingServerFields = {
   'Choose an available campaign destination.': {
@@ -214,20 +216,28 @@ export function MarketingCampaignEditor({
   campaign,
   copyFrom,
   listQuery,
+  festivalContext,
 }: {
   campaign?: CampaignDetail;
   copyFrom?: CampaignDetail;
   listQuery?: Record<string, string>;
+  festivalContext?: FestivalActivityContext;
 }) {
-  const marketingPath = (id?: string) => campaignsPath('marketing', { id, ...listQuery });
+  const marketingPath = (id?: string) =>
+    festivalContext
+      ? festivalStepHref(festivalContext.id, 'marketing', listQuery)
+      : campaignsPath('marketing', { id, ...listQuery });
   const router = useRouter();
+  const { changed, saved } = useFestivalDraftChanges();
   const id = useId();
   const slug = useRef<string>(null);
   const source = campaign ?? copyFrom;
   const strictTargets = !campaign || campaign.activityVersion === 2;
   const initialPath = source?.marketing?.destinationPath ?? '/products';
   const [destination, setDestination] = useState(initialPath);
-  const [festival, setFestival] = useState(campaign?.marketing?.relatedFestivalId ?? null);
+  const [festival, setFestival] = useState(
+    festivalContext?.id ?? campaign?.marketing?.relatedFestivalId ?? null,
+  );
   const [sales, setSales] = useState(campaign?.marketing?.relatedSalesCampaignId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<CampaignFieldError | null>(null);
@@ -303,6 +313,7 @@ export function MarketingCampaignEditor({
       }
       const result = (await response.json()) as { id?: string };
       if (!result.id || !isCampaignId(result.id)) throw new Error('Invalid campaign response.');
+      saved();
       router.replace(marketingPath(result.id));
       router.refresh();
     } catch {
@@ -322,7 +333,12 @@ export function MarketingCampaignEditor({
             : 'کمپین بازاریابی جدید'
       }
     >
-      <form onSubmit={(event) => void save(event)} className="space-y-4" noValidate>
+      <form
+        onSubmit={(event) => void save(event)}
+        onChange={changed}
+        className="space-y-4"
+        noValidate
+      >
         {error && <Alert tone="danger">{error}</Alert>}
         <fieldset disabled={pending} className="grid min-w-0 gap-4 sm:grid-cols-2">
           <FormField id={`${id}-name`} label="نام کمپین" error={errorFor('name')} required>
@@ -380,14 +396,16 @@ export function MarketingCampaignEditor({
             label="زمان آغاز"
             name="startsTehran"
             error={errorFor('startsTehran')}
-            defaultValue={campaign?.startsTehran}
+            defaultValue={campaign?.startsTehran ?? festivalContext?.startsTehran}
+            onChange={changed}
             required
           />
           <DualCalendarPicker
             label="زمان پایان"
             name="endsTehran"
             error={errorFor('endsTehran')}
-            defaultValue={campaign?.endsTehran}
+            defaultValue={campaign?.endsTehran ?? festivalContext?.endsTehran}
+            onChange={changed}
             required
           />
           <FormField
@@ -410,19 +428,28 @@ export function MarketingCampaignEditor({
               required
               value={destination}
               disabled={pending}
-              onChange={setDestination}
+              onChange={(path) => {
+                changed();
+                setDestination(path);
+              }}
               error={errorFor('destination')}
             />
           </div>
           <div data-campaign-field="relatedFestivalId" tabIndex={-1}>
-            <RelatedCampaignField
-              view="festivals"
-              strictTargets={strictTargets}
-              label="جشنوارهٔ مرتبط (اختیاری)"
-              value={festival}
-              onChange={setFestival}
-              error={errorFor('relatedFestivalId')}
-            />
+            {festivalContext ? (
+              <p className="text-sm">
+                جشنوارهٔ مرتبط <strong>{festivalContext.name}</strong>
+              </p>
+            ) : (
+              <RelatedCampaignField
+                view="festivals"
+                strictTargets={strictTargets}
+                label="جشنوارهٔ مرتبط (اختیاری)"
+                value={festival}
+                onChange={setFestival}
+                error={errorFor('relatedFestivalId')}
+              />
+            )}
           </div>
           <div data-campaign-field="relatedSalesCampaignId" tabIndex={-1}>
             <RelatedCampaignField
@@ -430,7 +457,10 @@ export function MarketingCampaignEditor({
               strictTargets={strictTargets}
               label="پیشنهاد فروش مرتبط (اختیاری)"
               value={sales}
-              onChange={setSales}
+              onChange={(value) => {
+                changed();
+                setSales(value);
+              }}
               error={errorFor('relatedSalesCampaignId')}
             />
           </div>

@@ -142,10 +142,10 @@ export class CampaignCollectionOptionsQueryDto extends PickType(CampaignProductQ
   'q',
   'page',
 ]) {
-  @ApiPropertyOptional({ enum: ['live'] })
+  @ApiPropertyOptional({ enum: ['live', 'library'] })
   @IsOptional()
-  @IsIn(['live'])
-  visibility?: 'live';
+  @IsIn(['live', 'library'])
+  visibility?: 'live' | 'library';
 }
 
 class CampaignProductVariantOptionDto {

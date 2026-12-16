@@ -8,6 +8,7 @@ import {
   hasValidCampaignBase,
 } from '../pricing/campaign-base-price';
 import type { V2PromotionPolicyDto, V2PromotionReadinessDto } from './dto/promotion.dto';
+import { linkedFestivalMemberships, readFestivalMemberIds } from '../campaigns/festival-membership';
 import { committedDiscount, discountBudget, offerCommitmentUsage } from './promotion-budget';
 import {
   readV2PricingPolicy,
@@ -208,6 +209,11 @@ export async function v2PromotionReadiness(
   let productsChecked = 0;
   let blockedProducts = 0;
   const bundleProducts = new Set(rule.bundleProductIds);
+  const membership = campaign.salesFestivalId
+    ? (await linkedFestivalMemberships(tx, [campaign.salesFestivalId])).get(
+        campaign.salesFestivalId,
+      )
+    : undefined;
   while (true) {
     const products: PriceProduct[] = await tx.product.findMany({
       where: {
@@ -221,7 +227,15 @@ export async function v2PromotionReadiness(
       take: batchSize,
       select: campaignBasePriceSelect,
     });
+    const allowed = membership
+      ? await readFestivalMemberIds(
+          tx,
+          membership,
+          products.map(({ id }) => id),
+        )
+      : undefined;
     for (const product of products) {
+      if (allowed && !allowed.has(product.id)) continue;
       productsChecked += 1;
       bundleProducts.delete(product.id);
       if (rule.kind === 'FREE_SHIPPING') continue;

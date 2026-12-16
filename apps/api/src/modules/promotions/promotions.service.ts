@@ -17,6 +17,7 @@ import {
   type QuotaReader,
 } from '../campaigns/campaign-quota';
 import { readBasketOffers } from '../campaigns/campaign-offer-pricing';
+import { linkedFestivalMemberships, readFestivalMemberIds } from '../campaigns/festival-membership';
 import { sellableFestivalOwner } from '../campaigns/festival-activities';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import { calculateV2Promotion } from './promotion-engine-v2';
@@ -567,7 +568,24 @@ export class PromotionsService {
           (usage ? (v2 ? committedDiscount(usage) : committedCampaignIncentives(usage)) : 0);
         const bySlug = new Map(products.map((product) => [product.slug, product]));
         const ordered = productSlugs.map((slug) => bySlug.get(slug)!);
+        const membership =
+          v2 && campaign.salesFestivalId
+            ? (await linkedFestivalMemberships(tx, [campaign.salesFestivalId])).get(
+                campaign.salesFestivalId,
+              )
+            : undefined;
+        const included = membership
+          ? await readFestivalMemberIds(
+              tx,
+              membership,
+              ordered.map(({ id }) => id),
+            )
+          : undefined;
         if (adjustment && policy) {
+          if (included && ordered.some(({ id }) => !included.has(id)))
+            throw new BadRequestException(
+              'Choose products eligible for both the sales offer and its festival.',
+            );
           policy = {
             ...policy,
             specialPrices: proposeGroupPrices(campaign, ordered, policy, adjustment),
@@ -582,7 +600,15 @@ export class PromotionsService {
             : [];
         return {
           items: ordered.map((product) =>
-            projectProductPricePreview(product, campaign, rule?.kind, v2, policy, candidates),
+            projectProductPricePreview(
+              product,
+              campaign,
+              rule?.kind,
+              v2,
+              policy,
+              candidates,
+              included?.has(product.id) ?? true,
+            ),
           ),
           ...(adjustment && policy ? { specialPrices: policy.specialPrices } : {}),
         };
@@ -637,7 +663,11 @@ export class PromotionsService {
   }
 
   async catalogOfferPrices(
-    tx: QuotaReader & Pick<Prisma.TransactionClient, 'campaign' | 'campaignOfferCommitment'>,
+    tx: QuotaReader &
+      Pick<
+        Prisma.TransactionClient,
+        'campaign' | 'campaignOfferCommitment' | 'campaignLanding' | '$queryRaw'
+      >,
     productIds: readonly string[],
   ) {
     const products = new Map<string, CatalogCampaignOfferDto>();

@@ -73,11 +73,12 @@ export function projectProductPricePreview(
   v2: boolean,
   policy: V2PricingPolicy | null,
   candidates: CatalogPromotionCandidate[],
+  inFestival = true,
 ): CampaignBatchPriceItemDto {
   const target = productTarget(product);
-  const inScope = policy
-    ? isV2PromotionTarget(campaign, policy, target)
-    : isPromotionTarget(campaign, target);
+  const inScope =
+    inFestival &&
+    (policy ? isV2PromotionTarget(campaign, policy, target) : isPromotionTarget(campaign, target));
   return {
     productId: product.id,
     slug: product.slug,
@@ -113,7 +114,7 @@ export function projectProductPricePreview(
               }
             : {}),
           offer: selectCatalogPromotion(
-            v2 && !active ? [] : candidates,
+            !inFestival || (v2 && !active) ? [] : candidates,
             { ...target, variantId },
             ordinaryToman,
             undefined,

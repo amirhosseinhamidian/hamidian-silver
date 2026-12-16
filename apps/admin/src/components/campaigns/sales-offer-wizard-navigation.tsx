@@ -55,11 +55,13 @@ export function SalesOfferWizardNavigation({
   id,
   step,
   listQuery,
+  festivalId,
 }: {
   accountId: string;
   id?: string;
   step: SalesOfferStep;
   listQuery?: Record<string, string>;
+  festivalId?: string;
 }) {
   const index = salesOfferSteps.findIndex((entry) => entry.id === step);
   useEffect(() => {
@@ -81,7 +83,7 @@ export function SalesOfferWizardNavigation({
             <li key={key} className="min-w-0">
               {id ? (
                 <ButtonLink
-                  href={salesOfferStepHref(id, key, listQuery)}
+                  href={salesOfferStepHref(id, key, listQuery, festivalId)}
                   size="sm"
                   variant={step === key ? 'secondary' : 'outline'}
                   className="h-full w-full text-center"
@@ -108,7 +110,7 @@ export function SalesOfferWizardNavigation({
             <ButtonLink
               variant="outline"
               size="sm"
-              href={salesOfferStepHref(id, previous.id, listQuery)}
+              href={salesOfferStepHref(id, previous.id, listQuery, festivalId)}
             >
               مرحلهٔ قبل
             </ButtonLink>
@@ -117,7 +119,7 @@ export function SalesOfferWizardNavigation({
             <ButtonLink
               variant="outline"
               size="sm"
-              href={salesOfferStepHref(id, next.id, listQuery)}
+              href={salesOfferStepHref(id, next.id, listQuery, festivalId)}
             >
               مرحلهٔ بعد
             </ButtonLink>

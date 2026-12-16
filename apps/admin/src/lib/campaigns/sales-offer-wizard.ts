@@ -30,7 +30,16 @@ export function salesOfferStepHref(
   id: string,
   step?: SalesOfferStep,
   listQuery?: Record<string, string>,
+  festivalId?: string,
 ) {
+  if (festivalId)
+    return campaignsPath('festivals', {
+      ...listQuery,
+      id: festivalId,
+      step: 'promotion',
+      activity: id,
+      offerStep: step,
+    });
   return campaignsPath('sales', { ...listQuery, id, step });
 }
 

@@ -140,6 +140,8 @@ type CatalogPricingReader = Pick<
   | 'campaignQuota'
   | 'campaignQuotaAllocation'
   | 'campaignOfferCommitment'
+  | 'campaignLanding'
+  | '$queryRaw'
 >;
 
 const retiredCategorySlugs = new Set(['watch', 'men-watch', 'women-watch', 'couple-watch']);
