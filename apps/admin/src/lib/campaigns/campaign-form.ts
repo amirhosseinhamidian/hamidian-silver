@@ -15,7 +15,7 @@ export function campaignDateError(start: string, end: string): CampaignFieldErro
 
 export function findCampaignField(form: HTMLFormElement, field: string) {
   return form.querySelector<HTMLElement>(
-    `[data-calendar-field="${field}"], [data-campaign-field="${field}"], [name="${field}"]:not([type="hidden"])`,
+    `[data-calendar-field="${field}"], [data-campaign-field="${field}"], [name="${field}"]:not([type="hidden"]), [id="campaign-${field}"]`,
   );
 }
 

@@ -117,6 +117,8 @@ export async function selectCampaignProducts(
   const shown = requested ? matches : matches.slice(0, pageSize);
   if (shown.length === 0) return { items: [], page, hasMore: false };
   const ids = shown.map(({ id }) => id);
+  const salesWizard = campaign?.activityVersion === 2 && campaign.managementPurpose === 'SALES';
+  const activeVariant = { isActive: true, deletedAt: null };
   const [products, quotas, usage] = await Promise.all([
     tx.product.findMany({
       where: { id: { in: ids } },
@@ -125,6 +127,13 @@ export async function selectCampaignProducts(
         slug: true,
         name: true,
         salePriceToman: true,
+        variants: {
+          where: activeVariant,
+          orderBy: { sku: 'asc' },
+          take: salesWizard ? 3 : 0,
+          select: { sku: true, name: true },
+        },
+        _count: salesWizard ? { select: { variants: { where: activeVariant } } } : false,
         categories: {
           where: { category: { isActive: true, deletedAt: null } },
           select: { categoryId: true, category: { select: { name: true } } },
@@ -208,6 +217,9 @@ export async function selectCampaignProducts(
           categories: product.categories.map(({ category }) => category.name),
           imageUrl: image ? mediaUrls.resolve(image.media.storageKey) : null,
           imageAlt: image?.altText ?? image?.media.altText ?? null,
+          ...(salesWizard
+            ? { variantCount: product._count.variants, variantPreview: product.variants }
+            : {}),
         },
       ];
     }),

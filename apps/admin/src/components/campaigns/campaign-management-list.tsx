@@ -23,6 +23,7 @@ import {
 } from '@/lib/presentation/formatters';
 import { CampaignListActions } from './campaign-list-actions';
 import { FestivalDraftLink } from './festival-wizard-navigation';
+import { SalesOfferDraftLink } from './sales-offer-wizard-navigation';
 
 type List = components['schemas']['CampaignListDto'];
 
@@ -65,9 +66,16 @@ export function CampaignManagementList({
     return { festival, sales, marketing, view, detail, operations };
   };
   const name = (row: CampaignSummary) => {
-    const { festival, detail } = rowLinks(row);
+    const { festival, sales, detail } = rowLinks(row);
     return festival && row.status === 'DRAFT' ? (
       <FestivalDraftLink accountId={accountId} id={row.id} name={row.name} listQuery={listQuery} />
+    ) : sales && row.activityVersion === 2 && row.status === 'DRAFT' ? (
+      <SalesOfferDraftLink
+        accountId={accountId}
+        id={row.id}
+        name={row.name}
+        listQuery={listQuery}
+      />
     ) : (
       <Link
         href={detail}
@@ -91,7 +99,9 @@ export function CampaignManagementList({
         <span>
           {details.allProducts
             ? 'همهٔ محصولات'
-            : `${formatAdminInteger(details.selectedProducts)} محصول و ${formatAdminInteger(details.selectedCategories)} دسته`}
+            : details.selectedProducts || details.selectedCategories
+              ? `${formatAdminInteger(details.selectedProducts)} محصول و ${formatAdminInteger(details.selectedCategories)} دسته`
+              : 'محدودهٔ محصولات تعیین نشده'}
         </span>
         <span>سقف بودجهٔ تخفیف {formatAdminToman(details.discountBudgetToman)}</span>
         <span>{formatAdminInteger(details.quotaProducts)} محصول دارای سهمیه</span>

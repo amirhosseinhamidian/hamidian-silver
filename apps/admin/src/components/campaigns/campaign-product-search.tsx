@@ -61,6 +61,24 @@ function ProductOption({
             : ''}
           {product.categories.length ? ` · ${product.categories.join('، ')}` : ''}
         </p>
+        {Boolean(product.variantCount) && (
+          <details>
+            <summary className="cursor-pointer">
+              {formatAdminInteger(product.variantCount ?? 0)} واریانت فعال
+            </summary>
+            <ul className="mt-1 space-y-1">
+              {product.variantPreview?.map(({ sku, name }) => (
+                <li key={sku}>
+                  {name && `${name} · `}
+                  <bdi>{sku}</bdi>
+                </li>
+              ))}
+            </ul>
+            {(product.variantCount ?? 0) > (product.variantPreview?.length ?? 0) && (
+              <p>نمایش سه واریانت اول</p>
+            )}
+          </details>
+        )}
       </div>
       {children}
     </li>
@@ -71,6 +89,7 @@ type Props = Readonly<{
   endpoint?: string;
   selected?: readonly string[];
   onSelect?: (slug: string, product: CampaignProductOption) => void;
+  onSelectPage?: (products: CampaignProductOption[]) => void;
   onRemove?: (slug: string) => void;
   disabled?: boolean;
   max?: number;
@@ -87,6 +106,7 @@ export function CampaignProductSearch({
   endpoint = '/api/campaigns/product-options',
   selected = [],
   onSelect,
+  onSelectPage,
   onRemove,
   disabled = false,
   max = 50,
@@ -135,6 +155,7 @@ export function CampaignProductSearch({
   );
   const isPicked = (product: CampaignProductOption) =>
     selectedIds.has(product.id) || selected.includes(product.slug);
+  const unselectedOnPage = results.data?.items.filter((product) => !isPicked(product)) ?? [];
 
   return (
     <div className="min-w-0 space-y-3">
@@ -152,7 +173,11 @@ export function CampaignProductSearch({
             </Alert>
           )}
           {selected.length > 0 && (
-            <ul aria-label="محصولات انتخاب‌شده" className="grid gap-2 sm:grid-cols-2">
+            <ul
+              aria-label="محصولات انتخاب‌شده"
+              tabIndex={onSelectPage && selected.length > 4 ? 0 : undefined}
+              className={`grid gap-2 sm:grid-cols-2 ${onSelectPage ? 'max-h-64 overflow-y-auto rounded-md outline-none focus-visible:shadow-[var(--admin-focus-ring)]' : ''}`}
+            >
               {selected.map((slug) => {
                 const product = selectedProducts.get(slug);
                 const remove = (
@@ -287,6 +312,26 @@ export function CampaignProductSearch({
           )}
           {results.data && (
             <>
+              {onSelectPage && results.data.items.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    disabled ||
+                    !unselectedOnPage.length ||
+                    selected.length + unselectedOnPage.length > max
+                  }
+                  onClick={() => {
+                    setPickedIds((current) => ({
+                      ...current,
+                      ...Object.fromEntries(unselectedOnPage.map(({ slug, id }) => [slug, id])),
+                    }));
+                    onSelectPage(unselectedOnPage);
+                  }}
+                >
+                  انتخاب محصولات این صفحه
+                </Button>
+              )}
               {results.data.items.length === 0 ? (
                 <p role="status" className="text-sm">
                   محصولی با این شرایط پیدا نشد.

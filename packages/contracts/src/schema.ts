@@ -6332,7 +6332,13 @@ export interface components {
             page: number;
             hasMore: boolean;
         };
+        CampaignProductVariantOptionDto: {
+            name: string | null;
+            sku: string;
+        };
         CampaignProductOptionDto: {
+            variantCount?: number;
+            variantPreview?: components["schemas"]["CampaignProductVariantOptionDto"][];
             defaultPriceToman: number | null;
             festivalPriceToman: number | null;
             quotaRemaining: number | null;
@@ -6387,7 +6393,7 @@ export interface components {
             recentlyEnded: components["schemas"]["CampaignOverviewEndedDto"][];
             hasMore: boolean;
         };
-        CampaignProductQueryDto: {
+        CampaignProductHydrationDto: {
             q?: string;
             page?: number;
             category?: string;
@@ -6398,9 +6404,9 @@ export interface components {
             campaignId?: string;
             /** @enum {string} */
             scope?: "campaign";
-            selected?: string[];
             /** @enum {string} */
             categoryMode?: "direct" | "tree";
+            selected?: string[];
         };
         CampaignCategoryOptionDto: {
             parentId: string | null;
@@ -6480,6 +6486,8 @@ export interface components {
             startsAt: string;
             /** Format: date-time */
             endsAt: string;
+            /** @enum {string|null} */
+            salesScopeMode?: "FIXED" | "DYNAMIC" | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
             productSlugs: string[];
             categorySlugs: string[];
@@ -6546,6 +6554,8 @@ export interface components {
             hasMore: boolean;
         };
         CreateCampaignDto: {
+            /** @enum {string|null} */
+            salesScopeMode?: "FIXED" | "DYNAMIC" | null;
             /** Format: uuid */
             salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
@@ -6581,6 +6591,8 @@ export interface components {
             bannerPriority: number;
         };
         UpdateCampaignDto: {
+            /** @enum {string|null} */
+            salesScopeMode?: "FIXED" | "DYNAMIC" | null;
             /** Format: uuid */
             salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
@@ -12826,7 +12838,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CampaignProductQueryDto"];
+                "application/json": components["schemas"]["CampaignProductHydrationDto"];
             };
         };
         responses: {

@@ -29,6 +29,7 @@ import {
   CampaignCollectionOptionsDto,
   CampaignCollectionOptionsQueryDto,
   CampaignProductOptionsDto,
+  CampaignProductHydrationDto,
   CampaignProductQueryDto,
   CampaignSimulationDto,
   CampaignSimulationInputDto,
@@ -104,7 +105,7 @@ export class CampaignsController {
   @HttpCode(200)
   @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
   @ApiOkResponse({ type: CampaignProductOptionsDto })
-  hydrateProducts(@Body() query: CampaignProductQueryDto): Promise<CampaignProductOptionsDto> {
+  hydrateProducts(@Body() query: CampaignProductHydrationDto): Promise<CampaignProductOptionsDto> {
     return this.campaigns.selectProducts(query);
   }
 

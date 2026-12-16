@@ -24,6 +24,13 @@ import { addCampaignSelection, useCampaignTaxonomy } from '@/lib/campaigns/campa
 import { campaignDetailView, campaignsPath } from '@/lib/campaigns/campaign-routes';
 import { festivalStepHref, suggestedFestivalSlug } from '@/lib/campaigns/festival-wizard';
 import {
+  salesOfferStepHref,
+  salesOfferSteps,
+  type SalesOfferDraftStep,
+  type SalesOfferScopeMode,
+  type SalesOfferTarget,
+} from '@/lib/campaigns/sales-offer-wizard';
+import {
   campaignAudienceOptions,
   isCampaignId,
   type CampaignDetail,
@@ -39,6 +46,7 @@ import { CampaignPreview } from './campaign-preview';
 import { CampaignDestinationPicker } from './campaign-destination-picker';
 import { CampaignProductSearch } from './campaign-product-search';
 import { CampaignTaxonomyPicker } from './campaign-taxonomy-picker';
+import { SalesOfferProductSelection } from './sales-offer-product-selection';
 
 const draftServerFields = {
   'Enter a valid campaign channel.': {
@@ -65,12 +73,16 @@ export function CampaignEditor({
   view = 'all',
   canWrite = true,
   listQuery,
+  salesStep,
+  existingSalesScopeMode,
 }: {
   campaign?: CampaignDetail;
   createKind?: 'FESTIVAL' | 'MARKETING' | 'SALES';
   view?: 'all' | 'basics' | 'products' | 'promotion' | 'placements';
   canWrite?: boolean;
   listQuery?: Record<string, string>;
+  salesStep?: SalesOfferDraftStep;
+  existingSalesScopeMode?: SalesOfferScopeMode;
 }) {
   const router = useRouter();
   const [classifyFestival, setClassifyFestival] = useState(false);
@@ -78,10 +90,20 @@ export function CampaignEditor({
   const [name, setName] = useState(campaign?.name ?? '');
   const [message, setMessage] = useState(campaign?.message ?? '');
   const [ctaLabel, setCtaLabel] = useState(campaign?.ctaLabel ?? '');
-  const [allProducts, setAllProducts] = useState(campaign?.allProducts ?? true);
+  const [allProducts, setAllProducts] = useState(campaign?.allProducts ?? !salesStep);
   const [productSlugs, setProductSlugs] = useState(campaign?.productSlugs ?? []);
   const [categorySlugs, setCategorySlugs] = useState(campaign?.categorySlugs ?? []);
-  const taxonomy = useCampaignTaxonomy(view === 'all' || view === 'products');
+  const [salesTarget, setSalesTarget] = useState<SalesOfferTarget>(() => {
+    if (campaign?.allProducts) return 'all';
+    const products = Boolean(campaign?.productSlugs.length);
+    const categories = Boolean(campaign?.categorySlugs.length);
+    if (products === categories) return '';
+    return products ? 'products' : 'categories';
+  });
+  const [scopeMode, setScopeMode] = useState<SalesOfferScopeMode | ''>(
+    campaign?.salesScopeMode ?? existingSalesScopeMode ?? '',
+  );
+  const taxonomy = useCampaignTaxonomy(!salesStep && (view === 'all' || view === 'products'));
   const [bannerEnabled, setBannerEnabled] = useState(campaign?.bannerEnabled ?? false);
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -96,6 +118,8 @@ export function CampaignEditor({
   const products = view === 'all' || view === 'products';
   const promotion = view === 'all' || view === 'promotion';
   const placements = !isSalesOffer && (view === 'all' || view === 'placements');
+  const editingSalesProducts = salesStep === 'products';
+  const activeSalesStepIndex = salesOfferSteps.findIndex(({ id }) => id === salesStep);
   const disabled = !canWrite || pending;
   const salesListPath = campaignsPath('sales', listQuery);
   const salesDetailPath = (id: string, step?: string) =>
@@ -108,6 +132,8 @@ export function CampaignEditor({
     if (!canWrite || pending || uploading) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const stay = submitter?.getAttribute('value') === 'stay';
     setError(null);
     setFieldError(null);
     setSaved(false);
@@ -141,7 +167,15 @@ export function CampaignEditor({
         field: 'bannerPriority',
         message: 'اولویت نمایش باید عدد صحیح بین ۰ و ۱۰۰ باشد.',
       });
-    if (!allProducts && productSlugs.length + categorySlugs.length === 0) {
+    if (editingSalesProducts) {
+      if (!salesTarget)
+        return invalid({ field: 'target', message: 'محدودهٔ محصولات را انتخاب کنید.' });
+      if (!scopeMode) return invalid({ field: 'scopeMode', message: 'نوع دامنه را انتخاب کنید.' });
+      if (salesTarget === 'products' && !productSlugs.length)
+        return invalid({ field: 'target', message: 'دست‌کم یک محصول انتخاب کنید.' });
+      if (salesTarget === 'categories' && !categorySlugs.length)
+        return invalid({ field: 'target', message: 'دست‌کم یک دسته انتخاب کنید.' });
+    } else if (!salesStep && !allProducts && productSlugs.length + categorySlugs.length === 0) {
       setError('محصول یا دسته‌ای انتخاب کنید یا گزینهٔ همهٔ محصولات را فعال کنید.');
       return;
     }
@@ -162,7 +196,9 @@ export function CampaignEditor({
     const draft: Omit<CampaignDraft, 'kind' | 'slug' | 'trackingId' | 'trackingLabel'> = {
       name,
       message: isSalesOffer || (!campaign && isFestival && !placements) ? name.trim() : message,
-      allProducts,
+      allProducts: editingSalesProducts ? salesTarget === 'all' : allProducts,
+      ...(editingSalesProducts && scopeMode ? { salesScopeMode: scopeMode } : {}),
+      ...(!campaign && salesStep ? { salesScopeMode: null } : {}),
       bannerEnabled,
       budgetToman,
       ...(isFestival || isSalesOffer ? {} : { plannedChannelCostToman, channel: value('channel') }),
@@ -173,8 +209,12 @@ export function CampaignEditor({
       goal: basics ? value('goal') : (campaign?.goal ?? ''),
       startsTehran,
       endsTehran,
-      productSlugs: allProducts ? [] : productSlugs,
-      categorySlugs: allProducts ? [] : categorySlugs,
+      productSlugs: (editingSalesProducts ? salesTarget === 'products' : !allProducts)
+        ? productSlugs
+        : [],
+      categorySlugs: (editingSalesProducts ? salesTarget === 'categories' : !allProducts)
+        ? categorySlugs
+        : [],
       mediaId: media?.id ?? null,
       ctaLabel: ctaLabel.trim() || null,
       ctaPath: placements ? value('ctaPath') || null : (campaign?.ctaPath ?? null),
@@ -205,7 +245,10 @@ export function CampaignEditor({
           ...draft,
           slug,
           ...(createKind === 'SALES'
-            ? { managementPurpose: 'SALES' as const }
+            ? {
+                managementPurpose: 'SALES' as const,
+                ...(salesStep ? { activityVersion: 2 as const } : {}),
+              }
             : {
                 kind: createKind,
                 ...(isFestival
@@ -234,6 +277,12 @@ export function CampaignEditor({
       if (!result.id || !isCampaignId(result.id)) throw new Error('Invalid campaign response.');
       if (!campaign && isFestival) {
         router.replace(festivalStepHref(result.id, 'products', listQuery));
+      } else if (salesStep) {
+        if (campaign && stay) setSaved(true);
+        else
+          router.push(
+            salesOfferStepHref(result.id, salesOfferSteps[activeSalesStepIndex + 1]?.id, listQuery),
+          );
       } else if (isSalesOffer) {
         router.replace(salesDetailPath(result.id, campaign ? 'review' : 'promotion'));
       } else if (view === 'all') {
@@ -257,23 +306,25 @@ export function CampaignEditor({
   return (
     <Card
       title={
-        isSalesOffer
-          ? campaign
-            ? 'ویرایش پیشنهاد فروش'
-            : 'پیشنهاد فروش جدید'
-          : view === 'products'
-            ? 'محدودهٔ محصولات جشنواره'
-            : view === 'promotion'
-              ? 'بودجه و مخاطب تخفیف'
-              : view === 'placements'
-                ? 'تنظیمات نمایش در فروشگاه'
-                : campaign
-                  ? view === 'all'
-                    ? 'ویرایش پیش‌نویس'
-                    : 'اطلاعات و زمان‌بندی'
-                  : isFestival
-                    ? 'جشنوارهٔ فروش جدید'
-                    : 'کمپین بازاریابی جدید'
+        salesStep
+          ? salesOfferSteps[activeSalesStepIndex]?.label
+          : isSalesOffer
+            ? campaign
+              ? 'ویرایش پیشنهاد فروش'
+              : 'پیشنهاد فروش جدید'
+            : view === 'products'
+              ? 'محدودهٔ محصولات جشنواره'
+              : view === 'promotion'
+                ? 'بودجه و مخاطب تخفیف'
+                : view === 'placements'
+                  ? 'تنظیمات نمایش در فروشگاه'
+                  : campaign
+                    ? view === 'all'
+                      ? 'ویرایش پیش‌نویس'
+                      : 'اطلاعات و زمان‌بندی'
+                    : isFestival
+                      ? 'جشنوارهٔ فروش جدید'
+                      : 'کمپین بازاریابی جدید'
       }
     >
       <form onSubmit={(event) => void save(event)} className="space-y-5" noValidate>
@@ -465,7 +516,22 @@ export function CampaignEditor({
               </fieldset>
             </>
           )}
-          {products && (
+          {editingSalesProducts && (
+            <SalesOfferProductSelection
+              campaignId={campaign?.id}
+              target={salesTarget}
+              scopeMode={scopeMode}
+              productSlugs={productSlugs}
+              categorySlugs={categorySlugs}
+              disabled={disabled}
+              errorFor={errorFor}
+              setTarget={setSalesTarget}
+              setScopeMode={setScopeMode}
+              setProductSlugs={setProductSlugs}
+              setCategorySlugs={setCategorySlugs}
+            />
+          )}
+          {products && !salesStep && (
             <fieldset className="grid min-w-0 gap-4 rounded-lg border border-[var(--admin-color-border)] p-3 sm:col-span-2 sm:grid-cols-2">
               <legend className="px-2 text-sm font-semibold">محدودهٔ محصول</legend>
               <label className="flex items-center gap-2 text-sm sm:col-span-2">
@@ -599,7 +665,16 @@ export function CampaignEditor({
         <div className="flex flex-wrap gap-2">
           {canWrite && (
             <Button type="submit" loading={pending} disabled={uploading}>
-              {!campaign && isFestival ? 'ذخیره و انتخاب محصولات' : 'ذخیرهٔ پیش‌نویس'}
+              {salesStep
+                ? 'ذخیره و ادامه'
+                : !campaign && isFestival
+                  ? 'ذخیره و انتخاب محصولات'
+                  : 'ذخیرهٔ پیش‌نویس'}
+            </Button>
+          )}
+          {canWrite && campaign && salesStep && (
+            <Button type="submit" value="stay" variant="outline" disabled={disabled}>
+              ذخیرهٔ پیش‌نویس
             </Button>
           )}
           {placements && (
@@ -612,7 +687,7 @@ export function CampaignEditor({
               {preview ? 'بستن پیش‌نمایش' : 'پیش‌نمایش بنر'}
             </Button>
           )}
-          {(view === 'all' || !campaign) && (
+          {!salesStep && (view === 'all' || !campaign) && (
             <ButtonLink
               href={
                 isSalesOffer

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 import { TOMAN_INT_MAX } from '../../../common/toman';
 import { BasketOfferPlanDto } from '../../promotions/dto/promotion.dto';
+import { salesOfferProductSelectionLimit } from '../campaign-selection-limits';
 
 export class CampaignBudgetDto {
   @ApiPropertyOptional({ type: Boolean })
@@ -99,6 +100,17 @@ export class CampaignProductQueryDto {
   categoryMode?: 'direct' | 'tree';
 }
 
+export class CampaignProductHydrationDto extends OmitType(CampaignProductQueryDto, ['selected']) {
+  @ApiPropertyOptional({ type: String, isArray: true, maxItems: salesOfferProductSelectionLimit })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? [value] : value))
+  @IsArray()
+  @ArrayMaxSize(salesOfferProductSelectionLimit)
+  @IsString({ each: true })
+  @Length(1, 220, { each: true })
+  selected?: string[];
+}
+
 export class CampaignNamedOptionDto {
   id!: string;
   slug!: string;
@@ -136,7 +148,17 @@ export class CampaignCollectionOptionsQueryDto extends PickType(CampaignProductQ
   visibility?: 'live';
 }
 
+class CampaignProductVariantOptionDto {
+  sku!: string;
+  @ApiProperty({ type: String, nullable: true })
+  name!: string | null;
+}
+
 export class CampaignProductOptionDto extends CampaignNamedOptionDto {
+  @ApiPropertyOptional({ type: Number })
+  variantCount?: number;
+  @ApiPropertyOptional({ type: () => [CampaignProductVariantOptionDto] })
+  variantPreview?: CampaignProductVariantOptionDto[];
   @ApiProperty({ type: Number, nullable: true })
   defaultPriceToman!: number | null;
   @ApiProperty({ type: Number, nullable: true })

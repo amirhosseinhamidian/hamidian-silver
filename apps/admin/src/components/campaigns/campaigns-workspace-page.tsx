@@ -11,6 +11,7 @@ import { CampaignEditor } from '@/components/campaigns/campaign-editor';
 import { MarketingCampaignEditor } from '@/components/campaigns/marketing-campaign-editor';
 import { CampaignDraftDiscard } from '@/components/campaigns/marketing-draft-discard';
 import { CampaignSalesPanel } from '@/components/campaigns/campaign-sales-panel';
+import { SalesOfferWizard } from '@/components/campaigns/sales-offer-wizard';
 import { CampaignListFilters } from '@/components/campaigns/campaign-list-filters';
 import { CampaignManagementList } from '@/components/campaigns/campaign-management-list';
 import { RetryButton } from '@/components/ui/retry-button';
@@ -199,7 +200,12 @@ export async function CampaignsWorkspacePage({
       ) : createKind === 'marketing' ? (
         <MarketingCampaignEditor listQuery={listQuery} />
       ) : (
-        <CampaignEditor key={createKind} createKind="SALES" listQuery={listQuery} />
+        <SalesOfferWizard
+          accountId={user.id}
+          client={client}
+          canWrite={canWrite}
+          listQuery={listQuery}
+        />
       );
   } else if (id !== undefined) {
     const result =
@@ -410,6 +416,27 @@ export async function CampaignsWorkspacePage({
           canWrite={canWrite}
           canReadOperations={canReadOperations}
           canReadFinance={canReadFinance}
+        />
+      );
+    } else if (
+      campaign?.managementPurpose === 'SALES' &&
+      campaign.activityVersion === 2 &&
+      campaign.status === 'DRAFT' &&
+      step !== 'operations' &&
+      step !== 'links'
+    ) {
+      returnView = 'sales';
+      content = (
+        <SalesOfferWizard
+          accountId={user.id}
+          client={client}
+          campaign={campaign}
+          requestedStep={step}
+          editing={edit === '1' && canWrite}
+          canWrite={canWrite}
+          canReadOperations={canReadOperations}
+          canReadFinance={canReadFinance}
+          listQuery={listQuery}
         />
       );
     } else if (campaign) {

@@ -9,6 +9,7 @@ type SpecialPrice = { productId: string; variantId: string | null; priceToman: n
 export type V2PricingPolicy = {
   scopeMode: PromotionScopeMode;
   fixedProductIds: string[];
+  salesScopeKey?: string;
   limitBudget: boolean;
   limitOrderAmount: boolean;
   limitOrderPercent: boolean;
@@ -24,6 +25,7 @@ export function readV2PricingPolicy(value: Prisma.JsonValue | undefined): V2Pric
   const {
     scopeMode,
     fixedProductIds,
+    salesScopeKey,
     limitBudget,
     limitOrderAmount,
     limitOrderPercent,
@@ -37,6 +39,7 @@ export function readV2PricingPolicy(value: Prisma.JsonValue | undefined): V2Pric
     (scopeMode !== 'FIXED' && scopeMode !== 'DYNAMIC') ||
     !Array.isArray(fixedProductIds) ||
     !fixedProductIds.every((id) => typeof id === 'string') ||
+    (salesScopeKey !== undefined && typeof salesScopeKey !== 'string') ||
     typeof limitBudget !== 'boolean' ||
     typeof limitOrderAmount !== 'boolean' ||
     typeof limitOrderPercent !== 'boolean' ||
@@ -68,6 +71,7 @@ export function readV2PricingPolicy(value: Prisma.JsonValue | undefined): V2Pric
   return {
     scopeMode,
     fixedProductIds,
+    ...(salesScopeKey === undefined ? {} : { salesScopeKey }),
     limitBudget,
     limitOrderAmount,
     limitOrderPercent,

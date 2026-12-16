@@ -49,6 +49,7 @@ import { CampaignLandingsService } from './campaign-landings.service';
 import { campaignBudget, simulateCampaign } from './campaign-operations';
 import { simulateV2Campaign } from './campaign-pricing-simulation';
 import { campaignTaxonomy, selectCampaignProducts } from './campaign-selection';
+import { legacyCampaignSelectionLimit } from './campaign-selection-limits';
 import {
   assertFestivalActivityAvailable,
   festivalActivities,
@@ -370,6 +371,9 @@ export class CampaignsService {
           }
         : {}),
       allProducts: campaign.allProducts,
+      ...(campaign.managementPurpose === 'SALES' && campaign.activityVersion === 2
+        ? { salesScopeMode: campaign.salesScopeMode }
+        : {}),
       productSlugs: products.map(({ slug }) => slug),
       categorySlugs: categories.map(({ slug }) => slug),
       budgetToman: campaign.budgetToman,
@@ -826,6 +830,7 @@ export class CampaignsService {
             kind: current.kind,
             managementPurpose: current.managementPurpose,
             activityVersion: current.activityVersion,
+            salesScopeMode: current.salesScopeMode,
             goal: current.goal,
             message: current.message,
             channel: current.channel,
@@ -1528,10 +1533,32 @@ export class CampaignsService {
     const productSlugs = [...new Set(input.productSlugs)];
     const categorySlugs = [...new Set(input.categorySlugs)];
     const hasSelection = productSlugs.length + categorySlugs.length > 0;
-    if (input.allProducts === hasSelection) {
+    const isV2SalesOffer = isSalesOffer && activityVersion === 2;
+    const salesScopeMode = input.salesScopeMode ?? current?.salesScopeMode ?? null;
+    if (!isV2SalesOffer && input.salesScopeMode !== undefined) {
+      throw new BadRequestException('Sales scope mode requires a version 2 sales offer.');
+    }
+    if (!isV2SalesOffer && input.productSlugs.length > legacyCampaignSelectionLimit) {
+      throw new BadRequestException('Choose no more than 50 products for this campaign.');
+    }
+    const scopePending =
+      isV2SalesOffer &&
+      !salesScopeMode &&
+      ((!current && input.salesScopeMode === null) ||
+        (current &&
+          !current.allProducts &&
+          !current.productIds.length &&
+          !current.categoryIds.length));
+    if (
+      (input.allProducts && hasSelection) ||
+      (!input.allProducts && !hasSelection && !scopePending)
+    ) {
       throw new BadRequestException(
         'Choose all products or select active products and categories.',
       );
+    }
+    if (salesScopeMode && productSlugs.length && categorySlugs.length) {
+      throw new BadRequestException('Choose a product list or categories for the sales scope.');
     }
 
     const [products, categories] = await Promise.all([
@@ -1565,6 +1592,7 @@ export class CampaignsService {
       goal,
       channel,
       allProducts: input.allProducts,
+      salesScopeMode,
       productIds: products.map(({ id }) => id),
       categoryIds: categories.map(({ id }) => id),
       startsAt,
@@ -1732,6 +1760,7 @@ export class CampaignsService {
     const {
       managementPurpose,
       activityVersion,
+      salesScopeMode,
       salesFestivalId,
       marketingDestinationPath,
       relatedFestivalId,
@@ -1749,6 +1778,7 @@ export class CampaignsService {
           ...campaignSnapshot,
           ...(managementPurpose ? { managementPurpose } : {}),
           ...(activityVersion === 2 ? { activityVersion } : {}),
+          ...(salesScopeMode ? { salesScopeMode } : {}),
           ...(managementPurpose === 'SALES' ? { salesFestivalId } : {}),
           ...(marketingDestinationPath
             ? { marketingDestinationPath, relatedFestivalId, relatedSalesCampaignId }

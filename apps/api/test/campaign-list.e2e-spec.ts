@@ -138,7 +138,7 @@ it('filters campaigns before pagination and preserves mixed and legacy records',
   }
 }, 20_000);
 
-it('pages through a 3,001-product catalog and restores selections with real inventory', async () => {
+it('pages through a 6,001-product catalog and restores selections with real inventory', async () => {
   const config = new ConfigService();
   const prisma = new PrismaService(config);
   const mediaUrls = new PublicMediaUrlService(config);
@@ -149,14 +149,14 @@ it('pages through a 3,001-product catalog and restores selections with real inve
       async (db) => {
         const prefix = `picker-${randomUUID()}`;
         const slug = (index: number) => `${prefix}-${String(index).padStart(4, '0')}`;
-        const products = Array.from({ length: 3001 }, (_, index) => ({
+        const products = Array.from({ length: 6001 }, (_, index) => ({
           id: randomUUID(),
           slug: slug(index),
           name: slug(index),
           status: 'ACTIVE' as const,
           salePriceToman: 50_000,
         }));
-        const draft = slug(3001);
+        const draft = slug(6001);
         await db.product.createMany({
           data: [...products, { slug: draft, name: draft, status: 'DRAFT' }],
         });
@@ -165,7 +165,8 @@ it('pages through a 3,001-product catalog and restores selections with real inve
           productId: id,
           sku,
         }));
-        await db.productVariant.createMany({ data: variants });
+        await db.productVariant.createMany({ data: variants.slice(0, 3000) });
+        await db.productVariant.createMany({ data: variants.slice(3000) });
         const warehouse =
           (await db.warehouse.findFirst({
             where: { isDefault: true, isActive: true, deletedAt: null },
@@ -180,7 +181,7 @@ it('pages through a 3,001-product catalog and restores selections with real inve
         const startedAt = performance.now();
         const first = await selectCampaignProducts(db, mediaUrls, { q: prefix });
         const second = await selectCampaignProducts(db, mediaUrls, { q: prefix, page: 2 });
-        const last = await selectCampaignProducts(db, mediaUrls, { q: prefix, page: 251 });
+        const last = await selectCampaignProducts(db, mediaUrls, { q: prefix, page: 501 });
         expect(first.items.map((item) => item.slug)).toEqual(
           products.slice(0, 12).map((p) => p.slug),
         );
@@ -189,28 +190,31 @@ it('pages through a 3,001-product catalog and restores selections with real inve
           products.slice(12, 24).map((p) => p.slug),
         );
         expect(last).toMatchObject({
-          page: 251,
+          page: 501,
           hasMore: false,
-          items: [{ slug: slug(3000), defaultPriceToman: 50_000, availableQuantity: 1 }],
+          items: [{ slug: slug(6000), defaultPriceToman: 50_000, availableQuantity: 1 }],
         });
 
         const stockPage = await selectCampaignProducts(db, mediaUrls, {
           q: prefix,
           stock: 'in-stock',
-          page: 126,
+          page: 251,
         });
         expect(stockPage).toMatchObject({
-          page: 126,
+          page: 251,
           hasMore: false,
-          items: [{ slug: slug(3000), availableQuantity: 1 }],
+          items: [{ slug: slug(6000), availableQuantity: 1 }],
         });
         const restored = await selectCampaignProducts(db, mediaUrls, {
-          selected: [slug(3000), draft, slug(0), slug(3000)],
+          selected: [slug(6000), draft, ...products.slice(0, 60).map((p) => p.slug), slug(6000)],
         });
-        expect(restored.items.map((item) => item.slug)).toEqual([slug(0), slug(3000)]);
+        expect(restored.items.map((item) => item.slug)).toEqual([
+          ...products.slice(0, 60).map((p) => p.slug),
+          slug(6000),
+        ]);
         expect(restored.hasMore).toBe(false);
         console.info(
-          `QA-02 catalog selection, 3,001 products, five reads: ${Math.round(performance.now() - startedAt)} ms`,
+          `MCR-T22 catalog selection, 6,001 products, five reads: ${Math.round(performance.now() - startedAt)} ms`,
         );
         throw rollback;
       },

@@ -67,6 +67,7 @@ export function CampaignPromotionEditor({
   editable,
   allowPercentageOverrides,
   allowFixedPrice = false,
+  savedScopeMode,
   rateTargets = [],
 }: {
   id: string;
@@ -74,13 +75,14 @@ export function CampaignPromotionEditor({
   editable: boolean;
   allowPercentageOverrides: boolean;
   allowFixedPrice?: boolean;
+  savedScopeMode?: 'FIXED' | 'DYNAMIC';
   rateTargets?: components['schemas']['PromotionRateTargetDto'][];
 }) {
   const router = useRouter();
   const [kind, setKind] = useState<Rule['kind']>(rule?.kind ?? 'PERCENT');
   const [bundle, setBundle] = useState(rule?.bundleProductSlugs ?? []);
   const [scopeMode, setScopeMode] = useState<'FIXED' | 'DYNAMIC' | ''>(
-    rule?.v2Policy?.scopeMode ?? '',
+    savedScopeMode ?? rule?.v2Policy?.scopeMode ?? '',
   );
   const [specialPrices, setSpecialPrices] = useState(rule?.v2Policy?.specialPrices ?? []);
   const [rates, setRates] = useState(() =>
@@ -486,28 +488,35 @@ export function CampaignPromotionEditor({
           </FormField>
           {allowFixedPrice && (
             <div className="space-y-3 sm:col-span-2">
-              <FormField
-                id="promotion-scopeMode"
-                label="دامنهٔ محصولات"
-                error={errorFor('scopeMode')}
-                required
-              >
-                {(control) => (
-                  <Select
-                    {...control}
-                    value={scopeMode}
-                    disabled={busy}
-                    onValueChange={(value) => {
-                      if (value === 'FIXED' || value === 'DYNAMIC') setScopeMode(value);
-                    }}
-                    placeholder="نوع دامنه را انتخاب کنید"
-                    options={[
-                      { value: 'FIXED', label: 'ثابت بر اساس محصولات فعلی' },
-                      { value: 'DYNAMIC', label: 'پویا بر اساس محدودهٔ کمپین' },
-                    ]}
-                  />
-                )}
-              </FormField>
+              {savedScopeMode ? (
+                <p className="text-sm">
+                  نوع دامنهٔ ثبت‌شده در مرحلهٔ انتخاب محصولات{' '}
+                  {savedScopeMode === 'FIXED' ? 'ثابت' : 'پویا'} است.
+                </p>
+              ) : (
+                <FormField
+                  id="promotion-scopeMode"
+                  label="دامنهٔ محصولات"
+                  error={errorFor('scopeMode')}
+                  required
+                >
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={scopeMode}
+                      disabled={busy}
+                      onValueChange={(value) => {
+                        if (value === 'FIXED' || value === 'DYNAMIC') setScopeMode(value);
+                      }}
+                      placeholder="نوع دامنه را انتخاب کنید"
+                      options={[
+                        { value: 'FIXED', label: 'ثابت بر اساس محصولات فعلی' },
+                        { value: 'DYNAMIC', label: 'پویا بر اساس محدودهٔ کمپین' },
+                      ]}
+                    />
+                  )}
+                </FormField>
+              )}
               {scopeMode === 'FIXED' && rule?.v2Policy?.scopeMode === 'FIXED' && (
                 <Checkbox
                   name="refreshFixedScope"

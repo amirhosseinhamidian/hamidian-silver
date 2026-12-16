@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
 import {
@@ -17,6 +18,30 @@ import {
 
 const activeProduct = { status: 'ACTIVE', deletedAt: null } satisfies Prisma.ProductWhereInput;
 const fixedScopeLimit = 5_000;
+
+export function hasV2SalesScope(campaign: Campaign) {
+  return campaign.allProducts || campaign.productIds.length > 0 || campaign.categoryIds.length > 0;
+}
+
+function salesScopeKey(campaign: Campaign) {
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        campaign.allProducts,
+        [...campaign.productIds].sort(),
+        [...campaign.categoryIds].sort(),
+      ]),
+    )
+    .digest('hex');
+}
+
+export function matchesSalesScope(campaign: Campaign, policy: V2PricingPolicy) {
+  if (!campaign.salesScopeMode) return true;
+  return (
+    policy.scopeMode === campaign.salesScopeMode &&
+    (policy.scopeMode !== 'FIXED' || policy.salesScopeKey === salesScopeKey(campaign))
+  );
+}
 
 function eligibleProducts(
   campaign: Campaign,
@@ -65,10 +90,17 @@ export async function prepareV2PricingPolicy(
   kind: CampaignPromotion['kind'],
   previous: V2PricingPolicy | null,
 ): Promise<V2PricingPolicy> {
+  if (campaign.salesScopeMode && input.scopeMode !== campaign.salesScopeMode)
+    throw new BadRequestException('Use the scope mode saved in the sales offer.');
   if (input.refreshFixedScope && input.scopeMode !== 'FIXED')
     throw new BadRequestException('Only a fixed product scope can be refreshed.');
+  const key =
+    input.scopeMode === 'FIXED' && campaign.salesScopeMode ? salesScopeKey(campaign) : undefined;
   const matchingProducts =
-    input.scopeMode === 'FIXED' && (previous?.scopeMode !== 'FIXED' || input.refreshFixedScope)
+    input.scopeMode === 'FIXED' &&
+    (previous?.scopeMode !== 'FIXED' ||
+      input.refreshFixedScope ||
+      (key && key !== previous.salesScopeKey))
       ? await tx.product.findMany({
           where: eligibleProducts(campaign),
           orderBy: { id: 'asc' },
@@ -129,6 +161,7 @@ export async function prepareV2PricingPolicy(
   return {
     scopeMode: input.scopeMode,
     fixedProductIds,
+    ...(key === undefined ? {} : { salesScopeKey: key }),
     limitBudget: input.limitBudget ?? true,
     limitOrderAmount: input.limitOrderAmount ?? true,
     limitOrderPercent: input.limitOrderPercent ?? true,
@@ -146,12 +179,19 @@ export async function v2PromotionReadiness(
   rule: CampaignPromotion | null,
 ): Promise<V2PromotionReadinessDto> {
   const policy = readV2PricingPolicy(rule?.v2PricingPolicy);
-  if (!rule || !policy)
+  if (!rule || !policy || !hasV2SalesScope(campaign))
     return {
       ready: false,
       productsChecked: 0,
       blockedProducts: 0,
       blockers: ['Configure an explicit scope for the version 2 sales offer.'],
+    };
+  if (!matchesSalesScope(campaign, policy))
+    return {
+      ready: false,
+      productsChecked: 0,
+      blockedProducts: 0,
+      blockers: ['Save the promotion again to apply the updated sales scope.'],
     };
   const blockers: string[] = [];
   const usage = await offerCommitmentUsage(tx, campaign.id);

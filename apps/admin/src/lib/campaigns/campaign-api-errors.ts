@@ -75,6 +75,12 @@ const messages: Record<string, string> = {
   'Configure a promotion for this sales offer.':
     'پیش از تأیید، قانون تخفیف پیشنهاد فروش را ذخیره کنید.',
   'Choose a fixed or dynamic product scope.': 'دامنهٔ ثابت یا پویا را برای محصولات انتخاب کنید.',
+  'Choose a product list or categories for the sales scope.':
+    'برای این پیشنهاد، محصولات یا دسته‌بندی‌ها را انتخاب کنید.',
+  'Use the scope mode saved in the sales offer.':
+    'نوع دامنه را در مرحلهٔ انتخاب محصولات بررسی کنید و سپس قانون را دوباره ذخیره کنید.',
+  'Save the promotion again to apply the updated sales scope.':
+    'برای اعمال محدودهٔ جدید، قانون تخفیف را دوباره ذخیره کنید.',
   'Configure an explicit scope for the version 2 sales offer.':
     'پیش از تأیید، دامنهٔ محصولات پیشنهاد فروش را ذخیره کنید.',
   'Version 2 sales offers cannot be activated in this environment.':

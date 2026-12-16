@@ -575,7 +575,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CampaignProductQueryDto"
+                "$ref": "#/components/schemas/CampaignProductHydrationDto"
               }
             }
           }
@@ -17829,9 +17829,34 @@
           "hasMore"
         ]
       },
+      "CampaignProductVariantOptionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sku"
+        ]
+      },
       "CampaignProductOptionDto": {
         "type": "object",
         "properties": {
+          "variantCount": {
+            "type": "number"
+          },
+          "variantPreview": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignProductVariantOptionDto"
+            }
+          },
           "defaultPriceToman": {
             "type": "number",
             "nullable": true
@@ -18070,7 +18095,7 @@
           "hasMore"
         ]
       },
-      "CampaignProductQueryDto": {
+      "CampaignProductHydrationDto": {
         "type": "object",
         "properties": {
           "q": {
@@ -18110,21 +18135,21 @@
               "campaign"
             ]
           },
-          "selected": {
-            "maxItems": 50,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 220,
-              "minLength": 1
-            }
-          },
           "categoryMode": {
             "enum": [
               "direct",
               "tree"
             ],
             "type": "string"
+          },
+          "selected": {
+            "maxItems": 250,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1
+            }
           }
         }
       },
@@ -18418,6 +18443,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "salesScopeMode": {
+            "nullable": true,
+            "enum": [
+              "FIXED",
+              "DYNAMIC"
+            ],
+            "type": "string"
+          },
           "marketing": {
             "$ref": "#/components/schemas/CampaignMarketingSettingsDto"
           },
@@ -18706,6 +18739,14 @@
       "CreateCampaignDto": {
         "type": "object",
         "properties": {
+          "salesScopeMode": {
+            "nullable": true,
+            "enum": [
+              "FIXED",
+              "DYNAMIC"
+            ],
+            "type": "string"
+          },
           "salesFestivalId": {
             "type": "string",
             "nullable": true,
@@ -18725,7 +18766,7 @@
             "maxLength": 96
           },
           "productSlugs": {
-            "maxItems": 50,
+            "maxItems": 250,
             "type": "array",
             "items": {
               "type": "string",
@@ -18861,6 +18902,14 @@
       "UpdateCampaignDto": {
         "type": "object",
         "properties": {
+          "salesScopeMode": {
+            "nullable": true,
+            "enum": [
+              "FIXED",
+              "DYNAMIC"
+            ],
+            "type": "string"
+          },
           "salesFestivalId": {
             "type": "string",
             "nullable": true,
@@ -18880,7 +18929,7 @@
             "maxLength": 96
           },
           "productSlugs": {
-            "maxItems": 50,
+            "maxItems": 250,
             "type": "array",
             "items": {
               "type": "string",

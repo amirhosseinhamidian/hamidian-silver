@@ -51,7 +51,12 @@ import {
   offerCombinationLimitMessage,
   type BasketOfferLine,
 } from './promotion-combinations';
-import { prepareV2PricingPolicy, v2PromotionReadiness } from './promotion-v2-scope';
+import {
+  hasV2SalesScope,
+  matchesSalesScope,
+  prepareV2PricingPolicy,
+  v2PromotionReadiness,
+} from './promotion-v2-scope';
 import {
   isV2PromotionTarget,
   promotionPolicyDto,
@@ -198,6 +203,10 @@ export class PromotionsService {
         if (!v2 && couponCode && maxUses === null)
           throw new BadRequestException('A coupon needs a redemption limit.');
         const previousPolicy = readV2PricingPolicy(campaign.promotion?.v2PricingPolicy);
+        if (v2 && !hasV2SalesScope(campaign))
+          throw new BadRequestException(
+            'Configure an explicit scope for the version 2 sales offer.',
+          );
         if (v2 && !input.v2Policy && !previousPolicy)
           throw new BadRequestException('Choose a fixed or dynamic product scope.');
         if ((campaign.promotion?.version ?? 0) !== input.expectedVersion) {
@@ -210,6 +219,10 @@ export class PromotionsService {
           : previousPolicy && input.kind !== 'FIXED_PRICE'
             ? { ...previousPolicy, specialPrices: [] }
             : previousPolicy;
+        if (v2Policy && !matchesSalesScope(campaign, v2Policy))
+          throw new BadRequestException(
+            'Save the promotion again to apply the updated sales scope.',
+          );
         if (
           v2Policy?.limitBudget &&
           committedDiscount(await offerCommitmentUsage(tx, campaignId)) > discountBudget(campaign)

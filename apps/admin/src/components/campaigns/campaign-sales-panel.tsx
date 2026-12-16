@@ -12,13 +12,15 @@ export function CampaignSalesPanel({
   rule,
   rateTargets,
   canWrite,
+  section = 'all',
 }: {
   campaign: CampaignDetail;
   rule: components['schemas']['SavePromotionDto'] | null | undefined;
   rateTargets?: components['schemas']['PromotionRateTargetDto'][];
   canWrite: boolean;
+  section?: 'all' | 'promotion' | 'quota';
 }) {
-  if (rule === undefined) {
+  if (rule === undefined && section !== 'quota') {
     return (
       <Alert tone="danger" action={<RetryButton />}>
         دریافت قانون تخفیف ممکن نشد.
@@ -28,25 +30,32 @@ export function CampaignSalesPanel({
 
   return (
     <>
-      <CampaignPromotionEditor
-        key={`promotion-${campaign.id}-${rule?.expectedVersion ?? 0}`}
-        id={campaign.id}
-        rule={rule}
-        rateTargets={rateTargets}
-        allowPercentageOverrides={campaign.kind === 'FESTIVAL'}
-        allowFixedPrice={campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES'}
-        editable={canWrite && campaign.status === 'DRAFT'}
-      />
-      <CampaignQuotaEditor
-        key={`quota-${campaign.id}`}
-        campaignId={campaign.id}
-        canWrite={canWrite}
-        canAdd={['DRAFT', 'APPROVED', 'SCHEDULED'].includes(campaign.status)}
-      />
-      <CampaignProductPricePreview
-        key={`prices-${campaign.id}-${campaign.revision}`}
-        campaignId={campaign.id}
-      />
+      {section !== 'quota' && (
+        <CampaignPromotionEditor
+          key={`promotion-${campaign.id}-${campaign.revision}-${rule?.expectedVersion ?? 0}`}
+          id={campaign.id}
+          rule={rule ?? null}
+          rateTargets={rateTargets}
+          allowPercentageOverrides={campaign.kind === 'FESTIVAL'}
+          allowFixedPrice={campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES'}
+          savedScopeMode={campaign.salesScopeMode ?? undefined}
+          editable={canWrite && campaign.status === 'DRAFT'}
+        />
+      )}
+      {section !== 'promotion' && (
+        <CampaignQuotaEditor
+          key={`quota-${campaign.id}`}
+          campaignId={campaign.id}
+          canWrite={canWrite}
+          canAdd={['DRAFT', 'APPROVED', 'SCHEDULED'].includes(campaign.status)}
+        />
+      )}
+      {section !== 'promotion' && (
+        <CampaignProductPricePreview
+          key={`prices-${campaign.id}-${campaign.revision}`}
+          campaignId={campaign.id}
+        />
+      )}
     </>
   );
 }

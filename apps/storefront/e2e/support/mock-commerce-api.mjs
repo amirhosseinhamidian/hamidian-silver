@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const HOST = '127.0.0.1';
@@ -16,6 +17,21 @@ const ADMIN_FESTIVAL_ID = '70000000-0000-4000-8000-000000000017';
 const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
 const ADMIN_DRAFT_ID = '70000000-0000-4000-8000-000000000020';
 const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
+const salesWizardDrafts = new Map();
+const salesWizardProducts = Array.from({ length: 72 }, (_, index) => ({
+  id: randomUUID(),
+  slug: `wizard-ring-${index + 1}`,
+  name: `انگشتر آزمون ${index + 1}`,
+  defaultPriceToman: 500000,
+  festivalPriceToman: null,
+  quotaRemaining: null,
+  availableQuantity: index % 2 === 0 ? 2 : 0,
+  categories: ['انگشتر'],
+  imageUrl: `${MOCK_API_ORIGIN}/media/silver-ring.png`,
+  imageAlt: 'انگشتر نمونه',
+  variantCount: 1,
+  variantPreview: [{ sku: `WIZARD-RING-${index + 1}`, name: 'سایز ۵۲' }],
+}));
 const adminUser = {
   id: '80000000-0000-4000-8000-000000000002',
   phone: '09120000001',
@@ -696,6 +712,101 @@ async function handler(request, response) {
     ADMIN_SMOKE &&
     adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
 
+  const wizardId = url.pathname.match(/^\/api\/v1\/(campaigns|promotions)\/([^/]+)$/)?.[2];
+  const wizardDraft = salesWizardDrafts.get(wizardId);
+  if (
+    adminAccount &&
+    (wizardDraft || (url.pathname === '/api/v1/campaigns' && request.method === 'POST'))
+  ) {
+    if (request.method === 'GET') {
+      return json(
+        response,
+        200,
+        url.pathname.startsWith('/api/v1/promotions/') ? { rule: null } : wizardDraft,
+      );
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { expectedRevision, ...input } = await body(request);
+    if (
+      !wizardDraft &&
+      (input.activityVersion !== 2 || input.allProducts || input.salesScopeMode !== null)
+    )
+      return json(response, 400, { message: 'Unexpected sales draft scope.' });
+    if (wizardDraft && expectedRevision !== wizardDraft.revision)
+      return json(response, 409, { message: 'The campaign changed. Reload it before submitting.' });
+    const id = wizardDraft?.id ?? randomUUID();
+    const item = {
+      kind: 'LEGACY',
+      archivedAt: null,
+      status: 'DRAFT',
+      trackingId: input.slug,
+      startsAt: '2026-12-15T09:30:00Z',
+      endsAt: '2026-12-16T09:30:00Z',
+      ownerId: adminAccount.user.id,
+      mayDiscardDraft: true,
+      historyPage: 1,
+      hasMoreHistory: false,
+      history: [],
+      ...wizardDraft,
+      ...input,
+      id,
+      revision: (wizardDraft?.revision ?? 0) + 1,
+      budget: {
+        blockers: [],
+        warnings: [],
+        discountBudgetToman: input.budgetToman,
+        committedDiscountToman: 0,
+      },
+      salesDetails: {
+        allProducts: input.allProducts,
+        selectedProducts: input.productSlugs.length,
+        selectedCategories: input.categorySlugs.length,
+        quotaProducts: 0,
+        discountBudgetToman: input.budgetToman,
+      },
+    };
+    salesWizardDrafts.set(id, item);
+    return json(response, wizardDraft ? 200 : 201, item);
+  }
+
+  if (adminAccount && url.pathname === '/api/v1/campaigns/selection-taxonomy') {
+    return json(response, 200, {
+      categories: [
+        {
+          id: 'wizard-rings',
+          slug: 'wizard-rings',
+          name: 'انگشتر',
+          parentId: null,
+          directProductCount: 72,
+          subtreeProductCount: 72,
+        },
+      ],
+      brands: [{ id: 'wizard-brand', slug: 'wizard-brand', name: 'برند آزمون' }],
+    });
+  }
+  if (adminAccount && url.pathname === '/api/v1/campaigns/product-options') {
+    if (request.method === 'POST') {
+      const { selected } = await body(request);
+      return json(response, 200, {
+        items: salesWizardProducts.filter(({ slug }) => selected.includes(slug)),
+        page: 1,
+        hasMore: false,
+      });
+    }
+    const page = Number(url.searchParams.get('page') ?? 1);
+    const query = url.searchParams.get('q') ?? '';
+    const stock = url.searchParams.get('stock');
+    const matches = salesWizardProducts.filter(
+      ({ name, availableQuantity }) =>
+        name.includes(query) && (!stock || (stock === 'in-stock') === Boolean(availableQuantity)),
+    );
+    return json(response, 200, {
+      items: matches.slice((page - 1) * 12, page * 12),
+      page,
+      hasMore: matches.length > page * 12,
+    });
+  }
+
   if (
     adminAccount &&
     request.method === 'POST' &&
@@ -818,6 +929,17 @@ async function handler(request, response) {
           ...(section === 'marketing' ? { activityRole: 'MARKETING' } : {}),
           ...(section === 'sales' ? { managementPurpose: 'SALES' } : {}),
         }));
+      if (!view || view === 'sales') {
+        items.push(
+          ...[...salesWizardDrafts.values()].filter(
+            (item) =>
+              item.name.includes(q) &&
+              (!state || item.status === state) &&
+              (!from || item.endsTehran > from) &&
+              (!to || item.startsTehran < to),
+          ),
+        );
+      }
       return json(response, 200, {
         items,
         page: Number(url.searchParams.get('page') ?? 1),

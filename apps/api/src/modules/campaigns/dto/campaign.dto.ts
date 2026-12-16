@@ -24,9 +24,11 @@ import {
   CampaignKind,
   CampaignManagementPurpose,
   CampaignNavigationEffect,
+  CampaignSalesScopeMode,
   CampaignStatus,
 } from '../../../generated/prisma/enums';
 import { CampaignAction } from '../campaign-lifecycle';
+import { salesOfferProductSelectionLimit } from '../campaign-selection-limits';
 import { CampaignBudgetDto } from './campaign-operations.dto';
 import { CampaignPlacementDisplayDto } from './campaign-placement-display.dto';
 
@@ -58,6 +60,11 @@ export class CampaignMarketingSettingsDto extends CampaignMarketingRelationships
 }
 
 export class CampaignDraftDto {
+  @ApiPropertyOptional({ enum: CampaignSalesScopeMode, nullable: true })
+  @IsOptional()
+  @IsEnum(CampaignSalesScopeMode)
+  salesScopeMode?: CampaignSalesScopeMode | null;
+
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   @IsOptional()
   @IsUUID('4')
@@ -100,9 +107,9 @@ export class CampaignDraftDto {
   @IsBoolean()
   allProducts!: boolean;
 
-  @ApiProperty({ type: String, isArray: true })
+  @ApiProperty({ type: String, isArray: true, maxItems: salesOfferProductSelectionLimit })
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(salesOfferProductSelectionLimit)
   @IsString({ each: true })
   @Length(1, 220, { each: true })
   productSlugs!: string[];
@@ -508,6 +515,9 @@ export class CampaignRelatedActivitiesDto extends CampaignListPageDto {
 }
 
 export class CampaignDetailDto extends CampaignSummaryDto {
+  @ApiPropertyOptional({ enum: CampaignSalesScopeMode, nullable: true })
+  salesScopeMode?: CampaignSalesScopeMode | null;
+
   @ApiPropertyOptional({ type: () => CampaignMarketingSettingsDto })
   marketing?: CampaignMarketingSettingsDto;
 

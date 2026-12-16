@@ -525,3 +525,136 @@ test('admin smoke keeps calendar access for campaign readers without finance', a
   await expect(page.getByRole('heading', { name: 'تقویم فعالیت‌ها' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'گزارش تفصیلی همین بازه' })).toHaveCount(0);
 });
+
+test('admin smoke saves and resumes the six-step sales offer wizard', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/campaigns/sales?create=sales');
+  await waitForClientHydration(page);
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  const steps = page.getByRole('navigation', { name: 'مراحل پیشنهاد فروش' });
+  await expect(steps.getByRole('listitem')).toHaveCount(6);
+  await expect(steps.getByText('اطلاعات و زمان‌بندی')).toHaveAttribute('aria-current', 'step');
+  await expect(steps.getByText('انتخاب محصولات')).toHaveAttribute('aria-disabled', 'true');
+  const name = `پیشنهاد آزمون ویزارد ${testInfo.project.name}`;
+  await page.getByRole('textbox', { name: 'نام پیشنهاد' }).fill(name);
+  await page.getByRole('textbox', { name: 'هدف' }).fill('انتخاب و ذخیرهٔ محصولات بین صفحات');
+  for (const [label, day] of [
+    ['زمان آغاز', 4],
+    ['زمان پایان', 5],
+  ] as const) {
+    await page.getByRole('button', { name: label }).click();
+    const calendar = page.getByRole('dialog');
+    await calendar.locator('button[data-day]').nth(day).click();
+    await calendar.getByRole('button', { name: 'تأیید انتخاب' }).click();
+  }
+  const [creation] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url() === `${adminOrigin}/api/campaigns`,
+    ),
+    page.getByRole('button', { name: 'ذخیره و ادامه' }).click(),
+  ]);
+  expect(creation.postDataJSON()).toMatchObject({
+    activityVersion: 2,
+    salesScopeMode: null,
+    allProducts: false,
+    productSlugs: [],
+    categorySlugs: [],
+  });
+  await expect(page).toHaveURL(/step=products/);
+  await expect(steps.getByRole('link', { name: 'انتخاب محصولات' })).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+  const target = page.getByRole('combobox', { name: 'محدودهٔ محصولات' });
+  await expect(target).toHaveText('محدوده را انتخاب کنید');
+  await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
+  await expect(page.getByText('محدودهٔ محصولات را انتخاب کنید.')).toBeVisible();
+  await expect(target).toBeFocused();
+  await target.click();
+  await page.getByRole('option', { name: 'انتخاب دسته‌بندی‌ها' }).click();
+  await page.locator('summary').filter({ hasText: 'انتخاب دسته‌بندی‌ها' }).click();
+  await expect(page.getByRole('checkbox', { name: /انگشتر/ })).toBeVisible();
+  await target.click();
+  await page.getByRole('option', { name: 'انتخاب دستی محصولات' }).click();
+  await page.getByRole('combobox', { name: 'نوع دامنه' }).click();
+  await page.getByRole('option', { name: 'ثابت بر اساس محصولات فعلی' }).click();
+  const results = page.getByRole('list', { name: 'نتایج جست‌وجوی محصول' });
+  await expect(results.getByRole('img', { name: 'انگشتر نمونه' })).toHaveCount(12);
+  await results.getByText('۱ واریانت فعال').first().click();
+  await expect(results.getByText('WIZARD-RING-1', { exact: true })).toBeVisible();
+  await expect(results.getByText('۵۰۰٬۰۰۰ تومان').first()).toBeVisible();
+  for (let index = 0; index < 5; index++) {
+    if (index > 0) await page.getByRole('button', { name: 'صفحهٔ بعد' }).click();
+    await expect(
+      results.getByText(`انگشتر آزمون ${index * 12 + 1}`, { exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'انتخاب محصولات این صفحه' }).click();
+  }
+  await page.getByRole('combobox', { name: 'موجودی' }).click();
+  await page.getByRole('option', { name: 'موجود', exact: true }).click();
+  await expect(results.getByText('انگشتر آزمون 1', { exact: true })).toBeVisible();
+  await expect(
+    results.getByRole('button', { name: 'انتخاب انگشتر آزمون 1', exact: true }),
+  ).toBeDisabled();
+  await expect(results.getByText('انگشتر آزمون 2', { exact: true })).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'جست‌وجوی محصول' }).fill('انگشتر آزمون 71');
+  await expect(results.getByText('انگشتر آزمون 71', { exact: true })).toBeVisible();
+  await expect(results.getByText('انگشتر آزمون 1', { exact: true })).toHaveCount(0);
+  const [update] = await Promise.all([
+    page.waitForRequest(
+      (request) =>
+        request.method() === 'PATCH' && /\/api\/campaigns\/[0-9a-f-]+$/.test(request.url()),
+    ),
+    page.getByRole('button', { name: 'ذخیره و ادامه' }).click(),
+  ]);
+  expect(update.postDataJSON()).toMatchObject({
+    salesScopeMode: 'FIXED',
+    allProducts: false,
+    expectedRevision: 1,
+    productSlugs: Array.from({ length: 60 }, (_, index) => `wizard-ring-${index + 1}`),
+  });
+  await expect(page).toHaveURL(/step=budget/);
+  await expect(page.getByRole('heading', { name: 'بودجه و مخاطبان' })).toBeVisible();
+  await page.getByRole('link', { name: 'مرحلهٔ قبل' }).click();
+  const selected = page.getByRole('list', { name: 'محصولات انتخاب‌شده' });
+  await expect(selected.getByRole('listitem')).toHaveCount(60);
+  await expect(selected.getByText('انگشتر آزمون 60', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'نوع دامنه' })).toHaveText(
+    'ثابت بر اساس محصولات فعلی',
+  );
+  await page.getByRole('link', { name: 'بازگشت به کمپین‌ها و پیشنهادهای فروش' }).click();
+  await expect(page).toHaveURL(`${adminOrigin}/campaigns/sales`);
+  await page.getByRole('link', { name }).click();
+  await expect(page).toHaveURL(/step=products/);
+  await expect(selected.getByText('انگشتر آزمون 60', { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await steps.getByRole('link', { name: 'قانون تخفیف و قیمت' }).click();
+  await expect(
+    page.getByText(/نوع دامنهٔ ثبت‌شده در مرحلهٔ انتخاب محصولات ثابت است/),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'مرحلهٔ بعد' }).click();
+  await expect(page.getByRole('heading', { name: 'سهمیه و فروش دستی' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'پیش‌نمایش قیمت محصول و واریانت‌ها' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'مرحلهٔ بعد' }).click();
+  await expect(page.getByRole('heading', { name: 'بودجه و پیش‌نمایش تخفیف' })).toBeVisible();
+  await steps.getByRole('link', { name: 'انتخاب محصولات' }).click();
+  await expect(selected.getByText('انگشتر آزمون 60', { exact: true })).toBeVisible();
+  await recordView(page, testInfo, errors);
+});
+
+test('admin smoke keeps the sales offer wizard read-only for a campaign reader', async ({
+  page,
+}) => {
+  await signInAdmin(page, '/campaigns/sales?create=sales', '09120000003');
+  await expect(page.getByRole('navigation', { name: 'مراحل پیشنهاد فروش' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'پیشنهاد فروش جدید' })).toHaveCount(0);
+  const response = await page.request.post(`${adminOrigin}/api/campaigns`, {
+    data: { activityVersion: 2 },
+  });
+  expect(response.status()).toBe(403);
+});
