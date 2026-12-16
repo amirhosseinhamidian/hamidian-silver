@@ -233,7 +233,7 @@ export function CampaignEditor({
       const result = (await response.json()) as { id?: string };
       if (!result.id || !isCampaignId(result.id)) throw new Error('Invalid campaign response.');
       if (!campaign && isFestival) {
-        router.replace(festivalStepHref(result.id, 'products'));
+        router.replace(festivalStepHref(result.id, 'products', listQuery));
       } else if (isSalesOffer) {
         router.replace(salesDetailPath(result.id, campaign ? 'review' : 'promotion'));
       } else if (view === 'all') {
@@ -621,7 +621,7 @@ export function CampaignEditor({
                     : salesListPath
                   : campaign
                     ? campaignsPath(campaignDetailView(campaign), { id: campaign.id })
-                    : campaignsPath(isFestival ? 'festivals' : undefined)
+                    : campaignsPath(isFestival ? 'festivals' : undefined, listQuery)
               }
               variant="ghost"
             >

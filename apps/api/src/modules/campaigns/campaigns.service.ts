@@ -36,6 +36,7 @@ import {
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
 import { campaignTransition, type CampaignAction } from './campaign-lifecycle';
 import { copyCampaignConfiguration } from './campaign-copy';
+import { campaignRevisionChanges, readCampaignSnapshot } from './campaign-history';
 import {
   assertFestivalWindowAvailable,
   excludeOtherFestivals,
@@ -193,6 +194,7 @@ export class CampaignsService {
     salesKind,
     festivalId,
     activityVersion,
+    management,
   }: CampaignListQueryDto = {}): Promise<CampaignListDto> {
     if (q?.includes('\0')) throw new BadRequestException('Invalid campaign search.');
     const from = fromTehran ? parseTehranDate(fromTehran) : null;
@@ -218,25 +220,56 @@ export class CampaignsService {
       skip: (page - 1) * pageSize,
       take: pageSize + 1,
     } satisfies Prisma.CampaignFindManyArgs;
-    const items =
+    type ListRow = Campaign & { _count?: { quotas: number } };
+    const readRows = (db: Prisma.TransactionClient): Promise<ListRow[]> =>
       view === 'sales'
-        ? (
-            await this.db.campaign.findMany({
-              ...query,
-              include: { _count: { select: { quotas: true } } },
-            })
-          ).map((campaign) => ({
-            ...summarize(campaign),
-            salesDetails: {
-              allProducts: campaign.allProducts,
-              selectedProducts: campaign.productIds.length,
-              selectedCategories: campaign.categoryIds.length,
-              discountBudgetToman: discountBudget(campaign),
-              quotaProducts: campaign._count.quotas,
-            },
-          }))
-        : (await this.db.campaign.findMany(query)).map(summarize);
-    return { items: items.slice(0, pageSize), page, hasMore: items.length > pageSize };
+        ? db.campaign.findMany({
+            ...query,
+            include: { _count: { select: { quotas: true } } },
+          })
+        : db.campaign.findMany(query);
+    function listPage(rows: ListRow[]) {
+      return {
+        items: rows.slice(0, pageSize).map((campaign) => ({
+          ...summarize(campaign),
+          ...(campaign._count
+            ? {
+                salesDetails: {
+                  allProducts: campaign.allProducts,
+                  selectedProducts: campaign.productIds.length,
+                  selectedCategories: campaign.categoryIds.length,
+                  discountBudgetToman: discountBudget(campaign),
+                  quotaProducts: campaign._count.quotas,
+                },
+              }
+            : {}),
+        })),
+        page,
+        hasMore: rows.length > pageSize,
+      };
+    }
+    if (!management) return listPage(await readRows(this.db));
+    return this.db.$transaction(
+      async (tx) => {
+        const [rows, groups] = await Promise.all([
+          readRows(tx),
+          tx.campaign.groupBy({ by: ['status'], where: query.where, _count: { _all: true } }),
+        ]);
+        const eligible = await this.discardableDraftIds(tx, rows.slice(0, pageSize));
+        const result = listPage(rows);
+        const counts = new Map(groups.map(({ status, _count }) => [status, _count._all]));
+        return {
+          ...result,
+          items: result.items.map((row) => ({ ...row, mayDiscardDraft: eligible.has(row.id) })),
+          counts: {
+            total: groups.reduce((sum, group) => sum + group._count._all, 0),
+            active: counts.get('ACTIVE') ?? 0,
+            drafts: counts.get('DRAFT') ?? 0,
+          },
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   async relatedActivities(id: string, page: number): Promise<CampaignRelatedActivitiesDto> {
@@ -308,7 +341,7 @@ export class CampaignsService {
         orderBy: { slug: 'asc' },
       }),
       campaignBudget(this.db, campaign, campaign.promotion, { warnings: true }),
-      discardableDraft(campaign) ? this.mayDiscardDraft(this.db, campaign) : false,
+      this.mayDiscardDraft(this.db, campaign),
     ]);
     return {
       ...summarize(campaign),
@@ -341,8 +374,8 @@ export class CampaignsService {
       media: this.media(campaign.media),
       history: campaign.revisions
         .slice(0, pageSize)
-        .map(({ version, action, actorUserId, actor, snapshot, recordedAt }) => {
-          const historySnapshot = { ...(snapshot as Prisma.JsonObject) };
+        .map(({ version, action, actorUserId, actor, snapshot, recordedAt }, index) => {
+          const historySnapshot = { ...readCampaignSnapshot(snapshot) };
           delete historySnapshot.commandFingerprint;
           const actorName = [actor?.firstName, actor?.lastName].filter(Boolean).join(' ');
           return {
@@ -352,6 +385,11 @@ export class CampaignsService {
             ...(actorName ? { actorName } : {}),
             recordedAt: recordedAt.toISOString(),
             snapshot: historySnapshot,
+            displayChanges: campaignRevisionChanges(
+              action,
+              historySnapshot,
+              campaign.revisions.slice(index + 1),
+            ),
           };
         }),
       historyPage,
@@ -683,10 +721,16 @@ export class CampaignsService {
     });
   }
 
-  private async mayDiscardDraft(tx: Prisma.TransactionClient, { id, trackingId }: Campaign) {
-    const pristineDraft = await tx.campaign.findFirst({
+  private async mayDiscardDraft(tx: Prisma.TransactionClient, campaign: Campaign) {
+    return (await this.discardableDraftIds(tx, [campaign])).has(campaign.id);
+  }
+
+  private async discardableDraftIds(tx: Prisma.TransactionClient, campaigns: Campaign[]) {
+    const ids = campaigns.filter(discardableDraft).map(({ id }) => id);
+    if (!ids.length) return new Set<string>();
+    const drafts = await tx.campaign.findMany({
       where: {
-        id,
+        id: { in: ids },
         relatedFestivalId: null,
         relatedSalesCampaignId: null,
         salesFestivalId: null,
@@ -701,17 +745,16 @@ export class CampaignsService {
         tracking: { costs: { none: {} } },
         revisions: { every: { action: { in: ['CREATE', 'EDIT', copyDraftAction] } } },
       },
-      select: { id: true },
+      select: { id: true, trackingId: true },
     });
-    if (!pristineDraft) return false;
+    if (!drafts.length) return new Set<string>();
+    const where = { campaignId: { in: drafts.map(({ trackingId }) => trackingId) } };
     const [trackedOrder, trackedEvent] = await Promise.all([
-      tx.orderAttribution.findFirst({
-        where: { campaignId: trackingId },
-        select: { orderId: true },
-      }),
-      tx.growthFunnelEvent.findFirst({ where: { campaignId: trackingId }, select: { id: true } }),
+      tx.orderAttribution.groupBy({ by: ['campaignId'], where }),
+      tx.growthFunnelEvent.groupBy({ by: ['campaignId'], where }),
     ]);
-    return !trackedOrder && !trackedEvent;
+    const used = new Set([...trackedOrder, ...trackedEvent].map(({ campaignId }) => campaignId));
+    return new Set(drafts.filter(({ trackingId }) => !used.has(trackingId)).map(({ id }) => id));
   }
 
   async copyDraft(
@@ -1643,6 +1686,7 @@ export class CampaignsService {
       publicationError,
       publication,
       festivalTransition,
+      details: { previousStatus: current.status },
     });
     return campaign;
   }

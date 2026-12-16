@@ -213,14 +213,13 @@ function RelatedCampaignField({
 export function MarketingCampaignEditor({
   campaign,
   copyFrom,
-  listPage = 1,
+  listQuery,
 }: {
   campaign?: CampaignDetail;
   copyFrom?: CampaignDetail;
-  listPage?: number;
+  listQuery?: Record<string, string>;
 }) {
-  const page = listPage > 1 ? String(listPage) : undefined;
-  const marketingPath = (id?: string) => campaignsPath('marketing', { id, page });
+  const marketingPath = (id?: string) => campaignsPath('marketing', { id, ...listQuery });
   const router = useRouter();
   const id = useId();
   const slug = useRef<string>(null);

@@ -1,6 +1,7 @@
 'use client';
 
 import * as DropdownPrimitive from '@radix-ui/react-dropdown-menu';
+import Link from 'next/link';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 
 import { cn } from '@/lib/ui/cn';
@@ -39,6 +40,20 @@ type DropdownMenuItemProps = ComponentPropsWithoutRef<typeof DropdownPrimitive.I
   tone?: 'default' | 'danger';
 };
 
+const itemClass =
+  'flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[var(--admin-radius-sm)] px-2.5 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40';
+const defaultItemClass =
+  'text-[var(--admin-color-ink)] data-[highlighted]:bg-[var(--admin-color-surface-hover)]';
+
+export function DropdownMenuLink(props: ComponentPropsWithoutRef<typeof Link>) {
+  const { className, ...link } = props;
+  return (
+    <DropdownPrimitive.Item asChild>
+      <Link {...link} className={cn(itemClass, defaultItemClass, className)} />
+    </DropdownPrimitive.Item>
+  );
+}
+
 export function DropdownMenuItem({
   icon,
   shortcut,
@@ -50,10 +65,10 @@ export function DropdownMenuItem({
   return (
     <DropdownPrimitive.Item
       className={cn(
-        'flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[var(--admin-radius-sm)] px-2.5 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-[var(--admin-color-surface-hover)]',
+        itemClass,
         tone === 'danger'
           ? 'text-[var(--admin-color-danger)] data-[highlighted]:bg-[var(--admin-color-danger-soft)]'
-          : 'text-[var(--admin-color-ink)]',
+          : defaultItemClass,
         className,
       )}
       {...props}

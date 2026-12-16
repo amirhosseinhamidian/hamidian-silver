@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -13,17 +13,19 @@ export function CampaignDraftDiscard({
   id,
   revision,
   listPath,
+  onDismiss,
 }: {
   id: string;
   revision: number;
   listPath: string;
+  onDismiss?: () => void;
 }) {
   const router = useRouter();
   const attempt = useRef<{ reason: string; requestId: string } | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(onDismiss));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const formId = 'discard-campaign-draft';
+  const formId = useId();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,6 +50,7 @@ export function CampaignDraftDiscard({
         return;
       }
       setOpen(false);
+      onDismiss?.();
       router.replace(listPath);
       router.refresh();
     } catch {
@@ -64,13 +67,17 @@ export function CampaignDraftDiscard({
         if (pending) return;
         setOpen(value);
         setError('');
+        if (!value) onDismiss?.();
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline">کنارگذاری پیش‌نویس</Button>
-      </DialogTrigger>
+      {!onDismiss && (
+        <DialogTrigger asChild>
+          <Button variant="outline">کنارگذاری پیش‌نویس</Button>
+        </DialogTrigger>
+      )}
       <DialogContent
         title="کنارگذاری پیش‌نویس"
+        aria-label="کنارگذاری پیش‌نویس"
         description="پیش‌نویس از فهرست خارج می‌شود و سابقهٔ عملیات برای ممیزی باقی می‌ماند."
         hideClose={pending}
         footer={

@@ -17,8 +17,12 @@ export function festivalStep(value: string | null | undefined): FestivalStep | u
   return festivalSteps.find(({ id }) => id === value)?.id;
 }
 
-export function festivalStepHref(id: string, step: FestivalStep) {
-  return campaignsPath('festivals', { id, step });
+export function festivalStepHref(
+  id: string,
+  step: FestivalStep,
+  listQuery?: Record<string, string>,
+) {
+  return campaignsPath('festivals', { ...listQuery, id, step });
 }
 
 export function suggestedFestivalSlug(name: string, suffix: string) {

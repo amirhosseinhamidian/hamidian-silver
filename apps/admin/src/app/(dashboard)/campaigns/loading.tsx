@@ -1,15 +1,14 @@
-import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
-export default function CampaignsLoading() {
+export default function LoadingCampaigns() {
   return (
-    <main className="admin-container min-w-0 py-5">
-      <Card title="جشنواره‌ها و کمپین‌ها">
-        <p role="status" className="mb-3 text-sm">
-          در حال دریافت اطلاعات…
-        </p>
-        <Skeleton className="h-16 w-full" />
-      </Card>
+    <main className="admin-container min-w-0 space-y-5 py-5" aria-busy="true">
+      <span className="sr-only" role="status">
+        در حال بارگذاری فعالیت‌ها
+      </span>
+      <Skeleton className="h-7 w-48 max-w-full" />
+      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-64 w-full" />
     </main>
   );
 }

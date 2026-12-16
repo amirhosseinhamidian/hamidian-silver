@@ -6288,6 +6288,7 @@ export interface components {
             /** Format: uuid */
             salesFestivalId?: string | null;
             salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
+            mayDiscardDraft?: boolean;
             /** @enum {string} */
             status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
             /** Format: date-time */
@@ -6304,8 +6305,14 @@ export interface components {
             endsTehran: string;
             revision: number;
         };
+        CampaignListCountsDto: {
+            total: number;
+            active: number;
+            drafts: number;
+        };
         CampaignListDto: {
             items: components["schemas"]["CampaignSummaryDto"][];
+            counts?: components["schemas"]["CampaignListCountsDto"];
             page: number;
             hasMore: boolean;
         };
@@ -6381,6 +6388,11 @@ export interface components {
             remainingDiscountToman: number;
             usedOrders: number;
         };
+        CampaignRevisionChangeDto: {
+            label: string;
+            before: string;
+            after: string;
+        };
         CampaignRevisionDto: {
             actorUserId: string | null;
             actorName?: string;
@@ -6389,6 +6401,7 @@ export interface components {
             snapshot: {
                 [key: string]: unknown;
             };
+            displayChanges?: components["schemas"]["CampaignRevisionChangeDto"][];
             version: number;
             action: string;
         };
@@ -6404,6 +6417,7 @@ export interface components {
             /** Format: uuid */
             salesFestivalId?: string | null;
             salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
+            mayDiscardDraft?: boolean;
             /** @enum {string} */
             status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
             /** Format: date-time */
@@ -6412,7 +6426,6 @@ export interface components {
             startsAt: string;
             /** Format: date-time */
             endsAt: string;
-            mayDiscardDraft?: boolean;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
             productSlugs: string[];
             categorySlugs: string[];
@@ -6455,6 +6468,7 @@ export interface components {
             /** Format: uuid */
             salesFestivalId?: string | null;
             salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
+            mayDiscardDraft?: boolean;
             /** @enum {string} */
             status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
             /** Format: date-time */
@@ -12669,6 +12683,7 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                management?: "1";
                 festivalId?: string;
                 activityVersion?: 2;
                 view?: "festivals" | "sales" | "marketing";

@@ -321,6 +321,11 @@ const campaignListSorts = ['newest', 'oldest'] as const;
 const salesListKinds = ['offers', 'existing'] as const;
 
 export class CampaignListQueryDto extends CampaignPageQueryDto {
+  @ApiPropertyOptional({ enum: ['1'] })
+  @IsOptional()
+  @IsIn(['1'])
+  management?: '1';
+
   @ApiPropertyOptional({ type: String, format: 'uuid' })
   @IsOptional()
   @IsUUID('4')
@@ -427,6 +432,9 @@ export class CampaignSummaryDto {
   @ApiPropertyOptional({ type: () => SalesCampaignListDetailsDto })
   salesDetails?: SalesCampaignListDetailsDto;
 
+  @ApiPropertyOptional()
+  mayDiscardDraft?: boolean;
+
   @ApiProperty({ enum: CampaignStatus })
   status!: CampaignStatus;
 
@@ -444,6 +452,12 @@ export class CampaignSummaryDto {
   revision!: number;
 }
 
+export class CampaignRevisionChangeDto {
+  label!: string;
+  before!: string;
+  after!: string;
+}
+
 export class CampaignRevisionDto {
   version!: number;
   action!: string;
@@ -459,6 +473,9 @@ export class CampaignRevisionDto {
 
   @ApiProperty({ type: 'object', additionalProperties: true })
   snapshot!: object;
+
+  @ApiPropertyOptional({ type: () => [CampaignRevisionChangeDto] })
+  displayChanges?: CampaignRevisionChangeDto[];
 }
 
 class CampaignListPageDto {
@@ -466,9 +483,18 @@ class CampaignListPageDto {
   hasMore!: boolean;
 }
 
+export class CampaignListCountsDto {
+  total!: number;
+  active!: number;
+  drafts!: number;
+}
+
 export class CampaignListDto extends CampaignListPageDto {
   @ApiProperty({ type: () => CampaignSummaryDto, isArray: true })
   items!: CampaignSummaryDto[];
+
+  @ApiPropertyOptional({ type: () => CampaignListCountsDto })
+  counts?: CampaignListCountsDto;
 }
 
 export class CampaignRelatedActivityDto extends CampaignSummaryDto {
@@ -482,9 +508,6 @@ export class CampaignRelatedActivitiesDto extends CampaignListPageDto {
 }
 
 export class CampaignDetailDto extends CampaignSummaryDto {
-  @ApiPropertyOptional()
-  mayDiscardDraft?: boolean;
-
   @ApiPropertyOptional({ type: () => CampaignMarketingSettingsDto })
   marketing?: CampaignMarketingSettingsDto;
 

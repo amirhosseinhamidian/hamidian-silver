@@ -19,6 +19,7 @@ export async function FestivalWizard({
   campaign,
   client,
   accountId,
+  listQuery,
   step,
   canWrite,
   canReadOperations,
@@ -27,6 +28,7 @@ export async function FestivalWizard({
   campaign: CampaignDetail;
   client: ReturnType<typeof createAdminApiClient>;
   accountId: string;
+  listQuery?: Record<string, string>;
   step: FestivalStep | 'links';
   canWrite: boolean;
   canReadOperations: boolean;
@@ -82,7 +84,7 @@ export async function FestivalWizard({
     <Alert
       tone="info"
       action={
-        <ButtonLink href={festivalStepHref(id, 'products')} size="sm" variant="outline">
+        <ButtonLink href={festivalStepHref(id, 'products', listQuery)} size="sm" variant="outline">
           محصولات و مجموعه
         </ButtonLink>
       }
@@ -168,7 +170,13 @@ export async function FestivalWizard({
               دریافت قانون تخفیف ممکن نشد.
             </Alert>
           )}
-          <CampaignDetailView key={`${id}-${revision}`} campaign={campaign} canWrite={canWrite} />
+          <CampaignDetailView
+            key={`${id}-${revision}`}
+            campaign={campaign}
+            canWrite={canWrite}
+            listQuery={listQuery}
+            detailPath={festivalStepHref(id, 'review', listQuery)}
+          />
         </>
       );
       break;
@@ -237,12 +245,13 @@ export async function FestivalWizard({
         name={name}
         step={step === 'links' ? undefined : step}
         remember={canEdit}
+        listQuery={listQuery}
       />
       {(canReadOperations || canReadFinance || canWrite) && (
         <div className="flex flex-wrap gap-2">
           {canWrite && (
             <ButtonLink
-              href={campaignsPath('festivals', { id, step: 'links' })}
+              href={campaignsPath('festivals', { ...listQuery, id, step: 'links' })}
               variant={step === 'links' ? 'secondary' : 'outline'}
               aria-current={step === 'links' ? 'page' : undefined}
               size="sm"
@@ -252,7 +261,7 @@ export async function FestivalWizard({
           )}
           {canReadOperations && (
             <ButtonLink
-              href={campaignsPath('festivals', { id, step: 'operations' })}
+              href={campaignsPath('festivals', { ...listQuery, id, step: 'operations' })}
               variant="outline"
               size="sm"
             >

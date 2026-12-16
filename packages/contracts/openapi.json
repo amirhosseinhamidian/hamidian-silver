@@ -289,6 +289,17 @@
             }
           },
           {
+            "name": "management",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
             "name": "festivalId",
             "required": false,
             "in": "query",
@@ -17639,6 +17650,9 @@
           "salesDetails": {
             "$ref": "#/components/schemas/SalesCampaignListDetailsDto"
           },
+          "mayDiscardDraft": {
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -17700,6 +17714,25 @@
           "revision"
         ]
       },
+      "CampaignListCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "drafts": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "drafts"
+        ]
+      },
       "CampaignListDto": {
         "type": "object",
         "properties": {
@@ -17708,6 +17741,9 @@
             "items": {
               "$ref": "#/components/schemas/CampaignSummaryDto"
             }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CampaignListCountsDto"
           },
           "page": {
             "type": "number"
@@ -18022,6 +18058,25 @@
           "usedOrders"
         ]
       },
+      "CampaignRevisionChangeDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "before",
+          "after"
+        ]
+      },
       "CampaignRevisionDto": {
         "type": "object",
         "properties": {
@@ -18039,6 +18094,12 @@
           "snapshot": {
             "type": "object",
             "additionalProperties": true
+          },
+          "displayChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignRevisionChangeDto"
+            }
           },
           "version": {
             "type": "number"
@@ -18095,6 +18156,9 @@
           "salesDetails": {
             "$ref": "#/components/schemas/SalesCampaignListDetailsDto"
           },
+          "mayDiscardDraft": {
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -18118,9 +18182,6 @@
           "endsAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "mayDiscardDraft": {
-            "type": "boolean"
           },
           "marketing": {
             "$ref": "#/components/schemas/CampaignMarketingSettingsDto"
@@ -18304,6 +18365,9 @@
           },
           "salesDetails": {
             "$ref": "#/components/schemas/SalesCampaignListDetailsDto"
+          },
+          "mayDiscardDraft": {
+            "type": "boolean"
           },
           "status": {
             "enum": [

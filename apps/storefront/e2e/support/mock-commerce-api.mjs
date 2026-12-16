@@ -10,9 +10,12 @@ const PHONE = '09123456789';
 const ADMIN_SMOKE = process.env.PLAYWRIGHT_UI_SMOKE === '1';
 const ADMIN_TOKEN = 'e2e-admin-token';
 const ADMIN_REPORTS_TOKEN = 'e2e-admin-reports-token';
+const ADMIN_READ_TOKEN = 'e2e-admin-read-token';
 const ADMIN_MARKETING_ID = '70000000-0000-4000-8000-000000000016';
 const ADMIN_FESTIVAL_ID = '70000000-0000-4000-8000-000000000017';
 const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
+const ADMIN_DRAFT_ID = '70000000-0000-4000-8000-000000000020';
+const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
 const adminUser = {
   id: '80000000-0000-4000-8000-000000000002',
   phone: '09120000001',
@@ -27,6 +30,10 @@ const adminReportsUser = {
 const adminAccounts = [
   { token: ADMIN_TOKEN, user: adminUser },
   { token: ADMIN_REPORTS_TOKEN, user: adminReportsUser },
+  {
+    token: ADMIN_READ_TOKEN,
+    user: { ...adminUser, phone: '09120000003', permissions: ['settings.read'] },
+  },
 ];
 const ORDER_ID = '30000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '40000000-0000-4000-8000-000000000001';
@@ -716,26 +723,52 @@ async function handler(request, response) {
     if (url.pathname === '/api/v1/campaigns') {
       const view = url.searchParams.get('view');
       const rows = [
-        ['festivals', ADMIN_FESTIVAL_ID, 'جشنوارهٔ آزمایشی', 'FESTIVAL'],
-        ['sales', '70000000-0000-4000-8000-000000000019', 'پیشنهاد نقره', 'LEGACY'],
-        ['marketing', ADMIN_LIVE_ID, 'بازاریابی آزمایشی', 'MARKETING'],
+        ['festivals', ADMIN_FESTIVAL_ID, 'جشنوارهٔ آزمایشی', 'FESTIVAL', 'PAUSED'],
+        ['sales', '70000000-0000-4000-8000-000000000019', 'پیشنهاد نقره', 'LEGACY', 'ACTIVE'],
+        ['sales', ADMIN_DRAFT_ID, 'پیش‌نویس بدون وابستگی', 'LEGACY', 'DRAFT'],
+        ['sales', ADMIN_ENDED_ID, 'پیشنهاد پایان‌یافته', 'LEGACY', 'ENDED'],
+        ['marketing', ADMIN_LIVE_ID, 'بازاریابی آزمایشی', 'MARKETING', 'ACTIVE'],
       ];
       const q = url.searchParams.get('q') ?? '';
+      const state = url.searchParams.get('status');
+      const from = url.searchParams.get('fromTehran');
+      const to = url.searchParams.get('toTehran');
+      if (q === 'خطای آزمایشی') return json(response, 503, { message: 'Fixture unavailable.' });
+      if (from && to && from >= to)
+        return json(response, 400, { message: 'Invalid fixture dates.' });
+      const startsTehran = '1405/09/24 13:00';
+      const endsTehran = '1405/09/25 13:00';
       const items = rows
-        .filter(([section, , name]) => (!view || view === section) && name.includes(q))
-        .map(([section, id, name, kind]) => ({
+        .filter(
+          ([section, , name, , status]) =>
+            (!view || view === section) &&
+            name.includes(q) &&
+            (!state || state === status) &&
+            (!from || endsTehran > from) &&
+            (!to || startsTehran < to),
+        )
+        .map(([section, id, name, kind, status]) => ({
           id,
           name,
           kind,
-          status: 'ACTIVE',
-          startsTehran: '1405/09/24 13:00',
-          endsTehran: '1405/09/25 13:00',
+          status,
+          revision: 3,
+          archivedAt: null,
+          startsTehran,
+          endsTehran,
+          mayDiscardDraft: id === ADMIN_DRAFT_ID,
+          ...(section === 'marketing' ? { activityRole: 'MARKETING' } : {}),
           ...(section === 'sales' ? { managementPurpose: 'SALES' } : {}),
         }));
       return json(response, 200, {
         items,
         page: Number(url.searchParams.get('page') ?? 1),
         hasMore: false,
+        counts: {
+          total: items.length,
+          active: items.filter(({ status }) => status === 'ACTIVE').length,
+          drafts: items.filter(({ status }) => status === 'DRAFT').length,
+        },
       });
     }
     if (url.pathname === '/api/v1/festival-themes') {
@@ -793,9 +826,12 @@ async function handler(request, response) {
                 {
                   version: 3,
                   action: 'PUBLICATION_BLOCKED',
-                  actorUserId: null,
+                  actorUserId: adminUser.id,
+                  actorName: 'مدیر آزمایشی',
                   recordedAt: '2026-12-15T09:30:00Z',
+                  displayChanges: [{ label: 'وضعیت', before: 'زمان‌بندی‌شده', after: 'متوقف' }],
                   snapshot: {
+                    technicalOnly: 'شناسه فنی آزمایشی',
                     publicationError:
                       'Another festival uses the same period. Choose a different time window.',
                   },

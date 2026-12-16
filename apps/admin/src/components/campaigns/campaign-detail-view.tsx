@@ -28,7 +28,6 @@ import {
 import { CampaignPreview } from './campaign-preview';
 import {
   CampaignPublicationGate,
-  CampaignTextChanges,
   CopyCampaignDraft,
   LiveCampaignEdit,
 } from './campaign-version-actions';
@@ -60,29 +59,20 @@ const historyLabels: Record<string, string> = {
   DISCARD_DRAFT: 'کنارگذاری پیش‌نویس',
   COPY_DRAFT: 'تکثیر به پیش‌نویس',
   LIVE_EDIT: 'انتشار تغییرات فعالیت فعال',
+  EDIT_RELATIONSHIPS: 'ویرایش ارتباط فعالیت‌ها',
+  FESTIVAL_EDIT: 'ویرایش طراحی جشنواره',
+  FESTIVAL_RESTORE: 'بازگردانی طراحی جشنواره',
 };
-
-function isTextChange(value: unknown): value is {
-  field: 'name' | 'goal' | 'message';
-  before: string;
-  after: string;
-} {
-  if (!value || typeof value !== 'object') return false;
-  const item = value as Record<string, unknown>;
-  return (
-    ['name', 'goal', 'message'].includes(String(item.field)) &&
-    typeof item.before === 'string' &&
-    typeof item.after === 'string'
-  );
-}
 
 export function CampaignDetailView({
   campaign,
   canWrite,
+  listQuery,
   detailPath = campaignsPath(campaignDetailView(campaign), { id: campaign.id }),
 }: {
   campaign: CampaignDetail;
   canWrite: boolean;
+  listQuery?: Record<string, string>;
   detailPath?: string;
 }) {
   const router = useRouter();
@@ -243,6 +233,8 @@ export function CampaignDetailView({
   return (
     <div className="space-y-5">
       <Card
+        id="campaign-actions"
+        className="scroll-mt-20"
         title={campaign.name}
         description={isSalesOffer || isMarketing ? undefined : campaign.slug}
         action={
@@ -343,13 +335,19 @@ export function CampaignDetailView({
         )}
         {canWrite && dedicated && (
           <div className="mt-4 flex flex-wrap items-start gap-2">
-            {campaign.status === 'ACTIVE' && <LiveCampaignEdit campaign={campaign} />}
-            {copyView && !discarded && <CopyCampaignDraft campaign={campaign} view={copyView} />}
+            {campaign.status === 'ACTIVE' && (
+              <div id="campaign-live-edit" className="scroll-mt-20">
+                <LiveCampaignEdit campaign={campaign} />
+              </div>
+            )}
+            {copyView && !discarded && (
+              <CopyCampaignDraft campaign={campaign} view={copyView} listQuery={listQuery} />
+            )}
             {copyView && campaign.mayDiscardDraft && (
               <CampaignDraftDiscard
                 id={campaign.id}
                 revision={campaign.revision}
-                listPath={campaignsPath(copyView)}
+                listPath={campaignsPath(copyView, listQuery)}
               />
             )}
           </div>
@@ -376,15 +374,21 @@ export function CampaignDetailView({
         </Card>
       )}
 
-      <Card title="تاریخچهٔ نسخه‌ها">
+      <Card title="تاریخچهٔ نسخه‌ها" id="campaign-history" className="scroll-mt-20">
+        {campaign.history.length === 0 && (
+          <p className="text-sm">نسخه‌ای برای نمایش در این صفحه وجود ندارد.</p>
+        )}
         <ul className="divide-y divide-[var(--admin-color-border)] text-sm">
           {campaign.history.map(
-            ({ version, action, actorUserId, actorName, snapshot, recordedAt }) => (
+            ({ version, action, actorUserId, actorName, snapshot, recordedAt, displayChanges }) => (
               <li key={version} className="py-2">
                 <details>
                   <summary className="cursor-pointer font-medium">
-                    نسخهٔ {formatAdminInteger(version)} · {historyLabels[action] ?? action} ·{' '}
-                    {formatAdminDateTime(recordedAt)}
+                    نسخهٔ {formatAdminInteger(version)} ·{' '}
+                    {Object.hasOwn(historyLabels, action)
+                      ? historyLabels[action]
+                      : 'به‌روزرسانی فعالیت'}{' '}
+                    · {formatAdminDateTime(recordedAt)}
                   </summary>
                   <p className="my-2 text-xs">
                     اعمال‌کننده {actorName || (actorUserId ? 'کاربر پنل' : 'زمان‌بند خودکار')}
@@ -392,18 +396,28 @@ export function CampaignDetailView({
                   {typeof snapshot.reason === 'string' && (
                     <p className="my-2 text-sm">دلیل {snapshot.reason}</p>
                   )}
-                  {Array.isArray(snapshot.changes) && (
-                    <CampaignTextChanges changes={snapshot.changes.filter(isTextChange)} />
+                  {Boolean(displayChanges?.length) && (
+                    <dl className="mt-3 space-y-2">
+                      {displayChanges?.map(({ label, before, after }) => (
+                        <div
+                          key={label}
+                          className="rounded border border-[var(--admin-color-border)] p-2 [overflow-wrap:anywhere]"
+                        >
+                          <dt className="font-semibold">{label}</dt>
+                          <dd className="mt-1 grid gap-2 sm:grid-cols-2">
+                            <span>
+                              <span className="font-medium">قبل </span>
+                              {before}
+                            </span>
+                            <span>
+                              <span className="font-medium">بعد </span>
+                              {after}
+                            </span>
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                   )}
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-xs">جزئیات فنی نسخه</summary>
-                    <pre
-                      dir="ltr"
-                      className="max-h-64 overflow-auto rounded bg-[var(--admin-color-surface-subtle)] p-3 text-xs"
-                    >
-                      {JSON.stringify({ actorUserId, snapshot }, null, 2)}
-                    </pre>
-                  </details>
                 </details>
               </li>
             ),
@@ -413,7 +427,7 @@ export function CampaignDetailView({
           <nav aria-label="صفحات تاریخچه" className="mt-4 flex flex-wrap gap-2">
             {campaign.historyPage > 1 && (
               <ButtonLink
-                href={`${detailPath}&history=${campaign.historyPage - 1}`}
+                href={`${detailPath}&history=${campaign.historyPage - 1}#campaign-history`}
                 variant="outline"
                 size="sm"
               >
@@ -422,7 +436,7 @@ export function CampaignDetailView({
             )}
             {campaign.hasMoreHistory && campaign.historyPage < 10_000 && (
               <ButtonLink
-                href={`${detailPath}&history=${campaign.historyPage + 1}`}
+                href={`${detailPath}&history=${campaign.historyPage + 1}#campaign-history`}
                 variant="outline"
                 size="sm"
               >

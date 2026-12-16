@@ -16,6 +16,7 @@ import {
   isCampaignId,
   type CampaignAction,
   type CampaignDetail,
+  type CampaignSummary,
 } from '@/lib/campaigns/campaign-model';
 import { campaignsPath } from '@/lib/campaigns/campaign-routes';
 
@@ -208,14 +209,18 @@ export function CampaignTextChanges({ changes }: { changes: Preview['changes'] }
 export function CopyCampaignDraft({
   campaign,
   view,
+  listQuery,
+  onDismiss,
 }: {
-  campaign: CampaignDetail;
+  campaign: Pick<CampaignSummary, 'id' | 'revision'>;
   view: 'festivals' | 'sales';
+  listQuery?: Record<string, string>;
+  onDismiss?: () => void;
 }) {
   const router = useRouter();
   const formId = useId();
   const request = useRef<{ key: string; id: string } | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(onDismiss));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -244,7 +249,10 @@ export function CopyCampaignDraft({
       const { id } = (await response.json()) as { id: string };
       if (!isCampaignId(id)) throw new Error('شناسهٔ پیش‌نویس تازه دریافت نشد.');
       setOpen(false);
-      router.push(campaignsPath(view, { id, step: view === 'festivals' ? 'basics' : 'review' }));
+      onDismiss?.();
+      router.push(
+        campaignsPath(view, { ...listQuery, id, step: view === 'festivals' ? 'basics' : 'review' }),
+      );
       router.refresh();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'تکثیر فعالیت انجام نشد.');
@@ -260,12 +268,15 @@ export function CopyCampaignDraft({
         if (!busy) {
           setOpen(next);
           setError('');
+          if (!next) onDismiss?.();
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline">تکثیر به پیش‌نویس</Button>
-      </DialogTrigger>
+      {!onDismiss && (
+        <DialogTrigger asChild>
+          <Button variant="outline">تکثیر به پیش‌نویس</Button>
+        </DialogTrigger>
+      )}
       <DialogContent
         title="تکثیر به پیش‌نویس"
         aria-label="تکثیر به پیش‌نویس"
@@ -289,6 +300,73 @@ export function CopyCampaignDraft({
           <DualCalendarPicker label="زمان آغاز نسخهٔ تازه" name="startsTehran" required />
           <DualCalendarPicker label="زمان پایان نسخهٔ تازه" name="endsTehran" required />
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ArchiveCampaign({
+  campaign,
+  onDismiss,
+}: {
+  campaign: Pick<CampaignSummary, 'id' | 'name' | 'revision' | 'kind'>;
+  onDismiss: () => void;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const requestId = useRef<string>(null);
+
+  async function archive() {
+    if (busy) return;
+    requestId.current ??= crypto.randomUUID();
+    setBusy(true);
+    setError('');
+    try {
+      await submitCommand(`/api/campaigns/${campaign.id}/transitions`, 'POST', {
+        action: 'ARCHIVE',
+        expectedRevision: campaign.revision,
+        requestId: requestId.current,
+      });
+      onDismiss();
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'بایگانی فعالیت انجام نشد.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onDismiss();
+      }}
+    >
+      <DialogContent
+        title="بایگانی فعالیت"
+        aria-label="بایگانی فعالیت"
+        hideClose={busy}
+        description={
+          campaign.kind === 'FESTIVAL'
+            ? `«${campaign.name}» بایگانی می‌شود و لندینگ این دوره از فروشگاه خارج می‌شود. تاریخچه برای مراجعه باقی می‌ماند.`
+            : `«${campaign.name}» بایگانی می‌شود. جزئیات و تاریخچه برای مراجعه باقی می‌مانند.`
+        }
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button variant="ghost" disabled={busy}>
+                انصراف
+              </Button>
+            </DialogClose>
+            <Button variant="danger" loading={busy} onClick={() => void archive()}>
+              تأیید بایگانی
+            </Button>
+          </>
+        }
+      >
+        {error && <Alert tone="danger">{error}</Alert>}
       </DialogContent>
     </Dialog>
   );

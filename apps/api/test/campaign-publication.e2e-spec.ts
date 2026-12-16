@@ -14,6 +14,7 @@ import { CampaignsService } from '../src/modules/campaigns/campaigns.service';
 import type { CampaignTransitionDto } from '../src/modules/campaigns/dto/campaign.dto';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { GrowthMeasurementService } from '../src/modules/growth-attribution/growth-measurement.service';
 import { PromotionsService } from '../src/modules/promotions/promotions.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
@@ -189,6 +190,10 @@ it('previews and publishes an active edit, copies settings, and protects used or
     expect(live.history[0]).toMatchObject({
       actorName: 'مدیر آزمایشی',
       snapshot: { changes: preview.body.changes, reason: command.reason },
+      displayChanges: [
+        { label: 'نام', before: draft.name, after: edit.name },
+        { label: 'توضیحات یا پیام', before: draft.message, after: edit.message },
+      ],
     });
     await expect(landings.publicLanding(festival.slug, 1)).resolves.toMatchObject({
       publicationVersion: 5,
@@ -307,6 +312,68 @@ it('previews and publishes an active edit, copies settings, and protects used or
     await expect(
       db.campaignPromotion.findUnique({ where: { campaignId: sales.id } }),
     ).resolves.toMatchObject({ value: rule.value });
+    const clean = await campaigns.create(
+      {
+        ...draft,
+        slug: 'mcr-t20-unused',
+        managementPurpose: 'SALES',
+        bannerEnabled: false,
+        bannerPriority: 0,
+      },
+      owner.id,
+    );
+    const managementQuery = { view: 'sales', management: '1' };
+    const list = await http.get(root).query(managementQuery).expect(200);
+    expect(list.body.counts).toEqual({ total: 3, active: 0, drafts: 2 });
+    expect(list.body.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: clean.id, mayDiscardDraft: true }),
+        expect.objectContaining({ id: salesCopyId, mayDiscardDraft: false }),
+        expect.objectContaining({ id: sales.id, status: 'ENDED', mayDiscardDraft: false }),
+      ]),
+    );
+    const onlyDrafts = await http
+      .get(root)
+      .query({ ...managementQuery, status: 'DRAFT' })
+      .expect(200);
+    expect(onlyDrafts.body.counts).toEqual({ total: 2, active: 0, drafts: 2 });
+    const emptyPage = await http
+      .get(root)
+      .query({ ...managementQuery, page: 2 })
+      .expect(200);
+    expect(emptyPage.body).toMatchObject({
+      counts: list.body.counts,
+      items: [],
+      page: 2,
+      hasMore: false,
+    });
+    const tracked = await campaigns.detail(clean.id, 1);
+    await new GrowthMeasurementService(db).record({
+      id: randomUUID(),
+      visitId: randomUUID(),
+      stage: 'view_item',
+      device: 'desktop',
+      campaignId: tracked.trackingId,
+      campaign: tracked.trackingLabel,
+      source: 'test',
+      medium: 'email',
+      productSlugs: [product.slug],
+    });
+    const used = await http
+      .get(root)
+      .query({ ...managementQuery, status: 'DRAFT' })
+      .expect(200);
+    expect(used.body.items).toContainEqual(
+      expect.objectContaining({ id: clean.id, mayDiscardDraft: false }),
+    );
+    await http
+      .delete(`${root}/${clean.id}`)
+      .set('authorization', 'editor')
+      .send({ expectedRevision: 1, requestId: randomUUID(), reason: 'آزمون استفاده از پیش‌نویس' })
+      .expect(409);
+    const legacy = await http.get(root).query({ view: 'sales' }).expect(200);
+    expect(legacy.body).not.toHaveProperty('counts');
+    expect(legacy.body.items[0]).not.toHaveProperty('mayDiscardDraft');
   } finally {
     await app.close();
     await close();

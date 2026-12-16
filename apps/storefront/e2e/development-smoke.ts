@@ -341,3 +341,127 @@ test('admin smoke restricts the reports destination to authorized accounts', asy
   await page.goto(`${adminOrigin}/growth`);
   await expect(page).toHaveURL(`${adminOrigin}/access-denied`);
 });
+
+test('admin smoke manages campaign rows and reads version history without raw records', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  const draftId = '70000000-0000-4000-8000-000000000020';
+  const endedId = '70000000-0000-4000-8000-000000000021';
+  await signInAdmin(page, '/campaigns/sales');
+  await waitForClientHydration(page);
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await expect(page.getByRole('region', { name: 'کارت‌های فعالیت کمپین' })).toBeVisible();
+  } else {
+    await expect(page.getByRole('table', { name: 'فعالیت‌های کمپین' })).toBeVisible();
+  }
+  await expect(page.getByRole('term').filter({ hasText: 'کل نتایج' })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: 'اقدامات پیشنهاد نقره' }).click();
+  await expect(page.getByRole('menuitem', { name: 'ویرایش فعالیت فعال' })).toHaveAttribute(
+    'href',
+    '/campaigns/sales?id=70000000-0000-4000-8000-000000000019#campaign-live-edit',
+  );
+  await page.keyboard.press('Escape');
+  const draftActions = page.getByRole('button', { name: 'اقدامات پیش‌نویس بدون وابستگی' });
+  await draftActions.focus();
+  await draftActions.press('Enter');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'ویرایش پیش‌نویس' })).toHaveAttribute(
+    'href',
+    `/campaigns/sales?id=${draftId}&edit=1`,
+  );
+  await expect(menu.getByRole('menuitem', { name: 'بایگانی فعالیت' })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: 'تکثیر به پیش‌نویس' }).click();
+  const copy = page.getByRole('dialog', { name: 'تکثیر به پیش‌نویس' });
+  await expect(copy.getByRole('button', { name: 'زمان آغاز نسخهٔ تازه' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(copy).toHaveCount(0);
+  await expect(draftActions).toBeFocused();
+
+  await draftActions.click();
+  await menu.getByRole('menuitem', { name: 'کنارگذاری پیش‌نویس' }).click();
+  const discard = page.getByRole('dialog', { name: 'کنارگذاری پیش‌نویس' });
+  await discard.getByRole('textbox', { name: 'دلیل کنارگذاری' }).fill('پیش‌نویس آزمایشی');
+  const draftEndpoint = `/api/campaigns/${draftId}`;
+  await page.route(`**${draftEndpoint}`, (route) => route.fulfill({ json: { id: draftId } }));
+  const [discardRequest] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.method() === 'DELETE' && request.url().endsWith(draftEndpoint),
+    ),
+    discard.getByRole('button', { name: 'تأیید کنارگذاری' }).click(),
+  ]);
+  expect(discardRequest.postDataJSON()).toMatchObject({
+    reason: 'پیش‌نویس آزمایشی',
+    expectedRevision: 3,
+    requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+  });
+  await expect(discard).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'اقدامات پیشنهاد پایان‌یافته' }).click();
+  await expect(menu.getByRole('menuitem', { name: 'ویرایش پیش‌نویس' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'مدیریت وضعیت' })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: 'بایگانی فعالیت' }).click();
+  const archive = page.getByRole('dialog', { name: 'بایگانی فعالیت' });
+  const archiveEndpoint = `/api/campaigns/${endedId}/transitions`;
+  await page.route(`**${archiveEndpoint}`, (route) => route.fulfill({ json: { id: endedId } }));
+  const [archiveRequest] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url().endsWith(archiveEndpoint),
+    ),
+    archive.getByRole('button', { name: 'تأیید بایگانی' }).click(),
+  ]);
+  expect(archiveRequest.postDataJSON()).toMatchObject({ action: 'ARCHIVE', expectedRevision: 3 });
+  await expect(archive).toHaveCount(0);
+  await recordView(page, testInfo, errors);
+
+  await page.goto(`${adminOrigin}/campaigns/festivals?status=PAUSED&page=2`);
+  const festival = page.getByRole('link', { name: 'جشنوارهٔ آزمایشی' });
+  await expect(festival).toBeVisible();
+  await festival.click();
+  await expect(page.getByRole('link', { name: 'بازگشت به جشنواره‌های فروش' })).toHaveAttribute(
+    'href',
+    '/campaigns/festivals?status=PAUSED&page=2',
+  );
+  await page.locator('#campaign-history summary').click();
+  const history = page.locator('#campaign-history');
+  await expect(history.getByText('اعمال‌کننده مدیر آزمایشی')).toBeVisible();
+  await expect(history.getByText('قبل زمان‌بندی‌شده')).toBeVisible();
+  await expect(history.getByText('بعد متوقف')).toBeVisible();
+  await expect(history.getByText('شناسه فنی آزمایشی')).toHaveCount(0);
+  await expect(history.getByText('جزئیات فنی نسخه')).toHaveCount(0);
+});
+
+test('admin smoke filters management lists and hides write actions from a reader', async ({
+  page,
+}) => {
+  await signInAdmin(page, '/campaigns/sales', '09120000003');
+  await waitForClientHydration(page);
+  await expect(page.getByRole('link', { name: 'پیشنهاد فروش جدید' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'اقدامات پیش‌نویس بدون وابستگی' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveCount(1);
+  await expect(menu.getByRole('menuitem', { name: 'مشاهدهٔ جزئیات' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  const reversed = new URLSearchParams({
+    fromTehran: '1405/09/25 13:00',
+    toTehran: '1405/09/24 13:00',
+  });
+  await page.goto(`${adminOrigin}/campaigns/marketing?${reversed}`);
+  await expect(
+    page.getByText('فیلترها را بررسی کنید. پایان بازه باید پس از آغاز آن باشد.'),
+  ).toBeVisible();
+  const later = new URLSearchParams({ fromTehran: '1405/09/25 13:00' });
+  await page.goto(`${adminOrigin}/campaigns/festivals?${later}`);
+  await expect(
+    page.getByRole('heading', { name: 'فعالیتی مطابق این فیلترها پیدا نشد' }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'نمایش همهٔ فعالیت‌ها' })).toBeVisible();
+  const broken = new URLSearchParams({ q: 'خطای آزمایشی' });
+  await page.goto(`${adminOrigin}/campaigns/marketing?${broken}`);
+  await expect(page.getByText('دریافت فهرست کمپین‌ها ممکن نشد.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تلاش دوباره' })).toBeVisible();
+});

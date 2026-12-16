@@ -1,5 +1,4 @@
 import type { paths } from '@hamidian/contracts';
-import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
@@ -12,22 +11,19 @@ import { CampaignEditor } from '@/components/campaigns/campaign-editor';
 import { MarketingCampaignEditor } from '@/components/campaigns/marketing-campaign-editor';
 import { CampaignDraftDiscard } from '@/components/campaigns/marketing-draft-discard';
 import { CampaignSalesPanel } from '@/components/campaigns/campaign-sales-panel';
-import { SalesCampaignFilters } from '@/components/campaigns/sales-campaign-filters';
+import { CampaignListFilters } from '@/components/campaigns/campaign-list-filters';
+import { CampaignManagementList } from '@/components/campaigns/campaign-management-list';
+import { RetryButton } from '@/components/ui/retry-button';
 import { FestivalWizard } from '@/components/campaigns/festival-wizard';
-import {
-  FestivalDraftLink,
-  FestivalWizardNavigation,
-} from '@/components/campaigns/festival-wizard-navigation';
+import { FestivalWizardNavigation } from '@/components/campaigns/festival-wizard-navigation';
 import { CampaignLinkBuilder } from '@/components/site-settings/campaign-link-builder';
 import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { requireAdminSession } from '@/lib/auth/session';
 import { createAdminApiClient } from '@/lib/auth/server-api';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import {
-  campaignKindLabels,
   campaignOperationsOrderLabels,
   campaignStatusLabels,
   isCampaignId,
@@ -43,11 +39,7 @@ import {
 import { loadCampaignPerformance } from '@/lib/growth/growth-data';
 import { parseGrowthFilters } from '@/lib/growth/growth-report';
 import { readCalendarValue } from '@/lib/presentation/dual-calendar';
-import {
-  formatAdminInteger,
-  formatAdminToman,
-  toPersianDigits,
-} from '@/lib/presentation/formatters';
+import { formatAdminToman } from '@/lib/presentation/formatters';
 
 export type CampaignWorkspacePageProps = {
   searchParams: Promise<{
@@ -89,6 +81,12 @@ const listViews: Record<CampaignListView, { title: string; description: string }
   },
 };
 
+const campaignCreateActions = [
+  { section: 'festivals', create: '1', label: 'جشنوارهٔ جدید' },
+  { section: 'sales', create: 'sales', label: 'پیشنهاد فروش جدید' },
+  { section: 'marketing', create: 'marketing', label: 'کمپین بازاریابی جدید' },
+] as const;
+
 function campaignsHref(view?: CampaignListView, page = 1, params?: Record<string, string>) {
   return campaignsPath(view, { ...params, ...(page > 1 ? { page: String(page) } : {}) });
 }
@@ -98,8 +96,9 @@ function pageNumber(value?: string) {
   return Number.isSafeInteger(page) && page >= 1 && page <= 10_000 ? page : 1;
 }
 
-function salesFilters(
+function campaignFilters(
   params: Awaited<CampaignWorkspacePageProps['searchParams']>,
+  section?: CampaignListView,
 ): Pick<CampaignListQuery, 'q' | 'status' | 'fromTehran' | 'toTehran' | 'sort' | 'salesKind'> {
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, 150) : '';
   const status =
@@ -120,7 +119,7 @@ function salesFilters(
     ...(fromTehran ? { fromTehran } : {}),
     ...(toTehran ? { toTehran } : {}),
     ...(params.sort === 'oldest' ? { sort: 'oldest' as const } : {}),
-    ...(params.salesKind === 'offers' || params.salesKind === 'existing'
+    ...(section === 'sales' && (params.salesKind === 'offers' || params.salesKind === 'existing')
       ? { salesKind: params.salesKind }
       : {}),
   };
@@ -153,7 +152,7 @@ export async function CampaignsWorkspacePage({
   } = params;
   const listView = section;
   const listPage = pageNumber(page);
-  const filters = listView === 'sales' ? salesFilters(params) : {};
+  const filters = campaignFilters(params, listView);
   const listQuery = {
     ...filters,
     ...(listPage > 1 ? { page: String(listPage) } : {}),
@@ -183,11 +182,21 @@ export async function CampaignsWorkspacePage({
     content =
       createKind === 'festivals' ? (
         <>
-          <FestivalWizardNavigation accountId={user.id} name="جشنوارهٔ جدید" step="basics" />
-          <CampaignEditor key={createKind} createKind="FESTIVAL" view="basics" />
+          <FestivalWizardNavigation
+            accountId={user.id}
+            name="جشنوارهٔ جدید"
+            step="basics"
+            listQuery={listQuery}
+          />
+          <CampaignEditor
+            key={createKind}
+            createKind="FESTIVAL"
+            view="basics"
+            listQuery={listQuery}
+          />
         </>
       ) : createKind === 'marketing' ? (
-        <MarketingCampaignEditor listPage={listPage} />
+        <MarketingCampaignEditor listQuery={listQuery} />
       ) : (
         <CampaignEditor key={createKind} createKind="SALES" listQuery={listQuery} />
       );
@@ -206,8 +215,8 @@ export async function CampaignsWorkspacePage({
     if (!section && activityView) redirect(campaignsPath(activityView, params));
     if (campaign?.marketing) {
       returnView = 'marketing';
-      const listPath = campaignsHref('marketing', listPage);
-      const detailPath = campaignsHref('marketing', listPage, { id: campaign.id });
+      const listPath = campaignsHref('marketing', listPage, filters);
+      const detailPath = campaignsHref('marketing', listPage, { ...filters, id: campaign.id });
       const reportPath = `/growth/campaigns/${encodeURIComponent(campaign.trackingId)}`;
       const canEdit = canWrite && campaign.status === 'DRAFT';
       const editing = edit === '1' && canEdit;
@@ -274,10 +283,10 @@ export async function CampaignsWorkspacePage({
             <MarketingCampaignEditor
               key={campaign.revision}
               campaign={campaign}
-              listPage={listPage}
+              listQuery={listQuery}
             />
           ) : copying ? (
-            <MarketingCampaignEditor copyFrom={campaign} listPage={listPage} />
+            <MarketingCampaignEditor copyFrom={campaign} listQuery={listQuery} />
           ) : tracking ? (
             campaign.channel === 'direct' || campaign.channel === 'none' ? (
               <Alert tone="info">
@@ -376,6 +385,7 @@ export async function CampaignsWorkspacePage({
                 key={campaign.revision}
                 campaign={campaign}
                 canWrite={canWrite}
+                listQuery={listQuery}
                 detailPath={detailPath}
               />
             </>
@@ -388,6 +398,7 @@ export async function CampaignsWorkspacePage({
           campaign={campaign}
           client={client}
           accountId={user.id}
+          listQuery={listQuery}
           step={
             edit === '1' && campaign.status === 'DRAFT'
               ? 'basics'
@@ -548,6 +559,7 @@ export async function CampaignsWorkspacePage({
               key={`${campaign.id}-${campaign.revision}`}
               campaign={campaign}
               canWrite={canWrite}
+              listQuery={listQuery}
               detailPath={url}
             />
           </>
@@ -610,133 +622,23 @@ export async function CampaignsWorkspacePage({
     const result = await client
       .GET('/api/v1/campaigns', {
         cache: 'no-store',
-        params: { query: { page: listPage, view: listView, ...filters } },
+        params: { query: { page: listPage, view: listView, management: '1', ...filters } },
       })
       .catch(() => null);
     const list = result?.data;
     content = list ? (
-      <Card title="تقویم کمپین‌ها" description="همهٔ زمان‌ها به وقت تهران است.">
-        {list.items.length === 0 ? (
-          <p className="text-sm">
-            {Object.keys(filters).length > 0
-              ? 'پیشنهادی مطابق این فیلترها پیدا نشد.'
-              : 'در این فهرست هنوز کمپینی برای نمایش وجود ندارد.'}
-          </p>
-        ) : (
-          <ul className="divide-y divide-[var(--admin-color-border)]">
-            {list.items.map((campaign) => (
-              <li
-                key={campaign.id}
-                className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-center sm:gap-5"
-              >
-                <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-                  {campaign.kind === 'FESTIVAL' && campaign.status === 'DRAFT' ? (
-                    <FestivalDraftLink accountId={user.id} id={campaign.id} name={campaign.name} />
-                  ) : (
-                    <Link
-                      href={campaignsHref(listView ?? campaignDetailView(campaign), list.page, {
-                        id: campaign.id,
-                        ...filters,
-                        ...(canReadOperations && campaign.status !== 'DRAFT'
-                          ? { step: 'operations' }
-                          : {}),
-                      })}
-                      className="font-semibold underline-offset-4 hover:underline"
-                    >
-                      {campaign.name}
-                    </Link>
-                  )}
-                  <p className="text-xs text-[var(--admin-color-muted)]">
-                    {campaign.managementPurpose === 'SALES'
-                      ? 'پیشنهاد فروش'
-                      : listView === 'sales'
-                        ? campaign.kind === 'MARKETING'
-                          ? 'بازاریابی و فروش'
-                          : 'کمپین فروش'
-                        : campaignKindLabels[campaign.kind]}
-                  </p>
-                  {listView === 'marketing' &&
-                    campaign.activityRole === 'MARKETING' &&
-                    canWrite && (
-                      <div className="flex flex-wrap gap-3 text-xs">
-                        {campaign.status === 'DRAFT' && (
-                          <Link
-                            className="underline"
-                            href={campaignsHref('marketing', list.page, {
-                              id: campaign.id,
-                              edit: '1',
-                            })}
-                          >
-                            ویرایش پیش‌نویس
-                          </Link>
-                        )}
-                        <Link
-                          className="underline"
-                          href={campaignsHref('marketing', list.page, {
-                            id: campaign.id,
-                            copy: '1',
-                          })}
-                        >
-                          تکثیر کمپین
-                        </Link>
-                      </div>
-                    )}
-                </div>
-                <Badge tone={campaign.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                  {campaign.archivedAt ? 'بایگانی‌شده' : campaignStatusLabels[campaign.status]}
-                </Badge>
-                <span className="text-xs">
-                  آغاز <bdi>{toPersianDigits(campaign.startsTehran)}</bdi>
-                </span>
-                <span className="text-xs">
-                  پایان <bdi>{toPersianDigits(campaign.endsTehran)}</bdi>
-                </span>
-                {campaign.salesDetails && (
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--admin-color-muted)] sm:col-span-full">
-                    <span>
-                      {campaign.salesDetails.allProducts
-                        ? 'همهٔ محصولات'
-                        : `${formatAdminInteger(campaign.salesDetails.selectedProducts)} محصول و ${formatAdminInteger(campaign.salesDetails.selectedCategories)} دستهٔ انتخابی`}
-                    </span>
-                    <span>
-                      سقف بودجهٔ تخفیف {formatAdminToman(campaign.salesDetails.discountBudgetToman)}
-                    </span>
-                    <span>
-                      {formatAdminInteger(campaign.salesDetails.quotaProducts)} محصول دارای سهمیه
-                    </span>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {list.page > 1 || list.hasMore ? (
-          <nav aria-label="صفحات کمپین‌ها" className="mt-4 flex items-center gap-3 text-sm">
-            {list.page > 1 && (
-              <ButtonLink
-                href={campaignsHref(listView, list.page - 1, filters)}
-                variant="outline"
-                size="sm"
-              >
-                صفحهٔ قبل
-              </ButtonLink>
-            )}
-            <span>صفحهٔ {formatAdminInteger(list.page)}</span>
-            {list.hasMore && list.page < 10_000 && (
-              <ButtonLink
-                href={campaignsHref(listView, list.page + 1, filters)}
-                variant="outline"
-                size="sm"
-              >
-                صفحهٔ بعد
-              </ButtonLink>
-            )}
-          </nav>
-        ) : null}
-      </Card>
+      <CampaignManagementList
+        list={list}
+        section={listView}
+        filters={filters}
+        accountId={user.id}
+        canWrite={canWrite}
+        canReadOperations={canReadOperations}
+        canReadFinance={canReadFinance}
+      />
     ) : (
-      <Alert tone="danger">
-        {result?.response.status === 400 && listView === 'sales'
+      <Alert tone="danger" action={result?.response.status === 400 ? undefined : <RetryButton />}>
+        {result?.response.status === 400
           ? 'فیلترها را بررسی کنید. پایان بازه باید پس از آغاز آن باشد.'
           : 'دریافت فهرست کمپین‌ها ممکن نشد.'}
       </Alert>
@@ -766,26 +668,25 @@ export async function CampaignsWorkspacePage({
                 کتابخانهٔ تم‌ها
               </ButtonLink>
             )}
-            {listView === 'festivals' && canWrite && (
-              <ButtonLink href={campaignsHref(listView, listPage, { create: '1' })}>
-                جشنوارهٔ جدید
-              </ButtonLink>
-            )}
-            {listView === 'marketing' && canWrite && (
-              <ButtonLink href={campaignsHref(listView, listPage, { create: 'marketing' })}>
-                کمپین بازاریابی جدید
-              </ButtonLink>
-            )}
-            {listView === 'sales' && canWrite && (
-              <ButtonLink href={campaignsHref(listView, listPage, { create: 'sales', ...filters })}>
-                پیشنهاد فروش جدید
-              </ButtonLink>
-            )}
+            {canWrite &&
+              campaignCreateActions
+                .filter(({ section }) => !listView || listView === section)
+                .map(({ section, create, label }) => (
+                  <ButtonLink
+                    key={section}
+                    href={campaignsHref(section, listPage, {
+                      ...(listView ? filters : {}),
+                      create,
+                    })}
+                  >
+                    {label}
+                  </ButtonLink>
+                ))}
           </div>
         )}
       </header>
-      {showingList && listView === 'sales' && (
-        <SalesCampaignFilters key={JSON.stringify(filters)} filters={filters} />
+      {showingList && (
+        <CampaignListFilters key={JSON.stringify(filters)} section={listView} filters={filters} />
       )}
       {content}
     </main>
