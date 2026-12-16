@@ -91,21 +91,21 @@ describe('campaign operations', () => {
     expect(screen.getByText('محصولات با کسری موجودی نسبت به سهمیه ۱')).toBeVisible();
     expect(screen.getByRole('link', { name: 'قانون تخفیف ثبت شده' })).toHaveAttribute(
       'href',
-      '/campaigns/festivals?id=festival-id&step=promotion&page=3',
+      '/campaigns/festivals/festival-id?step=promotion&page=3',
     );
     expect(screen.getByRole('link', { name: 'رسید در انتظار بررسی ۳' })).toHaveAttribute(
       'href',
-      '/campaigns/festivals?id=festival-id&step=operations&page=3&orderState=RECEIPT_REVIEW&orderSort=oldest#campaign-orders',
+      '/campaigns/festivals/festival-id?step=operations&page=3&orderState=RECEIPT_REVIEW&orderSort=oldest#campaign-orders',
     );
     expect(screen.getByRole('link', { name: 'رزرو گذشته از مهلت ۲' })).toHaveAttribute(
       'href',
-      '/campaigns/festivals?id=festival-id&step=operations&page=3&orderState=OVERDUE_RESERVATION&orderSort=oldest#campaign-orders',
+      '/campaigns/festivals/festival-id?step=operations&page=3&orderState=OVERDUE_RESERVATION&orderSort=oldest#campaign-orders',
     );
     expect(screen.getByRole('progressbar')).toHaveAttribute('value', '3000');
     expect(screen.getByRole('button', { name: 'توقف اضطراری' })).toBeVisible();
     const pager = screen.getByRole('navigation', { name: 'صفحات سفارش‌های کمپین' });
     expect(within(pager).getByRole('link', { name: 'صفحهٔ بعد' }).getAttribute('href')).toBe(
-      '/campaigns/festivals?id=festival-id&step=operations&page=3&orderPage=2&orderState=PENDING&orderSort=oldest#campaign-orders',
+      '/campaigns/festivals/festival-id?step=operations&page=3&orderPage=2&orderState=PENDING&orderSort=oldest#campaign-orders',
     );
   });
 

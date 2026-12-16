@@ -41,6 +41,7 @@ import {
   outsideFestivalScope,
 } from './festival-offer-scope';
 import { isV2SalesOffer, lockCampaignLandingPath } from './sales-campaign-page';
+import { checkFestivalPublication } from './festival-publication-checks';
 import { copyCampaignConfiguration } from './campaign-copy';
 import { campaignRevisionChanges, readCampaignSnapshot } from './campaign-history';
 import { readCampaignOverview } from './campaign-overview';
@@ -95,6 +96,7 @@ import type {
   CampaignPublicationGateDto,
   CampaignPublicationGateQueryDto,
   CopyCampaignDraftDto,
+  FestivalPublicationIssueDto,
   PublishCampaignLiveEditDto,
 } from './dto/campaign-publication.dto';
 
@@ -976,6 +978,7 @@ export class CampaignsService {
           draft,
           actorUserId,
         );
+        if (draft.kind === 'FESTIVAL') await this.landings?.validateFestivalCopy(tx, draft);
         await this.recordRevision(tx, draft, copyDraftAction, actorUserId, {
           requestId: input.requestId,
           command: { reason: 'تکثیر تنظیمات فعالیت', fingerprint },
@@ -1117,6 +1120,8 @@ export class CampaignsService {
         if (!current) throw new NotFoundException('Campaign not found.');
         const blockers: string[] = [];
         const scopeWarnings: string[] = [];
+        const festivalIssues: FestivalPublicationIssueDto[] | undefined =
+          current.kind === 'FESTIVAL' ? [] : undefined;
         try {
           await this.assertPublicationAction(
             tx,
@@ -1125,11 +1130,14 @@ export class CampaignsService {
             new Date(),
             blockers,
             scopeWarnings,
+            festivalIssues,
           );
         } catch (error) {
           if (!(error instanceof BadRequestException || error instanceof ConflictException))
             throw error;
-          blockers.push(error.message);
+          if (festivalIssues)
+            festivalIssues.push({ step: 'basics', severity: 'BLOCKER', message: error.message });
+          else blockers.push(error.message);
         }
         const { warnings, blockers: budgetBlockers } = await campaignBudget(
           tx,
@@ -1139,21 +1147,42 @@ export class CampaignsService {
             warnings: true,
           },
         );
-        const reviewBlockers = isV2SalesOffer(current)
+        if (festivalIssues) {
+          for (const message of warnings)
+            festivalIssues.push({ step: 'promotion', severity: 'WARNING', message });
+        }
+        const reviewBlockers = festivalIssues
           ? [
-              ...new Set([
-                ...blockers,
-                ...budgetBlockers.filter(
-                  (message) => message !== 'Configure a promotion for this sales offer.',
-                ),
-              ]),
+              ...new Set(
+                festivalIssues
+                  .filter(({ severity }) => severity === 'BLOCKER')
+                  .map(({ message }) => message),
+              ),
             ]
-          : blockers;
+          : isV2SalesOffer(current)
+            ? [
+                ...new Set([
+                  ...blockers,
+                  ...budgetBlockers.filter(
+                    (message) => message !== 'Configure a promotion for this sales offer.',
+                  ),
+                ]),
+              ]
+            : blockers;
         return {
           revision: current.revision,
           ready: reviewBlockers.length === 0,
           blockers: reviewBlockers,
-          warnings: [...warnings, ...scopeWarnings],
+          warnings: festivalIssues
+            ? [
+                ...new Set(
+                  festivalIssues
+                    .filter(({ severity }) => severity === 'WARNING')
+                    .map(({ message }) => message),
+                ),
+              ]
+            : [...warnings, ...scopeWarnings],
+          ...(festivalIssues ? { festivalIssues } : {}),
         };
       },
       { timeout: 10_000 },
@@ -1167,6 +1196,7 @@ export class CampaignsService {
     now: Date,
     reviewBlockers?: string[],
     reviewWarnings?: string[],
+    festivalIssues?: FestivalPublicationIssueDto[],
   ) {
     const directSale = current.status === 'DRAFT' && isV2SalesOffer(current);
     const status =
@@ -1191,8 +1221,10 @@ export class CampaignsService {
           ? 'Choose a future start time to schedule this sales offer.'
           : null;
     if (timeBlocker) {
-      if (!reviewBlockers || !isV2SalesOffer(current)) throw new BadRequestException(timeBlocker);
-      reviewBlockers.push(timeBlocker);
+      if (festivalIssues)
+        festivalIssues.push({ step: 'basics', severity: 'BLOCKER', message: timeBlocker });
+      else if (reviewBlockers && isV2SalesOffer(current)) reviewBlockers.push(timeBlocker);
+      else throw new BadRequestException(timeBlocker);
     }
     if (status === 'APPROVED' || status === 'SCHEDULED' || status === 'ACTIVE')
       await this.validatePublication(
@@ -1202,6 +1234,7 @@ export class CampaignsService {
         status === 'ACTIVE',
         reviewBlockers,
         reviewWarnings,
+        festivalIssues,
       );
     return status;
   }
@@ -1801,6 +1834,7 @@ export class CampaignsService {
     publishing = false,
     reviewBlockers?: string[],
     reviewWarnings?: string[],
+    festivalIssues?: FestivalPublicationIssueDto[],
   ) {
     if (isV2SalesOffer(campaign)) {
       const blocking = (message: string) => {
@@ -1844,22 +1878,81 @@ export class CampaignsService {
       await check(async () => this.landings?.validateSalesPageForPublication(tx, campaign, rule));
       return;
     }
-    if (campaign.endsAt <= now) throw new BadRequestException('The campaign end time has passed.');
-    if (campaign.kind === 'FESTIVAL') await assertFestivalWindowAvailable(tx, campaign, now);
-    await assertFestivalActivityAvailable(tx, campaign, now, publishing);
+    await checkFestivalPublication(
+      'basics',
+      async () => {
+        if (campaign.endsAt <= now)
+          throw new BadRequestException('The campaign end time has passed.');
+        if (campaign.kind === 'FESTIVAL') await assertFestivalWindowAvailable(tx, campaign, now);
+      },
+      festivalIssues,
+    );
+    await checkFestivalPublication(
+      'marketing',
+      () => assertFestivalActivityAvailable(tx, campaign, now, publishing),
+      festivalIssues,
+    );
     if (campaign.marketingDestinationPath) {
       await validateMarketingDestination(tx, campaign.marketingDestinationPath, now);
       return;
     }
-    await this.validateScope(tx, campaign);
-    if (campaign.mediaId) await this.checkMedia(tx, campaign.mediaId);
-    if (campaign.kind === 'FESTIVAL' && !this.landings) {
-      throw new BadRequestException('A festival needs a landing before publication.');
+    await checkFestivalPublication(
+      'products',
+      () => this.validateScope(tx, campaign),
+      festivalIssues,
+    );
+    const mediaId = campaign.mediaId;
+    if (mediaId)
+      await checkFestivalPublication(
+        'placements',
+        () => this.checkMedia(tx, mediaId),
+        festivalIssues,
+      );
+    if (this.landings)
+      await this.landings.validateForPublication(tx, campaign, now, festivalIssues);
+    else if (campaign.kind === 'FESTIVAL')
+      await checkFestivalPublication(
+        'landing',
+        () => {
+          throw new BadRequestException('A festival needs a landing before publication.');
+        },
+        festivalIssues,
+      );
+    await checkFestivalPublication(
+      'promotion',
+      async () => {
+        const rule = await tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } });
+        const budget = await campaignBudget(tx, campaign, rule);
+        if (festivalIssues) {
+          for (const message of budget.blockers)
+            festivalIssues.push({ step: 'promotion', severity: 'BLOCKER', message });
+        } else if (budget.blockers.length) throw new BadRequestException(budget.blockers[0]);
+      },
+      festivalIssues,
+    );
+    if (festivalIssues && campaign.activityVersion === 2) {
+      const remainingStart = campaign.startsAt > now ? campaign.startsAt : now;
+      const outsideWindow = await tx.campaign.findFirst({
+        where: {
+          archivedAt: null,
+          status: { not: 'ENDED' },
+          AND: [
+            festivalActivities(campaign.id),
+            {
+              OR: [{ endsAt: { lte: remainingStart } }, { startsAt: { gte: campaign.endsAt } }],
+            },
+          ],
+        },
+        select: { managementPurpose: true },
+        orderBy: { id: 'asc' },
+      });
+      if (outsideWindow)
+        festivalIssues.push({
+          step: outsideWindow.managementPurpose === 'SALES' ? 'promotion' : 'marketing',
+          severity: 'WARNING',
+          message: 'A linked activity has no remaining time within the festival window.',
+        });
     }
-    await this.landings?.validateForPublication(tx, campaign, now);
-    const rule = await tx.campaignPromotion.findUnique({ where: { campaignId: campaign.id } });
-    const budget = await campaignBudget(tx, campaign, rule);
-    if (budget.blockers.length) throw new BadRequestException(budget.blockers[0]);
   }
 
   private async validateScope(tx: Prisma.TransactionClient, campaign: Campaign) {

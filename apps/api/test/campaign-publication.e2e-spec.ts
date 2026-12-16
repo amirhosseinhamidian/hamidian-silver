@@ -10,6 +10,8 @@ import { PermissionsGuard } from '../src/modules/authorization/permissions.guard
 import { formatTehranDate } from '../src/modules/campaigns/campaign-calendar';
 import { CampaignLandingsService } from '../src/modules/campaigns/campaign-landings.service';
 import { CampaignsController } from '../src/modules/campaigns/campaigns.controller';
+import { FestivalDesignService } from '../src/modules/campaigns/festival-design.service';
+import { festivalThemePresets } from '../src/modules/campaigns/festival-theme';
 import { CampaignsService } from '../src/modules/campaigns/campaigns.service';
 import type { CampaignTransitionDto } from '../src/modules/campaigns/dto/campaign.dto';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
@@ -22,7 +24,9 @@ it('previews and publishes an active edit, copies settings, and protects used or
   const { db, close } = await createIsolatedTestDatabase();
   const config = new ConfigService({ CAMPAIGN_V2_CHECKOUT_ENABLED: true });
   const media = new PublicMediaUrlService(config);
-  const landings = new CampaignLandingsService(db, new CatalogService(db, media), media);
+  const catalog = new CatalogService(db, media);
+  const designService = new FestivalDesignService(db, catalog, media);
+  const landings = new CampaignLandingsService(db, catalog, media, designService);
   const campaigns = new CampaignsService(db, media, landings, config);
   const module = await Test.createTestingModule({
     controllers: [CampaignsController],
@@ -103,6 +107,9 @@ it('previews and publishes an active edit, copies settings, and protects used or
       revision: 1,
       ready: false,
       blockers: [expect.stringContaining('landing')],
+      festivalIssues: [
+        { step: 'landing', severity: 'BLOCKER', message: expect.stringContaining('landing') },
+      ],
     });
     await landings.save(
       festival.id,
@@ -125,8 +132,101 @@ it('previews and publishes an active edit, copies settings, and protects used or
       },
       owner.id,
     );
+    const theme = festivalThemePresets[0].theme;
+    const validDesign = {
+      schemaVersion: 1,
+      theme: { ...theme },
+      sections: [
+        { kind: 'PRODUCTS', enabled: true, title: 'محصولات', layout: 'GRID' },
+        {
+          kind: 'COUNTDOWN',
+          enabled: true,
+          title: 'شمارش معکوس',
+          layout: 'STRIP',
+          startsTehran: formatTehranDate(new Date(now - 0.75 * hour)),
+          endsTehran: formatTehranDate(new Date(now - 0.25 * hour)),
+        },
+      ],
+    };
+    const placementWhere = { campaignId: festival.id, slot: 'NAVIGATION' as const };
+    await db.campaignLanding.update({
+      where: { campaignId: festival.id },
+      data: {
+        design: { ...validDesign, theme: { ...theme, foreground: theme.background }, sections: [] },
+      },
+    });
+    await db.campaignPlacement.updateMany({
+      where: placementWhere,
+      data: { startsAt: new Date(now - 2 * hour) },
+    });
+    await db.product.update({ where: { id: product.id }, data: { salePriceToman: 0 } });
+    const blocked = await gate(festival.id, 'APPROVE').expect(200);
+    expect(blocked.body).toMatchObject({
+      revision: 2,
+      ready: false,
+      festivalIssues: [
+        {
+          step: 'placements',
+          severity: 'BLOCKER',
+          message: expect.stringContaining('Banner times'),
+        },
+        { step: 'theme', severity: 'BLOCKER', message: expect.stringContaining('contrasts') },
+        { step: 'landing', severity: 'BLOCKER', message: expect.stringContaining('product list') },
+        {
+          step: 'products',
+          severity: 'BLOCKER',
+          message: expect.stringContaining('sellable products'),
+        },
+      ],
+    });
+    const approve = (expectedRevision: number) =>
+      http.post(`${path}/transitions`).set('authorization', 'editor').send({
+        action: 'APPROVE',
+        requestId: randomUUID(),
+        expectedRevision,
+      });
+    await approve(blocked.body.revision).expect(400);
+    await expect(campaigns.detail(festival.id, 1)).resolves.toMatchObject({
+      status: 'DRAFT',
+      revision: 2,
+    });
+    await db.campaignLanding.update({
+      where: { campaignId: festival.id },
+      data: { design: validDesign },
+    });
+    await db.campaignPlacement.updateMany({
+      where: placementWhere,
+      data: { startsAt: new Date(now - hour / 2) },
+    });
+    await db.product.update({ where: { id: product.id }, data: { salePriceToman: 500_000 } });
+    await approve(1).expect(409);
+    const marketing = await campaigns.create(
+      {
+        ...draft,
+        slug: 'mcr-t27-marketing',
+        kind: 'MARKETING',
+        channel: 'email',
+        bannerEnabled: false,
+        bannerPriority: 0,
+        startsTehran: formatTehranDate(new Date(now + 4 * hour)),
+        endsTehran: formatTehranDate(new Date(now + 5 * hour)),
+        marketing: { destinationPath: '/products', relatedFestivalId: festival.id },
+      },
+      owner.id,
+    );
     await expect(gate(festival.id, 'APPROVE').expect(200)).resolves.toMatchObject({
-      body: { revision: 2, ready: true, blockers: [] },
+      body: {
+        revision: 2,
+        ready: true,
+        blockers: [],
+        festivalIssues: [
+          {
+            step: 'marketing',
+            severity: 'WARNING',
+            message: 'A linked activity has no remaining time within the festival window.',
+          },
+        ],
+      },
     });
     const move = async (id: string, action: CampaignTransitionDto['action']) =>
       campaigns.transition(
@@ -213,18 +313,43 @@ it('previews and publishes an active edit, copies settings, and protects used or
       endsTehran: formatTehranDate(new Date(now + 3 * hour)),
     };
     await http.post(`${path}/copy`).send(copy).expect(403);
-    const copied = await http
-      .post(`${path}/copy`)
-      .set('authorization', 'editor')
-      .send(copy)
-      .expect(201);
+    const copyFestival = (input = copy) =>
+      http.post(`${path}/copy`).set('authorization', 'editor').send(input);
+    await copyFestival({
+      ...copy,
+      endsTehran: formatTehranDate(new Date(now + 2.25 * hour)),
+    }).expect(400);
+    await db.product.update({ where: { id: product.id }, data: { salePriceToman: 0 } });
+    await copyFestival().expect(400);
+    await expect(db.campaign.count({ where: { kind: 'FESTIVAL' } })).resolves.toBe(1);
+    await db.product.update({ where: { id: product.id }, data: { salePriceToman: 500_000 } });
+    const [copied, retried] = await Promise.all([
+      copyFestival().expect(201),
+      copyFestival().expect(201),
+    ]);
+    expect(retried.body).toEqual(copied.body);
     const copiedId: string = copied.body.id;
-    await http
-      .post(`${path}/copy`)
-      .set('authorization', 'editor')
-      .send(copy)
-      .expect(201)
-      .expect(copied.body);
+    await expect(
+      db.campaignLanding.findUnique({ where: { campaignId: copiedId } }),
+    ).resolves.toMatchObject({
+      publication: null,
+      design: {
+        ...validDesign,
+        sections: [
+          validDesign.sections[0],
+          {
+            ...validDesign.sections[1],
+            startsTehran: formatTehranDate(new Date(now + 2.25 * hour)),
+            endsTehran: formatTehranDate(new Date(now + 2.75 * hour)),
+          },
+        ],
+      },
+    });
+    await expect(db.campaign.count({ where: { relatedFestivalId: copiedId } })).resolves.toBe(0);
+    await expect(db.campaign.findUnique({ where: { id: marketing.id } })).resolves.toMatchObject({
+      status: 'DRAFT',
+      relatedFestivalId: festival.id,
+    });
     const fresh = await campaigns.detail(copiedId, 1);
     expect(fresh).toMatchObject({
       status: 'DRAFT',

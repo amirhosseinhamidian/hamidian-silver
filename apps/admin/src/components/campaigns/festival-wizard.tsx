@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CampaignLinkBuilder } from '@/components/site-settings/campaign-link-builder';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
@@ -9,18 +10,15 @@ import {
   isCampaignId,
   type CampaignDetail,
 } from '@/lib/campaigns/campaign-model';
-import { campaignsPath } from '@/lib/campaigns/campaign-routes';
-import {
-  festivalStepHref,
-  festivalSteps,
-  type FestivalStep,
-} from '@/lib/campaigns/festival-wizard';
+import { campaignsPath, festivalManagementPath } from '@/lib/campaigns/campaign-routes';
+import { festivalSteps, type FestivalStep } from '@/lib/campaigns/festival-wizard';
 import { CampaignBudgetReview } from './campaign-budget-review';
 import { CampaignDetailView } from './campaign-detail-view';
 import { CampaignEditor } from './campaign-editor';
 import { CampaignLandingEditor } from './campaign-landing-editor';
 import { CampaignSalesPanel } from './campaign-sales-panel';
 import { FestivalDraftGuard } from './festival-draft-guard';
+import { FestivalPublicationReview } from './festival-publication-review';
 import { FestivalPublicationRestore } from './festival-publication-restore';
 import { FestivalWizardNavigation } from './festival-wizard-navigation';
 import { FestivalWorkspace } from './festival-workspace';
@@ -39,17 +37,21 @@ export async function FestivalWizard({
   canReadFinance,
   activity,
   offerStep,
+  management = false,
+  operations,
 }: {
   campaign: CampaignDetail;
   client: ReturnType<typeof createAdminApiClient>;
   accountId: string;
   listQuery?: Record<string, string>;
-  step: FestivalStep | 'links';
+  step: FestivalStep | 'links' | 'operations';
   canWrite: boolean;
   canReadOperations: boolean;
   canReadFinance: boolean;
   activity?: string;
   offerStep?: string;
+  management?: boolean;
+  operations?: ReactNode;
 }) {
   const { id, name, revision } = campaign;
   const canEdit = canWrite && campaign.status === 'DRAFT';
@@ -63,7 +65,10 @@ export async function FestivalWizard({
   const params = { path: { id } };
   const designStep =
     step === 'theme' || step === 'placements' || step === 'landing' || step === 'review';
-  const href = (target: FestivalStep) => festivalStepHref(id, target, listQuery);
+  const href = (target: FestivalStep | 'links' | 'operations') =>
+    management
+      ? festivalManagementPath(id, { ...listQuery, step: target })
+      : campaignsPath('festivals', { ...listQuery, id, step: target });
   const next = festivalSteps[festivalSteps.findIndex(({ id }) => id === step) + 1];
   const continueHref = canEdit && next ? href(next.id) : undefined;
   const [promotion, landing, festival, related] = await Promise.all([
@@ -136,6 +141,9 @@ export async function FestivalWizard({
 
   let panel;
   switch (step) {
+    case 'operations':
+      panel = operations;
+      break;
     case 'basics':
       panel = landingEditor ? campaignEditor('basics') : landingError;
       break;
@@ -305,6 +313,12 @@ export async function FestivalWizard({
     case 'review':
       panel = (
         <>
+          <FestivalPublicationReview
+            key={`publication-${id}-${revision}`}
+            campaign={campaign}
+            canWrite={canWrite}
+            listQuery={listQuery}
+          />
           {landingEditor && Boolean(landingEditor.publishedVersions?.length) && (
             <FestivalPublicationRestore
               campaignId={id}
@@ -357,7 +371,8 @@ export async function FestivalWizard({
             campaign={campaign}
             canWrite={canWrite}
             listQuery={listQuery}
-            detailPath={festivalStepHref(id, 'review', listQuery)}
+            detailPath={href('review')}
+            publicationManaged
           />
         </>
       );
@@ -402,13 +417,46 @@ export async function FestivalWizard({
     }
   }
 
+  if (management) {
+    const tabs = [
+      { id: 'review', label: 'وضعیت و سابقه' },
+      ...festivalSteps.filter(({ id }) => id !== 'review'),
+      ...(canReadOperations ? [{ id: 'operations', label: 'مرکز عملیات' } as const] : []),
+      ...(canWrite ? [{ id: 'links', label: 'لینک ردیابی' } as const] : []),
+    ] as const;
+    return (
+      <>
+        <h2 className="break-words text-lg font-bold">مدیریت جشنواره · {name}</h2>
+        <nav className="flex flex-wrap gap-2" aria-label="مدیریت جشنواره">
+          {tabs.map(({ id: tab, label }) => (
+            <ButtonLink
+              key={tab}
+              href={href(tab)}
+              variant={tab === step ? 'secondary' : 'outline'}
+              aria-current={tab === step ? 'page' : undefined}
+              size="sm"
+            >
+              {label}
+            </ButtonLink>
+          ))}
+          {canReadFinance && (
+            <ButtonLink href={`/growth/festivals/${id}`} variant="outline" size="sm">
+              گزارش عملکرد
+            </ButtonLink>
+          )}
+        </nav>
+        {panel}
+      </>
+    );
+  }
+
   return (
     <FestivalDraftGuard key={`${id}-${step}-${activity ?? ''}-${offerStep ?? ''}`}>
       <FestivalWizardNavigation
         id={id}
         accountId={accountId}
         name={name}
-        step={step === 'links' ? undefined : step}
+        step={step === 'links' || step === 'operations' ? undefined : step}
         remember={canEdit}
         listQuery={listQuery}
       />
@@ -416,7 +464,7 @@ export async function FestivalWizard({
         <div className="flex flex-wrap gap-2">
           {canWrite && !canEdit && (
             <ButtonLink
-              href={campaignsPath('festivals', { ...listQuery, id, step: 'links' })}
+              href={href('links')}
               variant={step === 'links' ? 'secondary' : 'outline'}
               aria-current={step === 'links' ? 'page' : undefined}
               size="sm"
@@ -425,11 +473,7 @@ export async function FestivalWizard({
             </ButtonLink>
           )}
           {canReadOperations && (
-            <ButtonLink
-              href={campaignsPath('festivals', { ...listQuery, id, step: 'operations' })}
-              variant="outline"
-              size="sm"
-            >
+            <ButtonLink href={href('operations')} variant="outline" size="sm">
               مرکز عملیات
             </ButtonLink>
           )}

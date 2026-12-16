@@ -13,6 +13,7 @@ import {
   campaignDetailView,
   campaignsPath,
   salesCampaignManagementPath,
+  festivalManagementPath,
   type CampaignListView,
 } from '@/lib/campaigns/campaign-routes';
 import {
@@ -222,10 +223,13 @@ export function CampaignOperationsCenter({
     campaign.managementPurpose === 'SALES' &&
     campaign.activityVersion === 2 &&
     campaign.status !== 'DRAFT';
+  const managedFestival = campaign.kind === 'FESTIVAL' && campaign.status !== 'DRAFT';
   const workspacePath = (query: Record<string, string | undefined>) =>
-    managedSales
-      ? salesCampaignManagementPath(campaign.id, query)
-      : campaignsPath(section, { id: campaign.id, ...query });
+    managedFestival
+      ? festivalManagementPath(campaign.id, query)
+      : managedSales
+        ? salesCampaignManagementPath(campaign.id, query)
+        : campaignsPath(section, { id: campaign.id, ...query });
   const campaignPath = (step: string) => workspacePath({ step, ...listQuery });
   const reviewPath = campaignPath('review');
   const salesPath = campaignPath('promotion');

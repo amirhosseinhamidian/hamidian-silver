@@ -41,13 +41,13 @@ export function FestivalWorkspace({
           editable={canWrite && campaign.status === 'DRAFT'}
         />
       )}
-      {(view === 'all' || view === 'placements' || (view === 'sections' && !continueHref)) && (
+      {(view === 'all' || view === 'placements') && (
         <CampaignLandingEditor
           campaign={campaign}
           editor={landing}
           canWrite={canWrite}
           onPreviewChange={setLandingDraft}
-          view={view === 'sections' ? 'details' : view}
+          view={view}
           continueHref={view === 'placements' ? continueHref : undefined}
         />
       )}

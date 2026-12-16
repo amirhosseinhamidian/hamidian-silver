@@ -30,7 +30,7 @@ export async function copyCampaignConfiguration(
       await tx.campaignLanding.findFirst({
         where: {
           slug: draft.slug,
-          ...(isV2SalesOffer(source)
+          ...(source.kind === 'FESTIVAL' || isV2SalesOffer(source)
             ? {}
             : { campaign: { managementPurpose: 'SALES', activityVersion: 2 } }),
         },
@@ -50,6 +50,8 @@ export async function copyCampaignConfiguration(
       return shifted;
     };
     const rawDesign = readFestivalDesign(design);
+    if (source.kind === 'FESTIVAL' && design && !rawDesign)
+      throw new BadRequestException('The saved festival design is invalid.');
     const copiedDesign = rawDesign && {
       ...rawDesign,
       sections: rawDesign.sections.map(({ startsTehran, endsTehran, ...section }) => ({

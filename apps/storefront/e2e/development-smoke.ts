@@ -177,7 +177,7 @@ test('admin smoke shows immediate publication and a localized scheduling conflic
 test('admin smoke submits a festival extension in Tehran time', async ({ page }, testInfo) => {
   const errors = await observePage(page);
   const id = '70000000-0000-4000-8000-000000000017';
-  await signInAdmin(page, `/campaigns/festivals?id=${id}&step=review`);
+  await signInAdmin(page, `/campaigns/festivals/${id}?step=review`);
   await waitForClientHydration(page);
   await page.getByText('تمدید زمان جشنواره', { exact: true }).click();
   const submit = page.getByRole('button', { name: 'ثبت تمدید' });
@@ -309,16 +309,28 @@ test('admin smoke navigates the six marketing destinations and preserves saved l
       !url.searchParams.has('page'),
   );
   await expect(page.getByRole('link', { name: 'پیشنهاد نقره' })).toHaveCount(0);
-  await page.goto(`${adminOrigin}/campaigns/themes`);
-  await expect(page).toHaveURL(`${adminOrigin}/campaigns/festivals/themes`);
+  const themeAlias = await page.request.get(`${adminOrigin}/campaigns/themes`, { maxRedirects: 0 });
+  const themeLocation = themeAlias.headers().location;
+  if (themeLocation) {
+    expect(themeAlias.status()).toBe(307);
+    expect(new URL(themeLocation, adminOrigin).pathname).toBe('/campaigns/festivals/themes');
+  } else {
+    expect(themeAlias.status()).toBe(200);
+    expect(await themeAlias.text()).toContain(
+      'NEXT_REDIRECT;replace;/campaigns/festivals/themes;307;',
+    );
+  }
+  await page.goto(`${adminOrigin}/campaigns/festivals/themes`);
   await expect(current).toHaveText('جشنواره‌های فروش');
   await page.goto(`${adminOrigin}/campaigns?id=70000000-0000-4000-8000-000000000017&step=review`);
   await expect(page).toHaveURL(
-    `${adminOrigin}/campaigns/festivals?id=70000000-0000-4000-8000-000000000017&step=review`,
+    `${adminOrigin}/campaigns/festivals/70000000-0000-4000-8000-000000000017?step=review`,
   );
   await expect(
-    page.getByRole('navigation', { name: 'مراحل جشنواره' }).locator('[aria-current]'),
-  ).toHaveText(/بازبینی و انتشار/);
+    page.getByRole('navigation', { name: 'مدیریت جشنواره' }).locator('[aria-current]'),
+  ).toHaveText('وضعیت و سابقه');
+  await expect(page.getByText('شرایط «زمان‌بندی دوباره» برقرار است.')).toBeVisible();
+  await waitForClientHydration(page);
   await showMenu();
   await expect(marketing.locator('[aria-current]')).toHaveText('جشنواره‌های فروش');
   await expectNoHorizontalOverflow(page);
@@ -526,7 +538,9 @@ test('admin smoke keeps calendar access for campaign readers without finance', a
   await expect(page.getByRole('link', { name: 'گزارش تفصیلی همین بازه' })).toHaveCount(0);
 });
 
-test('admin smoke saves and resumes the eight-step festival wizard', async ({ page }, testInfo) => {
+test('admin smoke saves, resumes and reviews the eight-step festival wizard', async ({
+  page,
+}, testInfo) => {
   const errors = await observePage(page);
   await signInAdmin(page, '/campaigns/festivals?create=1');
   await waitForClientHydration(page);
@@ -620,6 +634,50 @@ test('admin smoke saves and resumes the eight-step festival wizard', async ({ pa
   await page.getByRole('link', { name: 'بازگشت به جشنواره‌های فروش' }).click();
   await page.getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(`${adminOrigin}/campaigns/festivals?id=${id}&step=review`);
+  const approve = page.getByRole('button', { name: 'تأیید پیش‌نویس', exact: true });
+  const blockerLink = page.getByRole('link', { name: 'مشاهدهٔ محصولات و مجموعه' });
+  await expect(blockerLink).toBeVisible();
+  await expect(approve).toBeDisabled();
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({
+    path: testInfo.outputPath('festival-review-blocked.png'),
+    animations: 'disabled',
+  });
+  await blockerLink.click();
+  await expect(page).toHaveURL(/step=products/);
+  await minimum.fill('۱');
+  await page.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }).click();
+  await expect(page.getByText('تنظیمات ذخیره شد.')).toBeVisible();
+  await steps.getByRole('link', { name: /بازبینی و انتشار/ }).click();
+  await expect(approve).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'مشاهدهٔ بازاریابی اختیاری' })).toBeVisible();
+  await approve.click();
+  const managementPath = `/campaigns/festivals/${id}`;
+  await expect(page).toHaveURL(`${adminOrigin}${managementPath}?step=review`);
+  const tabs = page.getByRole('navigation', { name: 'مدیریت جشنواره' });
+  await expect(steps).toHaveCount(0);
+  await expect(tabs.locator('[aria-current]')).toHaveText('وضعیت و سابقه');
+  await page.getByRole('radio', { name: 'انتشار فوری' }).check();
+  await expect(page.getByRole('button', { name: 'انتشار فوری' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'مشاهدهٔ اطلاعات و زمان‌بندی' })).toBeVisible();
+  await tabs.getByRole('link', { name: 'طراحی لندینگ' }).click();
+  await expect(page).toHaveURL(`${adminOrigin}${managementPath}?step=landing`);
+  await expect(page.getByRole('heading', { name: 'طراحی صفحهٔ جشنواره' })).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: /عنوان صفحه|اسلاگ صفحه|داستان یا توضیح/ }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ذخیره و ادامه' })).toHaveCount(0);
+  await tabs.getByRole('link', { name: 'وضعیت و سابقه' }).click();
+  const schedule = page.getByRole('button', { name: 'زمان‌بندی انتشار', exact: true });
+  await expect(schedule).toBeEnabled();
+  await schedule.click();
+  await expect(page.getByRole('radio', { name: 'انتشار فوری' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'مشاهدهٔ اطلاعات و زمان‌بندی' })).toBeVisible();
+  await page.getByRole('button', { name: 'تکثیر به پیش‌نویس', exact: true }).click();
+  const copy = page.getByRole('dialog', { name: 'تکثیر به پیش‌نویس' });
+  await expect(copy.getByRole('button', { name: 'زمان آغاز نسخهٔ تازه' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expectNoHorizontalOverflow(page);
   await recordView(page, testInfo, errors);
 });
 
@@ -629,15 +687,15 @@ test('admin smoke gives festival readers read-only navigation and public identit
   const errors = await observePage(page);
   await signInAdmin(
     page,
-    '/campaigns/festivals?id=70000000-0000-4000-8000-000000000017&step=basics',
+    '/campaigns/festivals/70000000-0000-4000-8000-000000000017?step=basics',
     '09120000003',
   );
   await expect(page.getByRole('textbox', { name: /عنوان عمومی/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'ذخیره و ادامه' })).toHaveCount(0);
-  await page
-    .getByRole('navigation', { name: 'مراحل جشنواره' })
-    .getByRole('link', { name: /بازاریابی اختیاری/ })
-    .click();
+  const management = page.getByRole('navigation', { name: 'مدیریت جشنواره' });
+  await expect(management.getByRole('link', { name: 'مرکز عملیات' })).toHaveCount(0);
+  await expect(management.getByRole('link', { name: 'لینک ردیابی' })).toHaveCount(0);
+  await management.getByRole('link', { name: 'بازاریابی اختیاری' }).click();
   await expect(page.getByRole('heading', { name: 'بازاریابی اختیاری' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ساخت لینک ردیابی' })).toHaveCount(0);
   await recordView(page, testInfo, errors);

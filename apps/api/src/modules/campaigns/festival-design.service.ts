@@ -19,6 +19,8 @@ import { readCampaignProducts } from './campaign-collection';
 import { parseTehranDate } from './campaign-calendar';
 import { validateCampaignPlacementAppearance } from './campaign-placement-appearance';
 import { checkFestivalTheme, festivalThemePresets } from './festival-theme';
+import { checkFestivalPublication } from './festival-publication-checks';
+import type { FestivalPublicationIssueDto } from './dto/campaign-publication.dto';
 import { createFestivalTheme, requireFestivalThemeVersion } from './festival-theme-library.service';
 import type {
   FestivalDesignDto,
@@ -47,6 +49,17 @@ function artworkIds({ mediaId, mobileMediaId, stillMediaId }: FestivalArtworkDto
 
 export function readFestivalDesign(value: Prisma.JsonValue | undefined) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.schemaVersion !== 1)
+    return null;
+  const { theme, sections } = value;
+  if (!theme || typeof theme !== 'object' || Array.isArray(theme) || !Array.isArray(sections))
+    return null;
+  if (
+    typeof theme.foreground !== 'string' ||
+    typeof theme.background !== 'string' ||
+    typeof theme.surface !== 'string' ||
+    (theme.gradient != null && typeof theme.gradient !== 'string') ||
+    sections.some((section) => !section || typeof section !== 'object' || Array.isArray(section))
+  )
     return null;
   return value as unknown as FestivalDesignDto;
 }
@@ -118,7 +131,6 @@ async function validateSections(
   campaign: Campaign,
   design: FestivalDesignDto,
 ) {
-  checkFestivalTheme(design.theme);
   const products = design.sections.find(({ kind }) => kind === 'PRODUCTS');
   if (!products?.enabled || products.startsTehran || products.endsTehran)
     throw new BadRequestException('Keep the full product list enabled throughout the campaign.');
@@ -288,6 +300,7 @@ export class FestivalDesignService {
         if (campaign.status !== 'DRAFT' || campaign.revision !== expectedRevision)
           throw new ConflictException('Only the current draft revision can be edited.');
         const design = await selectDesign(tx);
+        checkFestivalTheme(design.theme);
         await validateSections(tx, campaign, design);
         if (design.themeSource) {
           const previous = readFestivalDesign(campaign.landing.design)?.themeSource;
@@ -343,6 +356,7 @@ export class FestivalDesignService {
         const { campaign } = saved;
         if (campaign.managementPurpose === 'SALES')
           throw new BadRequestException('Sales offers do not have a landing.');
+        checkFestivalTheme(design.theme);
         await validateSections(tx, campaign, design);
         const { landing, placements } = (await resolve?.(tx, saved, design)) ?? {
           landing: saved,
@@ -411,9 +425,26 @@ export class FestivalDesignService {
     );
   }
 
-  async checkPublish(tx: Prisma.TransactionClient, campaign: Campaign, landing: CampaignLanding) {
+  async checkPublish(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    landing: CampaignLanding,
+    issues?: FestivalPublicationIssueDto[],
+  ) {
     const design = readFestivalDesign(landing.design);
-    if (design) await validateSections(tx, campaign, design);
+    if (!design) {
+      if (campaign.kind === 'FESTIVAL' && landing.design)
+        await checkFestivalPublication(
+          'landing',
+          () => {
+            throw new BadRequestException('The saved festival design is invalid.');
+          },
+          issues,
+        );
+      return;
+    }
+    await checkFestivalPublication('theme', () => checkFestivalTheme(design.theme), issues);
+    await checkFestivalPublication('landing', () => validateSections(tx, campaign, design), issues);
   }
 
   async project(

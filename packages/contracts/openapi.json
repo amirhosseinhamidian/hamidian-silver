@@ -19307,6 +19307,38 @@
           "expectedRevision"
         ]
       },
+      "FestivalPublicationIssueDto": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "enum": [
+              "basics",
+              "products",
+              "promotion",
+              "theme",
+              "landing",
+              "placements",
+              "marketing"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "BLOCKER",
+              "WARNING"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "severity",
+          "message"
+        ]
+      },
       "CampaignPublicationGateDto": {
         "type": "object",
         "properties": {
@@ -19320,6 +19352,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "festivalIssues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FestivalPublicationIssueDto"
             }
           },
           "revision": {

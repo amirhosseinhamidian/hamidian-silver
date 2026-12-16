@@ -71,12 +71,14 @@ export function CampaignDetailView({
   listQuery,
   detailPath = campaignsPath(campaignDetailView(campaign), { id: campaign.id }),
   showPublicationActions = true,
+  publicationManaged = false,
 }: {
   campaign: CampaignDetail;
   canWrite: boolean;
   listQuery?: Record<string, string>;
   detailPath?: string;
   showPublicationActions?: boolean;
+  publicationManaged?: boolean;
 }) {
   const router = useRouter();
   const requests = useRef(new Map<string, string>());
@@ -109,8 +111,11 @@ export function CampaignDetailView({
           'شرایط انتشار را بررسی و فعالیت را دوباره زمان‌بندی کنید.',
         )
       : null;
-  const actions = [...statusActions[campaign.status]];
+  const actions = statusActions[campaign.status].filter(
+    (action) => !publicationManaged || !['APPROVE', 'SCHEDULE', 'RESUME'].includes(action),
+  );
   if (
+    !publicationManaged &&
     (isFestival || isSalesOffer || isMarketing) &&
     (campaign.status === 'APPROVED' || campaign.status === 'SCHEDULED')
   ) {
@@ -355,7 +360,7 @@ export function CampaignDetailView({
             )}
           </div>
         )}
-        {showPublicationActions && publicationAction && (
+        {showPublicationActions && !publicationManaged && publicationAction && (
           <div className="mt-4">
             <CampaignPublicationGate
               key={`${campaign.revision}:${publicationAction}`}

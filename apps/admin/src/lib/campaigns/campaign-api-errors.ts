@@ -75,6 +75,9 @@ const messages: Record<string, string> = {
     'این درخواست قبلاً برای ساخت یک پیش‌نویس استفاده شده است.',
   'The draft copy quota exceeds current sellable stock.':
     'سقف سهمیهٔ مبدأ از موجودی قابل فروش فعلی بیشتر است.',
+  'The saved festival design is invalid.': 'طرح ذخیره‌شده معتبر نیست. طراحی لندینگ را بررسی کنید.',
+  'A linked activity has no remaining time within the festival window.':
+    'زمان باقی‌ماندهٔ یکی از فعالیت‌های مرتبط با بازهٔ جشنواره هم‌پوشانی ندارد.',
   'The copy window must include all timed festival content.':
     'بازهٔ نسخهٔ تازه را طوری انتخاب کنید که زمان همهٔ بخش‌ها و جایگاه‌های جشنواره در آن جا شود.',
   'Live editing is only available during an active campaign.':

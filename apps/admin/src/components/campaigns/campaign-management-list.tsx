@@ -15,6 +15,7 @@ import {
   campaignListPath,
   campaignsPath,
   salesCampaignManagementPath,
+  festivalManagementPath,
   type CampaignListView,
 } from '@/lib/campaigns/campaign-routes';
 import {
@@ -58,16 +59,19 @@ export function CampaignManagementList({
     const sales = row.managementPurpose === 'SALES';
     const marketing = row.activityRole === 'MARKETING';
     const view = section ?? campaignDetailView(row);
-    const managedSale = sales && row.activityVersion === 2 && row.status !== 'DRAFT';
-    const detail = managedSale
-      ? salesCampaignManagementPath(row.id, { ...listQuery, step: 'review' })
-      : campaignsPath(view, {
-          ...listQuery,
-          id: row.id,
-          ...(festival ? { step: row.status === 'DRAFT' ? 'basics' : 'review' } : {}),
-        });
-    const operations = managedSale
-      ? salesCampaignManagementPath(row.id, { ...listQuery, step: 'operations' })
+    const managementPath =
+      row.status === 'DRAFT'
+        ? undefined
+        : festival
+          ? festivalManagementPath
+          : sales && row.activityVersion === 2
+            ? salesCampaignManagementPath
+            : undefined;
+    const detail = managementPath
+      ? managementPath(row.id, { ...listQuery, step: 'review' })
+      : campaignsPath(view, { ...listQuery, id: row.id, ...(festival ? { step: 'basics' } : {}) });
+    const operations = managementPath
+      ? managementPath(row.id, { ...listQuery, step: 'operations' })
       : campaignsPath(view, { ...listQuery, id: row.id, step: 'operations' });
     return { festival, sales, marketing, view, detail, operations };
   };

@@ -6687,9 +6687,17 @@ export interface components {
             reason: string;
             expectedRevision: number;
         };
+        FestivalPublicationIssueDto: {
+            /** @enum {string} */
+            step: "basics" | "products" | "promotion" | "theme" | "landing" | "placements" | "marketing";
+            /** @enum {string} */
+            severity: "BLOCKER" | "WARNING";
+            message: string;
+        };
         CampaignPublicationGateDto: {
             blockers: string[];
             warnings: string[];
+            festivalIssues?: components["schemas"]["FestivalPublicationIssueDto"][];
             revision: number;
             ready: boolean;
         };

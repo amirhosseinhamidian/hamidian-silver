@@ -34,6 +34,8 @@ import {
   publicationPlacements,
   readFestivalPublication,
 } from './festival-publication';
+import type { FestivalPublicationIssueDto } from './dto/campaign-publication.dto';
+import { checkFestivalPublication } from './festival-publication-checks';
 import { excludeOtherFestivals, visibleFestivalId } from './festival-window';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { catalogCampaignConditions } from '../promotions/promotion-presentation';
@@ -735,7 +737,12 @@ export class CampaignLandingsService {
     if (collision) throw new ConflictException('The landing path is already assigned.');
   }
 
-  async validateForPublication(tx: Prisma.TransactionClient, campaign: Campaign, now: Date) {
+  async validateForPublication(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    now: Date,
+    issues?: FestivalPublicationIssueDto[],
+  ) {
     if (campaign.managementPurpose === 'SALES') return;
     const landing = await tx.campaignLanding.findUnique({
       where: { campaignId: campaign.id },
@@ -743,7 +750,13 @@ export class CampaignLandingsService {
     });
     if (!landing) {
       if (campaign.kind === 'FESTIVAL') {
-        throw new BadRequestException('A festival needs a landing before publication.');
+        await checkFestivalPublication(
+          'landing',
+          () => {
+            throw new BadRequestException('A festival needs a landing before publication.');
+          },
+          issues,
+        );
       }
       return;
     }
@@ -770,8 +783,24 @@ export class CampaignLandingsService {
       select: { campaignId: true },
     });
     if (overlap)
-      throw new ConflictException('Another campaign uses this landing path in the same period.');
-    await this.validateLandingContents(tx, campaign, landing, landing.placements);
+      await checkFestivalPublication(
+        'landing',
+        () => {
+          throw new ConflictException(
+            'Another campaign uses this landing path in the same period.',
+          );
+        },
+        issues,
+      );
+    await this.validateLandingContents(tx, campaign, landing, landing.placements, issues);
+  }
+
+  async validateFestivalCopy(tx: Prisma.TransactionClient, campaign: Campaign) {
+    const landing = await tx.campaignLanding.findUnique({
+      where: { campaignId: campaign.id },
+      include: { placements: true },
+    });
+    if (landing) await this.validateLandingContents(tx, campaign, landing, landing.placements);
   }
 
   private async validateLandingContents(
@@ -779,38 +808,51 @@ export class CampaignLandingsService {
     campaign: Campaign,
     landing: CampaignLanding,
     placements: Omit<CampaignPlacement, 'campaignId'>[],
+    issues?: FestivalPublicationIssueDto[],
   ) {
     for (const placement of placements) {
-      this.checkWindow(campaign, placement);
-      if (campaign.kind !== 'FESTIVAL') continue;
-      const display = readCampaignPlacementDisplay(placement.display);
-      await validateCampaignPlacementAppearance(tx, placement.slot, { ...placement, display });
-      if (placement.targetId) {
-        const target =
-          placement.slot === 'CATEGORY'
-            ? await tx.category.findFirst({
-                where: { id: placement.targetId, isActive: true, deletedAt: null },
-                select: { id: true },
-              })
-            : await tx.product.findFirst({
-                where: { id: placement.targetId, status: 'ACTIVE', deletedAt: null },
-                select: { id: true },
-              });
-        if (!target) throw new BadRequestException('Select a published banner target.');
-      }
+      await checkFestivalPublication(
+        'placements',
+        async () => {
+          this.checkWindow(campaign, placement);
+          if (campaign.kind !== 'FESTIVAL') return;
+          const display = readCampaignPlacementDisplay(placement.display);
+          await validateCampaignPlacementAppearance(tx, placement.slot, { ...placement, display });
+          if (placement.targetId) {
+            const target =
+              placement.slot === 'CATEGORY'
+                ? await tx.category.findFirst({
+                    where: { id: placement.targetId, isActive: true, deletedAt: null },
+                    select: { id: true },
+                  })
+                : await tx.product.findFirst({
+                    where: { id: placement.targetId, status: 'ACTIVE', deletedAt: null },
+                    select: { id: true },
+                  });
+            if (!target) throw new BadRequestException('Select a published banner target.');
+          }
+        },
+        issues,
+      );
     }
-    await this.festivals?.checkPublish(tx, campaign, landing);
-    const { total } = await readCampaignProducts(
-      this.catalog,
-      tx,
-      campaign,
-      landing,
-      1,
-      0,
-      {},
-      { forceInStock: true },
+    await this.festivals?.checkPublish(tx, campaign, landing, issues);
+    await checkFestivalPublication(
+      'products',
+      async () => {
+        const { total } = await readCampaignProducts(
+          this.catalog,
+          tx,
+          campaign,
+          landing,
+          1,
+          0,
+          {},
+          { forceInStock: true },
+        );
+        if (total === 0) throw new BadRequestException('The collection has no sellable products.');
+      },
+      issues,
     );
-    if (total === 0) throw new BadRequestException('The collection has no sellable products.');
   }
 
   async publicLanding(

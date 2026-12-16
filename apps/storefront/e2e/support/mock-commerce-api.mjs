@@ -908,6 +908,59 @@ async function handler(request, response) {
       return json(response, 200, activity);
     }
   }
+  const festivalCommand = url.pathname.match(
+    /^\/api\/v1\/campaigns\/([^/]+)\/(publication-gate|transitions)$/,
+  );
+  const festivalDocument = festivalCommand && festivalWizardDrafts.get(festivalCommand[1]);
+  if (adminAccount && festivalDocument) {
+    const { campaign, landing } = festivalDocument;
+    const stockBlocked = (landing.filters.minimumQuantity ?? 1) > 2;
+    const action = url.searchParams.get('action');
+    if (festivalCommand[2] === 'publication-gate' && request.method === 'GET') {
+      const fixtureBlockers = [];
+      if (stockBlocked)
+        fixtureBlockers.push({
+          step: 'products',
+          severity: 'BLOCKER',
+          message: 'The collection has no sellable products.',
+        });
+      if (action === 'PUBLISH_NOW' && campaign.status !== 'ACTIVE')
+        fixtureBlockers.push({
+          step: 'basics',
+          severity: 'BLOCKER',
+          message: 'The campaign start time has not arrived.',
+        });
+      const warning = 'A linked activity has no remaining time within the festival window.';
+      return json(response, 200, {
+        revision: campaign.revision,
+        ready: !fixtureBlockers.length,
+        blockers: fixtureBlockers.map(({ message }) => message),
+        warnings: [warning],
+        festivalIssues: [
+          ...fixtureBlockers,
+          { step: 'marketing', severity: 'WARNING', message: warning },
+        ],
+      });
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const input = await body(request);
+    if (input.expectedRevision !== campaign.revision) return json(response, 409, {});
+    if (stockBlocked) return json(response, 400, {});
+    if (input.action === 'APPROVE' && campaign.status === 'DRAFT') campaign.status = 'APPROVED';
+    else if (input.action === 'SCHEDULE' && campaign.status === 'APPROVED')
+      campaign.status = 'SCHEDULED';
+    else return json(response, 409, {});
+    campaign.revision += 1;
+    return json(response, 200, campaign);
+  }
+  if (adminAccount && url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/publication-gate`)
+    return json(response, 200, {
+      revision: 3,
+      ready: true,
+      blockers: [],
+      warnings: [],
+      festivalIssues: [],
+    });
   const wizardDraft = salesWizardDrafts.get(wizardId);
   const wizardEndpoint = url.pathname.match(
     /^\/api\/v1\/(?:campaigns|promotions)\/([^/]+)\/(price-preview|product-preview|quota|quotas|sales-page|publication-gate|transitions)$/,

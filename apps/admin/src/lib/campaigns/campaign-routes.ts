@@ -28,6 +28,10 @@ export function campaignsPath(view?: CampaignListView, params: CampaignQuery = {
   return campaignPath(view ? campaignSectionPaths[view] : '/campaigns', params);
 }
 
+export function festivalManagementPath(id: string, params: CampaignQuery = {}) {
+  return campaignPath(`${campaignSectionPaths.festivals}/${encodeURIComponent(id)}`, params);
+}
+
 export function salesCampaignManagementPath(id: string, params: CampaignQuery = {}) {
   return campaignPath(`${campaignSectionPaths.sales}/${encodeURIComponent(id)}`, params);
 }

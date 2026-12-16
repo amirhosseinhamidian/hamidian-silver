@@ -82,6 +82,27 @@ export class CampaignPublicationGateQueryDto {
   action!: (typeof publicationActions)[number];
 }
 
+export const festivalPublicationSteps = [
+  'basics',
+  'products',
+  'promotion',
+  'theme',
+  'landing',
+  'placements',
+  'marketing',
+] as const;
+export type FestivalPublicationStep = (typeof festivalPublicationSteps)[number];
+
+export class FestivalPublicationIssueDto {
+  @ApiProperty({ enum: festivalPublicationSteps })
+  step!: FestivalPublicationStep;
+
+  @ApiProperty({ enum: ['BLOCKER', 'WARNING'] })
+  severity!: 'BLOCKER' | 'WARNING';
+
+  message!: string;
+}
+
 export class CampaignPublicationGateDto {
   revision!: number;
   ready!: boolean;
@@ -89,4 +110,7 @@ export class CampaignPublicationGateDto {
   blockers!: string[];
   @ApiProperty({ type: [String] })
   warnings!: string[];
+
+  @ApiProperty({ type: () => [FestivalPublicationIssueDto], required: false })
+  festivalIssues?: FestivalPublicationIssueDto[];
 }

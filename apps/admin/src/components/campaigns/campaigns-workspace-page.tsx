@@ -30,6 +30,7 @@ import {
   campaignOperationsOrderLabels,
   campaignStatusLabels,
   isCampaignId,
+  type CampaignDetail,
 } from '@/lib/campaigns/campaign-model';
 import { festivalStep } from '@/lib/campaigns/festival-wizard';
 import {
@@ -39,6 +40,7 @@ import {
   campaignsPath,
   salesCampaignManagementPath,
   festivalThemesPath,
+  festivalManagementPath,
   type CampaignListView,
 } from '@/lib/campaigns/campaign-routes';
 import { loadCampaignPerformance } from '@/lib/growth/growth-data';
@@ -136,18 +138,26 @@ export async function CampaignsWorkspacePage({
   searchParams,
   section,
   salesManagementId,
-}: CampaignWorkspacePageProps & { section?: CampaignListView; salesManagementId?: string }) {
+  festivalManagementId,
+}: CampaignWorkspacePageProps & {
+  section?: CampaignListView;
+  salesManagementId?: string;
+  festivalManagementId?: string;
+}) {
   const query = await searchParams;
-  const params = salesManagementId ? { ...query, id: salesManagementId, create: undefined } : query;
+  const managementId = salesManagementId ?? festivalManagementId;
+  const params = managementId ? { ...query, id: managementId, create: undefined } : query;
   const legacyView = campaignListView(params.view);
   const user = await requireAdminSession({
     permissions: ['settings.read'],
-    returnTo: salesManagementId
-      ? salesCampaignManagementPath(salesManagementId, query)
-      : campaignsPath(section ?? legacyView, params),
+    returnTo: festivalManagementId
+      ? festivalManagementPath(festivalManagementId, query)
+      : salesManagementId
+        ? salesCampaignManagementPath(salesManagementId, query)
+        : campaignsPath(section ?? legacyView, params),
   });
   if (!section && legacyView) redirect(campaignsPath(legacyView, params));
-  if (salesManagementId && !isCampaignId(salesManagementId)) notFound();
+  if (managementId && !isCampaignId(managementId)) notFound();
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const {
     id,
@@ -187,6 +197,44 @@ export async function CampaignsWorkspacePage({
       : null;
   const showingList = id === undefined && !(createKind && canWrite);
   let returnView = listView;
+
+  async function campaignOperations(campaign: CampaignDetail, section?: CampaignListView) {
+    const operations = canReadOperations
+      ? await client
+          .GET('/api/v1/campaigns/{id}/operations', {
+            cache: 'no-store',
+            params: {
+              path: { id: campaign.id },
+              query: {
+                orderPage: operationsPage(orderPage),
+                quotaPage: operationsPage(quotaPage),
+                orderState: orderFilter,
+                orderSort: sort,
+              },
+            },
+          })
+          .catch(() => null)
+      : null;
+    return operations?.data ? (
+      <CampaignOperationsCenter
+        campaign={campaign}
+        data={operations.data}
+        section={section}
+        listQuery={listQuery}
+        orderState={orderFilter}
+        orderSort={sort}
+        canWrite={canWrite}
+        canEditCatalog={user.permissions.includes('catalog.write')}
+        canReadAudit={user.permissions.includes('audit.read')}
+      />
+    ) : (
+      <Alert tone="danger">
+        {canReadOperations
+          ? 'دریافت داده‌های عملیاتی ممکن نشد.'
+          : 'مشاهدهٔ مرکز عملیات به دسترسی خواندن سفارش‌ها نیاز دارد.'}
+      </Alert>
+    );
+  }
 
   let content;
   if (createKind && canWrite) {
@@ -238,6 +286,13 @@ export async function CampaignsWorkspacePage({
     }
     const activityView = campaign && campaignDetailView(campaign);
     if (!section && activityView) redirect(campaignsPath(activityView, params));
+    if (festivalManagementId) {
+      if ((campaign && campaign.kind !== 'FESTIVAL') || result?.response.status === 404) notFound();
+      if (campaign?.status === 'DRAFT')
+        redirect(campaignsPath('festivals', { ...listQuery, id: campaign.id, step: 'review' }));
+    } else if (campaign?.kind === 'FESTIVAL' && campaign.status !== 'DRAFT') {
+      redirect(festivalManagementPath(campaign.id, { ...query, id: undefined, create: undefined }));
+    }
     if (campaign?.marketing) {
       returnView = 'marketing';
       const listPath = campaignsHref('marketing', listPage, filters);
@@ -417,7 +472,8 @@ export async function CampaignsWorkspacePage({
           )}
         </>
       );
-    } else if (campaign?.kind === 'FESTIVAL' && step !== 'operations') {
+    } else if (campaign?.kind === 'FESTIVAL') {
+      returnView = 'festivals';
       content = (
         <FestivalWizard
           campaign={campaign}
@@ -429,7 +485,13 @@ export async function CampaignsWorkspacePage({
               ? 'basics'
               : step === 'links' && canWrite
                 ? 'links'
-                : (festivalStep(step) ?? 'review')
+                : step === 'operations'
+                  ? 'operations'
+                  : (festivalStep(step) ?? 'review')
+          }
+          management={Boolean(festivalManagementId)}
+          operations={
+            step === 'operations' ? await campaignOperations(campaign, 'festivals') : undefined
           }
           canWrite={canWrite}
           canReadOperations={canReadOperations}
@@ -463,7 +525,7 @@ export async function CampaignsWorkspacePage({
       const isSalesOffer = campaign.managementPurpose === 'SALES';
       const v2Sales = isSalesOffer && campaign.activityVersion === 2;
       const canConfigureLanding = !isSalesOffer && campaign.kind !== 'MARKETING';
-      const canBuildLinks = canWrite && campaign.kind !== 'FESTIVAL';
+      const canBuildLinks = canWrite;
       const [promotion, landing, festival] =
         step !== 'operations' && !(edit === '1' && canWrite && campaign.status === 'DRAFT')
           ? await Promise.all([
@@ -525,41 +587,7 @@ export async function CampaignsWorkspacePage({
           />
         );
       } else if (currentStep === 'operations') {
-        const operations = canReadOperations
-          ? await client
-              .GET('/api/v1/campaigns/{id}/operations', {
-                cache: 'no-store',
-                params: {
-                  path: { id: campaign.id },
-                  query: {
-                    orderPage: operationsPage(orderPage),
-                    quotaPage: operationsPage(quotaPage),
-                    orderState: orderFilter,
-                    orderSort: sort,
-                  },
-                },
-              })
-              .catch(() => null)
-          : null;
-        panel = operations?.data ? (
-          <CampaignOperationsCenter
-            campaign={campaign}
-            data={operations.data}
-            section={returnView}
-            listQuery={listQuery}
-            orderState={orderFilter}
-            orderSort={sort}
-            canWrite={canWrite}
-            canEditCatalog={user.permissions.includes('catalog.write')}
-            canReadAudit={user.permissions.includes('audit.read')}
-          />
-        ) : (
-          <Alert tone="danger">
-            {canReadOperations
-              ? 'دریافت داده‌های عملیاتی ممکن نشد.'
-              : 'مشاهدهٔ مرکز عملیات به دسترسی خواندن سفارش‌ها نیاز دارد.'}
-          </Alert>
-        );
+        panel = await campaignOperations(campaign, returnView);
       } else if (currentStep === 'sales-page') {
         panel = salesPage?.data ? (
           <SalesCampaignPageEditor
@@ -692,11 +720,7 @@ export async function CampaignsWorkspacePage({
           </nav>
           {currentStep !== 'operations' && canReadFinance && (
             <ButtonLink
-              href={
-                campaign.kind === 'FESTIVAL'
-                  ? `/growth/festivals/${encodeURIComponent(campaign.id)}`
-                  : `/growth/campaigns/${encodeURIComponent(campaign.trackingId)}`
-              }
+              href={`/growth/campaigns/${encodeURIComponent(campaign.trackingId)}`}
               variant="outline"
               size="sm"
             >
