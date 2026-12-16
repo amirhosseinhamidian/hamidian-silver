@@ -11,8 +11,8 @@ import { Input, Textarea } from '@/components/ui/form-control';
 import { campaignError } from '@/lib/campaigns/campaign-api-errors';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import { FestivalThemeBrowser, type ThemeChoice } from './festival-theme-browser';
+import { FestivalThemeEditor, useFestivalThemeContrast } from './festival-theme-editor';
 import {
-  FestivalThemeFields,
   FestivalThemePreview,
   neutralFestivalTheme,
   type FestivalTheme,
@@ -34,6 +34,9 @@ export function FestivalThemeLibrary({ canWrite }: { canWrite: boolean }) {
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
+
+  const contrast = useFestivalThemeContrast(open ? (draft?.theme ?? null) : null);
+  const contrastBlocked = contrast.data?.issues?.some(({ severity }) => severity === 'BLOCKER');
 
   function show(next: ThemeChoice, button: HTMLButtonElement) {
     opener.current = button;
@@ -89,7 +92,7 @@ export function FestivalThemeLibrary({ canWrite }: { canWrite: boolean }) {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft) return;
+    if (!draft || contrastBlocked) return;
     const name = draft.name.trim();
     if (!name) return setNotice({ text: 'برای تم یک نام وارد کنید.', error: true });
     void write({ ...draft, name, description: draft.description.trim() || null });
@@ -202,14 +205,17 @@ export function FestivalThemeLibrary({ canWrite }: { canWrite: boolean }) {
                       }
                     />
                   </label>
-                  <FestivalThemeFields
+                  <FestivalThemeEditor
                     theme={draft.theme}
+                    contrast={contrast}
                     onChange={(theme) => setDraft({ ...draft, theme })}
+                    onReset={() =>
+                      setDraft({ ...draft, theme: choice?.theme ?? neutralFestivalTheme })
+                    }
                   />
-                  <FestivalThemePreview theme={draft.theme} name={draft.name.trim() || 'تم جدید'} />
                 </fieldset>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit" loading={busy}>
+                  <Button type="submit" loading={busy} disabled={contrastBlocked}>
                     {draft.expectedVersion ? 'ذخیرهٔ نسخهٔ جدید' : 'ذخیرهٔ تم'}
                   </Button>
                   <Button

@@ -561,6 +561,51 @@ test('admin smoke manages festival theme cards and immutable library versions', 
   await expect(dialog.getByRole('button', { name: 'حذف تم' })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'بایگانی تم' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'تکثیر تم' }).click();
+  const editor = dialog.getByRole('region', { name: 'ویرایشگر تم' });
+  const canvas = editor.getByLabel('پس‌زمینه', { exact: true });
+  const foreground = editor.getByLabel('متن', { exact: true });
+  const initialBackground = await canvas.inputValue();
+  const originalShell = await page
+    .locator('main')
+    .evaluate((node) => getComputedStyle(node).backgroundColor);
+  const desktops = editor.locator('[data-theme-sample="desktop"]');
+  const mobiles = editor.locator('[data-theme-sample="mobile"]');
+  await foreground.fill(initialBackground);
+  await expect(editor.getByRole('alert')).toContainText('برای ذخیره، کنتراست را اصلاح کنید');
+  await expect(dialog.getByRole('button', { name: 'ذخیرهٔ تم', exact: true })).toBeDisabled();
+  await editor.getByRole('button', { name: 'بازنشانی تم' }).click();
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await canvas.fill('#ddeedd');
+  for (const sample of [desktops, mobiles])
+    await expect(sample).toHaveCSS('background-color', 'rgb(221, 238, 221)');
+  await editor.getByText('ظاهر کارت محصولات جشنواره', { exact: true }).click();
+  await editor.getByLabel('حاشیهٔ کارت', { exact: true }).fill('#ffffff');
+  await expect(editor.getByText('هشدار کنتراست')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'ذخیرهٔ تم', exact: true })).toBeEnabled();
+  await editor.getByRole('checkbox', { name: 'نمایش توضیح کوتاه محصول' }).uncheck();
+  await expect(desktops.getByText('نقرهٔ ۹۲۵ با پرداخت براق')).toHaveCount(0);
+  await editor.getByRole('button', { name: 'بازنشانی ظاهر کارت' }).click();
+  await expect(desktops.getByText('نقرهٔ ۹۲۵ با پرداخت براق')).toHaveCount(2);
+  const full = editor.getByRole('button', { name: 'پیش‌نمایش تمام‌صفحه' });
+  await full.focus();
+  await full.press('Enter');
+  const fullscreen = page.getByRole('dialog', { name: 'پیش‌نمایش تمام‌صفحهٔ تم' });
+  await expect(fullscreen.locator('[data-theme-sample]')).toHaveCount(2);
+  await fullscreen.getByRole('button', { name: 'اسلاید بعدی نمونه' }).press('Enter');
+  await expect(fullscreen.getByText('زیورآلات نقره', { exact: true })).toHaveCount(2);
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({
+    path: testInfo.outputPath('festival-theme-fullscreen.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(fullscreen).toBeHidden();
+  await expect(full).toBeFocused();
+  expect(
+    await page.locator('main').evaluate((node) => getComputedStyle(node).backgroundColor),
+  ).toBe(originalShell);
+  await editor.getByRole('button', { name: 'بازنشانی تم' }).click();
+  await expect(canvas).toHaveValue(initialBackground);
   const name = `تم نسخه‌بندی ${testInfo.project.name}`;
   await dialog.getByRole('textbox', { name: 'نام تم' }).fill(name);
   await dialog.getByRole('button', { name: 'ذخیرهٔ تم', exact: true }).click();
@@ -677,9 +722,24 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   const themePicker = page.getByRole('dialog', { name: 'انتخاب تم جشنواره' });
   await themePicker.getByRole('button', { name: 'انتخاب نوروز', exact: true }).click();
   await expect(page.getByText('الگوی پایهٔ نوروز · نسخهٔ ۱')).toBeVisible();
+  const themeEditor = page.getByRole('region', { name: 'ویرایشگر تم' });
+  await expect(themeEditor.locator('[data-theme-sample]')).toHaveCount(2);
+  await themeEditor.getByText('پس‌زمینه و حرکت', { exact: true }).click();
   await page.getByRole('combobox', { name: 'نقش پس‌زمینه' }).click();
   await page.getByRole('option', { name: 'نقطه‌ای' }).click();
+  await page.getByRole('checkbox', { name: 'ذخیرهٔ یک تم جدید در کتابخانه' }).check();
+  const newTheme = `تم ویزارد ${testInfo.project.name}`;
+  await page.getByRole('textbox', { name: 'نام تم جدید' }).fill(newTheme);
+  const savedTheme = page.waitForRequest(
+    (request) =>
+      request.method() === 'PUT' &&
+      new URL(request.url()).pathname === `/api/campaigns/${id}/design`,
+  );
   await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
+  expect((await savedTheme).postDataJSON()).toMatchObject({
+    saveThemeAs: newTheme,
+    themeSource: { name: 'نوروز', version: 1 },
+  });
   await expect(page).toHaveURL(/step=landing/);
   await expect(page.getByRole('heading', { name: 'طراحی صفحهٔ جشنواره' })).toBeVisible();
   await expect(

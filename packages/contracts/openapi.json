@@ -2047,6 +2047,37 @@
         ]
       }
     },
+    "/api/v1/festival-themes/contrast": {
+      "post": {
+        "operationId": "FestivalThemeLibraryController_contrast_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FestivalThemeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FestivalThemeContrastDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FestivalThemeLibrary"
+        ]
+      }
+    },
     "/api/v1/festival-themes/archive": {
       "post": {
         "operationId": "FestivalThemeLibraryController_archive_v1",
@@ -22318,6 +22349,50 @@
         "required": [
           "theme",
           "name"
+        ]
+      },
+      "FestivalThemeContrastIssueDto": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "enum": [
+              "PAGE_TEXT",
+              "CARD_TEXT",
+              "DISCOUNT_BADGE",
+              "FESTIVAL_BADGE",
+              "PRICE",
+              "CARD_ACTION",
+              "QUOTA",
+              "CARD_BORDER",
+              "HOVER_BORDER"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "BLOCKER",
+              "WARNING"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "area",
+          "severity"
+        ]
+      },
+      "FestivalThemeContrastDto": {
+        "type": "object",
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FestivalThemeContrastIssueDto"
+            }
+          }
+        },
+        "required": [
+          "issues"
         ]
       },
       "ArchiveFestivalThemeDto": {

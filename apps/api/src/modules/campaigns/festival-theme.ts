@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { FestivalThemeDto, FestivalThemePresetDto } from './dto/festival-design.dto';
+import type { FestivalThemeContrastIssueDto } from './dto/festival-theme-library.dto';
 
 export const festivalThemePresets: FestivalThemePresetDto[] = [
   {
@@ -52,13 +53,19 @@ export const festivalThemePresets: FestivalThemePresetDto[] = [
   },
 ];
 
-function brightness(color: string) {
-  const channels = color.slice(1).match(/../g) ?? [];
-  const [red, green, blue] = channels.map((part) => {
-    const value = Number.parseInt(part, 16) / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
+function rgb(color: string) {
+  return [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16) / 255);
+}
+
+function luminance(channels: number[]) {
+  const [red, green, blue] = channels.map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+  );
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function brightness(color: string) {
+  return luminance(rgb(color));
 }
 
 export function contrast(first: string, second: string) {
@@ -75,34 +82,76 @@ export function hasGradientContrast(text: string, start: string, end: string) {
   );
 }
 
-export function checkFestivalTheme({
+function festivalGradientContrast(text: string, start: string, end: string) {
+  if (!hasGradientContrast(text, start, end)) return false;
+  const textLuminance = brightness(text);
+  // Linear sRGB channels give convex luminance. For light text the closest fill
+  // is an endpoint. For dark text it can also be the minimum inside the gradient.
+  if (textLuminance >= brightness(start) || start === end) return true;
+  const from = rgb(start);
+  const to = rgb(end);
+  const at = (position: number) =>
+    luminance(from.map((channel, index) => channel + (to[index] - channel) * position));
+  let low = 0;
+  let high = 1;
+  for (let iteration = 0; iteration < 26; iteration += 1) {
+    const left = (2 * low + high) / 3;
+    const right = (low + 2 * high) / 3;
+    if (at(left) < at(right)) high = right;
+    else low = left;
+  }
+  return (at((low + high) / 2) + 0.05) / (textLuminance + 0.05) >= 4.5;
+}
+
+type ContrastArea = FestivalThemeContrastIssueDto['area'];
+
+export function festivalThemeContrastIssues({
   foreground,
   background,
   surface,
   gradient,
+  accent,
   card,
-}: FestivalThemeDto) {
-  const text = brightness(foreground) + 0.05;
-  const canvases = [background, surface, gradient ?? background].map(
-    (color) => brightness(color) + 0.05,
-  );
+}: FestivalThemeDto): FestivalThemeContrastIssueDto[] {
+  const issues: FestivalThemeContrastIssueDto[] = [];
   if (
-    canvases.some((canvas) => Math.max(text, canvas) / Math.min(text, canvas) < 4.5) ||
-    text > canvases[0] !== text > canvases[2]
-  ) {
-    throw new BadRequestException('Use a text color that contrasts with all festival backgrounds.');
-  }
+    contrast(foreground, surface) < 4.5 ||
+    !festivalGradientContrast(foreground, background, gradient ?? background)
+  )
+    issues.push({ area: 'PAGE_TEXT', severity: 'BLOCKER' });
 
-  if (!card) return;
-  const cardSurface = card.surface ?? surface;
-  if (
-    [foreground, card.discount, card.tag, card.price, card.action].some(
-      (color) => color != null && contrast(color, cardSurface) < 4.5,
-    )
-  ) {
-    throw new BadRequestException('Use readable text, badges and buttons on the festival card.');
+  const cardSurface = card?.surface ?? surface;
+  const textColors = [
+    ['CARD_TEXT', foreground],
+    ['DISCOUNT_BADGE', card?.discount ?? foreground],
+    ['FESTIVAL_BADGE', card?.tag ?? foreground],
+    ['PRICE', card?.price ?? foreground],
+    ['CARD_ACTION', card?.action ?? foreground],
+  ] as const;
+  for (const [area, color] of textColors) {
+    if (contrast(color, cardSurface) < 4.5) issues.push({ area, severity: 'BLOCKER' });
   }
-  if (card.quota && contrast(card.quota, cardSurface) < 3) {
-    throw new BadRequestException('Use a quota color that contrasts with the festival card.');
+  if (contrast(card?.quota ?? foreground, cardSurface) < 3)
+    issues.push({ area: 'QUOTA', severity: 'BLOCKER' });
+
+  if (card?.border && contrast(card.border, cardSurface) < 3)
+    issues.push({ area: 'CARD_BORDER', severity: 'WARNING' });
+  const action = card?.action ?? foreground;
+  if (card?.hoverEmphasis !== false && contrast(action, card?.border ?? accent) < 1.5)
+    issues.push({ area: 'HOVER_BORDER', severity: 'WARNING' });
+  return issues;
+}
+
+const contrastErrors: Partial<Record<ContrastArea, string>> = {
+  PAGE_TEXT: 'Use a text color that contrasts with all festival backgrounds.',
+  QUOTA: 'Use a quota color that contrasts with the festival card.',
+};
+
+export function checkFestivalTheme(theme: FestivalThemeDto) {
+  const invalid = festivalThemeContrastIssues(theme).find(({ severity }) => severity === 'BLOCKER');
+  if (invalid) {
+    throw new BadRequestException(
+      contrastErrors[invalid.area] ?? 'Use readable text, badges and buttons on the festival card.',
+    );
   }
 }

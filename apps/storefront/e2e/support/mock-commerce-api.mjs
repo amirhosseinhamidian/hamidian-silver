@@ -842,6 +842,21 @@ async function handler(request, response) {
     ADMIN_SMOKE &&
     adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
 
+  if (
+    adminAccount &&
+    request.method === 'POST' &&
+    url.pathname === '/api/v1/festival-themes/contrast'
+  ) {
+    const theme = await body(request);
+    const issues =
+      theme.foreground === theme.background
+        ? [{ area: 'PAGE_TEXT', severity: 'BLOCKER' }]
+        : theme.card?.border && theme.card.border === (theme.card?.surface ?? theme.surface)
+          ? [{ area: 'CARD_BORDER', severity: 'WARNING' }]
+          : [];
+    return json(response, 200, { issues });
+  }
+
   if (adminAccount && /^\/api\/v1\/festival-themes(\/(history|archive))?$/.test(url.pathname)) {
     if (request.method === 'GET') {
       if (url.pathname.endsWith('/history')) {
@@ -972,7 +987,23 @@ async function handler(request, response) {
       return json(response, 200, editor());
     }
     if (view === 'design') {
-      festivalDraft.design = input;
+      const { saveThemeAs, ...savedDesign } = input;
+      if (saveThemeAs) {
+        const updatedAt = new Date().toISOString();
+        const template = {
+          name: saveThemeAs,
+          theme: savedDesign.theme,
+          version: 1,
+          description: null,
+          archivedAt: null,
+          updatedAt,
+        };
+        festivalLibraryThemes.set(saveThemeAs, {
+          template,
+          history: [{ ...template, createdAt: updatedAt }],
+        });
+      }
+      festivalDraft.design = savedDesign;
       return json(response, 200, design());
     }
     Object.assign(campaign, input);

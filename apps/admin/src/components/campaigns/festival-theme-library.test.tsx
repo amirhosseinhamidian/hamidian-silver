@@ -34,6 +34,7 @@ function mockLibrary() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/contrast')) return Response.json({ issues: [] });
       if (options?.method === 'POST') {
         const input = JSON.parse(String(options.body)) as Parameters<typeof save>[0];
         save(input);

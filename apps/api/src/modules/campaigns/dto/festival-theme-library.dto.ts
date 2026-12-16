@@ -86,6 +86,31 @@ export class DeletedFestivalThemeDto {
   name!: string;
 }
 
+export const festivalThemeContrastAreas = [
+  'PAGE_TEXT',
+  'CARD_TEXT',
+  'DISCOUNT_BADGE',
+  'FESTIVAL_BADGE',
+  'PRICE',
+  'CARD_ACTION',
+  'QUOTA',
+  'CARD_BORDER',
+  'HOVER_BORDER',
+] as const;
+
+export class FestivalThemeContrastIssueDto {
+  @ApiProperty({ enum: festivalThemeContrastAreas })
+  area!: (typeof festivalThemeContrastAreas)[number];
+
+  @ApiProperty({ enum: ['BLOCKER', 'WARNING'] })
+  severity!: 'BLOCKER' | 'WARNING';
+}
+
+export class FestivalThemeContrastDto {
+  @ApiProperty({ type: () => [FestivalThemeContrastIssueDto] })
+  issues!: FestivalThemeContrastIssueDto[];
+}
+
 export class FestivalLibraryThemeDto extends FestivalThemePresetDto {
   version!: number;
 

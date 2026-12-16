@@ -1,7 +1,12 @@
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { FestivalThemeDto } from './dto/festival-design.dto';
-import { checkFestivalTheme, festivalThemePresets } from './festival-theme';
+import {
+  checkFestivalTheme,
+  festivalThemeContrastIssues,
+  festivalThemePresets,
+  hasGradientContrast,
+} from './festival-theme';
 
 const theme = festivalThemePresets[0].theme;
 
@@ -37,5 +42,56 @@ describe('festival card theme', () => {
     expect(() => checkFestivalTheme({ ...theme, card: { quota: theme.surface } })).toThrow(
       'quota color',
     );
+  });
+
+  it('distinguishes every theme text and indicator failure from optional border warnings', () => {
+    const dark = theme.surface;
+    const invalid = {
+      ...theme,
+      card: { discount: dark, tag: dark, price: dark, action: dark, quota: dark },
+    };
+    expect(festivalThemeContrastIssues(invalid)).toEqual(
+      expect.arrayContaining(
+        ['DISCOUNT_BADGE', 'FESTIVAL_BADGE', 'PRICE', 'CARD_ACTION', 'QUOTA'].map((area) => ({
+          area,
+          severity: 'BLOCKER',
+        })),
+      ),
+    );
+    const cosmetic = { ...theme, card: { border: dark } };
+    expect(festivalThemeContrastIssues(cosmetic)).toContainEqual({
+      area: 'CARD_BORDER',
+      severity: 'WARNING',
+    });
+    expect(() => checkFestivalTheme(cosmetic)).not.toThrow();
+    const emphasized = { ...theme, card: { action: theme.accent, border: theme.accent } };
+    expect(festivalThemeContrastIssues(emphasized)).toContainEqual({
+      area: 'HOVER_BORDER',
+      severity: 'WARNING',
+    });
+    expect(
+      festivalThemeContrastIssues({
+        ...emphasized,
+        card: { ...emphasized.card, hoverEmphasis: false },
+      }),
+    ).not.toContainEqual({ area: 'HOVER_BORDER', severity: 'WARNING' });
+  });
+
+  it('rejects a gradient whose endpoints pass and whose center loses contrast', () => {
+    const gradient = {
+      ...theme,
+      foreground: '#000000',
+      surface: '#ffffff',
+      background: '#ff0000',
+      gradient: '#009900',
+    };
+    expect(hasGradientContrast(gradient.foreground, gradient.background, gradient.gradient)).toBe(
+      true,
+    );
+    expect(festivalThemeContrastIssues(gradient)).toContainEqual({
+      area: 'PAGE_TEXT',
+      severity: 'BLOCKER',
+    });
+    expect(() => checkFestivalTheme(gradient)).toThrow('contrasts with all festival backgrounds');
   });
 });

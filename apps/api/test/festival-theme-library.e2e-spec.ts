@@ -37,6 +37,13 @@ it('versions and archives themes while leaving two festival design snapshots ind
   };
   try {
     const owner = await db.user.create({ data: { phone } });
+    const unsafe = { ...theme, card: { price: theme.surface } };
+    await expect(library.save({ name: `${key}-unsafe`, theme: unsafe }, owner.id)).rejects.toThrow(
+      'readable text',
+    );
+    await expect(
+      db.festivalThemeTemplate.count({ where: { name: `${key}-unsafe` } }),
+    ).resolves.toBe(0);
     const { presets } = await library.list({});
     expect(presets.map(({ name }) => name)).toEqual(['بلک فرایدی', 'یلدا', 'نوروز', 'مناسبت ویژه']);
     const deleteTheme = (row: { name: string; version: number; updatedAt: string }) =>
@@ -110,6 +117,25 @@ it('versions and archives themes while leaving two festival design snapshots ind
         owner.id,
       ),
     ).rejects.toThrow('version');
+    await expect(
+      design.save(
+        festivals[0].id,
+        {
+          ...picked,
+          theme: unsafe,
+          expectedRevision: 1,
+          saveThemeAs: `${key}-unsafe-copy`,
+        },
+        owner.id,
+      ),
+    ).rejects.toThrow('readable text');
+    await expect(design.editor(festivals[0].id)).resolves.toMatchObject({
+      revision: 1,
+      design: null,
+    });
+    await expect(
+      db.festivalThemeTemplate.count({ where: { name: `${key}-unsafe-copy` } }),
+    ).resolves.toBe(0);
     await Promise.all(
       festivals.map(({ id }) => design.save(id, { ...picked, expectedRevision: 1 }, owner.id)),
     );

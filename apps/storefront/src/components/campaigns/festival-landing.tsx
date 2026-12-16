@@ -222,7 +222,9 @@ export function FestivalLanding({
     backgroundColor: theme.background,
     backgroundImage: [
       pattern,
-      theme.gradient ? `linear-gradient(180deg, ${theme.gradient}, transparent 40%)` : undefined,
+      theme.gradient
+        ? `linear-gradient(180deg in srgb, ${theme.gradient}, transparent 40%)`
+        : undefined,
     ]
       .filter(Boolean)
       .join(', '),

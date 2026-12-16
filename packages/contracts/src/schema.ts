@@ -566,6 +566,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festival-themes/contrast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FestivalThemeLibraryController_contrast_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festival-themes/archive": {
         parameters: {
             query?: never;
@@ -7358,6 +7374,15 @@ export interface components {
             expectedVersion?: number;
             name: string;
         };
+        FestivalThemeContrastIssueDto: {
+            /** @enum {string} */
+            area: "PAGE_TEXT" | "CARD_TEXT" | "DISCOUNT_BADGE" | "FESTIVAL_BADGE" | "PRICE" | "CARD_ACTION" | "QUOTA" | "CARD_BORDER" | "HOVER_BORDER";
+            /** @enum {string} */
+            severity: "BLOCKER" | "WARNING";
+        };
+        FestivalThemeContrastDto: {
+            issues: components["schemas"]["FestivalThemeContrastIssueDto"][];
+        };
         ArchiveFestivalThemeDto: {
             name: string;
             expectedVersion: number;
@@ -13803,6 +13828,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalThemeLibraryHistoryDto"];
+                };
+            };
+        };
+    };
+    FestivalThemeLibraryController_contrast_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FestivalThemeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalThemeContrastDto"];
                 };
             };
         };

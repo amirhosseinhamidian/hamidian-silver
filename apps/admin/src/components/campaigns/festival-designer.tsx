@@ -16,7 +16,8 @@ import { toAsciiDigits } from '@/lib/presentation/formatters';
 import { useFestivalDraftChanges } from './festival-draft-guard';
 import { FestivalSectionEditor } from './festival-section-editor';
 import { FestivalThemeBrowser } from './festival-theme-browser';
-import { FestivalThemeFields, neutralFestivalTheme } from './festival-theme-fields';
+import { FestivalThemeEditor, useFestivalThemeContrast } from './festival-theme-editor';
+import { FestivalThemePreview, neutralFestivalTheme } from './festival-theme-fields';
 
 type Editor = components['schemas']['FestivalDesignEditorDto'];
 type Design = components['schemas']['FestivalDesignDto'];
@@ -80,6 +81,7 @@ export function FestivalDesigner({
   const [assets, setAssets] = useState<Readonly<Record<string, Media>>>(() =>
     Object.fromEntries(editor.media.map((asset) => [asset.id, asset])),
   );
+  const [saveToLibrary, setSaveToLibrary] = useState(false);
   const [saveThemeAs, setSaveThemeAs] = useState('');
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,6 +90,8 @@ export function FestivalDesigner({
   const [status, setStatus] = useState('');
   const [revisionToRestore, setRevisionToRestore] = useState('');
   const [sectionToAdd, setSectionToAdd] = useState<Kind | ''>('');
+  const contrast = useFestivalThemeContrast(showTheme && editable ? design.theme : null);
+  const contrastBlocked = contrast.data?.issues?.some(({ severity }) => severity === 'BLOCKER');
   const availableSections = supportedSections.filter(
     (kind) => !design.sections.some((section) => section.kind === kind),
   );
@@ -154,6 +158,10 @@ export function FestivalDesigner({
 
   function inputsValid() {
     if (busy || uploads || !formRef.current?.reportValidity()) return false;
+    if (saveToLibrary && !saveThemeAs.trim()) {
+      setError('برای تم جدید کتابخانه نام وارد کنید.');
+      return false;
+    }
     if (
       design.sections.some(
         ({ enabled, startsTehran, endsTehran }) =>
@@ -175,7 +183,7 @@ export function FestivalDesigner({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editable || !inputsValid()) return;
+    if (!editable || contrastBlocked || !inputsValid()) return;
     const advance = Boolean(
       continueHref &&
       (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'stay',
@@ -186,7 +194,7 @@ export function FestivalDesigner({
       await request(endpoint, 'PUT', {
         ...design,
         expectedRevision: editor.revision,
-        saveThemeAs: saveThemeAs.trim() || undefined,
+        saveThemeAs: saveToLibrary ? saveThemeAs.trim() : undefined,
       });
       const canContinue = saved(advance);
       if (advance && continueHref && canContinue) router.push(continueHref);
@@ -267,7 +275,27 @@ export function FestivalDesigner({
                   )}
                 </span>
               </div>
-              <FestivalThemeFields theme={design.theme} onChange={setTheme} />
+              {editable ? (
+                <FestivalThemeEditor
+                  theme={design.theme}
+                  contrast={contrast}
+                  onChange={setTheme}
+                  onReset={() => {
+                    changed();
+                    const initial = initialFestivalDesign(editor);
+                    setDesign((current) => ({
+                      ...current,
+                      theme: initial.theme,
+                      themeSource: initial.themeSource,
+                    }));
+                  }}
+                />
+              ) : (
+                <FestivalThemePreview
+                  theme={design.theme}
+                  name={design.themeSource?.name ?? 'تم جشنواره'}
+                />
+              )}
             </>
           )}
 
@@ -390,27 +418,50 @@ export function FestivalDesigner({
           )}
 
           {showTheme && editable && (
-            <label className="grid max-w-md gap-1 text-sm">
-              ذخیرهٔ تم با نام جدید (اختیاری)
-              <Input
-                value={saveThemeAs}
-                maxLength={80}
-                onChange={(e) => {
-                  changed();
-                  setSaveThemeAs(e.currentTarget.value);
-                }}
-              />
-            </label>
+            <fieldset className="max-w-md space-y-2 rounded-md border border-[var(--admin-color-border)] p-3">
+              <legend className="px-1 text-sm font-semibold">محل ذخیرهٔ تم</legend>
+              <p className="text-sm">تم در نسخهٔ مستقل همین جشنواره ذخیره می‌شود.</p>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={saveToLibrary}
+                  onChange={(event) => {
+                    changed();
+                    setSaveToLibrary(event.currentTarget.checked);
+                  }}
+                />
+                ذخیرهٔ یک تم جدید در کتابخانه
+              </label>
+              {saveToLibrary && (
+                <label className="grid gap-1 text-sm">
+                  نام تم جدید
+                  <Input
+                    required
+                    value={saveThemeAs}
+                    maxLength={80}
+                    onChange={(event) => {
+                      changed();
+                      setSaveThemeAs(event.currentTarget.value);
+                    }}
+                  />
+                </label>
+              )}
+            </fieldset>
           )}
         </fieldset>
         <div className="flex flex-wrap gap-2">
           {editable && (
-            <Button type="submit" disabled={uploads > 0} loading={busy}>
+            <Button type="submit" disabled={uploads > 0 || contrastBlocked} loading={busy}>
               {continueHref ? 'ذخیره و ادامه' : 'ذخیرهٔ نسخهٔ طرح'}
             </Button>
           )}
           {editable && continueHref && (
-            <Button type="submit" value="stay" variant="outline" disabled={busy || uploads > 0}>
+            <Button
+              type="submit"
+              value="stay"
+              variant="outline"
+              disabled={busy || uploads > 0 || contrastBlocked}
+            >
               ذخیرهٔ پیش‌نویس
             </Button>
           )}

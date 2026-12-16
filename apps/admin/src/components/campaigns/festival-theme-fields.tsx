@@ -22,7 +22,6 @@ const colors = [
   ['surface', 'سطح کارت‌ها'],
   ['foreground', 'متن'],
   ['accent', 'رنگ تأکید'],
-  ['gradient', 'رنگ آغاز گرادیان'],
 ] as const;
 
 const selectClass = 'min-h-10 min-w-0 rounded-md border border-[var(--admin-color-border)] px-2';
@@ -152,50 +151,63 @@ export function FestivalThemeFields({
           />
         </label>
       ))}
-      <label className="grid min-w-0 gap-1 text-sm">
-        نقش پس‌زمینه
-        <Select
-          className={selectClass}
-          value={theme.decoration}
-          onValueChange={(value) =>
-            onChange({
-              ...theme,
-              decoration: value as FestivalTheme['decoration'],
-            })
-          }
-          aria-label="نقش پس‌زمینه"
-          options={[
-            { value: 'NONE', label: 'ساده' },
-            { value: 'DOTS', label: 'نقطه‌ای' },
-            { value: 'LINES', label: 'خطی' },
-          ]}
-        />
-      </label>
-      <label className="grid min-w-0 gap-1 text-sm">
-        حرکت اسلایدها
-        <Select
-          className={selectClass}
-          value={theme.motion}
-          onValueChange={(value) =>
-            onChange({ ...theme, motion: value as FestivalTheme['motion'] })
-          }
-          aria-label="حرکت اسلایدها"
-          options={[
-            { value: 'STILL', label: 'با کنترل دستی' },
-            { value: 'SOFT', label: 'چرخش خودکار' },
-          ]}
-        />
-      </label>
-      {theme.gradient && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="self-end justify-self-start"
-          onClick={() => onChange({ ...theme, gradient: undefined })}
-        >
-          حذف گرادیان
-        </Button>
-      )}
+      <details className="col-span-full rounded-md border border-[var(--admin-color-border)] p-3">
+        <summary className="cursor-pointer text-sm font-semibold">پس‌زمینه و حرکت</summary>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1 text-sm">
+            نقش پس‌زمینه
+            <Select
+              className={selectClass}
+              value={theme.decoration}
+              onValueChange={(value) =>
+                onChange({
+                  ...theme,
+                  decoration: value as FestivalTheme['decoration'],
+                })
+              }
+              aria-label="نقش پس‌زمینه"
+              options={[
+                { value: 'NONE', label: 'ساده' },
+                { value: 'DOTS', label: 'نقطه‌ای' },
+                { value: 'LINES', label: 'خطی' },
+              ]}
+            />
+          </label>
+          <label className="grid min-w-0 gap-1 text-sm">
+            حرکت اسلایدها
+            <Select
+              className={selectClass}
+              value={theme.motion}
+              onValueChange={(value) =>
+                onChange({ ...theme, motion: value as FestivalTheme['motion'] })
+              }
+              aria-label="حرکت اسلایدها"
+              options={[
+                { value: 'STILL', label: 'با کنترل دستی' },
+                { value: 'SOFT', label: 'چرخش خودکار' },
+              ]}
+            />
+          </label>
+          <label className="grid min-w-0 gap-1 text-sm">
+            رنگ آغاز گرادیان
+            <Input
+              type="color"
+              value={theme.gradient ?? theme.background}
+              onChange={(event) => onChange({ ...theme, gradient: event.currentTarget.value })}
+            />
+          </label>
+          {theme.gradient && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="self-end justify-self-start"
+              onClick={() => onChange({ ...theme, gradient: undefined })}
+            >
+              حذف گرادیان
+            </Button>
+          )}
+        </div>
+      </details>
       <FestivalCardThemeFields theme={theme} onChange={onChange} />
     </div>
   );

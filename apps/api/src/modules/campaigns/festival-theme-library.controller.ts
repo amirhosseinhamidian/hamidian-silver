@@ -4,11 +4,13 @@ import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
+import { FestivalThemeDto } from './dto/festival-design.dto';
 import {
   ArchiveFestivalThemeDto,
   DeletedFestivalThemeDto,
   DeleteFestivalThemeDto,
   FestivalLibraryThemeDto,
+  FestivalThemeContrastDto,
   FestivalThemeHistoryQueryDto,
   FestivalThemeLibraryHistoryDto,
   FestivalThemeLibraryListDto,
@@ -16,6 +18,7 @@ import {
   SaveFestivalThemeDto,
 } from './dto/festival-theme-library.dto';
 import { FestivalThemeLibraryService } from './festival-theme-library.service';
+import { festivalThemeContrastIssues } from './festival-theme';
 
 @Controller({ path: 'festival-themes', version: '1' })
 export class FestivalThemeLibraryController {
@@ -43,6 +46,15 @@ export class FestivalThemeLibraryController {
   @ApiOkResponse({ type: FestivalLibraryThemeDto })
   save(@Body() input: SaveFestivalThemeDto, @CurrentPrincipal() actor: AuthenticatedPrincipal) {
     return this.library.save(input, actor.userId);
+  }
+
+  @Post('contrast')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: FestivalThemeContrastDto })
+  contrast(@Body() theme: FestivalThemeDto): FestivalThemeContrastDto {
+    return { issues: festivalThemeContrastIssues(theme) };
   }
 
   @Post('archive')
