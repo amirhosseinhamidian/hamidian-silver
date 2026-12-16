@@ -324,7 +324,8 @@ it('reserves and settles only allowed units and corrects rewards and credit on l
     await expect(
       payments.verifyCallback(attempt.attemptId, attempt.authority!),
     ).resolves.toMatchObject({ alreadyVerified: true });
-    const sweep = await worker.run();
+    const queued = await db.purchaseRewardJob.findUniqueOrThrow({ where: { orderId: order.id } });
+    const sweep = await worker.run(queued.nextAttemptAt);
     const job = await db.purchaseRewardJob.findUnique({ where: { orderId: order.id } });
     expect({ sweep, job }).toMatchObject({
       sweep: { claimed: 1 },

@@ -2,7 +2,7 @@
 
 import type { components } from '@hamidian/contracts';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { campaignFormError } from '@/lib/campaigns/campaign-api-errors';
 import {
   campaignIntMax,
   focusCampaignField,
+  percentageBps,
   type CampaignFieldError,
 } from '@/lib/campaigns/campaign-form';
 import { addCampaignSelection, useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
@@ -28,7 +29,7 @@ import {
 } from '@/lib/presentation/formatters';
 import { CampaignPercentageOverrides, formatRateDrafts } from './campaign-percentage-overrides';
 import { CampaignProductSearch } from './campaign-product-search';
-import { CampaignSpecialPrices } from './campaign-special-prices';
+import { CampaignDraftPrices } from './campaign-draft-prices';
 
 type Rule = components['schemas']['SavePromotionDto'];
 const percentageFormatter = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
@@ -56,11 +57,6 @@ const promotionServerFields = {
   },
 } satisfies Record<string, CampaignFieldError>;
 
-function percentageBps(text: string) {
-  const value = toAsciiDigits(text.trim()).replace('٫', '.');
-  return /^\d{1,2}(\.\d{1,2})?$/.test(value) ? Math.round(Number(value) * 100) : NaN;
-}
-
 export function CampaignPromotionEditor({
   id,
   rule,
@@ -79,6 +75,9 @@ export function CampaignPromotionEditor({
   rateTargets?: components['schemas']['PromotionRateTargetDto'][];
 }) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [method, setMethod] = useState(rule?.couponCode ? 'coupon' : 'automatic');
+  const [coupon, setCoupon] = useState(rule?.couponCode ?? '');
   const [kind, setKind] = useState<Rule['kind']>(rule?.kind ?? 'PERCENT');
   const [bundle, setBundle] = useState(rule?.bundleProductSlugs ?? []);
   const [scopeMode, setScopeMode] = useState<'FIXED' | 'DYNAMIC' | ''>(
@@ -95,16 +94,25 @@ export function CampaignPromotionEditor({
   const errorFor = (field: string) =>
     fieldError?.field === field ? fieldError.message : undefined;
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const form = event.currentTarget;
+  function showFieldError(issue: CampaignFieldError) {
+    setFieldError(issue);
+    if (formRef.current) focusCampaignField(formRef.current, issue.field);
+  }
+
+  function readDraft(reportError: boolean, prices = specialPrices): Rule | undefined {
+    const form = formRef.current;
+    if (!form) return;
     const fields = new FormData(form);
-    setError(null);
-    setFieldError(null);
-    function invalid(issue: CampaignFieldError) {
-      setFieldError(issue);
-      focusCampaignField(form, issue.field);
+    if (reportError) {
+      setError(null);
+      setFieldError(null);
+    }
+    function invalid(issue: CampaignFieldError): undefined {
+      if (reportError) showFieldError(issue);
+      return undefined;
+    }
+    function validationError(message: string) {
+      if (reportError) setError(message);
     }
     const text = (field: string) => String(fields.get(field) ?? '').trim();
     const integer = (field: string) => {
@@ -123,7 +131,7 @@ export function CampaignPromotionEditor({
         ({ rateBps }) => !Number.isInteger(rateBps) || rateBps < 100 || rateBps > 5_000,
       )
     ) {
-      setError('نرخ اختصاصی باید بین ۱ و ۵۰ درصد و حداکثر دارای دو رقم اعشار باشد.');
+      validationError('نرخ اختصاصی باید بین ۱ و ۵۰ درصد و حداکثر دارای دو رقم اعشار باشد.');
       return;
     }
     const value =
@@ -139,7 +147,8 @@ export function CampaignPromotionEditor({
     const limit = limitOrderAmount ? money('limit') : campaignIntMax;
     const percentCap = limitOrderPercent ? percentageBps(text('percentCap')) : 5_000;
     const priority = text('priority') ? integer('priority') : 0;
-    const couponCode = text('coupon').toUpperCase() || null;
+    const couponCode =
+      !allowFixedPrice || method === 'coupon' ? text('coupon').toUpperCase() || null : null;
     const maxUses = text('uses') ? integer('uses') : null;
     const maxUsesPerCustomer = text('maxUsesPerCustomer') ? integer('maxUsesPerCustomer') : null;
     if (allowFixedPrice && !scopeMode)
@@ -156,11 +165,11 @@ export function CampaignPromotionEditor({
       });
     if (
       kind === 'FIXED_PRICE' &&
-      specialPrices.some(
+      prices.some(
         ({ priceToman }) => priceToman !== null && (priceToman < 1 || priceToman > campaignIntMax),
       )
     ) {
-      setError('قیمت ویژه باید عدد صحیح مثبت و معتبر باشد.');
+      validationError('قیمت ویژه باید عدد صحیح مثبت و معتبر باشد.');
       return;
     }
     if (kind === 'PERCENT' && (!value || value > 5_000))
@@ -198,6 +207,8 @@ export function CampaignPromotionEditor({
       });
     if (!Number.isInteger(priority) || priority < 0 || priority > 100)
       return invalid({ field: 'priority', message: 'اولویت باید عدد صحیح بین ۰ تا ۱۰۰ باشد.' });
+    if (allowFixedPrice && method === 'coupon' && !couponCode)
+      return invalid({ field: 'coupon', message: 'کد تخفیف را برای این روش وارد کنید.' });
     if (couponCode && !/^[A-Z0-9][A-Z0-9-]{1,31}$/.test(couponCode))
       return invalid(promotionServerFields['Enter a valid coupon code.']);
     if (!allowFixedPrice && couponCode && maxUses === null)
@@ -233,15 +244,23 @@ export function CampaignPromotionEditor({
               allowWalletCredit: fields.has('allowWalletCredit'),
               allowPurchaseReward: fields.has('allowPurchaseReward'),
               refreshFixedScope: scopeMode === 'FIXED' && fields.has('refreshFixedScope'),
-              specialPrices: kind === 'FIXED_PRICE' ? specialPrices : [],
+              specialPrices: kind === 'FIXED_PRICE' ? prices : [],
             },
           }
         : {}),
     };
     if (kind === 'BUNDLE' && bundle.length < 2) {
-      setError('حداقل دو محصول متمایز برای بسته انتخاب کنید.');
+      validationError('حداقل دو محصول متمایز برای بسته انتخاب کنید.');
       return;
     }
+    return draft;
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const draft = readDraft(true);
+    if (!draft) return;
     setBusy(true);
     try {
       const response = await fetch(`/api/promotions/${id}`, {
@@ -252,7 +271,7 @@ export function CampaignPromotionEditor({
       if (!response.ok) {
         const issue = await campaignFormError(response, promotionServerFields);
         if (typeof issue === 'string') setError(issue);
-        else invalid(issue);
+        else showFieldError(issue);
         return;
       }
       router.refresh();
@@ -342,8 +361,8 @@ export function CampaignPromotionEditor({
 
   return (
     <Card title="قانون تخفیف" description="این قانون پس از تأیید و انتشار کمپین قابل اعمال است.">
-      <form className="space-y-4" onSubmit={(event) => void save(event)} noValidate>
-        <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+      <form ref={formRef} className="space-y-4" onSubmit={(event) => void save(event)} noValidate>
+        <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
           <FormField id="promotion-kind" label="نوع تخفیف">
             {(control) => (
               <Select
@@ -451,22 +470,45 @@ export function CampaignPromotionEditor({
               />
             )}
           </FormField>
-          <FormField
-            id="promotion-coupon"
-            label="کد تخفیف"
-            hint="مانند NOROUZ20. برای اعمال خودکار خالی بگذارید."
-            error={errorFor('coupon')}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                name="coupon"
-                dir="ltr"
-                maxLength={32}
-                defaultValue={rule?.couponCode ?? ''}
-              />
-            )}
-          </FormField>
+          {allowFixedPrice && (
+            <FormField id="promotion-method" label="روش اعمال پیشنهاد">
+              {(control) => (
+                <Select
+                  {...control}
+                  value={method}
+                  onValueChange={setMethod}
+                  options={[
+                    { value: 'automatic', label: 'خودکار' },
+                    { value: 'coupon', label: 'با کد تخفیف' },
+                  ]}
+                />
+              )}
+            </FormField>
+          )}
+          {(!allowFixedPrice || method === 'coupon') && (
+            <FormField
+              id="promotion-coupon"
+              label="کد تخفیف"
+              hint={
+                allowFixedPrice
+                  ? 'برای نمونه NOROUZ20'
+                  : 'مانند NOROUZ20. برای اعمال خودکار خالی بگذارید.'
+              }
+              required={allowFixedPrice}
+              error={errorFor('coupon')}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  name="coupon"
+                  dir="ltr"
+                  maxLength={32}
+                  value={coupon}
+                  onChange={(event) => setCoupon(event.currentTarget.value)}
+                />
+              )}
+            </FormField>
+          )}
           <FormField
             id="promotion-uses"
             label="سقف تعداد استفاده"
@@ -601,8 +643,11 @@ export function CampaignPromotionEditor({
               disabled={busy}
             />
           )}
-          {allowFixedPrice && kind === 'FIXED_PRICE' && (
-            <CampaignSpecialPrices
+          {allowFixedPrice && (
+            <CampaignDraftPrices
+              key={kind}
+              kind={kind}
+              readDraft={readDraft}
               campaignId={id}
               taxonomy={taxonomy.data}
               prices={specialPrices}

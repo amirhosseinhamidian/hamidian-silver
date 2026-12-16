@@ -35,12 +35,6 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
   const taxonomy = useCampaignTaxonomy();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const showBase = preview?.prices.some(
-    ({ campaignBasePriceToman }) => campaignBasePriceToman !== undefined,
-  );
-  const showSpecialPrice = preview?.prices.some(
-    ({ specialPriceStatus }) => specialPriceStatus !== undefined,
-  );
 
   async function selectProduct(slug: string) {
     setBusy(true);
@@ -76,70 +70,107 @@ export function CampaignProductPricePreview({ campaignId }: { campaignId: string
           </p>
         )}
         {error && <Alert tone="danger">دریافت پیش‌نمایش قیمت ممکن نشد.</Alert>}
-        {preview && (
-          <TableScrollRegion label="جدول پیش‌نمایش قیمت کمپین">
-            <table className="w-full min-w-[36rem] text-sm">
-              <caption className="mb-2 text-start font-semibold">{preview.name}</caption>
-              <thead>
-                <tr>
-                  {[
-                    'قیمت یا واریانت',
-                    'قیمت عادی',
-                    ...(showBase ? ['قیمت پایه'] : []),
-                    ...(showSpecialPrice ? ['قیمت ویژهٔ ثبت‌شده'] : []),
-                    'تخفیف',
-                    'قیمت نهایی',
-                  ].map((label) => (
-                    <th scope="col" className={cell} key={label}>
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.prices.map(
-                  ({
-                    variantId,
-                    label,
-                    active,
-                    regularToman,
-                    offer,
-                    campaignBasePriceToman,
-                    specialPriceStatus,
-                    specialPriceToman,
-                  }) => (
-                    <tr key={variantId ?? 'default'}>
-                      <th scope="row" className={cell}>
-                        {label}
-                        {active ? '' : ' (غیرفعال)'}
-                      </th>
-                      <td className={cell}>{money(regularToman)}</td>
-                      {showBase && (
-                        <td className={cell}>{money(campaignBasePriceToman ?? null)}</td>
-                      )}
-                      {showSpecialPrice && (
-                        <td className={cell}>{money(specialPriceToman ?? null)}</td>
-                      )}
-                      <td className={cell}>
-                        {offer?.price
-                          ? `${money(offer.price.discountToman)} (${toPersianDigits(String(offer.price.discountPercent).replace('.', '٫'))}٪)`
-                          : offer?.conditions.map((condition) => reasons[condition]).join('، ') ||
-                            (specialPriceStatus && specialPriceLabels[specialPriceStatus]) ||
-                            '—'}
-                      </td>
-                      <td className={cell}>
-                        {specialPriceStatus === 'VALID' && offer && !offer.price
-                          ? 'مشروط'
-                          : money(offer?.price?.finalToman ?? (offer ? null : regularToman))}
-                      </td>
-                    </tr>
-                  ),
-                )}
-              </tbody>
-            </table>
-          </TableScrollRegion>
-        )}
+        {preview && <CampaignPricePreviewTable preview={preview} />}
       </div>
     </Card>
+  );
+}
+
+const percent = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 2 });
+
+export function CampaignPricePreviewTable({
+  preview,
+  draft = false,
+}: {
+  preview: Preview;
+  draft?: boolean;
+}) {
+  const showBase = preview.prices.some(
+    ({ campaignBasePriceToman }) => campaignBasePriceToman !== undefined,
+  );
+  const showSpecialPrice = preview.prices.some(
+    ({ specialPriceStatus }) => specialPriceStatus !== undefined,
+  );
+
+  return (
+    <TableScrollRegion label="جدول پیش‌نمایش قیمت کمپین">
+      <table className="w-full min-w-[36rem] text-sm">
+        <caption className="mb-2 text-start font-semibold">{preview.name}</caption>
+        <thead>
+          <tr>
+            {[
+              'قیمت یا واریانت',
+              'قیمت عادی',
+              ...(showBase ? ['قیمت پایه'] : []),
+              ...(showSpecialPrice ? [draft ? 'قیمت ویژهٔ پیشنهادی' : 'قیمت ویژهٔ ثبت‌شده'] : []),
+              'تخفیف',
+              'قیمت نهایی',
+              ...(showBase ? ['درصد از قیمت پایه'] : []),
+            ].map((label) => (
+              <th scope="col" className={cell} key={label}>
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {preview.prices.map(
+            ({
+              variantId,
+              label,
+              active,
+              regularToman,
+              offer,
+              campaignBasePriceToman,
+              specialPriceStatus,
+              specialPriceToman,
+            }) => (
+              <tr key={variantId ?? 'default'}>
+                <th scope="row" className={cell}>
+                  {label}
+                  {active ? '' : ' (غیرفعال)'}
+                </th>
+                <td className={cell}>{money(regularToman)}</td>
+                {showBase && <td className={cell}>{money(campaignBasePriceToman ?? null)}</td>}
+                {showSpecialPrice && <td className={cell}>{money(specialPriceToman ?? null)}</td>}
+                <td className={cell}>
+                  {offer?.price
+                    ? `${money(offer.price.discountToman)} (${toPersianDigits(String(offer.price.discountPercent).replace('.', '٫'))}٪)`
+                    : offer?.conditions
+                        .map((condition) =>
+                          condition === 'MINIMUM' && offer.minimumToman
+                            ? `${reasons.MINIMUM} ${money(offer.minimumToman)}`
+                            : reasons[condition],
+                        )
+                        .join('، ') ||
+                      (specialPriceStatus === 'VALID' &&
+                      specialPriceToman != null &&
+                      regularToman != null &&
+                      specialPriceToman < regularToman
+                        ? 'قیمت ویژه در این پیش‌نمایش اعمال نشد'
+                        : specialPriceStatus && specialPriceLabels[specialPriceStatus]) ||
+                      '—'}
+                </td>
+                <td className={cell}>
+                  {offer && !offer.price
+                    ? 'مشروط'
+                    : money(offer?.price?.finalToman ?? (offer ? null : regularToman))}
+                </td>
+                {showBase && (
+                  <td className={cell}>
+                    {offer?.price && campaignBasePriceToman
+                      ? percent.format(
+                          (campaignBasePriceToman - offer.price.finalToman) /
+                            campaignBasePriceToman,
+                        )
+                      : '—'}
+                  </td>
+                )}
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+    </TableScrollRegion>
   );
 }

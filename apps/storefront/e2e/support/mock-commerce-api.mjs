@@ -18,6 +18,9 @@ const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
 const ADMIN_DRAFT_ID = '70000000-0000-4000-8000-000000000020';
 const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
 const salesWizardDrafts = new Map();
+const salesWizardRules = new Map();
+const salesWizardQuotas = new Map();
+const wizardSize = '90000000-0000-4000-8000-000000000052';
 const salesWizardProducts = Array.from({ length: 72 }, (_, index) => ({
   id: randomUUID(),
   slug: `wizard-ring-${index + 1}`,
@@ -674,6 +677,86 @@ async function body(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
+function wizardPricePreview(campaign, input) {
+  const rule = input.draft ?? salesWizardRules.get(campaign.id);
+  const selected = input.productSlugs.map((slug) =>
+    salesWizardProducts.find((item) => item.slug === slug),
+  );
+  const prices = new Map(
+    (rule?.v2Policy?.specialPrices ?? []).map((entry) => [entry.productId, entry]),
+  );
+  if (input.adjustment) {
+    const { kind, value } = input.adjustment;
+    const priceToman =
+      600_000 - (kind === 'PERCENT' ? Math.floor((600_000 * value) / 10_000) : value);
+    for (const product of selected)
+      prices.set(product.id, { productId: product.id, variantId: null, priceToman });
+  }
+  return {
+    items: selected.map((product) => {
+      const specialPriceToman = prices.get(product.id)?.priceToman ?? null;
+      const conditions = [
+        ...(rule?.couponCode ? ['COUPON'] : []),
+        ...(rule?.minSubtotalToman ? ['MINIMUM'] : []),
+      ];
+      return {
+        productId: product.id,
+        slug: product.slug,
+        name: product.name,
+        inScope: true,
+        prices: [
+          {
+            variantId: null,
+            label: 'قیمت پیش‌فرض',
+            active: true,
+            regularToman: 500_000,
+            campaignBasePriceToman: 600_000,
+            ...(specialPriceToman ? { specialPriceToman, specialPriceStatus: 'VALID' } : {}),
+            offer: specialPriceToman
+              ? {
+                  campaignId: campaign.id,
+                  name: campaign.name,
+                  endsAt: campaign.endsAt,
+                  conditions,
+                  minimumToman: rule?.minSubtotalToman || null,
+                  price: conditions.length
+                    ? null
+                    : {
+                        regularToman: 500_000,
+                        discountToman: 500_000 - specialPriceToman,
+                        discountPercent: (500_000 - specialPriceToman) / 5_000,
+                        finalToman: specialPriceToman,
+                      },
+                }
+              : null,
+          },
+        ],
+      };
+    }),
+    ...(input.adjustment ? { specialPrices: [...prices.values()] } : {}),
+  };
+}
+
+function wizardQuota(campaignId, slug, variantId) {
+  const key = `${campaignId}/${slug}/${variantId ?? ''}`;
+  if (salesWizardQuotas.has(key)) return salesWizardQuotas.get(key);
+  const product = salesWizardProducts.find((item) => item.slug === slug);
+  return {
+    slug,
+    variantId: variantId ?? null,
+    name: product.name,
+    mode: 'UNCONFIGURED',
+    limit: 0,
+    manualSold: 0,
+    siteSold: 0,
+    reserved: 0,
+    remaining: 0,
+    sellableStock: 8,
+    revision: 0,
+    variantOptions: [{ id: wizardSize, label: 'سایز ۵۲', active: true }],
+  };
+}
+
 function authenticated(request) {
   return request.headers.authorization === `Bearer ${ACCESS_TOKEN}`;
 }
@@ -714,16 +797,55 @@ async function handler(request, response) {
 
   const wizardId = url.pathname.match(/^\/api\/v1\/(campaigns|promotions)\/([^/]+)$/)?.[2];
   const wizardDraft = salesWizardDrafts.get(wizardId);
+  const wizardEndpoint = url.pathname.match(
+    /^\/api\/v1\/(?:campaigns|promotions)\/([^/]+)\/(price-preview|quota|quotas)$/,
+  );
+  const wizardCampaign = wizardEndpoint && salesWizardDrafts.get(wizardEndpoint[1]);
+  if (adminAccount && wizardCampaign) {
+    const [, id, endpoint] = wizardEndpoint;
+    if (endpoint === 'price-preview') {
+      const input = await body(request);
+      if (!Array.isArray(input.productSlugs)) return json(response, 400, {});
+      return json(response, 200, wizardPricePreview(wizardCampaign, input));
+    }
+    if (endpoint === 'quota')
+      return json(
+        response,
+        200,
+        wizardQuota(id, url.searchParams.get('slug'), url.searchParams.get('variantId')),
+      );
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { items } = await body(request);
+    return json(response, 200, {
+      items: items.map((item) => {
+        const quota = wizardQuota(id, item.slug, item.variantId);
+        const updated = {
+          ...quota,
+          limit: item.limit,
+          manualSold: item.manualSold,
+          revision: quota.revision + 1,
+          mode: item.variantId ? 'VARIANT' : 'SHARED',
+        };
+        salesWizardQuotas.set(`${id}/${item.slug}/${item.variantId ?? ''}`, updated);
+        return updated;
+      }),
+    });
+  }
+  if (adminAccount && wizardDraft && url.pathname.startsWith('/api/v1/promotions/')) {
+    if (request.method === 'GET')
+      return json(response, 200, { rule: salesWizardRules.get(wizardId) ?? null });
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const input = await body(request);
+    const rule = { ...input, expectedVersion: input.expectedVersion + 1 };
+    salesWizardRules.set(wizardId, rule);
+    return json(response, 200, { rule });
+  }
   if (
     adminAccount &&
     (wizardDraft || (url.pathname === '/api/v1/campaigns' && request.method === 'POST'))
   ) {
     if (request.method === 'GET') {
-      return json(
-        response,
-        200,
-        url.pathname.startsWith('/api/v1/promotions/') ? { rule: null } : wizardDraft,
-      );
+      return json(response, 200, wizardDraft);
     }
     if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
     const { expectedRevision, ...input } = await body(request);

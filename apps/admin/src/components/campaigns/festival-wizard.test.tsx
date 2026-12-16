@@ -208,6 +208,7 @@ it('retains the chosen V2 scope and sends optional limits independently', async 
         maxDiscountBps: 2_000,
         priority: 1,
         bundleProductSlugs: [],
+        couponCode: 'T08-SALE',
         expectedVersion: 1,
         v2Policy: { scopeMode: 'FIXED' },
       }}
@@ -225,7 +226,10 @@ it('retains the chosen V2 scope and sends optional limits independently', async 
   fireEvent.click(credit);
   fireEvent.click(reward);
   fireEvent.change(screen.getByLabelText('سقف استفادهٔ هر مشتری'), { target: { value: '۳' } });
-  fireEvent.change(screen.getByLabelText('کد تخفیف'), { target: { value: 'T08-SALE' } });
+  expect(screen.getByRole('combobox', { name: 'روش اعمال پیشنهاد' })).toHaveTextContent(
+    'با کد تخفیف',
+  );
+  expect(screen.getByRole('textbox', { name: 'کد تخفیف' })).toHaveValue('T08-SALE');
   fireEvent.click(screen.getByRole('button', { name: /ذخیره.*قانون/ }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(JSON.parse(String(save.mock.calls[0][1].body))).toMatchObject({

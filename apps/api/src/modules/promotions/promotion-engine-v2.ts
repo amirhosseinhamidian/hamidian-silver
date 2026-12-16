@@ -16,6 +16,10 @@ export type V2PromotionRule = Pick<
 
 type BasedLine = V2PromotionLine & { campaignBasePriceToman: number };
 
+export function percentagePriceFromBase(baseToman: number, rateBps: number) {
+  return baseToman - Math.floor((baseToman * rateBps) / 10_000);
+}
+
 function ordinarySubtotal(lines: readonly V2PromotionLine[]) {
   return lines.reduce((sum, line) => sum + line.unitSalePriceToman * line.quantity, 0);
 }
@@ -175,8 +179,7 @@ export function calculateV2PromotionDetails(
     if (rule.kind === 'PERCENT') {
       parts = based.map((line) => {
         const { campaignBasePriceToman, unitSalePriceToman, quantity } = line;
-        const offer =
-          campaignBasePriceToman - Math.floor((campaignBasePriceToman * rule.value) / 10_000);
+        const offer = percentagePriceFromBase(campaignBasePriceToman, rule.value);
         return { line, discountToman: Math.max(0, unitSalePriceToman - offer) * quantity };
       });
     } else if (rule.kind === 'BUNDLE') {

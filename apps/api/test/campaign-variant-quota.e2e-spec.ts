@@ -91,7 +91,18 @@ it('keeps variant buckets isolated, records manual corrections once, and seriali
       quotas.saveBatch(offer.id, [command(1, a.id), command(4, b.id)], owner.id),
     ).rejects.toMatchObject({ status: 400 });
     expect(await db.campaignQuota.count({ where: { campaignId: offer.id } })).toBe(0);
-    await quotas.saveBatch(offer.id, [command(2, a.id), command(2, b.id)], owner.id);
+    const batch = [command(2, a.id), command(2, b.id)];
+    const batches = await Promise.all([
+      quotas.saveBatch(offer.id, batch, owner.id),
+      quotas.saveBatch(offer.id, batch, owner.id),
+    ]);
+    expect(batches.map(({ items }) => items.map(({ revision }) => revision))).toEqual([
+      [1, 1],
+      [1, 1],
+    ]);
+    expect(await db.campaignQuotaChange.count({ where: { quota: { campaignId: offer.id } } })).toBe(
+      2,
+    );
     await expect(quotas.save(offer.id, command(1), owner.id)).rejects.toMatchObject({
       status: 409,
     });

@@ -7,7 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '../../generated/prisma/client';
+import { Prisma, type Campaign, type CampaignPromotion } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import {
   lockQuotaCampaigns,
@@ -39,12 +39,19 @@ import {
 import type {
   AdminPromotionDto,
   CatalogCampaignOfferDto,
+  CampaignBatchPriceQueryDto,
+  CampaignBatchPriceResultDto,
   CampaignProductPricePreviewDto,
   PromotionPercentageOverrideDto,
   PublicPromotionsDto,
   SavePromotionDto,
 } from './dto/promotion.dto';
-import { selectCatalogPromotion } from './promotion-presentation';
+import {
+  productPricePreviewSelect,
+  projectProductPricePreview,
+  proposeGroupPrices,
+  variantLabel,
+} from './promotion-price-preview';
 import {
   chooseOfferCombination,
   maxOfferCandidates,
@@ -61,14 +68,9 @@ import {
   isV2PromotionTarget,
   promotionPolicyDto,
   readV2PricingPolicy,
-  resolveV2SpecialPrice,
   v2RemainingBudget,
 } from './promotion-v2-policy';
-import {
-  campaignBasePriceSelect,
-  effectiveCampaignPrice,
-  hasValidCampaignBase,
-} from '../pricing/campaign-base-price';
+import { campaignBasePriceSelect, effectiveCampaignPrice } from '../pricing/campaign-base-price';
 
 export function normalizeCoupon(value: string | undefined | null) {
   const coupon = value?.trim().toUpperCase() || null;
@@ -149,31 +151,6 @@ export class PromotionsService {
     input: SavePromotionDto,
     actorUserId: string,
   ): Promise<AdminPromotionDto> {
-    const couponCode = normalizeCoupon(input.couponCode);
-    const maxUses = input.maxUses ?? null;
-    if (
-      input.kind === 'FREE_SHIPPING'
-        ? input.value !== 0
-        : input.kind !== 'FIXED_PRICE' && input.value <= 0
-    ) {
-      throw new BadRequestException('Enter a valid value for the promotion type.');
-    }
-    if (
-      (input.kind === 'PERCENT' && input.value > 5_000) ||
-      (input.kind === 'THRESHOLD' && input.minSubtotalToman <= 0)
-    ) {
-      throw new BadRequestException(
-        'The percentage or purchase threshold is outside the allowed range.',
-      );
-    }
-    if (
-      input.kind === 'BUNDLE'
-        ? input.bundleProductSlugs.length < 2
-        : input.bundleProductSlugs.length > 0
-    ) {
-      throw new BadRequestException('A bundle needs at least two distinct products.');
-    }
-
     try {
       return await this.db.$transaction(async (tx) => {
         await this.lockCampaign(tx, campaignId);
@@ -185,108 +162,15 @@ export class PromotionsService {
             },
           },
         });
-        if (campaign.status !== 'DRAFT')
-          throw new ConflictException('Only draft promotions can be edited.');
-        if (campaign.marketingDestinationPath)
-          throw new BadRequestException(
-            'Advertising campaigns use a separate advertising budget and destination.',
-          );
-        if (campaign.kind === 'FESTIVAL' && campaign.activityVersion === 2)
-          throw new BadRequestException('Configure the promotion on a linked sales offer.');
-        const v2 = campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES';
-        if (input.kind === 'FIXED_PRICE' && !v2)
-          throw new BadRequestException('A fixed offer price requires a version 2 sales offer.');
-        if (!v2 && input.v2Policy)
-          throw new BadRequestException(
-            'A version 2 pricing policy requires a version 2 sales offer.',
-          );
-        if (!v2 && couponCode && maxUses === null)
-          throw new BadRequestException('A coupon needs a redemption limit.');
-        const previousPolicy = readV2PricingPolicy(campaign.promotion?.v2PricingPolicy);
-        if (v2 && !hasV2SalesScope(campaign))
-          throw new BadRequestException(
-            'Configure an explicit scope for the version 2 sales offer.',
-          );
-        if (v2 && !input.v2Policy && !previousPolicy)
-          throw new BadRequestException('Choose a fixed or dynamic product scope.');
-        if ((campaign.promotion?.version ?? 0) !== input.expectedVersion) {
-          throw new ConflictException('The promotion changed. Reload the campaign.');
-        }
-        if (!v2 && discountBudget(campaign) <= 0)
-          throw new BadRequestException('Set a campaign budget before configuring a promotion.');
-        const v2Policy = input.v2Policy
-          ? await prepareV2PricingPolicy(tx, campaign, input.v2Policy, input.kind, previousPolicy)
-          : previousPolicy && input.kind !== 'FIXED_PRICE'
-            ? { ...previousPolicy, specialPrices: [] }
-            : previousPolicy;
-        if (v2Policy && !matchesSalesScope(campaign, v2Policy))
-          throw new BadRequestException(
-            'Save the promotion again to apply the updated sales scope.',
-          );
-        if (
-          v2Policy?.limitBudget &&
-          committedDiscount(await offerCommitmentUsage(tx, campaignId)) > discountBudget(campaign)
-        )
-          throw new BadRequestException('The discount budget is below existing commitments.');
-
-        const allowsOverrides = campaign.kind === 'FESTIVAL' && input.kind === 'PERCENT';
-        if (!allowsOverrides && input.percentageOverrides?.length)
-          throw new BadRequestException(
-            'Individual rates require a percentage festival promotion.',
-          );
-
-        const percentageOverrides = allowsOverrides
-          ? input.percentageOverrides === undefined
-            ? readPercentageOverrides(campaign.promotion?.percentageOverrides)
-            : await this.validatePercentageOverrides(tx, campaign, input.percentageOverrides)
-          : [];
-        const products = await tx.product.findMany({
-          where: { slug: { in: input.bundleProductSlugs }, status: 'ACTIVE', deletedAt: null },
-          select: {
-            id: true,
-            categories: {
-              where: { category: { isActive: true, deletedAt: null } },
-              select: { categoryId: true },
-            },
-          },
-          orderBy: { id: 'asc' },
-        });
-        if (
-          products.length !== input.bundleProductSlugs.length ||
-          products.some((product) => {
-            const target = {
-              productId: product.id,
-              categoryIds: product.categories.map(({ categoryId }) => categoryId),
-            };
-            return !(v2Policy
-              ? isV2PromotionTarget(campaign, v2Policy, target)
-              : isPromotionTarget(campaign, target));
-          })
-        ) {
-          throw new BadRequestException('Choose active bundle products in the campaign scope.');
-        }
-        const data = {
-          kind: input.kind,
-          value: input.kind === 'FIXED_PRICE' ? 0 : input.value,
-          percentageOverrides: percentageOverrides.map(({ productId, variantId, rateBps }) => ({
-            productId,
-            variantId: variantId ?? null,
-            rateBps,
-          })),
-          minSubtotalToman: input.minSubtotalToman,
-          maxDiscountToman: input.maxDiscountToman,
-          maxDiscountBps: input.maxDiscountBps,
-          priority: input.priority,
-          bundleProductIds: products.map(({ id }) => id),
-          couponCode,
-          maxUses,
-          actorUserId,
-          ...(v2Policy ? { v2PricingPolicy: v2Policy } : {}),
-        };
+        const { data, previousPolicy, v2Policy, percentageOverrides } = await this.preparePromotion(
+          tx,
+          campaign,
+          input,
+        );
         const updated = await tx.campaignPromotion.upsert({
           where: { campaignId },
-          create: { ...data, campaignId },
-          update: { ...data, version: { increment: 1 } },
+          create: { ...data, actorUserId, campaignId },
+          update: { ...data, actorUserId, version: { increment: 1 } },
         });
         const { revision } = await tx.campaign.update({
           where: { id: campaignId },
@@ -323,8 +207,8 @@ export class PromotionsService {
               ...input,
               value: updated.value,
               percentageOverrides,
-              couponCode,
-              maxUses,
+              couponCode: data.couponCode,
+              maxUses: data.maxUses,
               expectedVersion: updated.version,
               ...(v2Policy ? { v2Policy: promotionPolicyDto(v2Policy) } : {}),
             },
@@ -350,6 +234,132 @@ export class PromotionsService {
       }
       throw error;
     }
+  }
+
+  private async preparePromotion(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign & {
+      promotion: Pick<
+        CampaignPromotion,
+        'version' | 'percentageOverrides' | 'v2PricingPolicy'
+      > | null;
+    },
+    input: SavePromotionDto,
+  ) {
+    const couponCode = normalizeCoupon(input.couponCode);
+    const maxUses = input.maxUses ?? null;
+    if (
+      input.kind === 'FREE_SHIPPING'
+        ? input.value !== 0
+        : input.kind !== 'FIXED_PRICE' && input.value <= 0
+    ) {
+      throw new BadRequestException('Enter a valid value for the promotion type.');
+    }
+    if (
+      (input.kind === 'PERCENT' && input.value > 5_000) ||
+      (input.kind === 'THRESHOLD' && input.minSubtotalToman <= 0)
+    ) {
+      throw new BadRequestException(
+        'The percentage or purchase threshold is outside the allowed range.',
+      );
+    }
+    if (
+      input.kind === 'BUNDLE'
+        ? input.bundleProductSlugs.length < 2
+        : input.bundleProductSlugs.length > 0
+    ) {
+      throw new BadRequestException('A bundle needs at least two distinct products.');
+    }
+    if (campaign.status !== 'DRAFT')
+      throw new ConflictException('Only draft promotions can be edited.');
+    if (campaign.marketingDestinationPath)
+      throw new BadRequestException(
+        'Advertising campaigns use a separate advertising budget and destination.',
+      );
+    if (campaign.kind === 'FESTIVAL' && campaign.activityVersion === 2)
+      throw new BadRequestException('Configure the promotion on a linked sales offer.');
+    const v2 = campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES';
+    if (input.kind === 'FIXED_PRICE' && !v2)
+      throw new BadRequestException('A fixed offer price requires a version 2 sales offer.');
+    if (!v2 && input.v2Policy)
+      throw new BadRequestException('A version 2 pricing policy requires a version 2 sales offer.');
+    if (!v2 && couponCode && maxUses === null)
+      throw new BadRequestException('A coupon needs a redemption limit.');
+    const previousPolicy = readV2PricingPolicy(campaign.promotion?.v2PricingPolicy);
+    if (v2 && !hasV2SalesScope(campaign))
+      throw new BadRequestException('Configure an explicit scope for the version 2 sales offer.');
+    if (v2 && !input.v2Policy && !previousPolicy)
+      throw new BadRequestException('Choose a fixed or dynamic product scope.');
+    if ((campaign.promotion?.version ?? 0) !== input.expectedVersion) {
+      throw new ConflictException('The promotion changed. Reload the campaign.');
+    }
+    if (!v2 && discountBudget(campaign) <= 0)
+      throw new BadRequestException('Set a campaign budget before configuring a promotion.');
+    const v2Policy = input.v2Policy
+      ? await prepareV2PricingPolicy(tx, campaign, input.v2Policy, input.kind, previousPolicy)
+      : previousPolicy && input.kind !== 'FIXED_PRICE'
+        ? { ...previousPolicy, specialPrices: [] }
+        : previousPolicy;
+    if (v2Policy && !matchesSalesScope(campaign, v2Policy))
+      throw new BadRequestException('Save the promotion again to apply the updated sales scope.');
+    if (
+      v2Policy?.limitBudget &&
+      committedDiscount(await offerCommitmentUsage(tx, campaign.id)) > discountBudget(campaign)
+    )
+      throw new BadRequestException('The discount budget is below existing commitments.');
+
+    const allowsOverrides = campaign.kind === 'FESTIVAL' && input.kind === 'PERCENT';
+    if (!allowsOverrides && input.percentageOverrides?.length)
+      throw new BadRequestException('Individual rates require a percentage festival promotion.');
+
+    const percentageOverrides = allowsOverrides
+      ? input.percentageOverrides === undefined
+        ? readPercentageOverrides(campaign.promotion?.percentageOverrides)
+        : await this.validatePercentageOverrides(tx, campaign, input.percentageOverrides)
+      : [];
+    const products = await tx.product.findMany({
+      where: { slug: { in: input.bundleProductSlugs }, status: 'ACTIVE', deletedAt: null },
+      select: {
+        id: true,
+        categories: {
+          where: { category: { isActive: true, deletedAt: null } },
+          select: { categoryId: true },
+        },
+      },
+      orderBy: { id: 'asc' },
+    });
+    if (
+      products.length !== input.bundleProductSlugs.length ||
+      products.some((product) => {
+        const target = {
+          productId: product.id,
+          categoryIds: product.categories.map(({ categoryId }) => categoryId),
+        };
+        return !(v2Policy
+          ? isV2PromotionTarget(campaign, v2Policy, target)
+          : isPromotionTarget(campaign, target));
+      })
+    ) {
+      throw new BadRequestException('Choose active bundle products in the campaign scope.');
+    }
+    const data = {
+      kind: input.kind,
+      value: input.kind === 'FIXED_PRICE' ? 0 : input.value,
+      percentageOverrides: percentageOverrides.map(({ productId, variantId, rateBps }) => ({
+        productId,
+        variantId: variantId ?? null,
+        rateBps,
+      })),
+      minSubtotalToman: input.minSubtotalToman,
+      maxDiscountToman: input.maxDiscountToman,
+      maxDiscountBps: input.maxDiscountBps,
+      priority: input.priority,
+      bundleProductIds: products.map(({ id }) => id),
+      couponCode,
+      maxUses,
+      ...(v2Policy ? { v2PricingPolicy: v2Policy } : {}),
+    };
+    return { data, previousPolicy, v2Policy, percentageOverrides };
   }
 
   private async validatePercentageOverrides(
@@ -510,47 +520,59 @@ export class PromotionsService {
     campaignId: string,
     slug: string,
   ): Promise<CampaignProductPricePreviewDto> {
+    const {
+      items: [item],
+    } = await this.readPricePreview(campaignId, { productSlugs: [slug] }, false);
+    return { productId: item.productId, name: item.name, prices: item.prices };
+  }
+
+  batchPricePreview(campaignId: string, input: CampaignBatchPriceQueryDto) {
+    return this.readPricePreview(campaignId, input, true);
+  }
+
+  private readPricePreview(
+    campaignId: string,
+    { productSlugs, draft, adjustment }: CampaignBatchPriceQueryDto,
+    batch: boolean,
+  ): Promise<CampaignBatchPriceResultDto> {
     return this.db.$transaction(
       async (tx) => {
-        const [campaign, product] = await Promise.all([
+        const [campaign, products] = await Promise.all([
           tx.campaign.findUnique({ where: { id: campaignId }, include: { promotion: true } }),
-          tx.product.findFirst({
-            where: { slug, deletedAt: null },
-            select: {
-              id: true,
-              name: true,
-              status: true,
-              salePriceToman: true,
-              campaignBasePriceToman: true,
-              categories: {
-                where: { category: { isActive: true, deletedAt: null } },
-                select: { categoryId: true },
-              },
-              variants: {
-                where: { deletedAt: null },
-                orderBy: { sku: 'asc' },
-                select: {
-                  id: true,
-                  name: true,
-                  sku: true,
-                  salePriceToman: true,
-                  campaignBasePriceToman: true,
-                  isActive: true,
-                },
-              },
-            },
+          tx.product.findMany({
+            where: { slug: { in: productSlugs }, deletedAt: null },
+            select: productPricePreviewSelect,
           }),
         ]);
-        if (!campaign || !product) throw new NotFoundException('Campaign or product not found.');
-        const rule = campaign.promotion;
+        if (!campaign || products.length !== productSlugs.length)
+          throw new NotFoundException('Campaign or product not found.');
         const v2 = campaign.activityVersion === 2;
+        if (batch && (!v2 || campaign.managementPurpose !== 'SALES'))
+          throw new BadRequestException('Choose a version 2 sales offer.');
+        if (adjustment && draft?.kind !== 'FIXED_PRICE')
+          throw new BadRequestException(
+            'A group price adjustment requires a fixed offer price draft.',
+          );
+
+        const prepared = draft ? await this.preparePromotion(tx, campaign, draft) : null;
+        const rule = prepared ? { ...prepared.data, campaignId } : campaign.promotion;
+        let policy = prepared
+          ? prepared.v2Policy
+          : readV2PricingPolicy(campaign.promotion?.v2PricingPolicy);
         const usage = rule
           ? await (v2 ? offerCommitmentUsage : promotionUsage)(tx, campaignId)
           : null;
-        const policy = readV2PricingPolicy(rule?.v2PricingPolicy);
         const remaining =
           discountBudget(campaign) -
           (usage ? (v2 ? committedDiscount(usage) : committedCampaignIncentives(usage)) : 0);
+        const bySlug = new Map(products.map((product) => [product.slug, product]));
+        const ordered = productSlugs.map((slug) => bySlug.get(slug)!);
+        if (adjustment && policy) {
+          policy = {
+            ...policy,
+            specialPrices: proposeGroupPrices(campaign, ordered, policy, adjustment),
+          };
+        }
         const remainingToman = v2 ? v2RemainingBudget(remaining, policy) : remaining;
         const candidates =
           rule &&
@@ -558,64 +580,11 @@ export class PromotionsService {
           (rule.maxUses === null || (usage?._count._all ?? 0) < rule.maxUses)
             ? [{ ...rule, campaign, remainingToman }]
             : [];
-        const target = {
-          productId: product.id,
-          categoryIds: product.categories.map(({ categoryId }) => categoryId),
-        };
-        const activeVariantCount = product.variants.filter(({ isActive }) => isActive).length;
-        const row = (variant?: (typeof product.variants)[number]) => {
-          const variantId = variant?.id ?? null;
-          const { ordinaryToman, baseToman } = effectiveCampaignPrice(
-            product,
-            variant ??
-              (v2 && activeVariantCount === 1
-                ? product.variants.find(({ isActive }) => isActive)
-                : undefined),
-            activeVariantCount,
-          );
-          const active = product.status === 'ACTIVE' && (variant?.isActive ?? true);
-          const specialPrice =
-            policy && rule?.kind === 'FIXED_PRICE' && isV2PromotionTarget(campaign, policy, target)
-              ? resolveV2SpecialPrice(policy, {
-                  productId: product.id,
-                  variantId,
-                  activeVariantCount,
-                  unitSalePriceToman: ordinaryToman,
-                  campaignBasePriceToman: baseToman,
-                })
-              : null;
-          return {
-            variantId,
-            label: variant ? variantLabel(variant) : 'قیمت پیش‌فرض',
-            active,
-            regularToman: ordinaryToman,
-            ...(v2
-              ? {
-                  campaignBasePriceToman: baseToman,
-                  campaignBasePriceValid: hasValidCampaignBase(ordinaryToman, baseToman),
-                  ...(specialPrice
-                    ? {
-                        specialPriceStatus: specialPrice.status,
-                        specialPriceToman: specialPrice.priceToman,
-                      }
-                    : {}),
-                }
-              : {}),
-            offer: selectCatalogPromotion(
-              v2 && !active ? [] : candidates,
-              { ...target, variantId },
-              ordinaryToman,
-              undefined,
-              v2 && policy
-                ? { campaignBasePriceToman: baseToman, activeVariantCount, policy }
-                : undefined,
-            ),
-          };
-        };
         return {
-          productId: product.id,
-          name: product.name,
-          prices: [row(), ...product.variants.map((variant) => row(variant))],
+          items: ordered.map((product) =>
+            projectProductPricePreview(product, campaign, rule?.kind, v2, policy, candidates),
+          ),
+          ...(adjustment && policy ? { specialPrices: policy.specialPrices } : {}),
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -920,8 +889,4 @@ export class PromotionsService {
       ...sellableFestivalOwner(now),
     };
   }
-}
-
-function variantLabel({ name, sku }: { name: string | null; sku: string }) {
-  return name ? `${name} · ${sku}` : sku;
 }

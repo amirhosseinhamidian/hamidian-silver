@@ -3,6 +3,7 @@ import { walletQuoteReasons, type WalletPreviewDto } from '../../wallet/dto/cust
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -349,6 +350,56 @@ export class CampaignProductPricePreviewDto {
 
   @ApiProperty({ type: () => CampaignProductPriceRowDto, isArray: true })
   prices!: CampaignProductPriceRowDto[];
+}
+
+export class PromotionPriceAdjustmentDto {
+  @ApiProperty({ enum: ['PERCENT', 'FIXED'] })
+  @IsIn(['PERCENT', 'FIXED'])
+  kind!: 'PERCENT' | 'FIXED';
+
+  @ApiProperty({ minimum: 1, maximum: TOMAN_INT_MAX })
+  @IsInt()
+  @Min(1)
+  @Max(TOMAN_INT_MAX)
+  value!: number;
+}
+
+export class CampaignBatchPriceQueryDto {
+  @ApiProperty({ type: String, isArray: true, minItems: 1, maxItems: 12 })
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @Length(1, 220, { each: true })
+  productSlugs!: string[];
+
+  @ApiPropertyOptional({ type: () => SavePromotionDto })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SavePromotionDto)
+  draft?: SavePromotionDto;
+
+  @ApiPropertyOptional({ type: () => PromotionPriceAdjustmentDto })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => PromotionPriceAdjustmentDto)
+  adjustment?: PromotionPriceAdjustmentDto;
+}
+
+export class CampaignBatchPriceItemDto extends CampaignProductPricePreviewDto {
+  slug!: string;
+  inScope!: boolean;
+}
+
+export class CampaignBatchPriceResultDto {
+  @ApiProperty({ type: () => [CampaignBatchPriceItemDto] })
+  items!: CampaignBatchPriceItemDto[];
+
+  @ApiPropertyOptional({ type: () => [PromotionSpecialPriceDto] })
+  specialPrices?: PromotionSpecialPriceDto[];
 }
 
 export class PromotionEstimateDto {

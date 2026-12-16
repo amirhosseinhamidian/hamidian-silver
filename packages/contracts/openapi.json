@@ -5310,6 +5310,46 @@
         ]
       }
     },
+    "/api/v1/promotions/{campaignId}/price-preview": {
+      "post": {
+        "operationId": "PromotionsController_previewPrices_v1",
+        "parameters": [
+          {
+            "name": "campaignId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignBatchPriceQueryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignBatchPriceResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Promotions"
+        ]
+      }
+    },
     "/api/v1/finance/supplier-payables": {
       "get": {
         "operationId": "SupplierPayablesController_list_v1",
@@ -27252,6 +27292,102 @@
         "required": [
           "prices",
           "name"
+        ]
+      },
+      "PromotionPriceAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "PERCENT",
+              "FIXED"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ]
+      },
+      "CampaignBatchPriceQueryDto": {
+        "type": "object",
+        "properties": {
+          "productSlugs": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 220,
+              "minLength": 1
+            }
+          },
+          "draft": {
+            "$ref": "#/components/schemas/SavePromotionDto"
+          },
+          "adjustment": {
+            "$ref": "#/components/schemas/PromotionPriceAdjustmentDto"
+          }
+        },
+        "required": [
+          "productSlugs"
+        ]
+      },
+      "CampaignBatchPriceItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignProductPriceRowDto"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "inScope": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "prices",
+          "name",
+          "slug",
+          "inScope"
+        ]
+      },
+      "CampaignBatchPriceResultDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignBatchPriceItemDto"
+            }
+          },
+          "specialPrices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromotionSpecialPriceDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "MarkSupplierPayablePaidDto": {

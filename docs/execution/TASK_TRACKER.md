@@ -220,7 +220,7 @@
 | `MCR-T20` | فهرست‌های مدیریت و عملیات            | `MCR-P02` | `MCR-T19`                                  | `DONE`        | [گزارش MCR-T20](reports/MCR-T20.md) |
 | `MCR-T21` | نمای کلی بازاریابی                   | `MCR-P02` | `MCR-T20`                                  | `DONE`        | [گزارش MCR-T21](reports/MCR-T21.md) |
 | `MCR-T22` | ویزارد شش‌مرحله‌ای و انتخاب محصولات  | `MCR-P03` | `MCR-T20`، `MCR-T08`                       | `DONE`        | [گزارش MCR-T22](reports/MCR-T22.md) |
-| `MCR-T23` | فرم قیمت، شرایط و سهمیه              | `MCR-P03` | `MCR-T22`، `MCR-T12`، `MCR-T13`            | `NOT_STARTED` | `reports/MCR-T23.md`        |
+| `MCR-T23` | فرم قیمت، شرایط و سهمیه              | `MCR-P03` | `MCR-T22`، `MCR-T12`، `MCR-T13`            | `IN_REVIEW`   | [گزارش MCR-T23](reports/MCR-T23.md) |
 | `MCR-T24` | بازبینی و انتشار کمپین فروش          | `MCR-P03` | `MCR-T23`، `MCR-T18`                       | `NOT_STARTED` | `reports/MCR-T24.md`        |
 | `MCR-T25` | ویزارد هشت‌مرحله‌ای جشنواره          | `MCR-P05` | `MCR-T24`، `MCR-T18`                       | `NOT_STARTED` | `reports/MCR-T25.md`        |
 | `MCR-T26` | عضویت محصولات و اتصال پیشنهادها      | `MCR-P05` | `MCR-T25`                                  | `NOT_STARTED` | `reports/MCR-T26.md`        |

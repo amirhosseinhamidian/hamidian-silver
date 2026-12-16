@@ -654,7 +654,157 @@ test('admin smoke keeps the sales offer wizard read-only for a campaign reader',
   await expect(page.getByRole('navigation', { name: 'مراحل پیشنهاد فروش' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'پیشنهاد فروش جدید' })).toHaveCount(0);
   const response = await page.request.post(`${adminOrigin}/api/campaigns`, {
+    headers: { Origin: adminOrigin },
     data: { activityVersion: 2 },
   });
   expect(response.status()).toBe(403);
+});
+
+test('admin smoke previews group prices and saves shared and variant quotas', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  await signInAdmin(page, '/campaigns/sales');
+  if (testInfo.project.name === 'Mobile Chrome')
+    await page.setViewportSize({ width: 320, height: 780 });
+  const draft = {
+    name: `آزمون قیمت و سهمیه ${testInfo.project.name}`,
+    goal: 'آزمون گروهی',
+    message: 'آزمون گروهی',
+    allProducts: false,
+    productSlugs: [],
+    categorySlugs: [],
+    budgetToman: 1_000_000,
+    startsTehran: '1405/09/24 13:00',
+    endsTehran: '1405/09/25 13:00',
+    bannerPriority: 0,
+    bannerEnabled: false,
+    audience: 'ALL_CUSTOMERS',
+  };
+  const create = await page.request.post(`${adminOrigin}/api/campaigns`, {
+    headers: { Origin: adminOrigin },
+    data: {
+      ...draft,
+      slug: `offer-price-${testInfo.project.name.toLowerCase().replaceAll(' ', '-')}`,
+      managementPurpose: 'SALES',
+      activityVersion: 2,
+      salesScopeMode: null,
+    },
+  });
+  expect(create.ok()).toBe(true);
+  const { id } = await create.json();
+  const update = await page.request.patch(`${adminOrigin}/api/campaigns/${id}`, {
+    headers: { Origin: adminOrigin },
+    data: {
+      ...draft,
+      productSlugs: ['wizard-ring-1', 'wizard-ring-2'],
+      salesScopeMode: 'DYNAMIC',
+      expectedRevision: 1,
+    },
+  });
+  expect(update.ok()).toBe(true);
+  await page.goto(`${adminOrigin}/campaigns/sales?id=${id}&step=promotion`);
+  await waitForClientHydration(page);
+  await page.getByRole('combobox', { name: 'نوع تخفیف' }).click();
+  await page.getByRole('option', { name: 'قیمت ویژه', exact: true }).click();
+  await page.getByRole('textbox', { name: 'سقف مبلغ هر سفارش (تومان)' }).fill('1000000');
+  await page.getByRole('combobox', { name: 'روش اعمال پیشنهاد' }).click();
+  await page.getByRole('option', { name: 'با کد تخفیف' }).click();
+  await page.getByRole('textbox', { name: 'کد تخفیف' }).fill('GROUP25');
+  const prices = page.getByRole('region', { name: 'قیمت ویژهٔ محصول و واریانت‌ها' });
+  await prices.getByRole('button', { name: 'جست‌وجوی محصولات' }).click();
+  await prices.getByRole('button', { name: 'انتخاب انگشتر آزمون 1', exact: true }).click();
+  await prices.getByRole('button', { name: 'انتخاب انگشتر آزمون 2', exact: true }).click();
+  await prices.getByRole('textbox', { name: 'درصد گروهی' }).fill('25');
+  await prices.getByRole('button', { name: 'محاسبهٔ قیمت گروهی' }).click();
+  const groupResult = page.getByRole('region', { name: 'نتیجهٔ پیش‌نمایش قیمت' });
+  await expect(groupResult.getByRole('table')).toHaveCount(2);
+  await expect(groupResult.getByText('مشروط', { exact: true })).toHaveCount(2);
+  await expect(groupResult.getByText('کد تخفیف', { exact: true })).toHaveCount(2);
+  await expect(groupResult.getByRole('columnheader', { name: 'درصد از قیمت پایه' })).toHaveCount(2);
+  await prices.getByRole('button', { name: 'اعمال قیمت‌ها در فرم' }).click();
+  const manualPrice = prices.getByRole('textbox', { name: 'انگشتر آزمون 1 · قیمت پیش‌فرض' });
+  await manualPrice.focus();
+  await manualPrice.fill('430000');
+  await prices.getByRole('button', { name: 'پیش‌نمایش قانون فعلی فرم' }).click();
+  const previewMoney = new Intl.NumberFormat('fa-IR').format(430000);
+  await expect(
+    groupResult.getByRole('table', { name: 'انگشتر آزمون 1' }).getByText(`${previewMoney} تومان`),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await groupResult.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: testInfo.outputPath('group-price-preview.png'),
+    animations: 'disabled',
+    caret: 'initial',
+  });
+  const [save] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.method() === 'PUT' && request.url().endsWith(`/api/promotions/${id}`),
+    ),
+    page.getByRole('button', { name: 'ذخیرهٔ قانون تخفیف' }).click(),
+  ]);
+  expect(save.postDataJSON()).toMatchObject({
+    kind: 'FIXED_PRICE',
+    couponCode: 'GROUP25',
+    v2Policy: {
+      scopeMode: 'DYNAMIC',
+      specialPrices: expect.arrayContaining([
+        expect.objectContaining({ priceToman: 430000 }),
+        expect.objectContaining({ priceToman: 450000 }),
+      ]),
+    },
+  });
+  await expect(page.getByRole('button', { name: 'ذخیرهٔ قانون تخفیف' })).toBeEnabled();
+  await page.getByRole('link', { name: 'سهمیه و پیش‌نمایش قیمت' }).click();
+  const quota = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'ثبت گروهی سهمیه' }) });
+  await quota.getByRole('button', { name: 'جست‌وجوی محصولات' }).click();
+  for (const [label, target] of [
+    ['1', 'سهمیهٔ مشترک محصول'],
+    ['2', 'سایز ۵۲'],
+  ] as const) {
+    await quota.getByRole('button', { name: `انتخاب انگشتر آزمون ${label}`, exact: true }).click();
+    await quota.getByRole('combobox', { name: `هدف سهمیهٔ انگشتر آزمون ${label}` }).click();
+    await page.getByRole('option', { name: target, exact: true }).click();
+    await quota.getByRole('button', { name: 'افزودن هدف سهمیه' }).click();
+    await expect(
+      quota.getByRole('textbox', { name: `سقف انگشتر آزمون ${label} · ${target}` }),
+    ).toBeVisible();
+  }
+  await quota.getByRole('textbox', { name: 'سقف مشترک برای ردیف‌های انتخاب‌شده' }).fill('3');
+  await quota.getByRole('button', { name: 'اعمال سقف در فرم' }).click();
+  await quota.getByRole('textbox', { name: 'سقف انگشتر آزمون 2 · سایز ۵۲' }).fill('4');
+  await quota.getByRole('textbox', { name: 'دلیل تغییر گروهی سهمیه' }).fill('ثبت سقف سهمیهٔ آزمون');
+  const [batch] = await Promise.all([
+    page.waitForRequest(
+      (request) =>
+        request.method() === 'PUT' && request.url().endsWith(`/api/campaigns/${id}/quotas`),
+    ),
+    quota.getByRole('button', { name: 'ذخیرهٔ گروهی سهمیه' }).click(),
+  ]);
+  const payload = batch.postDataJSON();
+  expect(payload.items).toMatchObject([
+    {
+      slug: 'wizard-ring-1',
+      expectedRevision: 0,
+      manualSold: 0,
+      limit: 3,
+      requestId: expect.any(String),
+    },
+    {
+      slug: 'wizard-ring-2',
+      variantId: '90000000-0000-4000-8000-000000000052',
+      expectedRevision: 0,
+      manualSold: 0,
+      limit: 4,
+      requestId: expect.any(String),
+    },
+  ]);
+  expect(payload.items[0].variantId).toBeUndefined();
+  await expect(quota.getByRole('status')).toHaveText('۲ ردیف سهمیه ثبت شد.');
+  await expectNoHorizontalOverflow(page);
+  await quota.getByRole('heading', { name: 'ثبت گروهی سهمیه' }).scrollIntoViewIfNeeded();
+  await recordView(page, testInfo, errors);
 });

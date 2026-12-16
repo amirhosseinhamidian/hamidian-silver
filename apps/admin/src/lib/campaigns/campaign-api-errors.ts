@@ -1,6 +1,26 @@
 import type { CampaignFieldError } from './campaign-form';
 
 const messages: Record<string, string> = {
+  'A group price adjustment requires a fixed offer price draft.':
+    'برای محاسبهٔ گروهی، نوع تخفیف را روی قیمت ویژه بگذارید.',
+  'The group percentage cannot exceed 50 percent.': 'درصد گروهی نمی‌تواند بیشتر از ۵۰ باشد.',
+  'Choose active products in the sales scope for the group price.':
+    'برای قیمت گروهی فقط محصولات فعالِ محدودهٔ پیشنهاد را انتخاب کنید.',
+  'Confirm the campaign base price for every group price target.':
+    'قیمت پایهٔ ردیف‌های انتخاب‌شده را در کاتالوگ بررسی کنید.',
+  'Each proposed group price must be positive and no higher than its ordinary price.':
+    'مقدار گروهی یا انتخاب محصولات را تغییر دهید. قیمت پیشنهادی هر ردیف باید مثبت و حداکثر برابر قیمت عادی باشد.',
+  'Choose at least one group price target that is not excluded.':
+    'دست‌کم یک ردیف مشمول را برای قیمت گروهی انتخاب کنید.',
+  'A sales offer can contain at most 500 special price targets.':
+    'برای هر پیشنهاد می‌توانید تا ۵۰۰ ردیف قیمت ویژه ثبت کنید.',
+  'The quota changed. Reload before saving.':
+    'سهمیه تغییر کرده است. قبل از ذخیره دوباره سهمیه‌ها را بارگذاری کنید.',
+  'The quota exceeds sellable stock.': 'ماندهٔ سهمیه از موجودی قابل فروش بیشتر است.',
+  'The quota is below confirmed, manual, or reserved quantities.':
+    'سقف سهمیه باید فروش قطعی، دستی و رزروهای فعال را پوشش دهد.',
+  'The product already uses a different quota mode in this campaign.':
+    'سهمیهٔ این محصول در همین پیشنهاد با حالت دیگری ثبت شده است.',
   'Set a campaign budget before configuring a promotion.':
     'ابتدا بودجهٔ مثبت کمپین را در پیش‌نویس ثبت کنید.',
   'Set an eligible product and promotion for a current campaign.':

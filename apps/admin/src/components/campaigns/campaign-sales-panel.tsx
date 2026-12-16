@@ -5,6 +5,7 @@ import { RetryButton } from '@/components/ui/retry-button';
 import type { CampaignDetail } from '@/lib/campaigns/campaign-model';
 import { CampaignProductPricePreview } from './campaign-product-price-preview';
 import { CampaignPromotionEditor } from './campaign-promotion-editor';
+import { CampaignQuotaBatchEditor } from './campaign-quota-batch-editor';
 import { CampaignQuotaEditor } from './campaign-quota-editor';
 
 export function CampaignSalesPanel({
@@ -27,6 +28,8 @@ export function CampaignSalesPanel({
       </Alert>
     );
   }
+  const v2Sales = campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES';
+  const canAddQuota = ['DRAFT', 'APPROVED', 'SCHEDULED'].includes(campaign.status);
 
   return (
     <>
@@ -37,7 +40,7 @@ export function CampaignSalesPanel({
           rule={rule ?? null}
           rateTargets={rateTargets}
           allowPercentageOverrides={campaign.kind === 'FESTIVAL'}
-          allowFixedPrice={campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES'}
+          allowFixedPrice={v2Sales}
           savedScopeMode={campaign.salesScopeMode ?? undefined}
           editable={canWrite && campaign.status === 'DRAFT'}
         />
@@ -47,8 +50,11 @@ export function CampaignSalesPanel({
           key={`quota-${campaign.id}`}
           campaignId={campaign.id}
           canWrite={canWrite}
-          canAdd={['DRAFT', 'APPROVED', 'SCHEDULED'].includes(campaign.status)}
+          canAdd={canAddQuota}
         />
+      )}
+      {section !== 'promotion' && canWrite && canAddQuota && v2Sales && (
+        <CampaignQuotaBatchEditor campaignId={campaign.id} />
       )}
       {section !== 'promotion' && (
         <CampaignProductPricePreview

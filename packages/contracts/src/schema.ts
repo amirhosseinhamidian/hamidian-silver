@@ -1590,6 +1590,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/promotions/{campaignId}/price-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PromotionsController_previewPrices_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/supplier-payables": {
         parameters: {
             query?: never;
@@ -8529,6 +8545,28 @@ export interface components {
             productId?: string;
             prices: components["schemas"]["CampaignProductPriceRowDto"][];
             name: string;
+        };
+        PromotionPriceAdjustmentDto: {
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED";
+            value: number;
+        };
+        CampaignBatchPriceQueryDto: {
+            productSlugs: string[];
+            draft?: components["schemas"]["SavePromotionDto"];
+            adjustment?: components["schemas"]["PromotionPriceAdjustmentDto"];
+        };
+        CampaignBatchPriceItemDto: {
+            /** Format: uuid */
+            productId?: string;
+            prices: components["schemas"]["CampaignProductPriceRowDto"][];
+            name: string;
+            slug: string;
+            inScope: boolean;
+        };
+        CampaignBatchPriceResultDto: {
+            items: components["schemas"]["CampaignBatchPriceItemDto"][];
+            specialPrices?: components["schemas"]["PromotionSpecialPriceDto"][];
         };
         MarkSupplierPayablePaidDto: {
             paymentReference?: string;
@@ -15761,6 +15799,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignProductPricePreviewDto"];
+                };
+            };
+        };
+    };
+    PromotionsController_previewPrices_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignBatchPriceQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignBatchPriceResultDto"];
                 };
             };
         };

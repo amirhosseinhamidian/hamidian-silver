@@ -14,6 +14,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent, sanitizeAuditText } from '../audit/audit-event';
 import { isPromotionTarget } from '../promotions/promotion-engine';
 import { isV2PromotionTarget, readV2PricingPolicy } from '../promotions/promotion-v2-policy';
+import { matchesSalesScope } from '../promotions/promotion-v2-scope';
 import { PromotionsService } from '../promotions/promotions.service';
 import {
   assertExclusiveQuotaWindow,
@@ -276,7 +277,9 @@ export class CampaignQuotasService {
       categoryIds: product.categories.map(({ categoryId }) => categoryId),
     };
     const eligible = v2
-      ? policy && isV2PromotionTarget(campaign, policy, productTarget)
+      ? policy &&
+        matchesSalesScope(campaign, policy) &&
+        isV2PromotionTarget(campaign, policy, productTarget)
       : isPromotionTarget(campaign, productTarget);
     const increases = input.limit > (current?.limit ?? 0);
     if (

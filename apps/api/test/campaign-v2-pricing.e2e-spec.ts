@@ -13,7 +13,224 @@ import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.s
 import { PricingController } from '../src/modules/pricing/pricing.controller';
 import { PricingService } from '../src/modules/pricing/pricing.service';
 import { PromotionsService } from '../src/modules/promotions/promotions.service';
+import { PromotionsController } from '../src/modules/promotions/promotions.controller';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
+
+it('previews group discounts, special prices and conditions without saving a draft rule', async () => {
+  const { db, close } = await createIsolatedTestDatabase();
+  const config = new ConfigService();
+  const promotions = new PromotionsService(db, config);
+  const campaigns = new CampaignsService(db, new PublicMediaUrlService(config));
+  const module = await Test.createTestingModule({
+    controllers: [PromotionsController],
+    providers: [
+      { provide: PromotionsService, useValue: promotions },
+      { provide: APP_GUARD, useClass: PermissionsGuard },
+    ],
+  }).compile();
+  const app = module.createNestApplication();
+  try {
+    const owner = await db.user.create({ data: { phone: '+982100002323' } });
+    app.use((req: IncomingMessage & { auth?: unknown }, _res: unknown, next: () => void) => {
+      req.auth = {
+        userId: owner.id,
+        permissionCodes:
+          req.headers.authorization === 'editor'
+            ? ['settings.read', 'settings.write']
+            : req.headers.authorization === 'reader'
+              ? ['settings.read']
+              : [],
+      };
+      next();
+    });
+    configureApiRouting(app);
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    await app.listen(0, '127.0.0.1');
+    const http = request(await app.getUrl());
+    const makeProduct = (
+      slug: string,
+      variants: { sku: string; salePriceToman: number; campaignBasePriceToman?: number }[],
+    ) =>
+      db.product.create({
+        data: {
+          slug,
+          name: slug,
+          status: 'ACTIVE',
+          salePriceToman: 4_500_000,
+          campaignBasePriceToman: 5_000_000,
+          variants: { create: variants },
+        },
+        include: { variants: { orderBy: { sku: 'asc' } } },
+      });
+    const single = await makeProduct('batch-single', [{ sku: 'T23-S', salePriceToman: 4_400_000 }]);
+    const multi = await makeProduct('batch-multi', [
+      { sku: 'T23-A', salePriceToman: 4_400_000, campaignBasePriceToman: 4_800_000 },
+      { sku: 'T23-B', salePriceToman: 5_000_000, campaignBasePriceToman: 5_500_000 },
+    ]);
+    const outside = await makeProduct('batch-outside', [
+      { sku: 'T23-OUT', salePriceToman: 4_400_000 },
+    ]);
+    const now = Date.now();
+    const offer = await campaigns.create(
+      {
+        slug: 'mcr-t23-batch',
+        name: 'قیمت گروهی',
+        goal: 'آزمون',
+        message: 'آزمون',
+        managementPurpose: 'SALES',
+        activityVersion: 2,
+        salesScopeMode: 'DYNAMIC',
+        allProducts: false,
+        productSlugs: [single.slug, multi.slug],
+        categorySlugs: [],
+        budgetToman: 2_000_000,
+        startsTehran: formatTehranDate(new Date(now - 3_600_000)),
+        endsTehran: formatTehranDate(new Date(now + 3_600_000)),
+        bannerEnabled: false,
+        bannerPriority: 0,
+      },
+      owner.id,
+    );
+    const path = `/api/v1/promotions/${offer.id}`;
+    const productSlugs = [single.slug, multi.slug];
+    const draft = {
+      kind: 'FIXED_PRICE',
+      value: 0,
+      minSubtotalToman: 0,
+      maxDiscountToman: 2_000_000,
+      maxDiscountBps: 5_000,
+      priority: 0,
+      bundleProductSlugs: [],
+      expectedVersion: 0,
+      v2Policy: {
+        scopeMode: 'DYNAMIC',
+        specialPrices: [{ productId: multi.id, variantId: multi.variants[1].id, priceToman: null }],
+      },
+    };
+    const preview = (input: Record<string, unknown>) =>
+      http.post(`${path}/price-preview`).set('authorization', 'reader').send(input);
+    await http.post(`${path}/price-preview`).send({ productSlugs }).expect(403);
+    await http.put(path).set('authorization', 'reader').send(draft).expect(403);
+    await preview({ productSlugs: Array(13).fill(single.slug) }).expect(400);
+    await preview({ productSlugs: [single.slug, single.slug] }).expect(400);
+    await preview({
+      productSlugs: [outside.slug],
+      draft,
+      adjustment: { kind: 'PERCENT', value: 2000 },
+    }).expect(400);
+    await preview({ productSlugs, draft, adjustment: { kind: 'PERCENT', value: 5001 } }).expect(
+      400,
+    );
+    await preview({ productSlugs, draft, adjustment: { kind: 'FIXED', value: 100_000 } }).expect(
+      400,
+    );
+    await preview({ productSlugs, draft, adjustment: { kind: 'FIXED', value: 5_000_000 } }).expect(
+      400,
+    );
+    await preview({ productSlugs, draft: { ...draft, expectedVersion: 1 } }).expect(409);
+    const { body: proposed } = await preview({
+      productSlugs,
+      draft,
+      adjustment: { kind: 'PERCENT', value: 2_000 },
+    })
+      .expect('Cache-Control', 'private, no-store')
+      .expect(200);
+    expect(proposed.specialPrices).toHaveLength(4);
+    expect(proposed.specialPrices).toEqual(
+      expect.arrayContaining([
+        { productId: single.id, variantId: null, priceToman: 4_000_000 },
+        { productId: multi.id, variantId: null, priceToman: 4_000_000 },
+        { productId: multi.id, variantId: multi.variants[0].id, priceToman: 3_840_000 },
+        { productId: multi.id, variantId: multi.variants[1].id, priceToman: null },
+      ]),
+    );
+    expect(proposed.items[0].prices[0]).toMatchObject({
+      variantId: null,
+      regularToman: 4_400_000,
+      campaignBasePriceToman: 5_000_000,
+      offer: { price: { finalToman: 4_000_000 } },
+    });
+    expect(proposed.items[1].prices[2]).toMatchObject({
+      offer: null,
+      specialPriceStatus: 'EXCLUDED',
+    });
+    const { body: fixed } = await preview({
+      productSlugs,
+      draft,
+      adjustment: { kind: 'FIXED', value: 1_000_000 },
+    }).expect(200);
+    expect(fixed.specialPrices).toContainEqual({
+      productId: multi.id,
+      variantId: multi.variants[0].id,
+      priceToman: 3_800_000,
+    });
+    const manual = proposed.specialPrices.map(
+      (price: { productId: string; variantId: string | null; priceToman: number | null }) =>
+        price.productId === single.id ? { ...price, priceToman: 3_900_000 } : price,
+    );
+    const manualDraft = { ...draft, v2Policy: { ...draft.v2Policy, specialPrices: manual } };
+    const { body: conditional } = await preview({
+      productSlugs,
+      draft: { ...manualDraft, couponCode: 'T23-CODE', minSubtotalToman: 8_000_000 },
+    }).expect(200);
+    expect(conditional.items[0].prices[0]).toMatchObject({
+      specialPriceToman: 3_900_000,
+      offer: { conditions: ['COUPON', 'MINIMUM'], minimumToman: 8_000_000, price: null },
+    });
+    const { body: capped } = await preview({
+      productSlugs,
+      draft: { ...manualDraft, maxDiscountToman: 100_000 },
+    }).expect(200);
+    expect(capped.items[0].prices[0]).toMatchObject({ specialPriceToman: 3_900_000, offer: null });
+    const { body: percent } = await preview({
+      productSlugs,
+      draft: { ...draft, kind: 'PERCENT', value: 2_000, v2Policy: { scopeMode: 'DYNAMIC' } },
+    }).expect(200);
+    expect(percent.items[1].prices[1]).toMatchObject({
+      offer: { price: { finalToman: 3_840_000 } },
+    });
+    for (const [kind, condition, value, minimum, bundle] of [
+      ['FIXED', 'ORDER_AMOUNT', 1_000_000, 0, []],
+      ['THRESHOLD', 'MINIMUM', 1_000_000, 5_000_000, []],
+      ['BUNDLE', 'BUNDLE', 1_000_000, 0, productSlugs],
+      ['FREE_SHIPPING', 'SHIPPING', 0, 0, []],
+    ] as const) {
+      const { body } = await preview({
+        productSlugs,
+        draft: {
+          ...draft,
+          kind,
+          value,
+          minSubtotalToman: minimum,
+          bundleProductSlugs: bundle,
+          v2Policy: { scopeMode: 'DYNAMIC' },
+        },
+      }).expect(200);
+      expect(body.items[0].prices[0]).toMatchObject({
+        offer: { conditions: expect.arrayContaining([condition]), price: null },
+      });
+    }
+    expect(await db.campaignPromotion.count({ where: { campaignId: offer.id } })).toBe(0);
+    expect(await db.campaignRevision.count({ where: { campaignId: offer.id } })).toBe(1);
+    await http.put(path).set('authorization', 'editor').send(manualDraft).expect(200);
+    const { body: saved } = await preview({ productSlugs }).expect(200);
+    expect(saved.items[0].prices[0]).toMatchObject({
+      specialPriceToman: 3_900_000,
+      offer: { price: { finalToman: 3_900_000 } },
+    });
+    const { body: existing } = await http
+      .get(`${path}/product-preview`)
+      .set('authorization', 'reader')
+      .query({ slug: single.slug })
+      .expect(200);
+    expect(existing.prices).toEqual(saved.items[0].prices);
+  } finally {
+    await app.close();
+    await close();
+  }
+});
 
 it('audits real campaign bases and previews the best single V2 offer without creating checkout effects', async () => {
   const { db, close } = await createIsolatedTestDatabase();
