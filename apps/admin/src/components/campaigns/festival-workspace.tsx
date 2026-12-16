@@ -14,12 +14,14 @@ export function FestivalWorkspace({
   festival,
   canWrite,
   view = 'all',
+  continueHref,
 }: {
   campaign: CampaignDetail;
   landing: components['schemas']['CampaignLandingEditorDto'];
   festival: components['schemas']['FestivalDesignEditorDto'];
   canWrite: boolean;
   view?: 'all' | 'theme' | 'placements' | 'sections' | 'preview';
+  continueHref?: string;
 }) {
   const [landingDraft, setLandingDraft] = useState(landing.landing);
   const [designDraft, setDesignDraft] = useState<typeof festival.design>(() =>
@@ -39,13 +41,14 @@ export function FestivalWorkspace({
           editable={canWrite && campaign.status === 'DRAFT'}
         />
       )}
-      {(view === 'all' || view === 'placements' || view === 'sections') && (
+      {(view === 'all' || view === 'placements' || (view === 'sections' && !continueHref)) && (
         <CampaignLandingEditor
           campaign={campaign}
           editor={landing}
           canWrite={canWrite}
           onPreviewChange={setLandingDraft}
           view={view === 'sections' ? 'details' : view}
+          continueHref={view === 'placements' ? continueHref : undefined}
         />
       )}
       {(view === 'all' || view === 'theme' || view === 'sections') && (
@@ -55,6 +58,7 @@ export function FestivalWorkspace({
           editable={canWrite && campaign.status === 'DRAFT'}
           onPreviewChange={setDesignDraft}
           view={view}
+          continueHref={continueHref}
         />
       )}
     </>

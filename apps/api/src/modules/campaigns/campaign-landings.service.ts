@@ -48,7 +48,7 @@ import {
   validateCampaignPlacementAppearance,
 } from './campaign-placement-appearance';
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
-import type { CampaignBannerDto } from './dto/campaign.dto';
+import type { CampaignBannerDto, FestivalPageIdentityDto } from './dto/campaign.dto';
 import type { FestivalThemeDto } from './dto/festival-design.dto';
 import type { RestoreFestivalPublicationDto } from './dto/campaign-landing.dto';
 import type { FestivalPreviewDraftDto } from './dto/festival-preview.dto';
@@ -584,10 +584,10 @@ export class CampaignLandingsService {
         landing,
         placements: {
           ...(nav
-            ? { navigation: this.projectPlacement(campaign, landing.slug, nav, normalized.theme) }
+            ? { navigation: this.projectPlacement(campaign, landing, nav, normalized.theme) }
             : {}),
           ...(bar
-            ? { announcement: this.projectPlacement(campaign, landing.slug, bar, normalized.theme) }
+            ? { announcement: this.projectPlacement(campaign, landing, bar, normalized.theme) }
             : {}),
         },
       };
@@ -613,28 +613,7 @@ export class CampaignLandingsService {
         if (campaign.status !== 'DRAFT' || campaign.revision !== input.expectedRevision) {
           throw new ConflictException('Only the current draft revision can be edited.');
         }
-        if (
-          campaign.landing &&
-          (campaign.landing.slug !== input.slug || campaign.landing.seoMode !== input.seoMode)
-        ) {
-          throw new BadRequestException('The saved landing path and SEO mode are fixed.');
-        }
-        await this.lockPath(tx, input.slug);
-        const collision = await tx.campaignLanding.findFirst({
-          where: {
-            slug: input.slug,
-            campaignId: { not: campaignId },
-            OR: [
-              { campaign: { managementPurpose: 'SALES', activityVersion: 2 } },
-              {
-                campaign: { managementPurpose: null },
-                ...(input.seoMode === 'RECURRING' ? { seoMode: 'TEMPORARY' } : {}),
-              },
-            ],
-          },
-          select: { campaignId: true },
-        });
-        if (collision) throw new ConflictException('The landing path is already assigned.');
+        await this.checkDraftPath(tx, campaignId, input, campaign.landing);
 
         const { placements, ...landing } = await this.prepare(tx, campaign, input);
         await tx.campaignLanding.upsert({
@@ -678,6 +657,60 @@ export class CampaignLandingsService {
       { timeout: 10_000 },
     );
     return this.editor(campaignId);
+  }
+
+  async saveFestivalPageIdentity(
+    tx: Prisma.TransactionClient,
+    campaignId: string,
+    input: FestivalPageIdentityDto,
+  ) {
+    const saved = await tx.campaignLanding.findUnique({
+      where: { campaignId },
+      select: { slug: true, seoMode: true },
+    });
+    await this.checkDraftPath(tx, campaignId, input, saved);
+    const { slug, seoMode, title, story } = input;
+    return tx.campaignLanding.upsert({
+      where: { campaignId },
+      create: {
+        campaignId,
+        slug,
+        seoMode,
+        title,
+        story,
+        collectionMode: 'FILTERED',
+        filters: { minimumQuantity: 1 },
+      },
+      update: { title, story },
+      select: { title: true, story: true, slug: true, seoMode: true },
+    });
+  }
+
+  private async checkDraftPath(
+    tx: Prisma.TransactionClient,
+    campaignId: string,
+    input: Pick<CampaignLanding, 'slug' | 'seoMode'>,
+    saved: Pick<CampaignLanding, 'slug' | 'seoMode'> | null,
+  ) {
+    if (saved && (saved.slug !== input.slug || saved.seoMode !== input.seoMode)) {
+      throw new BadRequestException('The saved landing path and SEO mode are fixed.');
+    }
+    await lockCampaignLandingPath(tx, input.slug);
+    const collision = await tx.campaignLanding.findFirst({
+      where: {
+        slug: input.slug,
+        campaignId: { not: campaignId },
+        OR: [
+          { campaign: { managementPurpose: 'SALES', activityVersion: 2 } },
+          {
+            campaign: { managementPurpose: null },
+            ...(input.seoMode === 'RECURRING' ? { seoMode: 'TEMPORARY' } : {}),
+          },
+        ],
+      },
+      select: { campaignId: true },
+    });
+    if (collision) throw new ConflictException('The landing path is already assigned.');
   }
 
   async validateForPublication(tx: Prisma.TransactionClient, campaign: Campaign, now: Date) {
@@ -961,7 +994,7 @@ export class CampaignLandingsService {
           banner: {
             ...this.projectPlacement(
               campaign,
-              landing.slug,
+              landing,
               appearance,
               readFestivalDesign(landing.design)?.theme,
             ),
@@ -1120,7 +1153,7 @@ export class CampaignLandingsService {
 
   private projectPlacement(
     campaign: Campaign & { media: Media | null },
-    slug: string,
+    landing: Pick<CampaignLanding, 'slug' | 'title'>,
     candidate: PlacementAppearance,
     palette?: FestivalThemeDto,
   ): CampaignBannerDto {
@@ -1134,11 +1167,12 @@ export class CampaignLandingsService {
     const announcement = candidate.slot === 'COUNTDOWN';
     return {
       campaignId: campaign.id,
-      name: campaign.name,
+      name: campaign.kind === 'FESTIVAL' ? landing.title : campaign.name,
       message: display?.message ?? campaign.message,
       endsAt: endsAt.toISOString(),
       ...(announcement ? { countdownEndsAt: campaign.endsAt.toISOString() } : {}),
-      ctaPath: (announcement && (display?.ctaPath ?? campaign.ctaPath)) || `/campaigns/${slug}`,
+      ctaPath:
+        (announcement && (display?.ctaPath ?? campaign.ctaPath)) || `/campaigns/${landing.slug}`,
       ctaLabel: (announcement && (display?.ctaLabel ?? campaign.ctaLabel)) || 'دیدن مجموعه',
       media:
         candidate.slot === 'NAVIGATION'

@@ -6585,13 +6585,21 @@ export interface components {
             page: number;
             hasMore: boolean;
         };
+        FestivalPageIdentityDto: {
+            /** @enum {string} */
+            seoMode: "TEMPORARY" | "RECURRING";
+            slug: string;
+            title: string;
+            story: string;
+        };
         CreateCampaignDto: {
+            festivalPage?: components["schemas"]["FestivalPageIdentityDto"];
             /** @enum {string|null} */
             salesScopeMode?: "FIXED" | "DYNAMIC" | null;
             /** Format: uuid */
             salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
-            /** @description Optional for a dedicated marketing campaign. */
+            /** @description Optional for a festival or a dedicated marketing campaign. */
             goal?: string;
             channel?: string;
             productSlugs: string[];
@@ -6623,12 +6631,13 @@ export interface components {
             bannerPriority: number;
         };
         UpdateCampaignDto: {
+            festivalPage?: components["schemas"]["FestivalPageIdentityDto"];
             /** @enum {string|null} */
             salesScopeMode?: "FIXED" | "DYNAMIC" | null;
             /** Format: uuid */
             salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
-            /** @description Optional for a dedicated marketing campaign. */
+            /** @description Optional for a festival or a dedicated marketing campaign. */
             goal?: string;
             channel?: string;
             productSlugs: string[];

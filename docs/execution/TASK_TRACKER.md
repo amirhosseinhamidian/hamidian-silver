@@ -222,7 +222,7 @@
 | `MCR-T22` | ویزارد شش‌مرحله‌ای و انتخاب محصولات  | `MCR-P03` | `MCR-T20`، `MCR-T08`                       | `DONE`        | [گزارش MCR-T22](reports/MCR-T22.md) |
 | `MCR-T23` | فرم قیمت، شرایط و سهمیه              | `MCR-P03` | `MCR-T22`، `MCR-T12`، `MCR-T13`            | `DONE`        | [گزارش MCR-T23](reports/MCR-T23.md) |
 | `MCR-T24` | بازبینی و انتشار کمپین فروش          | `MCR-P03` | `MCR-T23`، `MCR-T18`                       | `DONE`        | [گزارش MCR-T24](reports/MCR-T24.md) |
-| `MCR-T25` | ویزارد هشت‌مرحله‌ای جشنواره          | `MCR-P05` | `MCR-T24`، `MCR-T18`                       | `NOT_STARTED` | `reports/MCR-T25.md`        |
+| `MCR-T25` | ویزارد هشت‌مرحله‌ای جشنواره          | `MCR-P05` | `MCR-T24`، `MCR-T18`                       | `IN_REVIEW`   | [گزارش MCR-T25](reports/MCR-T25.md) |
 | `MCR-T26` | عضویت محصولات و اتصال پیشنهادها      | `MCR-P05` | `MCR-T25`                                  | `NOT_STARTED` | `reports/MCR-T26.md`        |
 | `MCR-T27` | هماهنگی مراحل نمایش و بازبینی        | `MCR-P05` | `MCR-T26`                                  | `NOT_STARTED` | `reports/MCR-T27.md`        |
 | `MCR-T28` | کتابخانه تصویری و نسخه‌بندی          | `MCR-P06` | `MCR-T27`                                  | `NOT_STARTED` | `reports/MCR-T28.md`        |

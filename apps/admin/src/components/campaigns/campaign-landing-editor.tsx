@@ -29,6 +29,7 @@ import {
 } from './campaign-placement-style-fields';
 import { CampaignProductSearch } from './campaign-product-search';
 import { CampaignTaxonomyPicker } from './campaign-taxonomy-picker';
+import { useFestivalDraftChanges } from './festival-draft-guard';
 
 type Draft = components['schemas']['CampaignLandingDraftDto'];
 type Editor = components['schemas']['CampaignLandingEditorDto'];
@@ -102,17 +103,20 @@ export function CampaignLandingEditor({
   canWrite,
   onPreviewChange,
   view = 'all',
+  continueHref,
 }: {
   campaign: CampaignDetail;
   editor: Editor;
   canWrite: boolean;
   onPreviewChange?: (draft: Draft | null) => void;
   view?: 'all' | 'collection' | 'details' | 'placements';
+  continueHref?: string;
 }) {
   const router = useRouter();
+  const { changed, saved } = useFestivalDraftChanges();
   const draft = editor.landing;
   const editable = canWrite && campaign.status === 'DRAFT';
-  const showDetails = view !== 'placements';
+  const showDetails = view !== 'placements' && !(view === 'collection' && continueHref);
   const showCollection = view === 'all' || view === 'collection';
   const showPlacements = view === 'all' || view === 'placements';
   const title =
@@ -120,7 +124,9 @@ export function CampaignLandingEditor({
       ? 'منو، اعلان و جایگاه‌ها'
       : view === 'details'
         ? 'اطلاعات لندینگ'
-        : 'صفحه و مجموعهٔ کمپین';
+        : continueHref
+          ? 'مجموعهٔ صفحهٔ جشنواره'
+          : 'صفحه و مجموعهٔ کمپین';
   const [mode, setMode] = useState<Draft['collectionMode']>(draft?.collectionMode ?? 'FILTERED');
   const [filterDefaults, setFilterDefaults] = useState(draft?.filters);
   const [filterVersion, setFilterVersion] = useState(0);
@@ -145,6 +151,7 @@ export function CampaignLandingEditor({
   const [altTexts, setAltTexts] = useState<Record<string, string>>({});
   const [uploads, setUploads] = useState<string[]>([]);
   function changeMedia(slot: Slot, key: MediaKey, media: PlacementMedia[MediaKey]) {
+    changed();
     setPlacementMedia((current) => ({
       ...current,
       [slot]: {
@@ -162,6 +169,7 @@ export function CampaignLandingEditor({
   const [busy, setBusy] = useState<'save' | 'preview' | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stored, setStored] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [formChanges, setFormChanges] = useState(0);
   const publishDraft = useEffectEvent(() => {
@@ -198,6 +206,7 @@ export function CampaignLandingEditor({
   ]);
 
   function applyCollection(filters: Draft['filters']) {
+    changed();
     const rows = attributesFrom(filters);
     setFilterDefaults(filters);
     setFilterVersion((version) => version + 1);
@@ -282,7 +291,11 @@ export function CampaignLandingEditor({
     };
   }
 
-  async function submit(action: 'preview' | 'save', form?: HTMLFormElement | null) {
+  async function submit(
+    action: 'preview' | 'save',
+    form?: HTMLFormElement | null,
+    advance = false,
+  ) {
     if (busy || uploads.length || (editable && !form?.reportValidity())) return;
     setBusy(action);
     setCount(null);
@@ -316,6 +329,9 @@ export function CampaignLandingEditor({
         const preview = (await response.json()) as { total: number };
         setCount(preview.total);
       } else {
+        const canContinue = saved(advance);
+        if (advance && continueHref && canContinue) router.push(continueHref);
+        else setStored(true);
         router.refresh();
       }
     } catch (caught) {
@@ -331,7 +347,11 @@ export function CampaignLandingEditor({
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void submit('save', event.currentTarget);
+    const advance = Boolean(
+      continueHref &&
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'stay',
+    );
+    void submit('save', event.currentTarget, advance);
   }
 
   if (!editable && !draft) {
@@ -391,7 +411,9 @@ export function CampaignLandingEditor({
         ref={formRef}
         onSubmit={save}
         className="space-y-4"
-        onChange={() => {
+        onChange={(event) => {
+          if (event.target instanceof HTMLElement && event.target.getAttribute('name')) changed();
+          setStored(false);
           setCount(null);
           if (onPreviewChange) setFormChanges((value) => value + 1);
         }}
@@ -468,6 +490,7 @@ export function CampaignLandingEditor({
                     disabled={Boolean(busy)}
                     options={collectionOptions}
                     onValueChange={(value) => {
+                      changed();
                       setMode(value as Draft['collectionMode']);
                       setCount(null);
                     }}
@@ -504,10 +527,12 @@ export function CampaignLandingEditor({
                     max={48}
                     disabled={Boolean(busy)}
                     onSelect={(slug) => {
+                      changed();
                       setManualProducts((current) => addCampaignSelection(current, slug, 48));
                       setCount(null);
                     }}
                     onRemove={(slug) => {
+                      changed();
                       setManualProducts((current) => current.filter((item) => item !== slug));
                       setCount(null);
                     }}
@@ -540,6 +565,7 @@ export function CampaignLandingEditor({
                     kind="categories"
                     selected={categories}
                     onChange={(selected) => {
+                      changed();
                       setCategories(selected);
                       setCount(null);
                     }}
@@ -553,6 +579,7 @@ export function CampaignLandingEditor({
                     selected={brands}
                     campaignId={campaign.id}
                     onChange={(selected) => {
+                      changed();
                       setBrands(selected);
                       setCount(null);
                     }}
@@ -612,6 +639,7 @@ export function CampaignLandingEditor({
                               value={attributeMode}
                               disabled={Boolean(busy)}
                               onValueChange={(value) => {
+                                changed();
                                 setAttributeRows((rows) =>
                                   rows.map((row) =>
                                     row.key === key
@@ -669,6 +697,7 @@ export function CampaignLandingEditor({
                           className="w-fit"
                           variant="ghost"
                           onClick={() => {
+                            changed();
                             setAttributeRows((rows) => rows.filter((row) => row.key !== key));
                             setCount(null);
                           }}
@@ -681,6 +710,7 @@ export function CampaignLandingEditor({
                       variant="outline"
                       disabled={attributeRows.length >= 8}
                       onClick={() => {
+                        changed();
                         const key = nextKey.current++;
                         setAttributeRows((rows) => [
                           ...rows,
@@ -716,6 +746,7 @@ export function CampaignLandingEditor({
                         type="checkbox"
                         checked={enabledSlots.includes(slot)}
                         onChange={(event) => {
+                          changed();
                           const checked = event.currentTarget.checked;
                           setEnabledSlots((current) =>
                             checked ? [...current, slot] : current.filter((item) => item !== slot),
@@ -738,12 +769,13 @@ export function CampaignLandingEditor({
                                 selected={
                                   placementTargets.CATEGORY ? [placementTargets.CATEGORY] : []
                                 }
-                                onChange={(selection) =>
+                                onChange={(selection) => {
+                                  changed();
                                   setPlacementTargets((current) => ({
                                     ...current,
                                     CATEGORY: selection[0],
-                                  }))
-                                }
+                                  }));
+                                }}
                                 max={1}
                                 categoryMode="direct"
                                 disabled={Boolean(busy)}
@@ -757,15 +789,17 @@ export function CampaignLandingEditor({
                                 campaignId={campaign.id}
                                 max={1}
                                 disabled={Boolean(busy)}
-                                onSelect={(slug) =>
-                                  setPlacementTargets((current) => ({ ...current, PRODUCT: slug }))
-                                }
-                                onRemove={() =>
+                                onSelect={(slug) => {
+                                  changed();
+                                  setPlacementTargets((current) => ({ ...current, PRODUCT: slug }));
+                                }}
+                                onRemove={() => {
+                                  changed();
                                   setPlacementTargets((current) => ({
                                     ...current,
                                     PRODUCT: undefined,
-                                  }))
-                                }
+                                  }));
+                                }}
                               />
                             )}
                           </div>
@@ -784,11 +818,13 @@ export function CampaignLandingEditor({
                           label="زمان آغاز جایگاه"
                           name={`start-${slot}`}
                           defaultValue={saved?.startsTehran ?? ''}
+                          onChange={changed}
                         />
                         <DualCalendarPicker
                           label="زمان پایان جایگاه"
                           name={`end-${slot}`}
                           defaultValue={saved?.endsTehran ?? ''}
+                          onChange={changed}
                         />
                         {slot === 'NAVIGATION' && (
                           <FormField id="navigation-effect" label="ظاهر پایهٔ منو">
@@ -900,12 +936,24 @@ export function CampaignLandingEditor({
             loading={busy === 'save'}
             disabled={busy === 'preview' || uploads.length > 0}
           >
-            {view === 'placements'
-              ? 'ذخیرهٔ جایگاه‌ها'
-              : view === 'details'
-                ? 'ذخیرهٔ لندینگ'
-                : 'ذخیرهٔ صفحه و مجموعه'}
+            {continueHref
+              ? 'ذخیره و ادامه'
+              : view === 'placements'
+                ? 'ذخیرهٔ جایگاه‌ها'
+                : view === 'details'
+                  ? 'ذخیرهٔ لندینگ'
+                  : 'ذخیرهٔ صفحه و مجموعه'}
           </Button>
+          {continueHref && (
+            <Button
+              type="submit"
+              value="stay"
+              variant="outline"
+              disabled={Boolean(busy) || uploads.length > 0}
+            >
+              ذخیرهٔ پیش‌نویس
+            </Button>
+          )}
           {showCollection && (
             <Button
               variant="outline"
@@ -917,6 +965,11 @@ export function CampaignLandingEditor({
             </Button>
           )}
         </div>
+        {stored && (
+          <p role="status" className="text-sm">
+            تنظیمات ذخیره شد.
+          </p>
+        )}
       </form>
     </Card>
   );

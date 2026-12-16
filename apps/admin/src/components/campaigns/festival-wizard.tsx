@@ -1,16 +1,22 @@
 import { CampaignLinkBuilder } from '@/components/site-settings/campaign-link-builder';
 import { Alert } from '@/components/ui/alert';
 import { ButtonLink } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { RetryButton } from '@/components/ui/retry-button';
 import type { createAdminApiClient } from '@/lib/auth/server-api';
 import { campaignStatusLabels, type CampaignDetail } from '@/lib/campaigns/campaign-model';
 import { campaignsPath } from '@/lib/campaigns/campaign-routes';
-import { festivalStepHref, type FestivalStep } from '@/lib/campaigns/festival-wizard';
+import {
+  festivalStepHref,
+  festivalSteps,
+  type FestivalStep,
+} from '@/lib/campaigns/festival-wizard';
 import { CampaignBudgetReview } from './campaign-budget-review';
 import { CampaignDetailView } from './campaign-detail-view';
 import { CampaignEditor } from './campaign-editor';
 import { CampaignLandingEditor } from './campaign-landing-editor';
 import { CampaignSalesPanel } from './campaign-sales-panel';
+import { FestivalDraftGuard } from './festival-draft-guard';
 import { FestivalPublicationRestore } from './festival-publication-restore';
 import { FestivalWizardNavigation } from './festival-wizard-navigation';
 import { FestivalWorkspace } from './festival-workspace';
@@ -38,9 +44,12 @@ export async function FestivalWizard({
   const canEdit = canWrite && campaign.status === 'DRAFT';
   const params = { path: { id } };
   const designStep =
-    step === 'theme' || step === 'placements' || step === 'landing' || step === 'preview';
-  const [promotion, landing, festival] = await Promise.all([
-    step === 'promotion' || step === 'preview' || step === 'review'
+    step === 'theme' || step === 'placements' || step === 'landing' || step === 'review';
+  const href = (target: FestivalStep) => festivalStepHref(id, target, listQuery);
+  const next = festivalSteps[festivalSteps.findIndex(({ id }) => id === step) + 1];
+  const continueHref = canEdit && next ? href(next.id) : undefined;
+  const [promotion, landing, festival, related] = await Promise.all([
+    step === 'promotion' || step === 'review'
       ? client
           .GET('/api/v1/promotions/{campaignId}', {
             params: { path: { campaignId: id } },
@@ -48,13 +57,22 @@ export async function FestivalWizard({
           })
           .catch(() => null)
       : null,
-    designStep || step === 'products' || step === 'review' || step === 'links'
+    designStep ||
+    step === 'products' ||
+    step === 'basics' ||
+    step === 'links' ||
+    step === 'marketing'
       ? client
           .GET('/api/v1/campaigns/{id}/landing', { params, cache: 'no-store' })
           .catch(() => null)
       : null,
     designStep
       ? client.GET('/api/v1/campaigns/{id}/design', { params, cache: 'no-store' }).catch(() => null)
+      : null,
+    step === 'marketing'
+      ? client
+          .GET('/api/v1/campaigns/{id}/relationships', { params, cache: 'no-store' })
+          .catch(() => null)
       : null,
   ]);
   const landingEditor = landing?.data;
@@ -69,10 +87,13 @@ export async function FestivalWizard({
   );
   const campaignEditor = (view: 'basics' | 'products' | 'promotion' | 'placements') => (
     <CampaignEditor
-      key={`${id}-${revision}-${view}`}
+      key={`${id}-${view}`}
       campaign={campaign}
       view={view}
       canWrite={canEdit}
+      festivalWizard
+      listQuery={listQuery}
+      festivalPage={view === 'basics' ? landingEditor?.landing : undefined}
     />
   );
   const landingError = (
@@ -84,13 +105,13 @@ export async function FestivalWizard({
     <Alert
       tone="info"
       action={
-        <ButtonLink href={festivalStepHref(id, 'products', listQuery)} size="sm" variant="outline">
-          محصولات و مجموعه
+        <ButtonLink href={href('basics')} size="sm" variant="outline">
+          اطلاعات و زمان‌بندی
         </ButtonLink>
       }
     >
       {canEdit
-        ? 'ابتدا صفحه و مجموعهٔ جشنواره را در مرحلهٔ محصولات ذخیره کنید.'
+        ? 'ابتدا عنوان و نشانی عمومی را در مرحلهٔ اطلاعات و زمان‌بندی ذخیره کنید.'
         : 'برای این جشنواره هنوز صفحه و مجموعه‌ای ذخیره نشده است.'}
     </Alert>
   );
@@ -98,20 +119,23 @@ export async function FestivalWizard({
   let panel;
   switch (step) {
     case 'basics':
-      panel = campaignEditor('basics');
+      panel = landingEditor ? campaignEditor('basics') : landingError;
       break;
     case 'products':
       panel = (
         <>
           {campaignEditor('products')}
-          {landingEditor ? (
+          {landingEditor?.landing ? (
             <CampaignLandingEditor
-              key={`collection-${id}-${landingEditor.revision}`}
+              key={`collection-${id}`}
               campaign={campaign}
               editor={landingEditor}
               canWrite={canWrite}
               view="collection"
+              continueHref={continueHref}
             />
+          ) : landingEditor ? (
+            noLanding
           ) : (
             landingError
           )}
@@ -127,14 +151,16 @@ export async function FestivalWizard({
             rule={rule}
             rateTargets={promotion?.data?.rateTargets}
             canWrite={canWrite}
+            promotionContinueHref={continueHref}
           />
         </>
       );
       break;
-    case 'links': {
+    case 'links':
+    case 'marketing': {
       const savedLanding = landingEditor?.landing;
       const live = campaign.status === 'ACTIVE' && !campaign.archivedAt;
-      panel = (
+      const builder = (
         <CampaignLinkBuilder
           campaignName={name}
           campaignStatus={campaignStatusLabels[campaign.status]}
@@ -149,6 +175,52 @@ export async function FestivalWizard({
             medium: '',
           }}
         />
+      );
+      if (step === 'links') {
+        panel = builder;
+        break;
+      }
+      const linkedMarketing = related?.data?.items.filter(
+        (activity) => activity.kind === 'MARKETING',
+      );
+      panel = (
+        <>
+          <Card
+            title="بازاریابی اختیاری"
+            description="برای انتشار جشنواره می‌توانید از این مرحله عبور کنید."
+          >
+            {linkedMarketing?.length ? (
+              <ul className="space-y-2">
+                {linkedMarketing.map((activity) => (
+                  <li key={activity.id}>
+                    <ButtonLink
+                      href={campaignsPath('marketing', { id: activity.id })}
+                      variant="outline"
+                      size="sm"
+                    >
+                      {activity.name}
+                    </ButtonLink>
+                  </li>
+                ))}
+              </ul>
+            ) : linkedMarketing ? (
+              <p className="text-sm">کمپین بازاریابی مرتبطی در این صفحه وجود ندارد.</p>
+            ) : (
+              <Alert tone="danger" action={<RetryButton />}>
+                فهرست فعالیت‌های مرتبط دریافت نشد.
+              </Alert>
+            )}
+            <ButtonLink
+              href={campaignsPath('marketing')}
+              className="mt-3"
+              variant="outline"
+              size="sm"
+            >
+              مدیریت کمپین‌های بازاریابی
+            </ButtonLink>
+          </Card>
+          {canWrite && builder}
+        </>
       );
       break;
     }
@@ -165,7 +237,32 @@ export async function FestivalWizard({
           )}
           {!landingEditor && landingError}
           {landingEditor && !landingEditor.landing && noLanding}
-          {!promotion?.data && (
+          {landingEditor?.landing && (
+            <>
+              <CampaignLandingEditor
+                campaign={campaign}
+                editor={landingEditor}
+                canWrite={false}
+                view="collection"
+              />
+              {design ? (
+                <FestivalWorkspace
+                  campaign={campaign}
+                  landing={landingEditor}
+                  festival={design}
+                  canWrite={false}
+                  view="preview"
+                />
+              ) : (
+                <Alert tone="danger" action={<RetryButton />}>
+                  دریافت طرح جشنواره ممکن نشد.
+                </Alert>
+              )}
+            </>
+          )}
+          {promotion?.data ? (
+            budget
+          ) : (
             <Alert tone="danger" action={<RetryButton />}>
               دریافت قانون تخفیف ممکن نشد.
             </Alert>
@@ -191,12 +288,13 @@ export async function FestivalWizard({
             noLanding
           ) : design ? (
             <FestivalWorkspace
-              key={`${id}-${view}-${landingEditor.revision}-${design.revision}`}
+              key={view === 'placements' ? `${id}-${view}` : `${id}-${view}-${design.revision}`}
               campaign={campaign}
               landing={landingEditor}
               festival={design}
               canWrite={canWrite}
               view={view}
+              continueHref={continueHref}
             />
           ) : (
             <>
@@ -209,26 +307,8 @@ export async function FestivalWizard({
                   editor={landingEditor}
                   canWrite={canWrite}
                   view="placements"
+                  continueHref={continueHref}
                 />
-              )}
-            </>
-          )}
-          {step === 'preview' && (
-            <>
-              {landingEditor?.landing && (
-                <CampaignLandingEditor
-                  campaign={campaign}
-                  editor={landingEditor}
-                  canWrite={false}
-                  view="collection"
-                />
-              )}
-              {promotion?.data ? (
-                budget
-              ) : (
-                <Alert tone="danger" action={<RetryButton />}>
-                  دریافت قانون تخفیف ممکن نشد.
-                </Alert>
               )}
             </>
           )}
@@ -238,7 +318,7 @@ export async function FestivalWizard({
   }
 
   return (
-    <>
+    <FestivalDraftGuard key={`${id}-${step}`}>
       <FestivalWizardNavigation
         id={id}
         accountId={accountId}
@@ -249,7 +329,7 @@ export async function FestivalWizard({
       />
       {(canReadOperations || canReadFinance || canWrite) && (
         <div className="flex flex-wrap gap-2">
-          {canWrite && (
+          {canWrite && !canEdit && (
             <ButtonLink
               href={campaignsPath('festivals', { ...listQuery, id, step: 'links' })}
               variant={step === 'links' ? 'secondary' : 'outline'}
@@ -276,6 +356,6 @@ export async function FestivalWizard({
         </div>
       )}
       {panel}
-    </>
+    </FestivalDraftGuard>
   );
 }

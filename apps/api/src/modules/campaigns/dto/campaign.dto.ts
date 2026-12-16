@@ -22,6 +22,7 @@ import {
 import {
   CampaignAudience,
   CampaignKind,
+  CampaignLandingMode,
   CampaignManagementPurpose,
   CampaignNavigationEffect,
   CampaignSalesScopeMode,
@@ -59,7 +60,35 @@ export class CampaignMarketingSettingsDto extends CampaignMarketingRelationships
   destinationPath!: string;
 }
 
+export class FestivalPageIdentityDto {
+  @IsString()
+  @Length(1, 64)
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  slug!: string;
+
+  @ApiProperty({ enum: CampaignLandingMode })
+  @IsEnum(CampaignLandingMode)
+  seoMode!: CampaignLandingMode;
+
+  @Trimmed()
+  @IsString()
+  @Length(1, 150)
+  title!: string;
+
+  @Trimmed()
+  @IsString()
+  @Length(1, 3000)
+  story!: string;
+}
+
 export class CampaignDraftDto {
+  @ApiPropertyOptional({ type: () => FestivalPageIdentityDto })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => FestivalPageIdentityDto)
+  @IsObject()
+  @ValidateNested()
+  festivalPage?: FestivalPageIdentityDto;
+
   @ApiPropertyOptional({ enum: CampaignSalesScopeMode, nullable: true })
   @IsOptional()
   @IsEnum(CampaignSalesScopeMode)
@@ -86,7 +115,7 @@ export class CampaignDraftDto {
   @ApiPropertyOptional({
     type: String,
     maxLength: 500,
-    description: 'Optional for a dedicated marketing campaign.',
+    description: 'Optional for a festival or a dedicated marketing campaign.',
   })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Trimmed()

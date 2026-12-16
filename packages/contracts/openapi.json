@@ -18844,9 +18844,46 @@
           "hasMore"
         ]
       },
+      "FestivalPageIdentityDto": {
+        "type": "object",
+        "properties": {
+          "seoMode": {
+            "enum": [
+              "TEMPORARY",
+              "RECURRING"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "story": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "seoMode",
+          "slug",
+          "title",
+          "story"
+        ]
+      },
       "CreateCampaignDto": {
         "type": "object",
         "properties": {
+          "festivalPage": {
+            "$ref": "#/components/schemas/FestivalPageIdentityDto"
+          },
           "salesScopeMode": {
             "nullable": true,
             "enum": [
@@ -18866,7 +18903,7 @@
           "goal": {
             "type": "string",
             "maxLength": 500,
-            "description": "Optional for a dedicated marketing campaign."
+            "description": "Optional for a festival or a dedicated marketing campaign."
           },
           "channel": {
             "type": "string",
@@ -19010,6 +19047,9 @@
       "UpdateCampaignDto": {
         "type": "object",
         "properties": {
+          "festivalPage": {
+            "$ref": "#/components/schemas/FestivalPageIdentityDto"
+          },
           "salesScopeMode": {
             "nullable": true,
             "enum": [
@@ -19029,7 +19069,7 @@
           "goal": {
             "type": "string",
             "maxLength": 500,
-            "description": "Optional for a dedicated marketing campaign."
+            "description": "Optional for a festival or a dedicated marketing campaign."
           },
           "channel": {
             "type": "string",

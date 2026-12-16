@@ -13,6 +13,155 @@ import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.s
 import { PromotionsService } from '../src/modules/promotions/promotions.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
+it('saves the festival and its public identity together while preserving the saved collection', async () => {
+  const { db, close } = await createIsolatedTestDatabase();
+  try {
+    const media = new PublicMediaUrlService(new ConfigService());
+    const catalog = new CatalogService(db, media);
+    const landings = new CampaignLandingsService(db, catalog, media);
+    const campaigns = new CampaignsService(db, media, landings);
+    const owner = await db.user.create({ data: { phone: '+982100002525' } });
+    const now = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+    const draft = {
+      kind: 'FESTIVAL' as const,
+      slug: 'mcr-festival-t25',
+      name: 'نام داخلی',
+      message: 'متن بنر',
+      allProducts: true,
+      productSlugs: [],
+      categorySlugs: [],
+      startsTehran: formatTehranDate(now),
+      endsTehran: formatTehranDate(new Date(now.getTime() + 3_600_000)),
+      budgetToman: 0,
+      bannerEnabled: true,
+      bannerPriority: 0,
+    };
+    const festivalPage = {
+      slug: draft.slug,
+      seoMode: 'RECURRING' as const,
+      title: 'عنوان عمومی نسخه اول',
+      story: 'معرفی عمومی',
+    };
+    await expect(
+      campaigns.create(
+        { ...draft, festivalPage: { ...festivalPage, slug: 'different-slug' } },
+        owner.id,
+      ),
+    ).rejects.toThrow('Use one slug');
+    const festival = await campaigns.create({ ...draft, festivalPage }, owner.id);
+    expect(await db.campaign.findUnique({ where: { id: festival.id } })).toMatchObject({
+      name: draft.name,
+      goal: '',
+      slug: festivalPage.slug,
+      revision: 1,
+    });
+    const { landing } = await landings.editor(festival.id);
+    expect(landing).toMatchObject({ ...festivalPage, collectionMode: 'FILTERED' });
+    await expect(landings.publicLanding(festivalPage.slug, 1, now)).rejects.toThrow(
+      'Campaign landing not found',
+    );
+    await landings.save(
+      festival.id,
+      {
+        ...landing!,
+        filters: { minimumQuantity: 3 },
+        expectedRevision: 1,
+        placements: [{ slot: 'NAVIGATION', priority: 1 }],
+      },
+      owner.id,
+    );
+
+    const renamed = { ...festivalPage, title: 'عنوان عمومی ویرایش‌شده' };
+    await expect(
+      campaigns.update(
+        festival.id,
+        { ...draft, festivalPage: renamed, expectedRevision: 1 },
+        owner.id,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      campaigns.update(
+        festival.id,
+        {
+          ...draft,
+          name: 'نام نامعتبر برای این درخواست',
+          festivalPage: { ...renamed, slug: 'move-public-url' },
+          expectedRevision: 2,
+        },
+        owner.id,
+      ),
+    ).rejects.toThrow('The saved landing path and SEO mode are fixed');
+    expect(await db.campaign.findUnique({ where: { id: festival.id } })).toMatchObject({
+      name: draft.name,
+      revision: 2,
+    });
+    await campaigns.update(
+      festival.id,
+      { ...draft, name: 'نام داخلی ویرایش‌شده', festivalPage: renamed, expectedRevision: 2 },
+      owner.id,
+    );
+    expect(await landings.editor(festival.id)).toMatchObject({
+      revision: 3,
+      landing: {
+        ...renamed,
+        filters: { minimumQuantity: 3 },
+        placements: [{ slot: 'NAVIGATION' }],
+      },
+    });
+    expect(
+      await db.campaignRevision.findUnique({
+        where: { campaignId_version: { campaignId: festival.id, version: 3 } },
+      }),
+    ).toMatchObject({ snapshot: { festivalPage: renamed } });
+
+    const repeat = await campaigns.create({ ...draft, festivalPage }, owner.id);
+    expect(repeat.id).not.toBe(festival.id);
+    expect((await landings.editor(repeat.id)).landing).toMatchObject(festivalPage);
+    await expect(
+      campaigns.create(
+        { ...draft, festivalPage: { ...festivalPage, seoMode: 'TEMPORARY' } },
+        owner.id,
+      ),
+    ).rejects.toThrow();
+    expect(await db.campaign.count({ where: { ownerId: owner.id } })).toBe(2);
+    const warehouse = await db.warehouse.create({
+      data: { code: 'T25', name: 'انبار آزمون', isDefault: true },
+    });
+    await db.product.create({
+      data: {
+        name: 'انگشتر آزمون',
+        slug: 'mcr-t25-test-ring',
+        status: 'ACTIVE',
+        salePriceToman: 200_000,
+        variants: {
+          create: {
+            sku: 'MCR-T25-RING',
+            inventories: { create: { warehouseId: warehouse.id, onHand: 3 } },
+          },
+        },
+      },
+    });
+    for (const [action, expectedRevision] of [
+      ['APPROVE', 3],
+      ['PUBLISH_NOW', 4],
+    ] as const) {
+      await campaigns.transition(
+        festival.id,
+        { action, expectedRevision, requestId: randomUUID() },
+        owner.id,
+      );
+    }
+    expect(await landings.publicLanding(renamed.slug, 1, now)).toMatchObject({
+      title: renamed.title,
+    });
+    expect(await landings.placement('NAVIGATION', undefined, now)).toMatchObject({
+      banner: { name: renamed.title },
+    });
+  } finally {
+    await close();
+  }
+});
+
 it('publishes only qualifying products, limits banner placements and archives a recurring campaign', async () => {
   const { db, close } = await createIsolatedTestDatabase();
   const slug = `landing-${randomUUID()}`;

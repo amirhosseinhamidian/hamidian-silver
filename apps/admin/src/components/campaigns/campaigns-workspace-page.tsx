@@ -17,6 +17,7 @@ import { CampaignListFilters } from '@/components/campaigns/campaign-list-filter
 import { CampaignManagementList } from '@/components/campaigns/campaign-management-list';
 import { RetryButton } from '@/components/ui/retry-button';
 import { FestivalWizard } from '@/components/campaigns/festival-wizard';
+import { FestivalDraftGuard } from '@/components/campaigns/festival-draft-guard';
 import { FestivalWizardNavigation } from '@/components/campaigns/festival-wizard-navigation';
 import { CampaignLinkBuilder } from '@/components/site-settings/campaign-link-builder';
 import { Alert } from '@/components/ui/alert';
@@ -190,7 +191,7 @@ export async function CampaignsWorkspacePage({
     if (!section) redirect(campaignsPath(createKind, params));
     content =
       createKind === 'festivals' ? (
-        <>
+        <FestivalDraftGuard>
           <FestivalWizardNavigation
             accountId={user.id}
             name="جشنوارهٔ جدید"
@@ -202,8 +203,9 @@ export async function CampaignsWorkspacePage({
             createKind="FESTIVAL"
             view="basics"
             listQuery={listQuery}
+            festivalWizard
           />
-        </>
+        </FestivalDraftGuard>
       ) : createKind === 'marketing' ? (
         <MarketingCampaignEditor listQuery={listQuery} />
       ) : (

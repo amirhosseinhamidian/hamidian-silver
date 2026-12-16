@@ -3,17 +3,18 @@ import { campaignsPath } from './campaign-routes';
 export const festivalSteps = [
   { id: 'basics', label: 'اطلاعات و زمان‌بندی' },
   { id: 'products', label: 'محصولات و مجموعه' },
-  { id: 'promotion', label: 'قوانین فروش و بودجه' },
+  { id: 'promotion', label: 'شرایط فروش' },
   { id: 'theme', label: 'تم جشنواره' },
-  { id: 'placements', label: 'منو و اعلان' },
   { id: 'landing', label: 'طراحی لندینگ' },
-  { id: 'preview', label: 'پیش‌نمایش و بررسی' },
-  { id: 'review', label: 'انتشار و مدیریت' },
+  { id: 'placements', label: 'جایگاه‌های نمایش' },
+  { id: 'marketing', label: 'بازاریابی اختیاری' },
+  { id: 'review', label: 'بازبینی و انتشار' },
 ] as const;
 
 export type FestivalStep = (typeof festivalSteps)[number]['id'];
 
 export function festivalStep(value: string | null | undefined): FestivalStep | undefined {
+  if (value === 'preview') return 'review';
   return festivalSteps.find(({ id }) => id === value)?.id;
 }
 

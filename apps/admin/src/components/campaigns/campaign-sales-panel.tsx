@@ -14,12 +14,14 @@ export function CampaignSalesPanel({
   rateTargets,
   canWrite,
   section = 'all',
+  promotionContinueHref,
 }: {
   campaign: CampaignDetail;
   rule: components['schemas']['SavePromotionDto'] | null | undefined;
   rateTargets?: components['schemas']['PromotionRateTargetDto'][];
   canWrite: boolean;
   section?: 'all' | 'promotion' | 'quota';
+  promotionContinueHref?: string;
 }) {
   if (rule === undefined && section !== 'quota') {
     return (
@@ -35,7 +37,7 @@ export function CampaignSalesPanel({
     <>
       {section !== 'quota' && (
         <CampaignPromotionEditor
-          key={`promotion-${campaign.id}-${campaign.revision}-${rule?.expectedVersion ?? 0}`}
+          key={`promotion-${campaign.id}-${promotionContinueHref ? '' : campaign.revision}-${rule?.expectedVersion ?? 0}`}
           id={campaign.id}
           rule={rule ?? null}
           rateTargets={rateTargets}
@@ -43,6 +45,7 @@ export function CampaignSalesPanel({
           allowFixedPrice={v2Sales}
           savedScopeMode={campaign.salesScopeMode ?? undefined}
           editable={canWrite && campaign.status === 'DRAFT'}
+          continueHref={promotionContinueHref}
         />
       )}
       {section !== 'promotion' && (

@@ -17,6 +17,7 @@ import {
 } from '@/lib/campaigns/campaign-form';
 import { useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
 import { toAsciiDigits, toPersianDigits } from '@/lib/presentation/formatters';
+import { useFestivalDraftChanges } from './festival-draft-guard';
 
 type Quota = components['schemas']['CampaignQuotaAdminDto'];
 const quotaServerFields = {
@@ -41,6 +42,7 @@ export function CampaignQuotaEditor({
   canWrite: boolean;
   canAdd: boolean;
 }) {
+  const { changed, saved: markSaved } = useFestivalDraftChanges();
   const [quota, setQuota] = useState<Quota | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +145,7 @@ export function CampaignQuotaEditor({
       }
       setQuota((await response.json()) as Quota);
       pendingRequest.current = null;
+      markSaved();
       setSaved(true);
     } catch {
       setError('ذخیرهٔ سهمیه ممکن نشد.');
@@ -228,6 +231,7 @@ export function CampaignQuotaEditor({
                     key={`${quota.slug}:${selectedTarget}:${quota.revision}`}
                     className="space-y-3"
                     onSubmit={save}
+                    onChange={changed}
                     noValidate
                   >
                     <div className="grid gap-3 sm:grid-cols-2">

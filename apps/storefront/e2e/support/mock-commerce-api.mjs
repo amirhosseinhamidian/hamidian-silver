@@ -18,6 +18,18 @@ const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
 const ADMIN_DRAFT_ID = '70000000-0000-4000-8000-000000000020';
 const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
 const salesWizardDrafts = new Map();
+const festivalWizardDrafts = new Map();
+const festivalPreset = {
+  name: 'تم نمونه',
+  theme: {
+    background: '#18121e',
+    surface: '#222230',
+    foreground: '#fefefe',
+    accent: '#ecacd5',
+    decoration: 'NONE',
+    motion: 'STILL',
+  },
+};
 const salesWizardRules = new Map();
 const salesWizardQuotas = new Map();
 const salesWizardPages = new Map();
@@ -797,6 +809,46 @@ async function handler(request, response) {
     adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
 
   const wizardId = url.pathname.match(/^\/api\/v1\/(campaigns|promotions)\/([^/]+)$/)?.[2];
+  const festivalPath = url.pathname.match(
+    /^\/api\/v1\/(campaigns|promotions)\/([^/]+)(?:\/(landing|design|relationships))?$/,
+  );
+  const festivalDraft = festivalPath && festivalWizardDrafts.get(festivalPath[2]);
+  if (adminAccount && festivalDraft) {
+    const [, domain, , view] = festivalPath;
+    const { campaign } = festivalDraft;
+    const editor = () => ({ revision: campaign.revision, landing: festivalDraft.landing });
+    const design = () => ({
+      revision: campaign.revision,
+      design: festivalDraft.design,
+      media: [],
+      history: [],
+      presets: [festivalPreset],
+    });
+    if (request.method === 'GET') {
+      if (domain === 'promotions') return json(response, 200, { rule: null });
+      if (view === 'landing') return json(response, 200, editor());
+      if (view === 'design') return json(response, 200, design());
+      if (view === 'relationships')
+        return json(response, 200, { items: [], page: 1, hasMore: false });
+      return json(response, 200, campaign);
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { expectedRevision, festivalPage, ...input } = await body(request);
+    if (expectedRevision !== campaign.revision)
+      return json(response, 409, { message: 'The campaign changed. Reload it before submitting.' });
+    campaign.revision += 1;
+    if (view === 'landing') {
+      festivalDraft.landing = input;
+      return json(response, 200, editor());
+    }
+    if (view === 'design') {
+      festivalDraft.design = input;
+      return json(response, 200, design());
+    }
+    Object.assign(campaign, input);
+    if (festivalPage) Object.assign(festivalDraft.landing, festivalPage);
+    return json(response, 200, campaign);
+  }
   const wizardDraft = salesWizardDrafts.get(wizardId);
   const wizardEndpoint = url.pathname.match(
     /^\/api\/v1\/(?:campaigns|promotions)\/([^/]+)\/(price-preview|product-preview|quota|quotas|sales-page|publication-gate|transitions)$/,
@@ -906,7 +958,48 @@ async function handler(request, response) {
       return json(response, 200, wizardDraft);
     }
     if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
-    const { expectedRevision, ...input } = await body(request);
+    const { expectedRevision, festivalPage, ...input } = await body(request);
+    if (input.kind === 'FESTIVAL' && !wizardDraft) {
+      if (!festivalPage?.title || !festivalPage.story || festivalPage.slug !== input.slug)
+        return json(response, 400, { message: 'Unexpected public festival identity.' });
+      const campaign = {
+        ...input,
+        id: randomUUID(),
+        archivedAt: null,
+        status: 'DRAFT',
+        ownerId: adminAccount.user.id,
+        trackingId: input.slug,
+        trackingLabel: input.slug,
+        startsAt: '2026-12-15T09:30:00Z',
+        endsAt: '2026-12-16T09:30:00Z',
+        revision: 1,
+        historyPage: 1,
+        hasMoreHistory: false,
+        history: [],
+        plannedChannelCostToman: null,
+        budget: {
+          blockers: [],
+          warnings: [],
+          discountBudgetToman: 0,
+          committedDiscountToman: 0,
+          remainingDiscountToman: 0,
+          usedOrders: 0,
+          remainingUses: null,
+        },
+      };
+      festivalWizardDrafts.set(campaign.id, {
+        campaign,
+        landing: {
+          ...festivalPage,
+          collectionMode: 'FILTERED',
+          filters: { minimumQuantity: 1 },
+          manualProductSlugs: [],
+          placements: [],
+        },
+        design: null,
+      });
+      return json(response, 201, campaign);
+    }
     if (
       !wizardDraft &&
       (input.activityVersion !== 2 || input.allProducts || input.salesScopeMode !== null)
@@ -1120,6 +1213,19 @@ async function handler(request, response) {
           ),
         );
       }
+      if (!view || view === 'festivals') {
+        items.push(
+          ...[...festivalWizardDrafts.values()]
+            .map(({ campaign }) => campaign)
+            .filter(
+              (item) =>
+                item.name.includes(q) &&
+                (!state || item.status === state) &&
+                (!from || item.endsTehran > from) &&
+                (!to || item.startsTehran < to),
+            ),
+        );
+      }
       return json(response, 200, {
         items,
         page: Number(url.searchParams.get('page') ?? 1),
@@ -1145,7 +1251,31 @@ async function handler(request, response) {
       });
     }
     if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/landing`) {
-      return json(response, 200, { revision: 3, landing: { slug: 'fixture-festival' } });
+      return json(response, 200, {
+        revision: 3,
+        landing: {
+          slug: 'fixture-festival',
+          title: 'جشنوارهٔ آزمایشی',
+          story: 'معرفی جشنواره',
+          seoMode: 'RECURRING',
+          collectionMode: 'FILTERED',
+          filters: { minimumQuantity: 1 },
+          manualProductSlugs: [],
+          placements: [],
+        },
+      });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/design`) {
+      return json(response, 200, {
+        revision: 3,
+        design: null,
+        media: [],
+        history: [],
+        presets: [festivalPreset],
+      });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/relationships`) {
+      return json(response, 200, { items: [], page: 1, hasMore: false });
     }
     if (url.pathname === `/api/v1/promotions/${ADMIN_FESTIVAL_ID}`) {
       return json(response, 200, { rule: null });

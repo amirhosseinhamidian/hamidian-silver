@@ -13,6 +13,7 @@ import { campaignError } from '@/lib/campaigns/campaign-api-errors';
 import { festivalThemesPath } from '@/lib/campaigns/campaign-routes';
 import { useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
 import { toAsciiDigits } from '@/lib/presentation/formatters';
+import { useFestivalDraftChanges } from './festival-draft-guard';
 import { FestivalSectionEditor } from './festival-section-editor';
 import { FestivalThemeBrowser } from './festival-theme-browser';
 import { FestivalThemeFields } from './festival-theme-fields';
@@ -61,15 +62,18 @@ export function FestivalDesigner({
   editor,
   editable,
   onPreviewChange,
+  continueHref,
   view = 'all',
 }: {
   campaignId: string;
   editor: Editor;
   editable: boolean;
   onPreviewChange?: (draft: Design | null) => void;
+  continueHref?: string;
   view?: 'all' | 'theme' | 'sections';
 }) {
   const router = useRouter();
+  const { changed, saved } = useFestivalDraftChanges();
   const showTheme = view !== 'sections';
   const showSections = view !== 'theme';
   const taxonomy = useCampaignTaxonomy(showSections);
@@ -96,9 +100,11 @@ export function FestivalDesigner({
   }, [design, onPreviewChange, uploads]);
 
   function setTheme(theme: Theme) {
+    changed();
     setDesign((current) => ({ ...current, theme }));
   }
   function setSection(next: Section) {
+    changed();
     setDesign((current) => ({
       ...current,
       sections: current.sections.map((row) => (row.kind === next.kind ? next : row)),
@@ -108,6 +114,7 @@ export function FestivalDesigner({
   function addSection() {
     if (!sectionToAdd || !availableSections.includes(sectionToAdd)) return;
     const section = newSection(sectionToAdd);
+    changed();
     setDesign((current) => ({ ...current, sections: [...current.sections, section] }));
     setSectionToAdd('');
     setStatus(`بخش «${section.title}» اضافه شد.`);
@@ -115,6 +122,7 @@ export function FestivalDesigner({
 
   function removeSection(section: Section) {
     if (section.kind === 'PRODUCTS' || uploads || busy) return;
+    changed();
     setDesign((current) => ({
       ...current,
       sections: current.sections.filter(({ kind }) => kind !== section.kind),
@@ -127,6 +135,7 @@ export function FestivalDesigner({
     const end = design.sections.findIndex((section) => section.kind === target);
     if (start < 0 || end < 0) return;
     const next = [...design.sections];
+    changed();
     next.splice(end, 0, next.splice(start, 1)[0]);
     setDesign((current) => ({ ...current, sections: next }));
     setStatus(
@@ -168,6 +177,10 @@ export function FestivalDesigner({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editable || !inputsValid()) return;
+    const advance = Boolean(
+      continueHref &&
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'stay',
+    );
     setBusy(true);
     setError(null);
     try {
@@ -176,6 +189,8 @@ export function FestivalDesigner({
         expectedRevision: editor.revision,
         saveThemeAs: saveThemeAs.trim() || undefined,
       });
+      const canContinue = saved(advance);
+      if (advance && continueHref && canContinue) router.push(continueHref);
       router.refresh();
       setStatus('نسخهٔ طرح ذخیره شد.');
     } catch (failure) {
@@ -194,6 +209,7 @@ export function FestivalDesigner({
         expectedRevision: editor.revision,
         revision: Number(revisionToRestore),
       });
+      saved();
       setStatus('نسخهٔ انتخاب‌شده به‌عنوان پیش‌نویس جدید ذخیره شد.');
       router.refresh();
     } catch (failure) {
@@ -221,6 +237,7 @@ export function FestivalDesigner({
                   >
                     <FestivalThemeBrowser
                       onChoose={({ name, version, theme }) => {
+                        changed();
                         setDesign((current) => ({
                           ...current,
                           theme,
@@ -374,7 +391,10 @@ export function FestivalDesigner({
               <Input
                 value={saveThemeAs}
                 maxLength={80}
-                onChange={(e) => setSaveThemeAs(e.currentTarget.value)}
+                onChange={(e) => {
+                  changed();
+                  setSaveThemeAs(e.currentTarget.value);
+                }}
               />
             </label>
           )}
@@ -382,7 +402,12 @@ export function FestivalDesigner({
         <div className="flex flex-wrap gap-2">
           {editable && (
             <Button type="submit" disabled={uploads > 0} loading={busy}>
-              ذخیرهٔ نسخهٔ طرح
+              {continueHref ? 'ذخیره و ادامه' : 'ذخیرهٔ نسخهٔ طرح'}
+            </Button>
+          )}
+          {editable && continueHref && (
+            <Button type="submit" value="stay" variant="outline" disabled={busy || uploads > 0}>
+              ذخیرهٔ پیش‌نویس
             </Button>
           )}
         </div>

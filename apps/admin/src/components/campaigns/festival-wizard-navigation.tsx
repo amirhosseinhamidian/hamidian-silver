@@ -131,7 +131,7 @@ export function FestivalWizardNavigation({
           })}
         </ol>
       </nav>
-      {id && remember && index >= 0 && (
+      {id && index >= 0 && (
         <div className="flex flex-wrap gap-2">
           {index > 0 && (
             <ButtonLink
@@ -148,12 +148,9 @@ export function FestivalWizardNavigation({
               variant="outline"
               href={festivalStepHref(id, festivalSteps[index + 1].id, listQuery)}
             >
-              مرحلهٔ بعد
+              {step === 'marketing' && remember ? 'عبور و بازبینی' : 'مرحلهٔ بعد'}
             </ButtonLink>
           )}
-          <p className="w-full text-xs text-[var(--admin-color-muted)]">
-            برای نگه داشتن تغییرات، همین مرحله را پیش از جابه‌جایی ذخیره کنید.
-          </p>
         </div>
       )}
     </div>

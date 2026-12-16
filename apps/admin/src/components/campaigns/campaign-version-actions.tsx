@@ -82,7 +82,7 @@ export function LiveCampaignEdit({ campaign }: { campaign: CampaignDetail }) {
     }
   }
 
-  const required = !campaign.marketing;
+  const isFestival = campaign.kind === 'FESTIVAL';
   return (
     <Dialog
       open={open}
@@ -156,15 +156,17 @@ export function LiveCampaignEdit({ campaign }: { campaign: CampaignDetail }) {
               <FormField
                 key={field}
                 id={`${formId}-${field}`}
-                label={campaignTextLabels[field]}
-                required={field === 'name' || required}
+                label={
+                  isFestival && field === 'name' ? 'نام داخلی جشنواره' : campaignTextLabels[field]
+                }
+                required={field !== 'goal' || !isFestival}
               >
                 {(props) => {
                   const Control = field === 'name' ? Input : Textarea;
                   return (
                     <Control
                       {...props}
-                      required={field === 'name' || required}
+                      required={field !== 'goal' || !isFestival}
                       maxLength={field === 'name' ? 150 : 500}
                       value={values[field]}
                       onChange={(event) => setValues({ ...values, [field]: event.target.value })}

@@ -30,6 +30,7 @@ import {
 import { CampaignPercentageOverrides, formatRateDrafts } from './campaign-percentage-overrides';
 import { CampaignProductSearch } from './campaign-product-search';
 import { CampaignDraftPrices } from './campaign-draft-prices';
+import { useFestivalDraftChanges } from './festival-draft-guard';
 
 type Rule = components['schemas']['SavePromotionDto'];
 const percentageFormatter = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
@@ -65,6 +66,7 @@ export function CampaignPromotionEditor({
   allowFixedPrice = false,
   savedScopeMode,
   rateTargets = [],
+  continueHref,
 }: {
   id: string;
   rule: Rule | null;
@@ -73,8 +75,10 @@ export function CampaignPromotionEditor({
   allowFixedPrice?: boolean;
   savedScopeMode?: 'FIXED' | 'DYNAMIC';
   rateTargets?: components['schemas']['PromotionRateTargetDto'][];
+  continueHref?: string;
 }) {
   const router = useRouter();
+  const { changed, saved } = useFestivalDraftChanges();
   const formRef = useRef<HTMLFormElement>(null);
   const [method, setMethod] = useState(rule?.couponCode ? 'coupon' : 'automatic');
   const [coupon, setCoupon] = useState(rule?.couponCode ?? '');
@@ -261,6 +265,10 @@ export function CampaignPromotionEditor({
     if (busy) return;
     const draft = readDraft(true);
     if (!draft) return;
+    const advance = Boolean(
+      continueHref &&
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'stay',
+    );
     setBusy(true);
     try {
       const response = await fetch(`/api/promotions/${id}`, {
@@ -274,6 +282,8 @@ export function CampaignPromotionEditor({
         else showFieldError(issue);
         return;
       }
+      const canContinue = saved(advance);
+      if (advance && continueHref && canContinue) router.push(continueHref);
       router.refresh();
     } catch {
       setError('ارتباط برای ذخیرهٔ قانون برقرار نشد.');
@@ -361,7 +371,15 @@ export function CampaignPromotionEditor({
 
   return (
     <Card title="قانون تخفیف" description="این قانون پس از تأیید و انتشار کمپین قابل اعمال است.">
-      <form ref={formRef} className="space-y-4" onSubmit={(event) => void save(event)} noValidate>
+      <form
+        ref={formRef}
+        className="space-y-4"
+        onSubmit={(event) => void save(event)}
+        onChange={(event) => {
+          if (event.target instanceof HTMLElement && event.target.getAttribute('name')) changed();
+        }}
+        noValidate
+      >
         <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
           <FormField id="promotion-kind" label="نوع تخفیف">
             {(control) => (
@@ -369,7 +387,10 @@ export function CampaignPromotionEditor({
                 {...control}
                 value={kind}
                 disabled={busy}
-                onValueChange={(value) => setKind(value as Rule['kind'])}
+                onValueChange={(value) => {
+                  changed();
+                  setKind(value as Rule['kind']);
+                }}
                 options={Object.entries(labels)
                   .filter(([value]) => value !== 'FIXED_PRICE' || allowFixedPrice)
                   .map(([value, label]) => ({ value, label }))}
@@ -639,7 +660,10 @@ export function CampaignPromotionEditor({
               campaignId={id}
               taxonomy={taxonomy.data}
               rates={rates}
-              onChange={setRates}
+              onChange={(next) => {
+                changed();
+                setRates(next);
+              }}
               disabled={busy}
             />
           )}
@@ -667,16 +691,29 @@ export function CampaignPromotionEditor({
                 taxonomy={taxonomy.data}
                 max={10}
                 disabled={busy}
-                onSelect={(slug) => setBundle((current) => addCampaignSelection(current, slug, 10))}
-                onRemove={(slug) => setBundle((current) => current.filter((item) => item !== slug))}
+                onSelect={(slug) => {
+                  changed();
+                  setBundle((current) => addCampaignSelection(current, slug, 10));
+                }}
+                onRemove={(slug) => {
+                  changed();
+                  setBundle((current) => current.filter((item) => item !== slug));
+                }}
               />
             </div>
           )}
         </fieldset>
         {error && <Alert tone="danger">{error}</Alert>}
-        <Button type="submit" loading={busy}>
-          ذخیرهٔ قانون تخفیف
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" loading={busy}>
+            {continueHref ? 'ذخیره و ادامه' : 'ذخیرهٔ قانون تخفیف'}
+          </Button>
+          {continueHref && (
+            <Button type="submit" value="stay" variant="outline" disabled={busy}>
+              ذخیرهٔ قانون تخفیف
+            </Button>
+          )}
+        </div>
       </form>
     </Card>
   );

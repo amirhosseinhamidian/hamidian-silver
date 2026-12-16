@@ -35,7 +35,7 @@ import {
 } from './campaign-activity-relations';
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
 import { campaignTransition, type CampaignAction } from './campaign-lifecycle';
-import { isV2SalesOffer } from './sales-campaign-page';
+import { isV2SalesOffer, lockCampaignLandingPath } from './sales-campaign-page';
 import { copyCampaignConfiguration } from './campaign-copy';
 import { campaignRevisionChanges, readCampaignSnapshot } from './campaign-history';
 import { readCampaignOverview } from './campaign-overview';
@@ -510,6 +510,8 @@ export class CampaignsService {
     const managementPurpose = input.managementPurpose ?? null;
     const activityVersion = input.activityVersion ?? null;
     const isSalesOffer = managementPurpose === 'SALES';
+    if (input.festivalPage && input.festivalPage.slug !== input.slug)
+      throw new BadRequestException('Use one slug for the festival and its public page.');
     if (isSalesOffer && (kind !== 'LEGACY' || input.trackingId || input.trackingLabel))
       throw new BadRequestException('Sales offers use an internal campaign identity.');
     if (activityVersion === 2 && kind !== 'FESTIVAL' && !isSalesOffer && !input.marketing)
@@ -532,18 +534,36 @@ export class CampaignsService {
         if (input.salesFestivalId || input.marketing) await lockFestivalWindow(tx);
         const draft = await this.prepareDraft(tx, input, kind, managementPurpose, activityVersion);
         await ensureCampaignLinkIdentity(tx, trackingId, trackingLabel);
+        let slug = input.slug;
+        if (input.festivalPage?.seoMode === 'RECURRING') {
+          await lockCampaignLandingPath(tx, slug);
+          const previous = await tx.campaign.findUnique({
+            where: { slug },
+            select: { landing: { select: { slug: true, seoMode: true } } },
+          });
+          if (previous?.landing?.slug === slug && previous.landing.seoMode === 'RECURRING') {
+            slug = trackingId;
+          }
+        }
         const campaign = await tx.campaign.create({
           data: {
             ...draft,
             kind,
             managementPurpose,
             activityVersion,
-            slug: input.slug,
+            slug,
             trackingId,
             ownerId: actorUserId,
           },
         });
-        await this.recordRevision(tx, campaign, 'CREATE', actorUserId);
+        const page = await this.saveFestivalPageIdentity(tx, campaign, input);
+        await this.recordRevision(
+          tx,
+          campaign,
+          'CREATE',
+          actorUserId,
+          page ? { details: { festivalPage: page } } : undefined,
+        );
         return summarize(campaign);
       });
     } catch (error) {
@@ -619,11 +639,13 @@ export class CampaignsService {
         where: { id },
         data: { ...draft, kind, revision: { increment: 1 } },
       });
+      const page = await this.saveFestivalPageIdentity(tx, campaign, input);
       await this.recordRevision(
         tx,
         campaign,
         kind === current.kind ? 'EDIT' : 'CLASSIFY_FESTIVAL',
         actorUserId,
+        page ? { details: { festivalPage: page } } : undefined,
       );
       const changes = campaignRelationshipChanges(current, campaign);
       const summary = summarize(campaign);
@@ -636,6 +658,17 @@ export class CampaignsService {
           })
         : summary;
     });
+  }
+
+  private async saveFestivalPageIdentity(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    input: CampaignDraftDto,
+  ) {
+    if (!input.festivalPage) return null;
+    if (campaign.kind !== 'FESTIVAL' || !this.landings)
+      throw new BadRequestException('Public festival identity requires a festival.');
+    return this.landings.saveFestivalPageIdentity(tx, campaign.id, input.festivalPage);
   }
 
   async updateRelationships(
@@ -978,7 +1011,11 @@ export class CampaignsService {
       goal: input.goal.trim(),
       message: input.message.trim(),
     };
-    if (!data.name || (!current.marketingDestinationPath && (!data.goal || !data.message)))
+    if (
+      !data.name ||
+      (!current.marketingDestinationPath &&
+        ((!data.goal && current.kind !== 'FESTIVAL') || !data.message))
+    )
       throw new BadRequestException('Enter the required campaign name and description.');
     const changes = (['name', 'goal', 'message'] as const)
       .filter((field) => data[field] !== current[field])
@@ -1534,7 +1571,7 @@ export class CampaignsService {
       throw new BadRequestException('Provide the campaign destination and marketing settings.');
     const goal = input.goal?.trim() ?? '';
     const message = input.message?.trim() ?? '';
-    if (!marketing && (!goal || !message))
+    if (!marketing && ((!goal && kind !== 'FESTIVAL') || !message))
       throw new BadRequestException('Enter the campaign goal and message.');
     if (
       marketing &&

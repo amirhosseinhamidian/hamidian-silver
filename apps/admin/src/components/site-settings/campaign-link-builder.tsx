@@ -3,6 +3,7 @@
 import type { components } from '@hamidian/contracts';
 import { useId, useState, type FormEvent } from 'react';
 import { CampaignDestinationPicker } from '@/components/campaigns/campaign-destination-picker';
+import { useFestivalDraftChanges } from '@/components/campaigns/festival-draft-guard';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -115,6 +116,7 @@ export function CampaignLinkBuilder({
   canReadReports?: boolean;
 } = {}) {
   const formId = useId();
+  const { changed, saved } = useFestivalDraftChanges();
   const [pending, setPending] = useState(false);
   const [link, setLink] = useState<CreatedLink | null>(null);
   const [error, setError] = useState('');
@@ -188,6 +190,7 @@ export function CampaignLinkBuilder({
         components['schemas']['CampaignLinkDto']
       > | null;
       setLink(readCreatedLink(result));
+      saved();
     } catch {
       setError('ساخت لینک کمپین انجام نشد.');
     } finally {
@@ -207,7 +210,12 @@ export function CampaignLinkBuilder({
 
   return (
     <Card title="ساخت لینک کمپین" className="mt-8">
-      <form onSubmit={(event) => void submit(event)} className="space-y-4" noValidate>
+      <form
+        onSubmit={(event) => void submit(event)}
+        className="space-y-4"
+        onChange={changed}
+        noValidate
+      >
         {error ? <Alert tone="danger">{error}</Alert> : null}
         {campaignName && (
           <div className="flex flex-wrap items-center gap-2 text-sm">

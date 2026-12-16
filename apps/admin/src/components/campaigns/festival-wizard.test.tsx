@@ -3,11 +3,16 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import type { createAdminApiClient } from '@/lib/auth/server-api';
 import type { CampaignDetail } from '@/lib/campaigns/campaign-model';
-import { festivalStepHref, suggestedFestivalSlug } from '@/lib/campaigns/festival-wizard';
+import {
+  festivalStep,
+  festivalStepHref,
+  suggestedFestivalSlug,
+} from '@/lib/campaigns/festival-wizard';
 import { CampaignEditor } from './campaign-editor';
 import { CampaignLandingEditor } from './campaign-landing-editor';
 import { CampaignPromotionEditor } from './campaign-promotion-editor';
 import { FestivalWizard } from './festival-wizard';
+import { FestivalDraftGuard } from './festival-draft-guard';
 import { FestivalDraftLink, FestivalWizardNavigation } from './festival-wizard-navigation';
 import { MarketingCampaignEditor } from './marketing-campaign-editor';
 
@@ -163,6 +168,50 @@ it('starts with the basic fields and opens product selection after an automatica
     budgetToman: 0,
   });
   expect(suggestedFestivalSlug('Black Friday 2026', 'abcd1234')).toBe('black-friday-2026-abcd1234');
+});
+
+it('saves the public identity with the draft and keeps the editor on the same step when requested', async () => {
+  const save = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id }));
+  vi.stubGlobal('fetch', save);
+  render(
+    <FestivalDraftGuard>
+      <CampaignEditor view="basics" festivalWizard />
+    </FestivalDraftGuard>,
+  );
+  fireEvent.change(screen.getByRole('textbox', { name: /نام داخلی جشنواره/ }), {
+    target: { value: 'نام داخلی' },
+  });
+  fireEvent.change(screen.getByLabelText('زمان آغاز'), {
+    target: { value: campaign.startsTehran },
+  });
+  fireEvent.change(screen.getByLabelText('زمان پایان'), { target: { value: campaign.endsTehran } });
+  fireEvent.click(screen.getByRole('button', { name: 'ذخیره و ادامه' }));
+  expect(save).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole('textbox', { name: /عنوان عمومی/ })).toHaveFocus());
+  fireEvent.change(screen.getByRole('textbox', { name: /عنوان عمومی/ }), {
+    target: { value: 'عنوان فروشگاه' },
+  });
+  fireEvent.change(screen.getByRole('textbox', { name: /توضیح عمومی/ }), {
+    target: { value: 'توضیح فروشگاه' },
+  });
+  fireEvent.change(screen.getByRole('textbox', { name: 'بخش پایانی نشانی' }), {
+    target: { value: 't25-festival' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(festivalStepHref(id, 'basics')));
+  expect(JSON.parse(String(save.mock.calls[0][1]?.body))).toMatchObject({
+    name: 'نام داخلی',
+    goal: '',
+    slug: 't25-festival',
+    festivalPage: {
+      title: 'عنوان فروشگاه',
+      story: 'توضیح فروشگاه',
+      slug: 't25-festival',
+      seoMode: 'TEMPORARY',
+    },
+  });
+  const unload = new Event('beforeunload', { cancelable: true });
+  expect(window.dispatchEvent(unload)).toBe(true);
 });
 
 it('marks the missing coupon limit and submits fractional percentages without rounding', async () => {
@@ -458,7 +507,23 @@ it('marks the selected step and resumes the draft from the list in the same brow
     </>,
   );
   const nav = within(screen.getByRole('navigation', { name: 'مراحل جشنواره' }));
-  expect(nav.getAllByRole('link')).toHaveLength(8);
+  expect(
+    nav
+      .getAllByRole('link')
+      .map((link) =>
+        new URL(link.getAttribute('href')!, 'https://test.invalid').searchParams.get('step'),
+      ),
+  ).toEqual([
+    'basics',
+    'products',
+    'promotion',
+    'theme',
+    'landing',
+    'placements',
+    'marketing',
+    'review',
+  ]);
+  expect(festivalStep('preview')).toBe('review');
   expect(nav.getByRole('link', { name: /تم جشنواره/ })).toHaveAttribute('aria-current', 'step');
   fireEvent.click(screen.getByRole('link', { name: 'ادامهٔ جشنواره' }));
   expect(router.push).toHaveBeenCalledWith(festivalStepHref(id, 'theme'));
