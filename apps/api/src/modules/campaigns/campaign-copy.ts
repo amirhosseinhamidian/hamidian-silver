@@ -54,8 +54,16 @@ export async function copyCampaignConfiguration(
       throw new BadRequestException('The saved festival design is invalid.');
     const copiedDesign = rawDesign && {
       ...rawDesign,
-      sections: rawDesign.sections.map(({ startsTehran, endsTehran, ...section }) => ({
+      sections: rawDesign.sections.map(({ startsTehran, endsTehran, countdown, ...section }) => ({
         ...section,
+        ...(countdown?.mode === 'CUSTOM' && countdown.endsTehran
+          ? {
+              countdown: {
+                ...countdown,
+                endsTehran: formatTehranDate(move(parseTehranDate(countdown.endsTehran))),
+              },
+            }
+          : {}),
         ...(startsTehran
           ? { startsTehran: formatTehranDate(move(parseTehranDate(startsTehran))) }
           : {}),

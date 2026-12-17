@@ -86,6 +86,8 @@ export function FestivalSectionDesigner({
   onStatus,
   renderSettings,
   storefrontPreview,
+  canHideProducts,
+  emptyIds,
   editable,
   pending,
 }: {
@@ -98,6 +100,8 @@ export function FestivalSectionDesigner({
   onStatus: (message: string) => void;
   renderSettings: (section: FestivalSection) => ReactNode;
   storefrontPreview?: ReactNode;
+  canHideProducts?: boolean;
+  emptyIds?: string[];
   editable: boolean;
   pending: boolean;
 }) {
@@ -311,6 +315,9 @@ export function FestivalSectionDesigner({
                       {title}
                     </button>
                     <Badge>{section.enabled ? 'فعال' : 'غیرفعال'}</Badge>
+                    {emptyIds?.includes(key) && (
+                      <Badge tone="warning">بدون محتوای قابل نمایش</Badge>
+                    )}
                   </div>
                   {editable && (
                     <div className="flex flex-wrap items-center gap-1">
@@ -390,7 +397,7 @@ export function FestivalSectionDesigner({
                 <input
                   type="checkbox"
                   checked={selected.enabled}
-                  disabled={selected.kind === 'PRODUCTS'}
+                  disabled={selected.kind === 'PRODUCTS' && !canHideProducts}
                   onChange={(event) => {
                     const enabled = event.currentTarget.checked;
                     onChange(

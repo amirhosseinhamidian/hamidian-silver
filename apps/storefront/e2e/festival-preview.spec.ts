@@ -1,9 +1,12 @@
+import type { components } from '@hamidian/contracts';
 import { expect, test } from '@playwright/test';
 
 const adminOrigin = 'http://127.0.0.1:4311';
 const storeOrigin = 'http://localhost:4310';
 const nonce = '11111111-2222-4333-8444-555555555555';
 const hostPath = `${adminOrigin}/__e2e/festival-preview-host`;
+
+type PublicDesign = components['schemas']['PublicFestivalDesignDto'];
 
 const snapshot = {
   title: 'طرح خصوصی جشنواره',
@@ -23,7 +26,7 @@ const snapshot = {
     filterCategories: [],
     filterBrands: [],
     sections: [{ kind: 'PRODUCTS', title: 'محصولات خصوصی', layout: 'GRID' }],
-  },
+  } satisfies PublicDesign,
   products: {
     page: 1,
     total: 1,
@@ -88,7 +91,9 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
 
   async function send(
-    value: Omit<typeof snapshot, 'announcement'> & {
+    value: Omit<typeof snapshot, 'announcement' | 'design'> & {
+      design: PublicDesign;
+      previewTime?: string;
       announcement?: typeof snapshot.announcement;
       timing?: 'BEFORE' | 'ACTIVE' | 'AFTER';
     },
@@ -139,5 +144,71 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   await send({ ...snapshot, timing: 'AFTER', announcement: undefined }, nonce);
   await expect(frame.getByText('پیش‌نمایش بعد از پایان جشنواره')).toBeVisible();
   await expect(frame.getByText(snapshot.announcement.message)).toHaveCount(0);
+  const asset = {
+    id: nonce,
+    url: `${adminOrigin}/media/silver-ring.png`,
+    mimeType: 'image/png',
+    altText: 'طرح دسکتاپ',
+  };
+  await send(
+    {
+      ...snapshot,
+      previewTime: '2099-03-21T23:00:00Z',
+      endsAt: '2099-03-22T00:00:00Z',
+      design: {
+        ...snapshot.design,
+        productFallbackPath: '/products',
+        sections: [
+          {
+            id: 'countdown',
+            kind: 'COUNTDOWN',
+            title: 'مهلت پیشنهاد',
+            layout: 'GRID',
+            countdownEndsAt: '2099-03-21T23:15:00Z',
+          },
+          {
+            id: 'intro',
+            kind: 'INTRO',
+            title: 'معرفی با تصویر',
+            layout: 'GRID',
+            artwork: {
+              media: { ...asset, mimeType: 'image/gif' },
+              mobileMedia: { ...asset, altText: 'طرح موبایل' },
+              stillMedia: { ...asset, altText: 'طرح ثابت دسکتاپ' },
+              fit: 'CONTAIN',
+            },
+          },
+          {
+            id: 'offers',
+            kind: 'OFFERS',
+            title: 'پیشنهادها',
+            layout: 'GRID',
+            entries: [{ title: 'رفتن به معرفی', actionPath: '#festival-section-intro' }],
+          },
+          { id: 'picks', kind: 'PICKS', title: 'پرفروش‌ها', layout: 'GRID', empty: true },
+        ],
+      },
+    },
+    nonce,
+  );
+  await popup.getByRole('button', { name: 'دسکتاپ', exact: true }).click();
+  await expect(frame.getByRole('img', { name: 'طرح دسکتاپ' })).toHaveClass(/object-contain/);
+  await popup.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(frame.getByRole('img', { name: 'طرح ثابت دسکتاپ' })).toBeVisible();
+  await popup.getByRole('button', { name: 'موبایل', exact: true }).click();
+  await expect(frame.getByRole('img', { name: 'طرح موبایل' })).toBeVisible();
+  await expect(
+    frame.locator('#festival-section-countdown [aria-label="شمارش معکوس"]'),
+  ).toContainText(/۱[۴۵] دقیقه/);
+  await expect(frame.getByRole('link', { name: 'رفتن به معرفی' })).toHaveAttribute(
+    'href',
+    '#festival-section-intro',
+  );
+  await expect(frame.locator('#festival-section-intro')).toBeVisible();
+  await expect(frame.getByText('این بخش هنوز محتوای واجد شرایط ندارد.')).toBeVisible();
+  await expect(frame.locator('#campaign-products').getByRole('link')).toHaveAttribute(
+    'href',
+    '/products',
+  );
   await popup.close();
 });

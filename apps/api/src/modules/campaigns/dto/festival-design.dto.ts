@@ -105,13 +105,28 @@ export class FestivalEntryDto {
   @IsOptional() @IsString() @Length(1, 220) actionPath?: string;
 }
 
-export class FestivalArtworkDto {
+const festivalArtworkFit = ['COVER', 'CONTAIN'] as const;
+const countdownModes = ['FESTIVAL_END', 'ACTIVITY_END', 'CUSTOM'] as const;
+const productSources = ['MANUAL', 'MEMBERS', 'BEST_SELLING'] as const;
+
+class FestivalArtworkPresentationDto {
+  @IsOptional() @IsString() @Length(0, 255) desktopAlt?: string;
+  @IsOptional() @IsString() @Length(0, 255) mobileAlt?: string;
+  @IsOptional() @IsString() @Length(0, 255) stillAlt?: string;
+
+  @ApiPropertyOptional({ enum: festivalArtworkFit })
+  @IsOptional()
+  @IsIn(festivalArtworkFit)
+  fit?: (typeof festivalArtworkFit)[number];
+}
+
+export class FestivalArtworkDto extends FestivalArtworkPresentationDto {
   @IsOptional() @IsUUID() mediaId?: string;
   @IsOptional() @IsUUID() mobileMediaId?: string;
   @IsOptional() @IsUUID() stillMediaId?: string;
 }
 
-export class FestivalHeroSlideDto {
+export class FestivalHeroSlideDto extends FestivalArtworkPresentationDto {
   @IsUUID() mediaId!: string;
   @IsOptional() @IsUUID() mobileMediaId?: string;
   @IsOptional() @IsUUID() stillMediaId?: string;
@@ -119,6 +134,14 @@ export class FestivalHeroSlideDto {
   @IsOptional() @IsString() @Length(1, 240) subtitle?: string;
   @IsOptional() @IsString() @Length(1, 80) actionLabel?: string;
   @IsOptional() @IsString() @Length(1, 220) actionPath?: string;
+}
+
+export class FestivalSectionCountdownDto {
+  @ApiProperty({ enum: countdownModes })
+  @IsIn(countdownModes)
+  mode!: (typeof countdownModes)[number];
+  @IsOptional() @IsUUID() activityId?: string;
+  @IsOptional() @IsString() @Length(16, 16) endsTehran?: string;
 }
 
 export class FestivalSectionDto {
@@ -147,6 +170,18 @@ export class FestivalSectionDto {
 
   @IsOptional() @IsString() @Length(16, 16) startsTehran?: string;
   @IsOptional() @IsString() @Length(16, 16) endsTehran?: string;
+
+  @ApiPropertyOptional({ enum: productSources })
+  @IsOptional()
+  @IsIn(productSources)
+  productSource?: (typeof productSources)[number];
+
+  @ApiPropertyOptional({ type: () => FestivalSectionCountdownDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FestivalSectionCountdownDto)
+  countdown?: FestivalSectionCountdownDto;
 
   @ApiProperty({ enum: ['GRID', 'STRIP'] })
   @IsIn(['GRID', 'STRIP'])
@@ -196,6 +231,11 @@ export class FestivalDesignDto {
   @Type(() => FestivalThemeSourceDto)
   themeSource?: FestivalThemeSourceDto;
 
+  @ApiPropertyOptional({ enum: ['/products'] })
+  @IsOptional()
+  @IsIn(['/products'])
+  productFallbackPath?: '/products';
+
   @ApiProperty({ type: () => FestivalSectionDto, isArray: true, maxItems: festivalSectionLimit })
   @IsArray()
   @ArrayMaxSize(festivalSectionLimit)
@@ -232,6 +272,12 @@ export class FestivalDesignRevisionDto {
   recordedAt!: string;
 }
 
+export class FestivalCountdownActivityDto {
+  id!: string;
+  name!: string;
+  endsTehran!: string;
+}
+
 export class FestivalDesignEditorDto {
   revision!: number;
 
@@ -246,6 +292,9 @@ export class FestivalDesignEditorDto {
 
   @ApiProperty({ type: () => CampaignMediaDto, isArray: true })
   media!: CampaignMediaDto[];
+
+  @ApiPropertyOptional({ type: () => [FestivalCountdownActivityDto] })
+  countdownActivities?: FestivalCountdownActivityDto[];
 }
 
 export class PublicFestivalArtworkDto {
@@ -257,6 +306,9 @@ export class PublicFestivalArtworkDto {
 
   @ApiProperty({ type: () => CampaignMediaDto, nullable: true })
   stillMedia!: CampaignMediaDto | null;
+
+  @ApiPropertyOptional({ enum: festivalArtworkFit })
+  fit?: (typeof festivalArtworkFit)[number];
 }
 
 export class PublicFestivalHeroSlideDto extends PublicFestivalArtworkDto {
@@ -283,6 +335,10 @@ export class PublicFestivalSectionDto {
   description?: string;
   highlighted?: boolean;
 
+  empty?: boolean;
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  countdownEndsAt?: string;
+
   @ApiPropertyOptional({ type: () => PublicFestivalArtworkDto })
   artwork?: PublicFestivalArtworkDto;
 
@@ -303,6 +359,9 @@ export class PublicFestivalSectionDto {
 }
 
 export class PublicFestivalDesignDto {
+  @ApiPropertyOptional({ enum: ['/products'] })
+  productFallbackPath?: '/products';
+
   @ApiPropertyOptional({ type: String, format: 'date-time' })
   refreshAt?: string;
 

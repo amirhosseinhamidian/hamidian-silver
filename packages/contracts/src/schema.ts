@@ -6879,6 +6879,8 @@ export interface components {
             media: components["schemas"]["CampaignMediaDto"] | null;
             mobileMedia: components["schemas"]["CampaignMediaDto"] | null;
             stillMedia: components["schemas"]["CampaignMediaDto"] | null;
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
         };
         PublicCatalogMatchingVariantDto: {
             sizeId: string | null;
@@ -6982,6 +6984,8 @@ export interface components {
             media: components["schemas"]["CampaignMediaDto"] | null;
             mobileMedia: components["schemas"]["CampaignMediaDto"] | null;
             stillMedia: components["schemas"]["CampaignMediaDto"] | null;
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
             title: string;
             subtitle?: string;
             actionLabel?: string;
@@ -6996,6 +7000,8 @@ export interface components {
             id?: string;
             /** @enum {string} */
             kind: "HERO" | "COUNTDOWN" | "INTRO" | "HIGHLIGHTS" | "CATEGORIES" | "DISCOUNTS" | "PICKS" | "LOW_QUOTA" | "BUDGET" | "OFFERS" | "PRODUCTS" | "FAQ";
+            /** Format: date-time */
+            countdownEndsAt?: string;
             artwork?: components["schemas"]["PublicFestivalArtworkDto"];
             /** @enum {string} */
             layout: "GRID" | "STRIP";
@@ -7006,8 +7012,11 @@ export interface components {
             title: string;
             description?: string;
             highlighted?: boolean;
+            empty?: boolean;
         };
         PublicFestivalDesignDto: {
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             /** Format: date-time */
             refreshAt?: string;
             filterCategories: components["schemas"]["PublicCatalogFacetOptionDto"][];
@@ -7242,14 +7251,28 @@ export interface components {
             version: number;
         };
         FestivalArtworkDto: {
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
             /** Format: uuid */
             mediaId?: string;
             /** Format: uuid */
             mobileMediaId?: string;
             /** Format: uuid */
             stillMediaId?: string;
+            desktopAlt?: string;
+            mobileAlt?: string;
+            stillAlt?: string;
+        };
+        FestivalSectionCountdownDto: {
+            /** @enum {string} */
+            mode: "FESTIVAL_END" | "ACTIVITY_END" | "CUSTOM";
+            /** Format: uuid */
+            activityId?: string;
+            endsTehran?: string;
         };
         FestivalHeroSlideDto: {
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
             /** Format: uuid */
             mediaId: string;
             /** Format: uuid */
@@ -7260,12 +7283,18 @@ export interface components {
             subtitle?: string;
             actionLabel?: string;
             actionPath?: string;
+            desktopAlt?: string;
+            mobileAlt?: string;
+            stillAlt?: string;
         };
         FestivalSectionDto: {
             id?: string;
             /** @enum {string} */
             kind: "HERO" | "COUNTDOWN" | "INTRO" | "HIGHLIGHTS" | "CATEGORIES" | "DISCOUNTS" | "PICKS" | "LOW_QUOTA" | "BUDGET" | "OFFERS" | "PRODUCTS" | "FAQ";
             artwork?: components["schemas"]["FestivalArtworkDto"];
+            /** @enum {string} */
+            productSource?: "MANUAL" | "MEMBERS" | "BEST_SELLING";
+            countdown?: components["schemas"]["FestivalSectionCountdownDto"];
             /** @enum {string} */
             layout: "GRID" | "STRIP";
             slugs?: string[];
@@ -7283,6 +7312,8 @@ export interface components {
         FestivalDesignDto: {
             theme: components["schemas"]["FestivalThemeDto"];
             themeSource?: components["schemas"]["FestivalThemeSourceDto"];
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             sections: components["schemas"]["FestivalSectionDto"][];
             /** @enum {number} */
             schemaVersion: 1;
@@ -7295,16 +7326,24 @@ export interface components {
             revision: number;
             recordedAt: string;
         };
+        FestivalCountdownActivityDto: {
+            id: string;
+            name: string;
+            endsTehran: string;
+        };
         FestivalDesignEditorDto: {
             design: components["schemas"]["FestivalDesignDto"] | null;
             presets: components["schemas"]["FestivalThemePresetDto"][];
             history: components["schemas"]["FestivalDesignRevisionDto"][];
             media: components["schemas"]["CampaignMediaDto"][];
+            countdownActivities?: components["schemas"]["FestivalCountdownActivityDto"][];
             revision: number;
         };
         SaveFestivalDesignDto: {
             theme: components["schemas"]["FestivalThemeDto"];
             themeSource?: components["schemas"]["FestivalThemeSourceDto"];
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             sections: components["schemas"]["FestivalSectionDto"][];
             /** @enum {number} */
             schemaVersion: 1;
@@ -7318,6 +7357,8 @@ export interface components {
         FestivalPreviewDraftDto: {
             theme: components["schemas"]["FestivalThemeDto"];
             themeSource?: components["schemas"]["FestivalThemeSourceDto"];
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             sections: components["schemas"]["FestivalSectionDto"][];
             /** @enum {string} */
             timing?: "BEFORE" | "ACTIVE" | "AFTER";

@@ -26,6 +26,8 @@ type Design = components['schemas']['FestivalDesignDto'];
 type Section = components['schemas']['FestivalSectionDto'];
 type Media = components['schemas']['CampaignMediaDto'];
 type Theme = Design['theme'];
+type Landing = components['schemas']['CampaignLandingEditorDto']['landing'];
+type Preview = components['schemas']['FestivalPreviewDto'];
 
 const defaults = (['HERO', 'COUNTDOWN', 'INTRO', 'PRODUCTS'] as const).map((kind) =>
   newFestivalSection(kind),
@@ -49,6 +51,7 @@ export function FestivalDesigner({
   onPreviewChange,
   continueHref,
   storefrontPreview,
+  previewLanding,
   view = 'all',
 }: {
   campaignId: string;
@@ -57,6 +60,7 @@ export function FestivalDesigner({
   onPreviewChange?: (draft: Design | null) => void;
   continueHref?: string;
   storefrontPreview?: ReactNode;
+  previewLanding?: Landing;
   view?: 'all' | 'theme' | 'sections';
 }) {
   const router = useRouter();
@@ -72,6 +76,13 @@ export function FestivalDesigner({
   const [saveThemeAs, setSaveThemeAs] = useState('');
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [contentCheck, setContentCheck] = useState<{
+    draft: Design;
+    landing: Landing;
+    emptyIds: string[];
+    error?: string;
+  }>();
   const [uploads, setUploads] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
@@ -82,6 +93,10 @@ export function FestivalDesigner({
   const contrastBlocked = contrast.data?.issues?.some(({ severity }) => severity === 'BLOCKER');
   const formRef = useRef<HTMLFormElement>(null);
   const endpoint = `/api/campaigns/${campaignId}/design`;
+  const currentContentCheck =
+    contentCheck?.draft === design && contentCheck.landing === previewLanding
+      ? contentCheck
+      : undefined;
 
   useEffect(() => {
     onPreviewChange?.(uploads ? null : design);
@@ -103,6 +118,19 @@ export function FestivalDesigner({
       sections: current.sections.map((section) =>
         festivalSectionId(section) === festivalSectionId(next) ? next : section,
       ),
+    }));
+  }
+
+  function setProductFallback(useCatalog: boolean) {
+    changed();
+    setDesign((current) => ({
+      ...current,
+      productFallbackPath: useCatalog ? '/products' : undefined,
+      sections: useCatalog
+        ? current.sections
+        : current.sections.map((section) =>
+            section.kind === 'PRODUCTS' ? { ...section, enabled: true } : section,
+          ),
     }));
   }
 
@@ -172,6 +200,34 @@ export function FestivalDesigner({
       setError(failure instanceof Error ? failure.message : 'ذخیرهٔ طرح انجام نشد.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function checkContent() {
+    if (!previewLanding || checking || !inputsValid()) return;
+    setChecking(true);
+    setError(null);
+    setContentCheck(undefined);
+    try {
+      const response = await request(`${endpoint}/preview`, 'POST', {
+        ...design,
+        landing: previewLanding,
+      });
+      const { design: projected } = (await response.json()) as Preview;
+      setContentCheck({
+        draft: design,
+        landing: previewLanding,
+        emptyIds: projected.sections.flatMap(({ id, empty }) => (id && empty ? [id] : [])),
+      });
+    } catch (failure) {
+      setContentCheck({
+        draft: design,
+        landing: previewLanding,
+        emptyIds: [],
+        error: failure instanceof Error ? failure.message : 'بررسی محتوای بخش‌ها انجام نشد.',
+      });
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -276,21 +332,80 @@ export function FestivalDesigner({
               setSettingsOpen={setSectionSettingsOpen}
               onChange={setSections}
               onStatus={setStatus}
-              storefrontPreview={storefrontPreview}
+              canHideProducts={Boolean(design.productFallbackPath)}
+              emptyIds={currentContentCheck?.emptyIds}
+              storefrontPreview={
+                <>
+                  {storefrontPreview}
+                  {previewLanding && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={checking}
+                      onClick={() => void checkContent()}
+                    >
+                      بررسی محتوای بخش‌ها
+                    </Button>
+                  )}
+                  {currentContentCheck?.error ? (
+                    <Alert tone="danger">{currentContentCheck.error}</Alert>
+                  ) : (
+                    currentContentCheck && (
+                      <p role="status" className="text-sm">
+                        {currentContentCheck.emptyIds.length
+                          ? 'بخش‌های علامت‌خورده محتوای واجد شرایط ندارند و در فروشگاه نمایش داده نمی‌شوند.'
+                          : 'همهٔ بخش‌های فعال محتوای قابل نمایش دارند.'}
+                      </p>
+                    )
+                  )}
+                </>
+              }
               editable={editable}
               pending={busy || uploads > 0}
               renderSettings={(section) => (
-                <FestivalSectionEditor
-                  section={section}
-                  campaignId={campaignId}
-                  taxonomy={taxonomy.data}
-                  assets={assets}
-                  update={setSection}
-                  uploaded={(asset) => setAssets((current) => ({ ...current, [asset.id]: asset }))}
-                  onPendingChange={(pending) =>
-                    setUploads((count) => (pending ? count + 1 : Math.max(0, count - 1)))
-                  }
-                />
+                <>
+                  {section.kind === 'PRODUCTS' && (
+                    <label className="grid gap-1 text-sm">
+                      جایگزین فهرست محصولات
+                      <Select
+                        aria-label="جایگزین فهرست محصولات"
+                        className={selectStyle}
+                        value={design.productFallbackPath ?? ''}
+                        onValueChange={(value) => setProductFallback(value === '/products')}
+                        options={[
+                          { value: '', label: 'فهرست محصولات همین جشنواره' },
+                          { value: '/products', label: 'فهرست عمومی محصولات فروشگاه' },
+                        ]}
+                      />
+                    </label>
+                  )}
+                  <FestivalSectionEditor
+                    section={section}
+                    campaignId={campaignId}
+                    taxonomy={taxonomy.data}
+                    assets={assets}
+                    countdownActivities={editor.countdownActivities ?? []}
+                    destinations={[
+                      { value: '#campaign-products', label: 'مسیر خرید جشنواره' },
+                      ...design.sections
+                        .filter(
+                          (target) =>
+                            target.enabled && target !== section && target.kind !== 'PRODUCTS',
+                        )
+                        .map((target) => ({
+                          value: `#festival-section-${festivalSectionId(target)}`,
+                          label: `بخش «${target.title}»`,
+                        })),
+                    ]}
+                    update={setSection}
+                    uploaded={(asset) =>
+                      setAssets((current) => ({ ...current, [asset.id]: asset }))
+                    }
+                    onPendingChange={(pending) =>
+                      setUploads((count) => (pending ? count + 1 : Math.max(0, count - 1)))
+                    }
+                  />
+                </>
               )}
             />
           )}

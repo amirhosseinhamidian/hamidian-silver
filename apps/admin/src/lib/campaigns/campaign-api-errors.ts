@@ -232,6 +232,18 @@ const messages: Record<string, string> = {
     'برای رسانهٔ بخش، ابتدا تصویر دسکتاپ را در یک بخش محتوایی انتخاب کنید.',
   'Keep the full product list enabled throughout the campaign.':
     'بخش همهٔ محصولات باید در سراسر کمپین فعال باشد.',
+  'Keep the full product list enabled throughout the campaign or choose the storefront catalog as a replacement.':
+    'بخش همهٔ محصولات را در تمام بازهٔ جشنواره فعال بگذارید یا فهرست عمومی فروشگاه را به‌عنوان جایگزین انتخاب کنید.',
+  'Supply both the slide action label and link.': 'متن و مقصد دکمهٔ اسلاید را با هم وارد کنید.',
+  'Choose a desktop image for each festival slide.': 'برای هر اسلاید یک تصویر دسکتاپ انتخاب کنید.',
+  'Choose a public storefront path or a festival section.':
+    'یک مسیر عمومی فروشگاه یا بخش همین جشنواره را انتخاب کنید.',
+  'Choose an active destination section with a compatible time window.':
+    'بخش مقصد باید فعال باشد و در تمام بازهٔ نمایش دکمه در دسترس بماند.',
+  'Choose a countdown deadline inside the section window and an available linked activity.':
+    'تاریخ تایمر را بعد از آغاز و حداکثر تا پایان بخش بگذارید یا فعالیت مرتبطی با مهلت معتبر انتخاب کنید.',
+  'Only featured products can change their product source.':
+    'انتخاب منبع محصول در بخش «منتخب مدیر» در دسترس است.',
   'Set a maximum price for each budget group.': 'برای هر گروه بودجه سقف قیمت تعیین کنید.',
   'Use a text color that contrasts with all festival backgrounds.':
     'رنگ متن را طوری انتخاب کنید که روی هر دو پس‌زمینه و گرادیان خوانا باشد.',

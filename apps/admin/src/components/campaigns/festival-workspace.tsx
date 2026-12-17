@@ -62,6 +62,7 @@ export function FestivalWorkspace({
           editable={canWrite && campaign.status === 'DRAFT'}
           onPreviewChange={setDesignDraft}
           storefrontPreview={previewInDesigner ? livePreview : undefined}
+          previewLanding={previewInDesigner ? landingDraft : undefined}
           view={view}
           continueHref={continueHref}
         />

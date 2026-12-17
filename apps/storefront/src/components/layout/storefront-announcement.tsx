@@ -37,7 +37,13 @@ export function Countdown({
   announcement,
   initialSeconds,
   large = false,
-}: Readonly<{ announcement: StorefrontAnnouncement; initialSeconds: number; large?: boolean }>) {
+  simulate = false,
+}: Readonly<{
+  announcement: StorefrontAnnouncement;
+  initialSeconds: number;
+  large?: boolean;
+  simulate?: boolean;
+}>) {
   const [remainingSeconds, setRemainingSeconds] = useState(initialSeconds);
 
   useEffect(() => {
@@ -68,7 +74,7 @@ export function Countdown({
             (getInitialCountdownSeconds(announcement.countdown, now) ?? initialSeconds) * 1000;
         }
       }
-    } else if (announcement.countdown.mode === 'deadline') {
+    } else if (announcement.countdown.mode === 'deadline' && !simulate) {
       const absoluteDeadline = Date.parse(announcement.countdown.endsAt);
       if (!Number.isNaN(absoluteDeadline)) clientDeadline = absoluteDeadline;
     }
@@ -85,7 +91,7 @@ export function Countdown({
       window.clearTimeout(initialUpdateId);
       window.clearInterval(intervalId);
     };
-  }, [announcement, initialSeconds]);
+  }, [announcement, initialSeconds, simulate]);
 
   if (remainingSeconds <= 0) {
     return null;

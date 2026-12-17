@@ -5,6 +5,7 @@ import {
   catalogAttributeFacetCountsCtes,
   catalogFacetAttributesCtes,
 } from './catalog-facet-attributes';
+import { PublicCatalogSort } from './dto/public-catalog-query.dto';
 import { catalogRankingSql } from './catalog-ranking';
 import {
   catalogActiveVariantCriteria,
@@ -44,6 +45,7 @@ export type CampaignCollectionSelection = Readonly<{
   members?: Prisma.Sql;
   includeUnavailable?: boolean;
   idsOnly?: boolean;
+  qualifiedSalesOnly?: boolean;
 }>;
 
 export function buildPublicCatalogFacetsQuery(
@@ -117,7 +119,13 @@ export function buildPublicCatalogFacetsQuery(
     bound == null ? Prisma.sql`TRUE` : Prisma.sql`${column} >= ${bound}::numeric`;
   const upperBound = (column: Prisma.Sql, bound: number | undefined) =>
     bound == null ? Prisma.sql`TRUE` : Prisma.sql`${column} <= ${bound}::numeric`;
+  const rankedOnly =
+    collection?.qualifiedSalesOnly && query.sort === PublicCatalogSort.BEST_SELLING;
   const ranking = catalogRankingSql(query.sort);
+  const qualified = rankedOnly ? Prisma.sql`AND sales.orders IS NOT NULL` : Prisma.empty;
+  const totalResults = rankedOnly
+    ? Prisma.sql`(SELECT COUNT(*) FROM ranking_sales)`
+    : Prisma.sql`(SELECT COUNT(*) FROM eligible_products WHERE scope = 'results')`;
   const range = (scope: string, column: Prisma.Sql) => Prisma.sql`
     (SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE jsonb_build_object(
        'min', MIN(${column}), 'max', MAX(${column}), 'count', COUNT(DISTINCT p.id)
@@ -131,9 +139,10 @@ export function buildPublicCatalogFacetsQuery(
   const checkoutStockOnly = query.checkoutStockOnly === true || Boolean(collection);
   const uuidArray = (ids: readonly string[]) =>
     ids.length ? Prisma.sql`ARRAY[${Prisma.join(ids)}]::uuid[]` : Prisma.sql`ARRAY[]::uuid[]`;
-  const manualOrder = collection?.manualProductIds
-    ? Prisma.sql`array_position(${uuidArray(collection.manualProductIds)}, p.id),`
-    : Prisma.empty;
+  const manualOrder =
+    !rankedOnly && collection?.manualProductIds
+      ? Prisma.sql`array_position(${uuidArray(collection.manualProductIds)}, p.id),`
+      : Prisma.empty;
   const categoryAndBrandFacets = Prisma.sql`
     'categories', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.count DESC, o.value) FROM category_facets o), '[]'::jsonb),
     'brands', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.count DESC, o.value) FROM brand_facets o), '[]'::jsonb)
@@ -326,7 +335,7 @@ export function buildPublicCatalogFacetsQuery(
     ${ranking.ctes}
     result_page AS (
       SELECT p.*, row_number() OVER (ORDER BY ${manualOrder} ${ranking.order}) AS position
-      FROM eligible_products p ${ranking.join} WHERE p.scope = 'results'
+      FROM eligible_products p ${ranking.join} WHERE p.scope = 'results' ${qualified}
       ORDER BY position LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     ),
     -- Keep facet CTE names distinct from tables read by the recursive query.
@@ -357,7 +366,7 @@ export function buildPublicCatalogFacetsQuery(
       FROM eligible_products p WHERE p.scope = ${facetScope('availability')} GROUP BY 1, 2
     ),
     ${catalogAttributeFacetCountsCtes}
-    SELECT (SELECT COUNT(*) FROM eligible_products WHERE scope = 'results') AS total,
+    SELECT ${totalResults} AS total,
       ${ranking.qualifiedSales} AS "qualifiedSales",
       (SELECT code FROM invalid_attribute_filters ORDER BY code LIMIT 1) AS "invalidAttributeFilter",
       COALESCE((SELECT jsonb_agg(jsonb_build_object(

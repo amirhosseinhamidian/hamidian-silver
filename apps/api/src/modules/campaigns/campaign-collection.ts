@@ -40,12 +40,14 @@ export async function readCampaignProducts(
     includeFilterOptions,
     pricing,
     forceInStock,
+    qualifiedSalesOnly,
   }: {
     pickedIds?: string[];
     candidateIds?: string[];
     includeFilterOptions?: boolean;
     pricing?: CampaignCollectionPricing;
     forceInStock?: boolean;
+    qualifiedSalesOnly?: boolean;
   } = {},
 ) {
   const membership = storedFestivalMembership(landing.filters);
@@ -88,6 +90,7 @@ export async function readCampaignProducts(
       minimumQuantity,
       includeFilterOptions,
       includeUnavailable,
+      qualifiedSalesOnly,
       ...(memberRule ? { members: festivalMemberQuery(memberRule, candidateIds) } : {}),
       ...(candidateIds ? { candidateIds } : {}),
       ...(matchingIds ? { manualProductIds: matchingIds } : {}),

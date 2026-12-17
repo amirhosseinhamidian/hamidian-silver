@@ -4,12 +4,10 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 
-import { CampaignArtwork } from './campaign-artwork';
-import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
+import { CampaignArtwork, type FestivalArtwork } from './campaign-artwork';
 import { ResponsiveHeroImage } from '@/components/media/responsive-hero-image';
 import type { PublicHomepageHeroSlide } from '@/lib/home/public-homepage';
 
-type FestivalArtwork = Pick<PublicCampaignBanner, 'media' | 'mobileMedia' | 'stillMedia'>;
 type HomepageSlide = Pick<
   PublicHomepageHeroSlide,
   'title' | 'subtitle' | 'actionLabel' | 'actionHref' | 'contentColor'

@@ -47,6 +47,7 @@ export function CampaignDestinationPicker({
   error,
   hint,
   maxLength = 1000,
+  sectionDestinations,
 }: {
   name?: string;
   label?: string;
@@ -58,14 +59,23 @@ export function CampaignDestinationPicker({
   error?: string;
   hint?: string;
   maxLength?: number;
+  sectionDestinations?: { value: string; label: string }[];
 }) {
   const id = useId();
   const [localValue, setLocalValue] = useState(defaultValue);
   const path = value ?? localValue;
+  const options = sectionDestinations
+    ? [
+        { value: '', label: 'انتخاب مقصد' },
+        ...sectionDestinations,
+        ...destinations.map((option) =>
+          option.value === 'custom' ? { ...option, label: 'مسیر دستی (پیشرفته)' } : option,
+        ),
+      ]
+    : destinations;
   const [mode, setMode] = useState(() => {
     const initial = value ?? defaultValue;
-    if (destinations.some((option) => option.value === initial && initial.startsWith('/')))
-      return initial;
+    if (options.some((option) => option.value === initial)) return initial;
     return catalogDestination(initial)?.collection ?? 'custom';
   });
   const taxonomy = useCampaignTaxonomy(mode === 'categories' || mode === 'brands');
@@ -98,11 +108,11 @@ export function CampaignDestinationPicker({
           <Select
             {...field}
             value={mode}
-            options={destinations}
+            options={options}
             disabled={disabled}
             onValueChange={(next) => {
               setMode(next);
-              if (next !== 'custom') change(next.startsWith('/') ? next : '');
+              if (next !== 'custom') change(/^[/#]/.test(next) ? next : '');
             }}
           />
         )}
@@ -170,7 +180,7 @@ export function CampaignDestinationPicker({
             />
           )}
         </FormField>
-      ) : path ? (
+      ) : path && !path.startsWith('#') ? (
         <div className="flex flex-wrap items-center gap-2 text-xs [overflow-wrap:anywhere]">
           <bdi>{path}</bdi>
           {(!required || mode === 'campaigns') && (
@@ -179,7 +189,7 @@ export function CampaignDestinationPicker({
               size="sm"
               disabled={disabled}
               onClick={() => {
-                if (mode !== 'campaigns') setMode('custom');
+                if (mode !== 'campaigns') setMode(sectionDestinations ? '' : 'custom');
                 change('');
               }}
             >

@@ -18,7 +18,8 @@ it('saves the festival and its public identity together while preserving the sav
   try {
     const media = new PublicMediaUrlService(new ConfigService());
     const catalog = new CatalogService(db, media);
-    const landings = new CampaignLandingsService(db, catalog, media);
+    const festivals = new FestivalDesignService(db, catalog, media);
+    const landings = new CampaignLandingsService(db, catalog, media, festivals);
     const campaigns = new CampaignsService(db, media, landings);
     const owner = await db.user.create({ data: { phone: '+982100002525' } });
     const now = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
@@ -141,9 +142,113 @@ it('saves the festival and its public identity together while preserving the sav
         },
       },
     });
+    const deadline = new Date(now.getTime() + 1_800_000);
+    const marketing = await campaigns.create(
+      {
+        ...draft,
+        kind: 'MARKETING',
+        slug: 'mcr-festival-t31-linked',
+        channel: 'email',
+        bannerEnabled: false,
+        startsTehran: draft.startsTehran,
+        endsTehran: formatTehranDate(deadline),
+        marketing: { destinationPath: '/products', relatedFestivalId: festival.id },
+      },
+      owner.id,
+    );
+    const editor = await festivals.editor(festival.id);
+    expect(editor.countdownActivities).toMatchObject([
+      { id: marketing.id, endsTehran: formatTehranDate(deadline) },
+    ]);
+    const countdown = {
+      kind: 'COUNTDOWN',
+      title: 'مهلت خرید',
+      enabled: true,
+      layout: 'GRID',
+      countdown: { mode: 'ACTIVITY_END', activityId: marketing.id },
+    } satisfies FestivalDesignDto['sections'][number];
+    const draftDesign = {
+      schemaVersion: 1,
+      theme: editor.presets[0].theme,
+      productFallbackPath: '/products',
+      sections: [
+        countdown,
+        {
+          kind: 'PICKS',
+          id: 'ranked',
+          title: 'پرفروش‌ها',
+          enabled: true,
+          layout: 'GRID',
+          productSource: 'BEST_SELLING',
+        },
+        {
+          kind: 'PICKS',
+          id: 'members',
+          title: 'محصولات عضو',
+          enabled: true,
+          layout: 'GRID',
+          productSource: 'MEMBERS',
+        },
+        { kind: 'PRODUCTS', title: 'همهٔ محصولات', enabled: false, layout: 'GRID' },
+      ],
+    } satisfies FestivalDesignDto;
+    await expect(
+      festivals.preview(festival.id, { ...draftDesign, productFallbackPath: undefined }),
+    ).rejects.toThrow('full product list enabled');
+    const withCountdown = (config: FestivalDesignDto['sections'][number]['countdown']) => ({
+      ...draftDesign,
+      sections: [{ ...countdown, countdown: config }, ...draftDesign.sections.slice(1)],
+    });
+    await expect(
+      festivals.preview(
+        festival.id,
+        withCountdown({ mode: 'ACTIVITY_END', activityId: repeat.id }),
+      ),
+    ).rejects.toThrow('countdown deadline');
+    await expect(
+      festivals.preview(
+        festival.id,
+        withCountdown({
+          mode: 'CUSTOM',
+          endsTehran: formatTehranDate(now),
+        }),
+      ),
+    ).rejects.toThrow('countdown deadline');
+    await expect(
+      festivals.preview(
+        festival.id,
+        withCountdown({
+          mode: 'CUSTOM',
+          endsTehran: draft.endsTehran,
+        }),
+      ),
+    ).resolves.toMatchObject({
+      design: {
+        sections: expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'COUNTDOWN',
+            countdownEndsAt: new Date(+now + 3_600_000).toISOString(),
+          }),
+        ]),
+      },
+    });
+    const preview = await festivals.preview(festival.id, draftDesign);
+    expect(preview.design).toMatchObject({
+      productFallbackPath: '/products',
+      sections: [
+        { kind: 'COUNTDOWN', countdownEndsAt: deadline.toISOString() },
+        { id: 'ranked', empty: true, products: [] },
+        { id: 'members', products: [{ slug: 'mcr-t25-test-ring' }] },
+      ],
+    });
+    const savedDesign = await festivals.save(
+      festival.id,
+      { ...draftDesign, expectedRevision: 3 },
+      owner.id,
+    );
     for (const [action, expectedRevision] of [
-      ['APPROVE', 3],
-      ['PUBLISH_NOW', 4],
+      ['APPROVE', savedDesign.revision],
+      ['PUBLISH_NOW', savedDesign.revision + 1],
     ] as const) {
       await campaigns.transition(
         festival.id,
@@ -153,6 +258,13 @@ it('saves the festival and its public identity together while preserving the sav
     }
     expect(await landings.publicLanding(renamed.slug, 1, now)).toMatchObject({
       title: renamed.title,
+      design: {
+        productFallbackPath: '/products',
+        sections: [
+          { kind: 'COUNTDOWN', countdownEndsAt: deadline.toISOString() },
+          { id: 'members', products: [{ slug: 'mcr-t25-test-ring' }] },
+        ],
+      },
     });
     expect(await landings.placement('NAVIGATION', undefined, now)).toMatchObject({
       banner: { name: renamed.title },
@@ -171,7 +283,7 @@ it('publishes only qualifying products, limits banner placements and archives a 
   const end = new Date(now.valueOf() + 10 * 60_000);
   const bannerEnd = new Date(now.valueOf() + 5 * 60_000);
   try {
-    const config = new ConfigService();
+    const config = new ConfigService({ MEDIA_PUBLIC_BASE_URL: 'https://media.example.test' });
     const media = new PublicMediaUrlService(config);
     const catalog = new CatalogService(db, media, undefined, new PromotionsService(db));
     const festivals = new FestivalDesignService(db, catalog, media);
@@ -425,7 +537,20 @@ it('publishes only qualifying products, limits banner placements and archives a 
           enabled: true,
           title: 'جشنواره',
           layout: 'GRID',
-          slides: [{ mediaId: assets[0].id, stillMediaId: assets[2].id, title: 'هدیهٔ نقره' }],
+          slides: [
+            {
+              mediaId: assets[0].id,
+              mobileMediaId: assets[1].id,
+              stillMediaId: assets[2].id,
+              desktopAlt: 'هدیه برای دسکتاپ',
+              mobileAlt: 'هدیه برای موبایل',
+              stillAlt: 'تصویر ثابت هدیه',
+              fit: 'CONTAIN',
+              title: 'هدیهٔ نقره',
+              actionLabel: 'مزیت‌ها',
+              actionPath: '#festival-section-welcome-highlights',
+            },
+          ],
         },
         {
           kind: 'CATEGORIES',
@@ -486,6 +611,53 @@ it('publishes only qualifying products, limits banner placements and archives a 
         ),
       }),
     ).rejects.toThrow('Section artwork needs a desktop image');
+    const withDestination = (actionPath: string) => ({
+      ...design,
+      sections: design.sections.map((section) =>
+        section.kind === 'HERO'
+          ? { ...section, slides: [{ ...section.slides[0], actionPath }] }
+          : section,
+      ),
+    });
+    await expect(
+      festivals.preview(created.id, withDestination('#festival-section-faq')),
+    ).rejects.toThrow('compatible time window');
+    await expect(
+      festivals.preview(created.id, withDestination('#festival-section-removed')),
+    ).rejects.toThrow('active destination section');
+    await expect(
+      festivals.preview(created.id, withDestination('/products/mcr-t31-missing')),
+    ).rejects.toThrow('available campaign destination');
+    await expect(
+      festivals.preview(created.id, withDestination('//elsewhere.example')),
+    ).rejects.toThrow('public storefront path');
+    await expect(
+      festivals.preview(created.id, withDestination('/products')),
+    ).resolves.toMatchObject({
+      design: {
+        sections: expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'HERO',
+            slides: [expect.objectContaining({ actionPath: '/products' })],
+          }),
+        ]),
+      },
+    });
+    const emptyTarget = withDestination('#festival-section-welcome-highlights');
+    const withoutTargetContent = await festivals.preview(created.id, {
+      ...emptyTarget,
+      sections: emptyTarget.sections.map((section) =>
+        section.id === 'welcome-highlights' ? { ...section, entries: [] } : section,
+      ),
+    });
+    const heroWithEmptyTarget = withoutTargetContent.design.sections.find(
+      ({ kind }) => kind === 'HERO',
+    );
+    expect(heroWithEmptyTarget?.slides?.[0].actionPath).toBeUndefined();
+    expect(heroWithEmptyTarget?.slides?.[0].actionLabel).toBeUndefined();
+    expect(
+      withoutTargetContent.design.sections.find(({ id }) => id === 'welcome-highlights')?.empty,
+    ).toBe(true);
     const products = design.sections.find(({ kind }) => kind === 'PRODUCTS')!;
     const highlights = design.sections.find(({ id }) => id === 'welcome-highlights')!;
     const rejected = [
@@ -703,6 +875,17 @@ it('publishes only qualifying products, limits banner placements and archives a 
       'HIGHLIGHTS',
       'PRODUCTS',
     ]);
+    expect(page.design?.sections.find(({ kind }) => kind === 'HERO')).toMatchObject({
+      slides: [
+        {
+          fit: 'CONTAIN',
+          actionPath: '#festival-section-welcome-highlights',
+          media: { altText: 'هدیه برای دسکتاپ' },
+          mobileMedia: { altText: 'هدیه برای موبایل' },
+          stillMedia: { altText: 'تصویر ثابت هدیه' },
+        },
+      ],
+    });
     expect(page.design?.sections.filter(({ kind }) => kind === 'HIGHLIGHTS')).toMatchObject([
       { id: 'welcome-highlights', title: 'مزیت‌های خرید', entries: [{ title: 'ضمانت اصالت' }] },
       {

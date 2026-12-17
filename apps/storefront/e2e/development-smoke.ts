@@ -811,6 +811,67 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   await expect(list).toBeHidden();
   await collapseList.click();
   await expect(list).toBeVisible();
+  await list.getByRole('button', { name: 'انتخاب زمان باقی‌مانده', exact: true }).click();
+  await settings.getByText('زمان‌بندی پیشرفته', { exact: false }).click();
+  await expect(settings.getByText('زمان آغاز سکشن', { exact: true })).toBeVisible();
+  await settings.getByRole('combobox', { name: 'منبع زمان پایان تایمر' }).click();
+  await page.getByRole('option', { name: 'تاریخ و ساعت اختصاصی' }).click();
+  await expect(settings.getByText('زمان پایان اختصاصی تایمر', { exact: true })).toBeVisible();
+  await settings.getByRole('combobox', { name: 'منبع زمان پایان تایمر' }).click();
+  await page.getByRole('option', { name: 'پایان جشنواره' }).click();
+
+  await list.getByRole('button', { name: 'انتخاب اسلایدهای آغاز صفحه', exact: true }).click();
+  await settings.getByRole('button', { name: 'افزودن اسلاید' }).click();
+  await settings.getByRole('textbox', { name: 'عنوان اسلاید' }).fill('هدیهٔ آزمون');
+  await settings.getByRole('textbox', { name: 'متن دکمه' }).fill('مزیت‌ها');
+  await settings.getByRole('combobox', { name: 'مقصد دکمه' }).click();
+  await expect(page.getByRole('option', { name: 'مسیر دستی (پیشرفته)' })).toBeVisible();
+  await page.getByRole('option', { name: 'بخش «مزیت‌های جشنواره»' }).click();
+  const desktopArt = {
+    id: '22222222-3333-4444-8555-666666666666',
+    mimeType: 'image/png',
+    altText: 'تصویر دسکتاپ',
+    url: 'http://127.0.0.1:4311/media/silver-ring.png',
+  };
+  await page.route('**/api/campaigns/media', (route) => route.fulfill({ json: desktopArt }));
+  await settings
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: 'festival.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+  await expect(settings.getByRole('button', { name: 'حذف تصویر' })).toBeVisible();
+  await settings
+    .getByRole('textbox', { name: 'متن جایگزین برای تصویر دسکتاپ' })
+    .fill('هدیهٔ روی قاب');
+  await settings.getByRole('combobox', { name: 'شیوهٔ نمایش تصویر' }).click();
+  await page.getByRole('option', { name: 'نمایش کامل تصویر' }).click();
+  await expect(settings.getByRole('img', { name: 'هدیهٔ روی قاب' }).first()).toHaveClass(
+    /object-contain/,
+  );
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({
+    path: testInfo.outputPath('festival-media-settings.png'),
+    fullPage: true,
+  });
+
+  await list.getByRole('button', { name: 'انتخاب همهٔ محصولات', exact: true }).click();
+  const publishProducts = settings.getByRole('checkbox', { name: 'نمایش بخش در فروشگاه' });
+  await expect(publishProducts).toBeDisabled();
+  await settings.getByRole('combobox', { name: 'جایگزین فهرست محصولات' }).click();
+  await page.getByRole('option', { name: 'فهرست عمومی محصولات فروشگاه' }).click();
+  await publishProducts.uncheck();
+  await page.route(`**/api/campaigns/${id}/design/preview`, (route) =>
+    route.fulfill({ json: { design: { sections: [{ id: 'countdown', empty: true }] } } }),
+  );
+  await canvas.getByRole('button', { name: 'بررسی محتوای بخش‌ها' }).click();
+  await expect(list.getByText('بدون محتوای قابل نمایش')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await page.screenshot({
     path: testInfo.outputPath('festival-layout-designer.png'),
     animations: 'disabled',
@@ -822,7 +883,19 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   );
   await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
   await expect(page).toHaveURL(/step=placements/);
-  const { sections: storedSections } = (await savedLayout).postDataJSON();
+  const { sections: storedSections, productFallbackPath } = (await savedLayout).postDataJSON();
+  expect(productFallbackPath).toBe('/products');
+  expect(storedSections[0].slides).toMatchObject([
+    {
+      fit: 'CONTAIN',
+      mediaId: desktopArt.id,
+      desktopAlt: 'هدیهٔ روی قاب',
+      actionPath: `#festival-section-${firstId}`,
+    },
+  ]);
+  expect(storedSections.find(({ kind }: { kind: string }) => kind === 'PRODUCTS').enabled).toBe(
+    false,
+  );
   expect(storedSections[2]).toMatchObject({ id: firstId, kind: 'HIGHLIGHTS', enabled: true });
   expect(storedSections[5]).toMatchObject({ id: duplicateId, kind: 'HIGHLIGHTS', enabled: false });
 

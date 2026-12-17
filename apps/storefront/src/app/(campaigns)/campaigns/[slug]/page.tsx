@@ -43,7 +43,12 @@ async function readLanding(props: Props) {
   const filters = campaignFilters(searchParams);
   const filterQuery = campaignFilterParams(filters).toString();
   const landing = await getPublicCampaignLanding(slug, page, filterQuery);
-  return landing ? { landing, page, searchParams, filters, filterQuery } : null;
+  if (
+    !landing ||
+    (landing.design?.productFallbackPath && (page > 1 || hasCampaignFilters(filters)))
+  )
+    return null;
+  return { landing, page, searchParams, filters, filterQuery };
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -80,13 +85,15 @@ export default async function CampaignLandingPage(props: Props) {
       ? { mode: 'deadline' as const, endsAt: landing.endsAt }
       : undefined;
   const visibleSlugs = landing.products.items.map(({ slug }) => slug);
-  const recommendations = hasProducts && visibleSlugs.length > 0 && (
-    <ProductRecommendations
-      list="campaign_recommendations"
-      sources={visibleSlugs.slice(0, 1)}
-      excluded={visibleSlugs}
-    />
-  );
+  const recommendations = hasProducts &&
+    !landing.design?.productFallbackPath &&
+    visibleSlugs.length > 0 && (
+      <ProductRecommendations
+        list="campaign_recommendations"
+        sources={visibleSlugs.slice(0, 1)}
+        excluded={visibleSlugs}
+      />
+    );
   if (landing.design && landing.campaignId && landing.endsAt) {
     return (
       <FestivalLanding

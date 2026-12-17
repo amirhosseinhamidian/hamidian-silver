@@ -20126,6 +20126,13 @@
                 "$ref": "#/components/schemas/CampaignMediaDto"
               }
             ]
+          },
+          "fit": {
+            "enum": [
+              "COVER",
+              "CONTAIN"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -20613,6 +20620,13 @@
               }
             ]
           },
+          "fit": {
+            "enum": [
+              "COVER",
+              "CONTAIN"
+            ],
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -20681,6 +20695,10 @@
             ],
             "type": "string"
           },
+          "countdownEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "artwork": {
             "$ref": "#/components/schemas/PublicFestivalArtworkDto"
           },
@@ -20723,6 +20741,9 @@
           },
           "highlighted": {
             "type": "boolean"
+          },
+          "empty": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -20734,6 +20755,12 @@
       "PublicFestivalDesignDto": {
         "type": "object",
         "properties": {
+          "productFallbackPath": {
+            "type": "string",
+            "enum": [
+              "/products"
+            ]
+          },
           "refreshAt": {
             "type": "string",
             "format": "date-time"
@@ -21797,6 +21824,13 @@
       "FestivalArtworkDto": {
         "type": "object",
         "properties": {
+          "fit": {
+            "enum": [
+              "COVER",
+              "CONTAIN"
+            ],
+            "type": "string"
+          },
           "mediaId": {
             "type": "string",
             "format": "uuid"
@@ -21808,12 +21842,59 @@
           "stillMediaId": {
             "type": "string",
             "format": "uuid"
+          },
+          "desktopAlt": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
+          },
+          "mobileAlt": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
+          },
+          "stillAlt": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
           }
         }
+      },
+      "FestivalSectionCountdownDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "FESTIVAL_END",
+              "ACTIVITY_END",
+              "CUSTOM"
+            ],
+            "type": "string"
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endsTehran": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 16
+          }
+        },
+        "required": [
+          "mode"
+        ]
       },
       "FestivalHeroSlideDto": {
         "type": "object",
         "properties": {
+          "fit": {
+            "enum": [
+              "COVER",
+              "CONTAIN"
+            ],
+            "type": "string"
+          },
           "mediaId": {
             "type": "string",
             "format": "uuid"
@@ -21845,6 +21926,21 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 220
+          },
+          "desktopAlt": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
+          },
+          "mobileAlt": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
+          },
+          "stillAlt": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
           }
         },
         "required": [
@@ -21879,6 +21975,17 @@
           },
           "artwork": {
             "$ref": "#/components/schemas/FestivalArtworkDto"
+          },
+          "productSource": {
+            "enum": [
+              "MANUAL",
+              "MEMBERS",
+              "BEST_SELLING"
+            ],
+            "type": "string"
+          },
+          "countdown": {
+            "$ref": "#/components/schemas/FestivalSectionCountdownDto"
           },
           "layout": {
             "enum": [
@@ -21964,6 +22071,12 @@
           "themeSource": {
             "$ref": "#/components/schemas/FestivalThemeSourceDto"
           },
+          "productFallbackPath": {
+            "type": "string",
+            "enum": [
+              "/products"
+            ]
+          },
           "sections": {
             "maxItems": 24,
             "type": "array",
@@ -22014,6 +22127,25 @@
           "recordedAt"
         ]
       },
+      "FestivalCountdownActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "endsTehran": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "endsTehran"
+        ]
+      },
       "FestivalDesignEditorDto": {
         "type": "object",
         "properties": {
@@ -22044,6 +22176,12 @@
               "$ref": "#/components/schemas/CampaignMediaDto"
             }
           },
+          "countdownActivities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FestivalCountdownActivityDto"
+            }
+          },
           "revision": {
             "type": "number"
           }
@@ -22064,6 +22202,12 @@
           },
           "themeSource": {
             "$ref": "#/components/schemas/FestivalThemeSourceDto"
+          },
+          "productFallbackPath": {
+            "type": "string",
+            "enum": [
+              "/products"
+            ]
           },
           "sections": {
             "maxItems": 24,
@@ -22120,6 +22264,12 @@
           },
           "themeSource": {
             "$ref": "#/components/schemas/FestivalThemeSourceDto"
+          },
+          "productFallbackPath": {
+            "type": "string",
+            "enum": [
+              "/products"
+            ]
           },
           "sections": {
             "maxItems": 24,

@@ -1,15 +1,16 @@
-import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../src/generated/prisma/client';
 import { OrderStatus, PaymentStatus, ProductStatus } from '../src/generated/prisma/enums';
-import { PrismaService } from '../src/infrastructure/database/prisma.service';
+import type { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { CatalogMerchandisingService } from '../src/modules/catalog/catalog-merchandising.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { PublicCatalogSort } from '../src/modules/catalog/dto/public-catalog-query.dto';
 import type { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 
+import { createIsolatedTestDatabase } from './support/isolated-test-database';
+
 it('ranks qualified sales and time-bound featured products within the filtered catalog', async () => {
-  const prisma = new PrismaService(new ConfigService());
+  const { db: prisma, close } = await createIsolatedTestDatabase();
   const rollback = new Error('Roll back catalog ranking fixtures');
   try {
     await prisma.$transaction(
@@ -21,7 +22,7 @@ it('ranks qualified sales and time-bound featured products within the filtered c
           data: { name: 'Ranking', slug: `ranking-${suffix}` },
         });
         const warehouse = await db.warehouse.create({
-          data: { name: 'Ranking', code: `ranking-${suffix}` },
+          data: { name: 'Ranking', code: `ranking-${suffix}`, isDefault: true },
         });
         const user = await db.user.create({
           data: { phone: suffix.replaceAll('-', '').slice(0, 20) },
@@ -148,6 +149,31 @@ it('ranks qualified sales and time-bound featured products within the filtered c
           items: [limited, scheduled, pinned, seller, unavailable].map(({ id }) => ({ id })),
         });
 
+        const selection = {
+          allProducts: true,
+          productIds: [],
+          categoryIds: [],
+          minimumQuantity: 1,
+          qualifiedSalesOnly: true,
+          manualProductIds: [limited.id, seller.id, unavailable.id],
+        };
+        await expect(catalog.readCampaignCollection(db, best, selection)).resolves.toMatchObject({
+          total: 1,
+          items: [{ id: seller.id }],
+        });
+        await expect(
+          catalog.readCampaignCollection(db, best, selection, 2, 1),
+        ).resolves.toMatchObject({
+          total: 1,
+          items: [],
+        });
+        await expect(
+          catalog.readCampaignCollection(db, best, {
+            ...selection,
+            manualProductIds: [limited.id],
+          }),
+        ).resolves.toMatchObject({ total: 0, items: [] });
+
         const active = {
           enabled: true,
           pinned: true,
@@ -246,6 +272,6 @@ it('ranks qualified sales and time-bound featured products within the filtered c
   } catch (error) {
     if (error !== rollback) throw error;
   } finally {
-    await prisma.$disconnect();
+    await close();
   }
 }, 30_000);

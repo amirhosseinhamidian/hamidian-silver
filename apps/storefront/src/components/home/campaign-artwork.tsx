@@ -1,10 +1,27 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { StorefrontImage } from '@/components/media/storefront-image';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 
-type Artwork = Pick<PublicCampaignBanner, 'media' | 'mobileMedia' | 'stillMedia'>;
+export type FestivalArtwork = Pick<PublicCampaignBanner, 'media' | 'mobileMedia' | 'stillMedia'> & {
+  fit?: 'COVER' | 'CONTAIN';
+};
+
+const mobileQuery = '(max-width: 639px)';
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+const artworkMode = () =>
+  Number(Boolean(window.matchMedia?.(mobileQuery).matches)) +
+  2 * Number(Boolean(window.matchMedia?.(reducedMotionQuery).matches));
+
+function subscribeToArtworkMode(notify: () => void) {
+  if (!window.matchMedia) return () => {};
+  const queries = [window.matchMedia(mobileQuery), window.matchMedia(reducedMotionQuery)];
+  for (const query of queries) query.addEventListener('change', notify);
+  return () => {
+    for (const query of queries) query.removeEventListener('change', notify);
+  };
+}
 
 export function CampaignArtwork({
   artwork,
@@ -14,7 +31,7 @@ export function CampaignArtwork({
   contain = false,
   overlay,
 }: {
-  artwork: Artwork;
+  artwork: FestivalArtwork;
   className: string;
   sizes: string;
   preload?: boolean;
@@ -27,50 +44,64 @@ export function CampaignArtwork({
   const animated = [media, mobileMedia].some(
     (asset) => asset?.url && asset.mimeType === 'image/gif',
   );
-  const poster = [media, mobileMedia, stillMedia].find(
+  const poster = [media, stillMedia, mobileMedia].find(
     (asset) => asset?.url && asset.mimeType !== 'image/gif',
   );
-  const fallback = (failed || !playing ? stillMedia?.url : null) || poster?.url;
-  if (!fallback) return null;
+  const mode = useSyncExternalStore(subscribeToArtworkMode, artworkMode, () => 0);
+  const mobile = mode % 2 === 1;
+  const reduced = mode >= 2;
+  const showSources = playing && !failed;
+  const preferred = (mobile && mobileMedia?.url ? mobileMedia : media) ?? poster;
+  const fallback = (!showSources ? stillMedia : poster) ?? poster;
+  const visibleAsset = !showSources
+    ? fallback
+    : preferred?.mimeType === 'image/gif'
+      ? reduced
+        ? (stillMedia ?? poster)
+        : stillMedia?.url
+          ? preferred
+          : poster
+      : preferred;
+  if (!fallback?.url) return null;
 
   return (
     <div className={className}>
       <picture className="absolute inset-0">
-        {!failed &&
-          playing &&
+        {showSources &&
           mobileMedia?.url &&
-          (mobileMedia.mimeType !== 'image/gif' || stillMedia?.url) && (
-            <source
-              media={
-                mobileMedia.mimeType === 'image/gif'
-                  ? '(max-width: 639px) and (prefers-reduced-motion: no-preference)'
-                  : '(max-width: 639px)'
-              }
-              srcSet={mobileMedia.url}
-            />
-          )}
-        {!failed &&
-          playing &&
+          (mobileMedia.mimeType === 'image/gif' ? (
+            stillMedia?.url && (
+              <>
+                <source
+                  media={`${mobileQuery} and ${reducedMotionQuery}`}
+                  srcSet={stillMedia.url}
+                />
+                <source media={mobileQuery} srcSet={mobileMedia.url} />
+              </>
+            )
+          ) : (
+            <source media={mobileQuery} srcSet={mobileMedia.url} />
+          ))}
+        {showSources &&
           media?.url &&
           (media.mimeType === 'image/gif' ? (
             stillMedia?.url && (
-              <source media="(prefers-reduced-motion: no-preference)" srcSet={media.url} />
+              <>
+                <source media={reducedMotionQuery} srcSet={stillMedia.url} />
+                <source srcSet={media.url} />
+              </>
             )
           ) : (
-            <source media="(min-width: 640px)" srcSet={media.url} />
+            <source srcSet={media.url} />
           ))}
         <StorefrontImage
-          src={fallback}
-          alt={
-            (playing && !failed ? media?.altText || mobileMedia?.altText : stillMedia?.altText) ||
-            poster?.altText ||
-            ''
-          }
+          src={fallback.url}
+          alt={visibleAsset?.altText ?? ''}
           fill
           unoptimized
           preload={preload}
           sizes={sizes}
-          className={contain ? 'object-contain' : 'object-cover'}
+          className={contain || artwork.fit === 'CONTAIN' ? 'object-contain' : 'object-cover'}
           onError={() => setFailed(true)}
         />
       </picture>
