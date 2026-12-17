@@ -16,7 +16,10 @@ import {
   type FestivalSection,
 } from './festival-section-cards';
 
+import { FestivalPreviewSelectionContext } from './festival-live-preview';
+
 type Kind = FestivalSection['kind'];
+
 const sectionDragType = 'application/x-hamidian-festival-section';
 const fullScreen =
   '!inset-0 !top-0 !h-[100dvh] !max-h-none !w-full !max-w-none !translate-x-0 !translate-y-0 !rounded-none';
@@ -116,7 +119,7 @@ export function FestivalSectionDesigner({
   const selectedKey = selected && festivalSectionId(selected);
 
   function choose(key: string) {
-    if (pending) return;
+    if (pending || !sections.some((section) => festivalSectionId(section) === key)) return;
     setSettingsOpen(true);
     onSelect(key);
     requestAnimationFrame(() => settingsTitle.current?.focus());
@@ -363,7 +366,11 @@ export function FestivalSectionDesigner({
 
         <section aria-label="پیش‌نمایش چیدمان" className={panelClass}>
           <h3 className="text-sm font-bold">پیش‌نمایش چیدمان</h3>
-          {storefrontPreview}
+          <FestivalPreviewSelectionContext
+            value={{ sectionId: selectedKey, onSelectSection: choose }}
+          >
+            {storefrontPreview}
+          </FestivalPreviewSelectionContext>
           <StructurePreview
             sections={sections}
             selectedId={selectedKey}

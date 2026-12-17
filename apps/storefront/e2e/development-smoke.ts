@@ -876,6 +876,100 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
     path: testInfo.outputPath('festival-layout-designer.png'),
     animations: 'disabled',
   });
+  const previewRoute = `**/api/campaigns/${id}/design/preview`;
+  await page.unroute(previewRoute);
+  let previewRequests = 0;
+  let returnError = false;
+  await page.route(previewRoute, async (route) => {
+    previewRequests += 1;
+    if (returnError)
+      return route.fulfill({
+        status: 400,
+        json: {
+          success: false,
+          error: { message: 'Keep section dates inside the campaign window.' },
+        },
+      });
+    const draft = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        campaignId: id,
+        slug: 'fixture-festival-preview',
+        title: publicTitle,
+        story: 'معرفی نمونه',
+        endsAt: '2099-12-17T17:00:00.000Z',
+        previewTime: '2099-12-17T16:00:00.000Z',
+        timing: draft.timing,
+        design: {
+          theme: draft.theme,
+          sections: draft.sections.filter(
+            ({ enabled, kind }: { enabled: boolean; kind: string }) =>
+              enabled &&
+              kind === 'HIGHLIGHTS' &&
+              draft.timing !== 'BEFORE' &&
+              draft.timing !== 'AFTER',
+          ),
+        },
+        products: { items: [], total: 0, page: 1, totalPages: 0 },
+      },
+    });
+  });
+
+  await list.getByRole('button', { name: 'انتخاب مزیت‌های جشنواره', exact: true }).click();
+  const openPreview = page.waitForEvent('popup');
+  await canvas.getByRole('button', { name: 'باز کردن پیش‌نمایش زنده' }).click();
+  const popup = await openPreview;
+  const frame = popup.frameLocator('iframe');
+  await expect(frame.getByRole('heading', { name: 'مزیت‌های جشنواره' })).toBeVisible();
+  const sectionName = settings.getByRole('textbox', { name: 'عنوان بخش' });
+  const callsBeforeTyping = previewRequests;
+  for (const value of ['مزیت اولیه', 'مزیت ویرایش‌شده', 'مزیت ذخیره‌نشده'])
+    await sectionName.fill(value);
+  await expect(frame.getByRole('heading', { name: 'مزیت ذخیره‌نشده' })).toBeVisible();
+  expect(previewRequests).toBe(callsBeforeTyping + 1);
+
+  await list.getByRole('button', { name: 'انتخاب معرفی جشنواره' }).click();
+  await settingsToggle.click();
+  await frame.getByRole('heading', { name: 'مزیت ذخیره‌نشده' }).click();
+  await expect(settings.getByRole('heading', { name: 'تنظیمات مزیت ذخیره‌نشده' })).toBeVisible();
+  const selectedInPreview = frame.getByRole('button', {
+    name: 'انتخاب بخش «مزیت ذخیره‌نشده» در پنل',
+  });
+  await expect(selectedInPreview).toHaveAttribute('aria-pressed', 'true');
+  await list.getByRole('button', { name: 'انتخاب معرفی جشنواره' }).click();
+  await expect(selectedInPreview).toHaveAttribute('aria-pressed', 'false');
+  await selectedInPreview.press('Enter');
+  await expect(settings.getByRole('heading', { name: 'تنظیمات مزیت ذخیره‌نشده' })).toBeVisible();
+
+  const timing = canvas.getByRole('combobox', { name: 'زمان پیش‌نمایش جشنواره' });
+  const timingExamples = [
+    ['قبل از شروع', 'پیش‌نمایش قبل از شروع جشنواره'],
+    ['هنگام آغاز', 'پیش‌نمایش هنگام آغاز جشنواره'],
+    ['بعد از پایان', 'پیش‌نمایش بعد از پایان جشنواره'],
+  ];
+  for (const [option, label] of timingExamples) {
+    await timing.click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+    await expect(frame.getByText(label)).toBeVisible();
+  }
+  await timing.click();
+  await page.getByRole('option', { name: 'همهٔ بخش‌های طرح', exact: true }).click();
+  await expect(frame.getByRole('heading', { name: 'مزیت ذخیره‌نشده' })).toBeVisible();
+  returnError = true;
+  await sectionName.fill('تلاش ناموفق');
+  await expect(
+    popup.getByRole('status').filter({ hasText: 'زمان هر بخش باید داخل بازهٔ کمپین باشد.' }),
+  ).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'مزیت ذخیره‌نشده' })).toBeVisible();
+  returnError = false;
+  await canvas.getByRole('button', { name: 'تلاش دوباره' }).click();
+  await expect(frame.getByRole('heading', { name: 'تلاش ناموفق' })).toBeVisible();
+  await sectionName.fill('مزیت‌های جشنواره');
+  await expect(frame.getByRole('heading', { name: 'مزیت‌های جشنواره' })).toBeVisible();
+  await popup.getByRole('button', { name: 'موبایل', exact: true }).click();
+  await expect(popup.locator('iframe')).toHaveCSS('width', '390px');
+  await popup.screenshot({ path: testInfo.outputPath('festival-live-preview.png') });
+  await popup.close();
   const savedLayout = page.waitForRequest(
     (request) =>
       request.method() === 'PUT' &&
@@ -959,7 +1053,14 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   await expect(copy.getByRole('button', { name: 'زمان آغاز نسخهٔ تازه' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expectNoHorizontalOverflow(page);
-  await recordView(page, testInfo, errors);
+  // The scenario deliberately returns one validation error to exercise retry.
+  const previewError = `${adminOrigin}/api/campaigns/${id}/design/preview: Failed to load resource: the server responded with a status of 400 (Bad Request)`;
+  expect(errors.filter((error) => error === previewError)).toHaveLength(1);
+  await recordView(
+    page,
+    testInfo,
+    errors.filter((error) => error !== previewError),
+  );
 });
 
 test('admin smoke gives festival readers read-only navigation and public identity', async ({

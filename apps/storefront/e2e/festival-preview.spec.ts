@@ -69,6 +69,15 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   expect(shell.headers()['x-robots-tag']).toContain('noindex');
   expect(await shell.text()).not.toContain(snapshot.title);
 
+  expect(shell.headers()['referrer-policy']).toBe('no-referrer');
+  expect(shell.headers()['content-security-policy']).toContain("frame-ancestors 'self'");
+  const previewWrites: string[] = [];
+  page.context().on('request', (entry) => {
+    const url = new URL(entry.url());
+    if (entry.method() !== 'GET' || /google-analytics|googletagmanager/.test(url.hostname))
+      previewWrites.push(url.pathname);
+  });
+
   const previewUrl = `${storeOrigin}/campaign-preview#${new URLSearchParams({ nonce, admin: adminOrigin })}`;
   await page.route(hostPath, (route) =>
     route.fulfill({
@@ -117,6 +126,20 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   const frame = popup.frameLocator('iframe');
   await send(snapshot, 'incorrect');
   await expect(frame.getByText('پیش‌نمایش را از پنل کمپین باز کنید.')).toBeVisible();
+  await popup.evaluate(
+    ({ token, payload }) => {
+      window.postMessage(
+        { kind: 'festival-preview', nonce: token, payload },
+        window.location.origin,
+      );
+    },
+    { token: nonce, payload: snapshot },
+  );
+  await expect(frame.getByRole('heading', { name: snapshot.title })).toHaveCount(0);
+  await send({ ...snapshot, products: { ...snapshot.products, total: 0, items: [] } }, nonce);
+  await expect(frame.getByRole('heading', { name: snapshot.title })).toBeVisible();
+  await expect(frame.getByText('محصولی مطابق تنظیمات فعلی مجموعه وجود ندارد.')).toBeVisible();
+  await expect(frame.getByText('انگشتر پیش‌نمایش')).toHaveCount(0);
   await send(snapshot, nonce);
   await expect(frame.getByRole('heading', { name: snapshot.title })).toBeVisible();
   await expect(frame.getByText(snapshot.announcement.message)).toBeVisible();
@@ -204,11 +227,17 @@ test('keeps the preview private and accepts successive snapshots only for the pa
     'href',
     '#festival-section-intro',
   );
+  await frame.getByRole('link', { name: 'رفتن به معرفی' }).click();
+  await expect(popup.locator('iframe')).toHaveAttribute(
+    'src',
+    `/campaign-preview?frame=1#nonce=${nonce}`,
+  );
   await expect(frame.locator('#festival-section-intro')).toBeVisible();
   await expect(frame.getByText('این بخش هنوز محتوای واجد شرایط ندارد.')).toBeVisible();
   await expect(frame.locator('#campaign-products').getByRole('link')).toHaveAttribute(
     'href',
     '/products',
   );
+  expect(previewWrites).toEqual([]);
   await popup.close();
 });

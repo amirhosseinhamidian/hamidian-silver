@@ -157,6 +157,7 @@ export function FestivalLanding({
   children,
   recommendations,
   preview = false,
+  previewSelection,
   breadcrumbs,
 }: {
   design: Design;
@@ -171,6 +172,7 @@ export function FestivalLanding({
   recommendations?: ReactNode;
   breadcrumbs?: ReactNode;
   preview?: boolean;
+  previewSelection?: { sectionId: string; onSelect: (id: string) => void };
 }) {
   const visible = useCampaignVisibility(
     preview ? undefined : campaignId,
@@ -265,7 +267,11 @@ export function FestivalLanding({
     <main
       id="main-content"
       style={style}
-      className="min-h-[35vh] pb-16"
+      className={
+        previewSelection
+          ? 'min-h-[35vh] pb-16 [&_[data-festival-preview-selected]]:outline-2 [&_[data-festival-preview-selected]]:-outline-offset-2'
+          : 'min-h-[35vh] pb-16'
+      }
       data-festival-card-density={card?.density === 'COMPACT' ? 'compact' : undefined}
       data-festival-card-shadow={card?.shadow === 'SOFT' ? 'soft' : undefined}
       data-festival-card-hover={card?.hoverEmphasis !== false ? 'emphasis' : undefined}
@@ -276,9 +282,28 @@ export function FestivalLanding({
         const key = section.id ?? section.kind.toLowerCase();
         const all = section.kind === 'PRODUCTS';
         const id = all ? 'campaign-products' : `festival-section-${key}`;
+        const activeSelection = previewSelection?.sectionId === key;
+        const selectionAttributes = previewSelection
+          ? {
+              'data-festival-preview-section': key,
+              'data-festival-preview-selected': activeSelection || undefined,
+            }
+          : {};
+        const selectSection = previewSelection && (
+          <button
+            type="button"
+            aria-label={`انتخاب بخش «${section.title}» در پنل`}
+            aria-pressed={activeSelection}
+            onClick={() => previewSelection.onSelect(key)}
+            className="m-2 min-h-9 rounded border border-current bg-[var(--sf-color-surface)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            {activeSelection ? 'بخش انتخاب‌شده در پنل' : 'انتخاب بخش در پنل'}
+          </button>
+        );
         if (section.empty) {
           return preview ? (
-            <section key={key} className="sf-container py-5">
+            <section key={key} className="sf-container scroll-mt-24 py-5" {...selectionAttributes}>
+              {selectSection}
               <h2>{section.title}</h2>
               <p className="text-sm">این بخش هنوز محتوای واجد شرایط ندارد.</p>
             </section>
@@ -287,7 +312,8 @@ export function FestivalLanding({
         if (section.kind === 'HERO') {
           if (!slides.length) return null;
           return (
-            <div key={key} id={id} className="scroll-mt-24">
+            <div key={key} id={id} className="scroll-mt-24" {...selectionAttributes}>
+              {selectSection}
               <HomepageHero
                 preview={preview}
                 compact
@@ -320,9 +346,11 @@ export function FestivalLanding({
             <aside
               key={key}
               id={id}
+              {...selectionAttributes}
               className="sticky scroll-mt-20 top-16 z-30 border-y border-current/15 bg-[var(--sf-color-surface)]"
             >
               <div className="sf-container flex flex-wrap items-center justify-center gap-x-7 gap-y-2 py-3">
+                {selectSection}
                 <span className="text-sm font-medium">{section.title}</span>
                 {seconds > 0 ? (
                   <Countdown
@@ -364,14 +392,21 @@ export function FestivalLanding({
           !section.categories?.length
         ) {
           return preview ? (
-            <section key={key} className="sf-container py-5">
+            <section key={key} className="sf-container scroll-mt-24 py-5" {...selectionAttributes}>
+              {selectSection}
               <h2>{section.title}</h2>
               <p className="text-sm">این بخش هنوز محتوای واجد شرایط ندارد.</p>
             </section>
           ) : null;
         }
         return (
-          <section key={key} id={id} className="sf-container scroll-mt-32 pt-10 sm:pt-14">
+          <section
+            key={key}
+            id={id}
+            className="sf-container scroll-mt-32 pt-10 sm:pt-14"
+            {...selectionAttributes}
+          >
+            {selectSection}
             <div
               className={
                 section.highlighted

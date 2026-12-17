@@ -339,6 +339,7 @@ export async function FestivalWizard({
               />
               {design ? (
                 <FestivalWorkspace
+                  key={`${id}-preview-${design.revision}`}
                   campaign={campaign}
                   landing={landingEditor}
                   festival={design}

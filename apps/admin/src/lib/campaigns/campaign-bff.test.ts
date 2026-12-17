@@ -24,6 +24,7 @@ import {
   GET as readRelationships,
   PATCH as updateRelationships,
 } from '@/app/api/campaigns/[id]/relationships/route';
+import { POST as previewDesign } from '@/app/api/campaigns/[id]/design/preview/route';
 import { POST as transitionCampaign } from '@/app/api/campaigns/[id]/transitions/route';
 import { GET as readQuota } from '@/app/api/campaigns/[id]/quota/route';
 import { PUT as saveQuotas } from '@/app/api/campaigns/[id]/quotas/route';
@@ -49,6 +50,34 @@ describe('shared campaign BFF', () => {
       403,
     );
     expect(mocks.requestAdminCatalog).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsaved festival preview private and permits a read-only principal', async () => {
+    const body = JSON.stringify({ timing: 'ACTIVE', sections: [] });
+    const request = () => new Request(`${uri}/design/preview`, { method: 'POST', body });
+    mocks.cookieGet.mockReturnValueOnce(undefined);
+    mocks.getAdminCurrentUser
+      .mockResolvedValueOnce({ permissions: ['settings.write'] })
+      .mockResolvedValueOnce({ permissions: ['settings.read'] });
+    for (const [status, target] of [
+      [400, { params: Promise.resolve({ id: 'bad' }) }],
+      [401, context],
+      [403, context],
+    ] as const) {
+      const response = await previewDesign(request(), target);
+      expect(response.status).toBe(status);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+    }
+    expect(mocks.requestAdminCatalog).not.toHaveBeenCalled();
+    mocks.requestAdminCatalog.mockResolvedValueOnce(Response.json({ timing: 'ACTIVE' }));
+    const response = await previewDesign(request(), context);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.requestAdminCatalog).toHaveBeenCalledExactlyOnceWith(
+      `/api/v1/campaigns/${id}/design/preview`,
+      'session',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
+    );
   });
 
   it('forwards a relationship page with private caching and rejects invalid IDs', async () => {

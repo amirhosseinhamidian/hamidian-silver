@@ -687,7 +687,8 @@ export class FestivalDesignService {
       : null;
     return {
       theme: design.theme,
-      ...(!design.sections.some(({ kind, enabled }) => kind === 'PRODUCTS' && enabled) &&
+      ...((preview || (now >= campaign.startsAt && now < campaign.endsAt)) &&
+      !design.sections.some(({ kind, enabled }) => kind === 'PRODUCTS' && enabled) &&
       design.productFallbackPath
         ? { productFallbackPath: design.productFallbackPath }
         : {}),

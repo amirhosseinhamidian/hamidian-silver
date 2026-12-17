@@ -241,6 +241,23 @@ it('saves the festival and its public identity together while preserving the sav
         { id: 'members', products: [{ slug: 'mcr-t25-test-ring' }] },
       ],
     });
+    for (const timing of ['BEFORE', 'ACTIVE', 'AFTER'] as const) {
+      const sample = await landings.previewDesign(festival.id, { ...draftDesign, timing });
+      if (timing === 'ACTIVE') {
+        expect(sample.design.productFallbackPath).toBe('/products');
+        expect(sample.design.sections).toHaveLength(3);
+      } else {
+        expect(sample.design.productFallbackPath).toBeUndefined();
+        expect(sample.design.sections).toHaveLength(0);
+        expect(sample.announcement).toBeUndefined();
+        expect(sample.navigation).toBeUndefined();
+      }
+    }
+    await expect(festivals.editor(festival.id)).resolves.toMatchObject({
+      revision: 3,
+      design: null,
+    });
+    await expect(landings.publicLanding(renamed.slug, 1, now)).rejects.toThrow('not found');
     const savedDesign = await festivals.save(
       festival.id,
       { ...draftDesign, expectedRevision: 3 },
@@ -739,7 +756,7 @@ it('publishes only qualifying products, limits banner placements and archives a 
         priority: 10,
       },
     });
-    await db.campaignQuota.create({
+    const quota = await db.campaignQuota.create({
       data: { campaignId: created.id, productId: ring.id, limit: 5 },
     });
     const draftPreview = await landings.previewDesign(created.id, {
@@ -774,6 +791,9 @@ it('publishes only qualifying products, limits banner placements and archives a 
       },
     });
     expect(draftPreview.announcement).toBeUndefined();
+    await expect(
+      db.campaignQuota.findUnique({ where: { id: quota.id }, include: { allocations: true } }),
+    ).resolves.toEqual({ ...quota, allocations: [] });
     await expect(landings.editor(created.id)).resolves.toMatchObject({
       revision: saved.revision,
       landing: { title: input.title },
