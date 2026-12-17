@@ -893,7 +893,11 @@ export class CampaignLandingsService {
         const showOffer =
           live && this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false;
         const design = showOffer && !productsOnly ? readFestivalDesign(landing.design) : null;
-        const rebase = Object.values(selected).some((value) => value !== undefined);
+        const collectionSelection =
+          campaign.kind === 'FESTIVAL'
+            ? { scopeCategory: selected.scopeCategory, maxPriceToman: selected.maxPriceToman }
+            : selected;
+        const rebase = Object.values(collectionSelection).some((value) => value !== undefined);
         const loaded = live
           ? await this.publicCollection(
               tx,
@@ -901,7 +905,7 @@ export class CampaignLandingsService {
               landing,
               page,
               productPageSize,
-              selected,
+              collectionSelection,
               Boolean(design && this.festivals && !rebase),
             )
           : emptyProducts;

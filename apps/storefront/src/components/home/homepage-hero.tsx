@@ -15,6 +15,8 @@ type HomepageSlide = Pick<
   media: Pick<NonNullable<FestivalArtwork['media']>, 'url' | 'altText'> | null;
   mobileMedia?: Pick<NonNullable<FestivalArtwork['media']>, 'url' | 'altText'> | null;
   festivalArtwork?: FestivalArtwork;
+  overlay?: 'NONE' | 'SOFT' | 'STRONG';
+  showText?: boolean;
 };
 
 type HomepageHeroProps = Readonly<{
@@ -32,9 +34,11 @@ function HeroAction({
   href,
   label,
   preview,
-}: Readonly<{ href: string; label: string; preview: boolean }>) {
-  const className =
-    'inline-flex min-h-11 items-center justify-center border border-current px-7 text-sm font-medium text-current transition-opacity hover:opacity-75';
+  compact,
+}: Readonly<{ href: string; label: string; preview: boolean; compact: boolean }>) {
+  const className = compact
+    ? 'inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black transition-colors hover:bg-white/85'
+    : 'inline-flex min-h-11 items-center justify-center border border-current px-7 text-sm font-medium text-current transition-opacity hover:opacity-75';
 
   return (href.startsWith('/') && !href.startsWith('//')) || href.startsWith('#') ? (
     <Link href={href} prefetch={preview ? false : undefined} className={className}>
@@ -64,20 +68,23 @@ export function HomepageHero({
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
 
   useEffect(() => {
-    if (
-      !autoPlay ||
-      !hasSlider ||
-      paused ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
+    if (!autoPlay || !hasSlider || paused) return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let timer: number | undefined;
+    function updateRotation() {
+      window.clearInterval(timer);
+      if (!reducedMotion?.matches) {
+        timer = window.setInterval(() => {
+          setActiveIndex((current) => (current + 1) % slides.length);
+        }, 6000);
+      }
     }
-
-    const timer = window.setInterval(() => {
-      setActiveIndex((current) => (current + 1) % slides.length);
-    }, 6000);
-
-    return () => window.clearInterval(timer);
+    updateRotation();
+    reducedMotion?.addEventListener('change', updateRotation);
+    return () => {
+      window.clearInterval(timer);
+      reducedMotion?.removeEventListener('change', updateRotation);
+    };
   }, [autoPlay, hasSlider, paused, slides.length]);
 
   if (!activeSlide) {
@@ -106,9 +113,9 @@ export function HomepageHero({
   }
 
   const headingText = activeSlide.title?.trim() || fallbackTitle?.trim() || null;
-  const showCopy = Boolean(
-    headingText || activeSlide.subtitle || (activeSlide.actionLabel && activeSlide.actionHref),
-  );
+  const showText = activeSlide.showText !== false;
+  const showAction = activeSlide.actionLabel && activeSlide.actionHref;
+  const showCopy = (showText && (headingText || activeSlide.subtitle)) || showAction;
 
   return (
     <section
@@ -119,7 +126,11 @@ export function HomepageHero({
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
       style={{ color: activeSlide.contentColor }}
-      className={`relative isolate overflow-hidden bg-black ${compact ? 'min-h-[70svh]' : 'min-h-[calc(100svh-5rem)]'}`}
+      className={`relative isolate overflow-hidden bg-black ${
+        compact
+          ? 'flex min-h-[clamp(22rem,102vw,29rem)] items-end rounded-2xl sm:min-h-[clamp(20rem,31vw,36rem)] sm:items-center'
+          : 'min-h-[calc(100svh-5rem)]'
+      }`}
     >
       {activeSlide.festivalArtwork ? (
         <CampaignArtwork
@@ -128,6 +139,7 @@ export function HomepageHero({
           sizes="100vw"
           className="absolute inset-0"
           preload={preload && activeIndex === 0}
+          overlay={activeSlide.overlay ?? (compact ? 'SOFT' : undefined)}
         />
       ) : (
         slides.map((slide, index) =>
@@ -144,28 +156,48 @@ export function HomepageHero({
           ) : null,
         )
       )}
-      <div className="pointer-events-none absolute inset-0 -z-0 bg-gradient-to-t from-black/60 via-black/5 to-black/10" />
+      {!compact && (
+        <div className="pointer-events-none absolute inset-0 -z-0 bg-gradient-to-t from-black/60 via-black/5 to-black/10" />
+      )}
+      {!showText && headingText && <Heading className="sr-only">{headingText}</Heading>}
 
       {showCopy ? (
         <div
-          className={`absolute inset-x-0 bottom-[10%] z-10 mx-auto flex max-w-3xl flex-col items-center px-6 text-center ${activeSlide.festivalArtwork ? 'bg-black/70 py-4' : ''}`}
+          className={
+            compact
+              ? 'relative z-10 flex w-full flex-col items-center gap-3 px-12 pb-14 pt-24 text-center sm:max-w-[58%] sm:items-start sm:px-16 sm:py-12 sm:text-start lg:px-20'
+              : 'absolute inset-x-0 bottom-[10%] z-10 mx-auto flex max-w-3xl flex-col items-center px-6 text-center'
+          }
         >
-          {headingText ? (
-            <Heading className="text-[clamp(2rem,5vw,4.75rem)] leading-tight font-normal drop-shadow-sm">
+          {showText && headingText ? (
+            <Heading
+              className={
+                compact
+                  ? 'max-w-full text-[clamp(1.75rem,4vw,3.8rem)] leading-tight font-semibold [overflow-wrap:anywhere] drop-shadow-md'
+                  : 'text-[clamp(2rem,5vw,4.75rem)] leading-tight font-normal drop-shadow-sm'
+              }
+            >
               {headingText}
             </Heading>
           ) : null}
-          {activeSlide.subtitle ? (
-            <p className="mt-4 max-w-2xl text-sm leading-7 opacity-90 sm:text-lg">
+          {showText && activeSlide.subtitle ? (
+            <p
+              className={
+                compact
+                  ? 'max-w-full text-sm leading-7 [overflow-wrap:anywhere] drop-shadow-md lg:text-base'
+                  : 'mt-4 max-w-2xl text-sm leading-7 opacity-90 sm:text-lg'
+              }
+            >
               {activeSlide.subtitle}
             </p>
           ) : null}
           {activeSlide.actionLabel && activeSlide.actionHref ? (
-            <div className="mt-7">
+            <div className={compact ? 'mt-1' : 'mt-7'}>
               <HeroAction
                 href={activeSlide.actionHref}
                 label={activeSlide.actionLabel}
                 preview={preview}
+                compact={compact}
               />
             </div>
           ) : null}
@@ -180,7 +212,11 @@ export function HomepageHero({
             onClick={() =>
               setActiveIndex((current) => (current - 1 + slides.length) % slides.length)
             }
-            className="absolute start-4 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center border border-current bg-black/15 opacity-70 transition-[background-color,opacity] hover:bg-black/40 hover:opacity-100 sm:start-8"
+            className={
+              compact
+                ? 'absolute start-2 top-[36%] z-20 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white hover:bg-black/80 sm:top-1/2'
+                : 'absolute start-4 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center border border-current bg-black/15 opacity-70 transition-[background-color,opacity] hover:bg-black/40 hover:opacity-100 sm:start-8'
+            }
           >
             <FiChevronRight aria-hidden="true" className="size-6" />
           </button>
@@ -188,11 +224,17 @@ export function HomepageHero({
             type="button"
             aria-label="اسلاید بعدی"
             onClick={() => setActiveIndex((current) => (current + 1) % slides.length)}
-            className="absolute end-4 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center border border-current bg-black/15 opacity-70 transition-[background-color,opacity] hover:bg-black/40 hover:opacity-100 sm:end-8"
+            className={
+              compact
+                ? 'absolute end-2 top-[36%] z-20 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white hover:bg-black/80 sm:top-1/2'
+                : 'absolute end-4 top-1/2 z-20 flex size-11 -translate-y-1/2 items-center justify-center border border-current bg-black/15 opacity-70 transition-[background-color,opacity] hover:bg-black/40 hover:opacity-100 sm:end-8'
+            }
           >
             <FiChevronLeft aria-hidden="true" className="size-6" />
           </button>
-          <div className="absolute inset-x-0 bottom-5 z-20 flex justify-center gap-2">
+          <div
+            className={`absolute inset-x-0 z-20 flex justify-center gap-2 ${compact ? 'bottom-2' : 'bottom-5'}`}
+          >
             {slides.map((_, index) => (
               <button
                 key={index}
@@ -200,8 +242,19 @@ export function HomepageHero({
                 aria-label={`نمایش اسلاید ${index + 1}`}
                 aria-current={index === activeIndex ? 'true' : undefined}
                 onClick={() => setActiveIndex(index)}
-                className={`h-1 bg-current transition-all ${index === activeIndex ? 'w-10 opacity-100' : 'w-5 opacity-50 hover:opacity-80'}`}
-              />
+                className={
+                  compact
+                    ? 'grid size-8 place-items-center rounded-full focus-visible:outline-2'
+                    : `h-1 bg-current transition-all ${index === activeIndex ? 'w-10 opacity-100' : 'w-5 opacity-50 hover:opacity-80'}`
+                }
+              >
+                {compact && (
+                  <span
+                    aria-hidden="true"
+                    className={`size-2.5 rounded-full border border-white ${index === activeIndex ? 'bg-white' : 'bg-black/60'}`}
+                  />
+                )}
+              </button>
             ))}
           </div>
         </>

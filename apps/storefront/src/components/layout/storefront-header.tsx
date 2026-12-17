@@ -162,12 +162,12 @@ export function StorefrontHeader({
           dir="ltr"
           className="
             sf-container grid min-h-16 grid-cols-[1fr_auto_1fr] items-center gap-2
-            lg:min-h-0
+            max-[375px]:gap-1 lg:min-h-0
           "
         >
           <div
             data-testid="storefront-header-search-slot"
-            className="flex items-center justify-start gap-1 lg:col-start-3 lg:row-start-1 lg:justify-self-end"
+            className="flex items-center justify-start gap-1 max-[375px]:gap-0 lg:col-start-3 lg:row-start-1 lg:justify-self-end"
           >
             <div className="lg:hidden">
               <StorefrontMobileMenu
@@ -184,13 +184,13 @@ export function StorefrontHeader({
             href="/"
             prefetch={preview ? false : undefined}
             aria-label="گالری حمیدیان، صفحه اصلی موبایل"
-            className="relative h-11 w-28 lg:hidden"
+            className="relative h-11 w-28 max-[375px]:w-20 lg:hidden"
           >
             <Image
               src="/brand/hamidian-signature.png"
               alt=""
               fill
-              sizes="7rem"
+              sizes="(max-width: 374px) 5rem, 7rem"
               loading="eager"
               className="scale-110 object-contain"
             />
@@ -253,7 +253,7 @@ export function StorefrontHeader({
             </ul>
           </nav>
 
-          <div className="flex items-center justify-end gap-1 lg:hidden">
+          <div className="flex items-center justify-end gap-1 max-[375px]:gap-0 lg:hidden">
             {!preview && (
               <>
                 <AccountHeaderAction authenticated={authenticated} />

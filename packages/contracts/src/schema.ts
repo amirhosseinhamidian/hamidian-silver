@@ -6986,10 +6986,14 @@ export interface components {
             stillMedia: components["schemas"]["CampaignMediaDto"] | null;
             /** @enum {string} */
             fit?: "COVER" | "CONTAIN";
+            /** @enum {string} */
+            overlay?: "NONE" | "SOFT" | "STRONG";
             title: string;
             subtitle?: string;
             actionLabel?: string;
             actionPath?: string;
+            showText?: boolean;
+            showAction?: boolean;
         };
         PublicFestivalCategoryDto: {
             media: components["schemas"]["CampaignMediaDto"] | null;
@@ -7273,6 +7277,8 @@ export interface components {
         FestivalHeroSlideDto: {
             /** @enum {string} */
             fit?: "COVER" | "CONTAIN";
+            /** @enum {string} */
+            overlay?: "NONE" | "SOFT" | "STRONG";
             /** Format: uuid */
             mediaId: string;
             /** Format: uuid */
@@ -7283,6 +7289,8 @@ export interface components {
             subtitle?: string;
             actionLabel?: string;
             actionPath?: string;
+            showText?: boolean;
+            showAction?: boolean;
             desktopAlt?: string;
             mobileAlt?: string;
             stillAlt?: string;

@@ -3,6 +3,7 @@
 import type { components } from '@hamidian/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { FiChevronLeft, FiClock } from 'react-icons/fi';
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
@@ -32,12 +33,12 @@ function FestivalSectionContent({
       <ul
         className={
           section.layout === 'STRIP'
-            ? 'grid auto-cols-[minmax(10rem,40%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain pb-3 md:auto-cols-[22%]'
-            : 'grid grid-cols-2 gap-3 md:grid-cols-4'
+            ? 'grid snap-x auto-cols-[minmax(8rem,38%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain p-1 md:auto-cols-[23%]'
+            : 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4'
         }
       >
         {section.categories.map(({ name, slug, media }) => (
-          <li key={slug}>
+          <li key={slug} className="min-w-0 snap-start">
             <Link
               prefetch={preview ? false : undefined}
               href={
@@ -45,16 +46,21 @@ function FestivalSectionContent({
                   ? `/categories/${encodeURIComponent(slug)}`
                   : `${campaignPageHref(pathname, { scopeCategory: slug })}#campaign-products`
               }
-              className="block overflow-hidden rounded-lg border border-current/20 bg-[var(--sf-color-surface)]"
+              className="group flex h-full flex-col overflow-hidden rounded-xl border border-current/15 bg-[var(--sf-color-surface)] hover:border-current/50 focus-visible:outline-2 focus-visible:outline-offset-2 lg:flex-row-reverse"
             >
-              <span className="relative block aspect-[4/3] overflow-hidden">
-                <CatalogMedia
-                  media={media ? { ...media, width: null, height: null } : null}
-                  alt={name}
-                  sizes="(min-width: 768px) 22vw, 48vw"
-                />
+              {media?.url && (
+                <span className="relative block aspect-[4/3] w-full overflow-hidden lg:aspect-square lg:w-[44%]">
+                  <CatalogMedia
+                    media={{ ...media, altText: '', width: null, height: null }}
+                    alt=""
+                    sizes="(min-width: 1024px) 11vw, (min-width: 640px) 32vw, 48vw"
+                  />
+                </span>
+              )}
+              <span className="flex min-h-11 flex-1 items-center justify-between gap-1 px-2.5 py-2 text-sm font-semibold [overflow-wrap:anywhere] sm:px-3">
+                {name}
+                <FiChevronLeft aria-hidden="true" className="shrink-0" />
               </span>
-              <span className="block p-3 font-medium">{name}</span>
             </Link>
           </li>
         ))}
@@ -66,7 +72,7 @@ function FestivalSectionContent({
     <ul
       className={
         section.layout === 'STRIP'
-          ? 'grid auto-cols-[minmax(10rem,40%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain pb-3 md:auto-cols-[22%]'
+          ? 'grid snap-x auto-cols-[minmax(9rem,47%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain p-1 md:auto-cols-[24%] [&>li]:snap-start'
           : 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4'
       }
     >
@@ -312,7 +318,12 @@ export function FestivalLanding({
         if (section.kind === 'HERO') {
           if (!slides.length) return null;
           return (
-            <div key={key} id={id} className="scroll-mt-24" {...selectionAttributes}>
+            <div
+              key={key}
+              id={id}
+              className="sf-container scroll-mt-24 pt-3 sm:pt-5"
+              {...selectionAttributes}
+            >
               {selectSection}
               <HomepageHero
                 preview={preview}
@@ -324,15 +335,28 @@ export function FestivalLanding({
                 slides={slides.map((slide) => ({
                   title: slide.title,
                   subtitle: slide.subtitle ?? null,
-                  actionLabel: slide.actionLabel ?? 'محصولات جشنواره',
-                  actionHref: slide.actionPath ?? '#campaign-products',
+                  actionLabel:
+                    slide.showAction === false ? null : (slide.actionLabel ?? 'محصولات جشنواره'),
+                  actionHref:
+                    slide.showAction === false ? null : (slide.actionPath ?? '#campaign-products'),
+                  overlay: slide.overlay,
+                  showText: slide.showText,
                   contentColor: '#ffffff',
                   media: slide.media,
                   mobileMedia: slide.mobileMedia,
                   festivalArtwork: slide,
                 }))}
               />
-              {heading}
+              {(breadcrumbs || !hasIntro) && (
+                <div className="pt-4">
+                  {breadcrumbs}
+                  {!hasIntro && (
+                    <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-7 [overflow-wrap:anywhere]">
+                      {story}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           );
         }
@@ -347,15 +371,23 @@ export function FestivalLanding({
               key={key}
               id={id}
               {...selectionAttributes}
-              className="sticky scroll-mt-20 top-16 z-30 border-y border-current/15 bg-[var(--sf-color-surface)]"
+              aria-label={section.title}
+              className="sf-container scroll-mt-24 pt-4"
             >
-              <div className="sf-container flex flex-wrap items-center justify-center gap-x-7 gap-y-2 py-3">
+              <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-current/15 bg-[var(--sf-color-surface)] px-3 py-3 text-center sm:flex-row sm:flex-wrap sm:gap-x-5 sm:px-5 sm:py-4">
                 {selectSection}
-                <span className="text-sm font-medium">{section.title}</span>
+                <span className="flex items-center justify-center gap-2 text-sm font-semibold [overflow-wrap:anywhere] sm:text-base">
+                  <FiClock
+                    aria-hidden="true"
+                    className="size-5 shrink-0"
+                    style={{ color: theme.accent }}
+                  />
+                  {section.title}
+                </span>
                 {seconds > 0 ? (
                   <Countdown
                     key={`${deadline}:${seconds}`}
-                    large
+                    tiles
                     simulate={preview}
                     announcement={{
                       enabled: true,
@@ -370,9 +402,10 @@ export function FestivalLanding({
                 <Link
                   prefetch={preview ? false : undefined}
                   href="#campaign-products"
-                  className="text-sm font-medium underline underline-offset-4"
+                  className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline underline-offset-4"
                 >
-                  محصولات
+                  محصولات جشنواره
+                  <FiChevronLeft aria-hidden="true" />
                 </Link>
               </div>
             </aside>
@@ -403,25 +436,32 @@ export function FestivalLanding({
           <section
             key={key}
             id={id}
-            className="sf-container scroll-mt-32 pt-10 sm:pt-14"
+            className="sf-container scroll-mt-24 pt-8 sm:pt-11"
             {...selectionAttributes}
           >
             {selectSection}
             <div
               className={
                 section.highlighted
-                  ? 'rounded-xl bg-[var(--sf-color-surface)] p-3 sm:p-6'
+                  ? 'rounded-2xl border border-current/10 bg-[var(--sf-color-surface)] p-3 sm:p-6'
                   : undefined
               }
             >
-              <h2
-                className="mb-5 border-s-2 ps-3 text-xl font-semibold sm:text-3xl"
-                style={{ borderColor: theme.accent }}
-              >
+              <h2 className="mb-4 flex items-center justify-center gap-2 text-center text-xl font-semibold [overflow-wrap:anywhere] sm:justify-start sm:gap-3 sm:text-start sm:text-3xl">
+                <span
+                  aria-hidden="true"
+                  className="h-px w-5 shrink-0 sm:order-last sm:w-9"
+                  style={{ backgroundColor: theme.accent }}
+                />
                 {section.title}
+                <span
+                  aria-hidden="true"
+                  className="h-px w-5 shrink-0 sm:hidden"
+                  style={{ backgroundColor: theme.accent }}
+                />
               </h2>
               {section.description && (
-                <p className="mb-5 max-w-3xl whitespace-pre-line text-sm leading-8 [overflow-wrap:anywhere]">
+                <p className="mx-auto mb-4 max-w-3xl whitespace-pre-line text-center text-sm leading-8 [overflow-wrap:anywhere] sm:mx-0 sm:text-start">
                   {section.description}
                 </p>
               )}

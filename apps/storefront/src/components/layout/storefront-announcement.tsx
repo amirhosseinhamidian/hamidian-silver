@@ -38,11 +38,13 @@ export function Countdown({
   initialSeconds,
   large = false,
   simulate = false,
+  tiles = false,
 }: Readonly<{
   announcement: StorefrontAnnouncement;
   initialSeconds: number;
   large?: boolean;
   simulate?: boolean;
+  tiles?: boolean;
 }>) {
   const [remainingSeconds, setRemainingSeconds] = useState(initialSeconds);
 
@@ -107,15 +109,37 @@ export function Countdown({
       aria-label="شمارش معکوس"
       dir="rtl"
       className={
-        large
-          ? 'inline-flex flex-wrap items-baseline gap-3 text-lg font-semibold sm:text-3xl'
-          : 'inline-flex items-baseline gap-2 text-xs sm:text-sm'
+        tiles
+          ? 'grid max-w-full grid-cols-4 gap-1.5 sm:gap-3'
+          : large
+            ? 'inline-flex flex-wrap items-baseline gap-3 text-lg font-semibold sm:text-3xl'
+            : 'inline-flex items-baseline gap-2 text-xs sm:text-sm'
       }
     >
-      <span>{numberFormatter.format(days)} روز</span>
-      <span>{numberFormatter.format(hours)} ساعت</span>
-      <span>{numberFormatter.format(minutes)} دقیقه</span>
-      <span>{numberFormatter.format(seconds)} ثانیه</span>
+      {(
+        [
+          [days, 'روز'],
+          [hours, 'ساعت'],
+          [minutes, 'دقیقه'],
+          [seconds, 'ثانیه'],
+        ] as const
+      ).map(([time, unit]) =>
+        tiles ? (
+          <span
+            key={unit}
+            className="flex min-w-0 flex-col items-center rounded-lg border border-current/15 bg-[var(--sf-color-canvas)] px-1.5 py-1 text-center sm:px-3"
+          >
+            <span className="text-sm font-bold tabular-nums sm:text-xl">
+              {numberFormatter.format(time)}
+            </span>{' '}
+            <span className="text-[0.6875rem] sm:text-xs">{unit}</span>
+          </span>
+        ) : (
+          <span key={unit}>
+            {numberFormatter.format(time)} {unit}
+          </span>
+        ),
+      )}
     </span>
   );
 }

@@ -261,6 +261,49 @@ function SlideFields({
           onChange={(path) => update({ ...slide, actionPath: path || undefined })}
         />
       </div>
+      <div className="grid gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={slide.showText !== false}
+            onChange={(event) => update({ ...slide, showText: event.currentTarget.checked })}
+          />
+          نمایش عنوان و متن روی تصویر
+        </label>
+        {slide.showText === false && (
+          <p className="text-xs">
+            عنوان اسلاید برای صفحه‌خوان خوانده می‌شود. از این حالت برای تصویری با متن آماده استفاده
+            کنید.
+          </p>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={slide.showAction !== false}
+            onChange={(event) => update({ ...slide, showAction: event.currentTarget.checked })}
+          />
+          نمایش دکمهٔ اسلاید
+        </label>
+        <label className="grid gap-1 text-sm">
+          پوشش روی تصویر اسلاید
+          <Select
+            aria-label="پوشش روی تصویر اسلاید"
+            className={choiceClass}
+            value={slide.overlay ?? 'SOFT'}
+            onValueChange={(overlay) =>
+              update({
+                ...slide,
+                overlay: overlay === 'NONE' || overlay === 'STRONG' ? overlay : 'SOFT',
+              })
+            }
+            options={[
+              { value: 'NONE', label: 'بدون پوشش' },
+              { value: 'SOFT', label: 'پوشش ملایم' },
+              { value: 'STRONG', label: 'پوشش پررنگ' },
+            ]}
+          />
+        </label>
+      </div>
       <ArtworkFields
         hero
         artwork={slide}

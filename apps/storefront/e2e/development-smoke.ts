@@ -854,6 +854,10 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   await expect(settings.getByRole('img', { name: 'هدیهٔ روی قاب' }).first()).toHaveClass(
     /object-contain/,
   );
+  await settings.getByRole('checkbox', { name: 'نمایش عنوان و متن روی تصویر' }).uncheck();
+  await settings.getByRole('checkbox', { name: 'نمایش دکمهٔ اسلاید' }).uncheck();
+  await settings.getByRole('combobox', { name: 'پوشش روی تصویر اسلاید' }).click();
+  await page.getByRole('option', { name: 'پوشش پررنگ' }).click();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({
     path: testInfo.outputPath('festival-media-settings.png'),
@@ -982,6 +986,9 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   expect(storedSections[0].slides).toMatchObject([
     {
       fit: 'CONTAIN',
+      showText: false,
+      showAction: false,
+      overlay: 'STRONG',
       mediaId: desktopArt.id,
       desktopAlt: 'هدیهٔ روی قاب',
       actionPath: `#festival-section-${firstId}`,

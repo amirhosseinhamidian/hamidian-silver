@@ -48,7 +48,7 @@ async function readLanding(props: Props) {
     (landing.design?.productFallbackPath && (page > 1 || hasCampaignFilters(filters)))
   )
     return null;
-  return { landing, page, searchParams, filters, filterQuery };
+  return { landing, page, searchParams, filters };
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -75,7 +75,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function CampaignLandingPage(props: Props) {
   const result = await readLanding(props);
   if (!result) notFound();
-  const { landing, page, filters, filterQuery } = result;
+  const { landing, page, filters } = result;
   const pathname = `/campaigns/${landing.slug}`;
   const hasProducts = landing.active && landing.products.total > 0;
   const historicalFestival = landing.isFestival === true && !landing.active;
@@ -95,6 +95,7 @@ export default async function CampaignLandingPage(props: Props) {
       />
     );
   if (landing.design && landing.campaignId && landing.endsAt) {
+    const group = { scopeCategory: filters.scopeCategory, maxPriceToman: filters.maxPriceToman };
     return (
       <FestivalLanding
         design={landing.design}
@@ -118,11 +119,9 @@ export default async function CampaignLandingPage(props: Props) {
         }
       >
         <FestivalProducts
-          key={`${pathname}?${filterQuery}:${page}`}
-          filterCategories={landing.design.filterCategories}
-          filterBrands={landing.design.filterBrands}
+          key={`${campaignPageHref(pathname, group, page)}:${landing.publicationVersion ?? ''}`}
           slug={landing.slug}
-          filters={filters}
+          group={group}
           products={landing.products}
         />
       </FestivalLanding>

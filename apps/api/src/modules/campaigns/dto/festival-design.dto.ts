@@ -106,6 +106,7 @@ export class FestivalEntryDto {
 }
 
 const festivalArtworkFit = ['COVER', 'CONTAIN'] as const;
+const festivalHeroOverlays = ['NONE', 'SOFT', 'STRONG'] as const;
 const countdownModes = ['FESTIVAL_END', 'ACTIVITY_END', 'CUSTOM'] as const;
 const productSources = ['MANUAL', 'MEMBERS', 'BEST_SELLING'] as const;
 
@@ -134,6 +135,13 @@ export class FestivalHeroSlideDto extends FestivalArtworkPresentationDto {
   @IsOptional() @IsString() @Length(1, 240) subtitle?: string;
   @IsOptional() @IsString() @Length(1, 80) actionLabel?: string;
   @IsOptional() @IsString() @Length(1, 220) actionPath?: string;
+  @IsOptional() @IsBoolean() showText?: boolean;
+  @IsOptional() @IsBoolean() showAction?: boolean;
+
+  @ApiPropertyOptional({ enum: festivalHeroOverlays })
+  @IsOptional()
+  @IsIn(festivalHeroOverlays)
+  overlay?: (typeof festivalHeroOverlays)[number];
 }
 
 export class FestivalSectionCountdownDto {
@@ -316,6 +324,11 @@ export class PublicFestivalHeroSlideDto extends PublicFestivalArtworkDto {
   subtitle?: string;
   actionLabel?: string;
   actionPath?: string;
+  showText?: boolean;
+  showAction?: boolean;
+
+  @ApiPropertyOptional({ enum: festivalHeroOverlays })
+  overlay?: (typeof festivalHeroOverlays)[number];
 }
 
 export class PublicFestivalCategoryDto {

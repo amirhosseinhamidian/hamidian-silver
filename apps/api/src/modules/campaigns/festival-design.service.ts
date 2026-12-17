@@ -599,11 +599,23 @@ export class FestivalDesignService {
         projected.push({
           ...view,
           slides: (section.slides ?? []).map(
-            ({ title: slideTitle, subtitle, actionLabel, actionPath, ...artwork }) => ({
+            ({
               title: slideTitle,
               subtitle,
               actionLabel,
               actionPath,
+              showText,
+              showAction,
+              overlay,
+              ...artwork
+            }) => ({
+              title: slideTitle,
+              subtitle,
+              actionLabel,
+              actionPath,
+              showText,
+              showAction,
+              overlay,
               ...this.artwork(artwork, byId),
             }),
           ),

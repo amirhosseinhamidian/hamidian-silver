@@ -20627,6 +20627,14 @@
             ],
             "type": "string"
           },
+          "overlay": {
+            "enum": [
+              "NONE",
+              "SOFT",
+              "STRONG"
+            ],
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -20638,6 +20646,12 @@
           },
           "actionPath": {
             "type": "string"
+          },
+          "showText": {
+            "type": "boolean"
+          },
+          "showAction": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -21895,6 +21909,14 @@
             ],
             "type": "string"
           },
+          "overlay": {
+            "enum": [
+              "NONE",
+              "SOFT",
+              "STRONG"
+            ],
+            "type": "string"
+          },
           "mediaId": {
             "type": "string",
             "format": "uuid"
@@ -21926,6 +21948,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 220
+          },
+          "showText": {
+            "type": "boolean"
+          },
+          "showAction": {
+            "type": "boolean"
           },
           "desktopAlt": {
             "type": "string",

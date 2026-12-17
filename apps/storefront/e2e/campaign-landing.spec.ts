@@ -175,7 +175,7 @@ test('keeps public festival URLs crawlable without indexing and serves the ended
   expect(sitemap).not.toContain('/campaigns/festival-');
 });
 
-test('renders a designed festival, pages with filters, restores results and reaches the footer', async ({
+test('renders merchant groups and progressively loads the festival without a filter bar', async ({
   page,
   baseURL,
 }) => {
@@ -190,15 +190,16 @@ test('renders a designed festival, pages with filters, restores results and reac
   await expect(page.getByText('راهنمای خرید در جشنواره')).toBeVisible();
   await expect(page.getByRole('img', { name: 'تصویر مزایای جشنواره' })).toBeVisible();
   const products = page.locator('#campaign-products');
-  const category = products.getByRole('combobox', { name: 'دسته', exact: true });
-  const sort = products.getByRole('combobox', { name: 'ترتیب نمایش', exact: true });
-  await waitForClientHydration(page);
-  await category.click();
-  await page.getByRole('option', { name: 'انگشتر', exact: true }).click();
-  await sort.click();
-  await page.getByRole('option', { name: 'کمترین قیمت', exact: true }).click();
-  await page.getByRole('button', { name: 'اعمال فیلتر' }).click();
-  await expect(page).toHaveURL(/category=rings.*sort=price-asc.*#campaign-products$/);
+  await expect(products.getByRole('combobox')).toHaveCount(0);
+  await expect(products.getByRole('spinbutton')).toHaveCount(0);
+  await expect(products.getByRole('button', { name: 'اعمال فیلتر' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /هدیهٔ اقتصادی/ })).toHaveAttribute(
+    'href',
+    '/campaigns/festival-nowruz?maxPriceToman=900000#campaign-products',
+  );
+  const categories = page.locator('#festival-section-categories');
+  await categories.getByRole('link', { name: 'انگشتر', exact: true }).click();
+  await expect(page).toHaveURL(/category=rings#campaign-products$/);
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
     'content',
     'noindex, follow',
@@ -207,10 +208,9 @@ test('renders a designed festival, pages with filters, restores results and reac
     'href',
     `${baseURL}/campaigns/festival-nowruz`,
   );
-  const next = page.getByRole('link', { name: 'صفحهٔ بعد', exact: true });
-  await expect(next).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'صفحهٔ بعد', exact: true })).toHaveAttribute(
     'href',
-    '/campaigns/festival-nowruz?category=rings&sort=price-asc&page=2',
+    '/campaigns/festival-nowruz?category=rings&page=2',
   );
 
   await waitForClientHydration(page);
@@ -220,25 +220,102 @@ test('renders a designed festival, pages with filters, restores results and reac
     .getByRole('link', { name: 'زنجیر نقره آتنا', exact: true })
     .last();
   await expect(appended).toBeVisible();
-  expect(
-    pages.some(
-      (query) =>
-        query.get('page') === '2' &&
-        query.get('category') === 'rings' &&
-        query.get('sort') === 'price-asc',
-    ),
-  ).toBe(true);
+  expect(pages.some((query) => query.toString() === 'category=rings&page=2')).toBe(true);
   expect(new URL(page.url()).searchParams.get('page')).toBeNull();
 
   await appended.click();
   await expect(page).toHaveURL(/\/products\/athena-gold-silver-chain-45cm-model-2$/);
   await page.goBack();
   await expect(appended).toBeInViewport();
-  await expect(category).toHaveText('انگشتر');
-  await expect(sort).toHaveText('کمترین قیمت');
+  await expect(
+    products.getByRole('link', { name: 'بازگشت به همهٔ محصولات جشنواره' }),
+  ).toHaveAttribute('href', '/campaigns/festival-nowruz#campaign-products');
   await page.getByRole('link', { name: 'رفتن به پاورقی فروشگاه' }).click();
   await expect(page).toHaveURL(/#storefront-footer$/);
   await expect(page.locator('#storefront-footer')).toBeInViewport();
+});
+
+test('renders the responsive festival hero and timer with reduced motion', async ({
+  page,
+}, testInfo) => {
+  const width = page.viewportSize()!.width;
+  const widths = width < 500 ? [320, 390] : [width];
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/campaigns/festival-nowruz');
+    const hero = page.getByRole('region', { name: 'اسلایدهای جشنواره' });
+    await waitForClientHydration(page);
+    const art = width < 640 ? 'تصویر موبایل جشنواره' : 'تصویر دسکتاپ جشنواره';
+    const image = hero.getByRole('img', { name: art });
+    await expect(image).toBeVisible();
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => new URL(img.currentSrc).pathname))
+      .toBe(width < 640 ? '/media/gift-intro-mobile.png' : '/media/gift-intro-desktop.png');
+    await expect(hero.getByRole('heading', { level: 1, name: 'جشنوارهٔ فروش نقره' })).toBeVisible();
+    await expect(hero.getByRole('link', { name: 'دیدن همهٔ محصولات' })).toHaveAttribute(
+      'href',
+      '#campaign-products',
+    );
+    await expect(hero.locator('div[class~="bg-black/60"]')).toBeVisible();
+    await expect(
+      page.locator('#festival-section-countdown [aria-label="شمارش معکوس"]'),
+    ).toBeVisible();
+    await expect(page.locator('#storefront-footer')).toBeAttached();
+    const cart = await page.getByRole('link', { name: /^سبد خرید/ }).boundingBox();
+    expect(cart).not.toBeNull();
+    expect(cart!.x).toBeGreaterThanOrEqual(0);
+    expect(cart!.x + cart!.width).toBeLessThanOrEqual(width);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: testInfo.outputPath(`festival-landing-${width}.png`),
+      animations: 'disabled',
+      fullPage: true,
+    });
+
+    await page.clock.fastForward(7000);
+    await expect(hero.getByRole('button', { name: 'نمایش اسلاید 1', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await hero.getByRole('button', { name: 'اسلاید بعدی' }).press('Enter');
+    await expect(hero.getByRole('heading', { level: 1, name: 'تصویر دارای متن' })).toHaveClass(
+      'sr-only',
+    );
+    await expect(hero.getByText('متن تکرارشونده')).toHaveCount(0);
+    await expect(hero.getByRole('link')).toHaveCount(0);
+  }
+});
+
+test.describe('server-rendered festival paging', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('follows clean HTML next and previous links and reaches the footer', async ({
+    page,
+    request,
+  }) => {
+    await page.goto('/campaigns/festival-nowruz');
+    const collection = page.locator('#campaign-products');
+    const next = collection.getByRole('link', { name: 'صفحهٔ بعد' });
+    await expect(next).toHaveAttribute('href', '/campaigns/festival-nowruz?page=2');
+    await expect(next).not.toHaveAttribute('rel', 'nofollow');
+    await next.click();
+    await expect(
+      collection.getByRole('heading', { name: 'زنجیر نقره آتنا', exact: true }),
+    ).toBeVisible();
+    await expect(collection.getByRole('link', { name: 'صفحهٔ قبل' })).toHaveAttribute(
+      'href',
+      '/campaigns/festival-nowruz',
+    );
+    await collection.getByRole('link', { name: 'رفتن به پاورقی فروشگاه' }).click();
+    await expect(page.locator('#storefront-footer')).toBeInViewport();
+    expect((await request.get('/campaigns/festival-nowruz?page=3')).status()).toBe(404);
+  });
 });
 
 test('applies festival card colors to real prices and quotas only inside the designed landing', async ({

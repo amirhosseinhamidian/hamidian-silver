@@ -283,6 +283,13 @@ it('saves the festival and its public identity together while preserving the sav
         ],
       },
     });
+    const ignoredControls = await landings.publicLanding(renamed.slug, 1, now, {
+      scopeBrand: 'mcr-t33-absent',
+      minPriceToman: 500_000,
+    });
+    expect(ignoredControls.products.items.map(({ slug }) => slug)).toEqual(['mcr-t25-test-ring']);
+    const budget = await landings.publicLanding(renamed.slug, 1, now, { maxPriceToman: 100_000 });
+    expect(budget.products.items).toEqual([]);
     expect(await landings.placement('NAVIGATION', undefined, now)).toMatchObject({
       banner: { name: renamed.title },
     });
@@ -563,6 +570,9 @@ it('publishes only qualifying products, limits banner placements and archives a 
               mobileAlt: 'هدیه برای موبایل',
               stillAlt: 'تصویر ثابت هدیه',
               fit: 'CONTAIN',
+              showText: false,
+              showAction: false,
+              overlay: 'STRONG',
               title: 'هدیهٔ نقره',
               actionLabel: 'مزیت‌ها',
               actionPath: '#festival-section-welcome-highlights',
@@ -899,6 +909,9 @@ it('publishes only qualifying products, limits banner placements and archives a 
       slides: [
         {
           fit: 'CONTAIN',
+          showText: false,
+          showAction: false,
+          overlay: 'STRONG',
           actionPath: '#festival-section-welcome-highlights',
           media: { altText: 'هدیه برای دسکتاپ' },
           mobileMedia: { altText: 'هدیه برای موبایل' },

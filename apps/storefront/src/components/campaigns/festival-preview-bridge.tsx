@@ -192,7 +192,7 @@ function Frame({
         initialSeconds={initialSeconds}
         pathname={`/campaigns/${preview.slug}`}
       >
-        <FestivalProducts preview products={preview.products} slug={preview.slug} filters={{}} />
+        <FestivalProducts preview products={preview.products} slug={preview.slug} />
       </FestivalLanding>
     </div>
   );

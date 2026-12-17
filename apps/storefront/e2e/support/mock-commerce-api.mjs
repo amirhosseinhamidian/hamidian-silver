@@ -1763,7 +1763,20 @@ async function handler(request, response) {
       mobileMedia: null,
       stillMedia: null,
     };
-    const endsAt = '2099-03-22T12:00:00.000Z';
+    const endsAt = new Date(Date.now() + 3 * 86_400_000 + 720_000).toISOString();
+    const festivalHero = {
+      media: {
+        ...media,
+        altText: 'تصویر دسکتاپ جشنواره',
+        url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png`,
+      },
+      mobileMedia: {
+        ...media,
+        altText: 'تصویر موبایل جشنواره',
+        url: `${MOCK_API_ORIGIN}/media/gift-intro-mobile.png`,
+      },
+      stillMedia: null,
+    };
     const festivalRing = {
       ...product,
       campaignOffer: {
@@ -1805,7 +1818,7 @@ async function handler(request, response) {
                 foreground: '#ffffff',
                 accent: '#f0acd6',
                 decoration: 'NONE',
-                motion: 'STILL',
+                motion: 'SOFT',
                 card: {
                   surface: '#21162d',
                   border: '#f0acd6',
@@ -1823,6 +1836,50 @@ async function handler(request, response) {
               filterCategories: [{ label: 'انگشتر', value: 'rings', count: 2 }],
               filterBrands: [],
               sections: [
+                {
+                  kind: 'HERO',
+                  title: 'اسلایدهای جشنواره',
+                  layout: 'GRID',
+                  slides: [
+                    {
+                      ...festivalHero,
+                      title: 'جشنوارهٔ فروش نقره',
+                      subtitle: 'زیورآلات نقره با پیشنهادهای جشنواره',
+                      overlay: 'STRONG',
+                      actionLabel: 'دیدن همهٔ محصولات',
+                      actionPath: '#campaign-products',
+                    },
+                    {
+                      ...festivalHero,
+                      title: 'تصویر دارای متن',
+                      subtitle: 'متن تکرارشونده',
+                      overlay: 'NONE',
+                      showText: false,
+                      showAction: false,
+                    },
+                  ],
+                },
+                { kind: 'COUNTDOWN', title: 'زمان باقی‌مانده تا پایان جشنواره', layout: 'GRID' },
+                {
+                  kind: 'CATEGORIES',
+                  title: 'دسته‌های جشنواره',
+                  layout: 'GRID',
+                  categories: [{ name: 'انگشتر', slug: 'rings', media }],
+                },
+                {
+                  kind: 'BUDGET',
+                  title: 'خرید بر اساس بودجه',
+                  layout: 'GRID',
+                  entries: [{ title: 'هدیهٔ اقتصادی', maxPriceToman: 900000 }],
+                },
+                {
+                  kind: 'DISCOUNTS',
+                  title: 'تخفیف‌های بزرگ جشنواره',
+                  description: 'پیشنهادهای ویژهٔ محصولات منتخب',
+                  layout: 'GRID',
+                  highlighted: true,
+                },
+
                 {
                   kind: 'HIGHLIGHTS',
                   title: 'مزایای جشنواره',

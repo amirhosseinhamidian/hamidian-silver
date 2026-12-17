@@ -105,10 +105,11 @@ export function CatalogProductGrid({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const activeRequest = useRef<AbortController | null>(null);
+  const activeRequest = useRef<{ controller: AbortController; automatic: boolean } | null>(null);
   const nextPageRef = useRef(initialProducts.page + 1);
   const totalPagesRef = useRef(initialProducts.totalPages);
   const measuredProducts = useRef(new Set<string>());
+  const automaticLoading = useRef(autoLoad);
   const list: CatalogList = paginationPath.startsWith('/categories/')
     ? 'category'
     : paginationPath.startsWith('/brands/')
@@ -123,15 +124,11 @@ export function CatalogProductGrid({
     ? `${campaignRequest.pathname}?${campaignRequest.query}:${initialProducts.page}`
     : null;
   const observedCampaignPage = campaignRequest ? nextPage : null;
-  const campaignHref = campaignRequest ? new URLSearchParams(campaignRequest.query) : null;
-  campaignHref?.set('page', String(nextPage));
-  const nextPageHref = campaignHref
-    ? `${paginationPath}?${campaignHref}`
-    : facetScope
-      ? buildFacetedCatalogHref(paginationPath, { ...filters, page: nextPage })
-      : paginationPath === '/products'
-        ? buildCatalogHref(filters, { page: nextPage })
-        : buildCatalogCollectionHref(paginationPath, filters, { page: nextPage });
+  const nextPageHref = facetScope
+    ? buildFacetedCatalogHref(paginationPath, { ...filters, page: nextPage })
+    : paginationPath === '/products'
+      ? buildCatalogHref(filters, { page: nextPage })
+      : buildCatalogCollectionHref(paginationPath, filters, { page: nextPage });
 
   useEffect(() => {
     const position = campaignPosition;
@@ -154,7 +151,7 @@ export function CatalogProductGrid({
 
   useEffect(
     () => () => {
-      const controller = activeRequest.current;
+      const controller = activeRequest.current?.controller;
       activeRequest.current = null;
       controller?.abort();
     },
@@ -162,61 +159,72 @@ export function CatalogProductGrid({
   );
 
   useEffect(() => {
-    if (paused) activeRequest.current?.abort();
-  }, [paused]);
+    automaticLoading.current = autoLoad;
+    const request = activeRequest.current;
+    if (request && (paused || (!autoLoad && request.automatic))) request.controller.abort();
+  }, [autoLoad, paused]);
 
-  const loadNextPage = useCallback(async () => {
-    const pageToLoad = nextPageRef.current;
+  const loadNextPage = useCallback(
+    async (automatic = false) => {
+      const pageToLoad = nextPageRef.current;
 
-    if (paused || activeRequest.current || pageToLoad > totalPagesRef.current) return;
+      if (
+        paused ||
+        (automatic && !automaticLoading.current) ||
+        activeRequest.current ||
+        pageToLoad > totalPagesRef.current
+      )
+        return;
 
-    const controller = new AbortController();
-    activeRequest.current = controller;
-    setLoading(true);
-    setError(null);
+      const controller = new AbortController();
+      activeRequest.current = { controller, automatic };
+      setLoading(true);
+      setError(null);
 
-    try {
-      let href = buildProductsRequestHref(filters, pageToLoad);
-      if (campaignRequest) {
-        const query = new URLSearchParams(campaignRequest.query);
-        query.set('page', String(pageToLoad));
-        href = `${campaignRequest.pathname}?${query}`;
-      } else if (facetScope) {
-        const query = catalogFacetSearchParams({ ...filters, page: pageToLoad });
-        if (facetScope.category) query.set('scopeCategory', facetScope.category);
-        if (facetScope.brand) query.set('scopeBrand', facetScope.brand);
-        href = `/api/catalog/facets?${query.toString()}`;
+      try {
+        let href = buildProductsRequestHref(filters, pageToLoad);
+        if (campaignRequest) {
+          const query = new URLSearchParams(campaignRequest.query);
+          query.set('page', String(pageToLoad));
+          href = `${campaignRequest.pathname}?${query}`;
+        } else if (facetScope) {
+          const query = catalogFacetSearchParams({ ...filters, page: pageToLoad });
+          if (facetScope.category) query.set('scopeCategory', facetScope.category);
+          if (facetScope.brand) query.set('scopeBrand', facetScope.brand);
+          href = `/api/catalog/facets?${query.toString()}`;
+        }
+        const response = await fetch(href, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+
+        if (!response.ok) throw new Error('Catalog request failed.');
+
+        const payload: unknown = await response.json();
+        if (controller.signal.aborted) return;
+
+        if (!isProductPage(payload) || payload.page !== pageToLoad) {
+          throw new Error('Catalog response is invalid.');
+        }
+
+        const followingPage = payload.page + 1;
+        setProducts((current) => appendUniqueProducts(current, payload.items));
+        nextPageRef.current = followingPage;
+        totalPagesRef.current = payload.totalPages;
+        setNextPage(followingPage);
+        setTotalPages(payload.totalPages);
+      } catch {
+        if (!controller.signal.aborted)
+          setError('بارگذاری محصولات بیشتر انجام نشد. دوباره تلاش کنید.');
+      } finally {
+        if (activeRequest.current?.controller === controller) {
+          activeRequest.current = null;
+          setLoading(false);
+        }
       }
-      const response = await fetch(href, {
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-
-      if (!response.ok) throw new Error('Catalog request failed.');
-
-      const payload: unknown = await response.json();
-      if (controller.signal.aborted) return;
-
-      if (!isProductPage(payload) || payload.page !== pageToLoad) {
-        throw new Error('Catalog response is invalid.');
-      }
-
-      const followingPage = payload.page + 1;
-      setProducts((current) => appendUniqueProducts(current, payload.items));
-      nextPageRef.current = followingPage;
-      totalPagesRef.current = payload.totalPages;
-      setNextPage(followingPage);
-      setTotalPages(payload.totalPages);
-    } catch {
-      if (!controller.signal.aborted)
-        setError('بارگذاری محصولات بیشتر انجام نشد. دوباره تلاش کنید.');
-    } finally {
-      if (activeRequest.current === controller) {
-        activeRequest.current = null;
-        setLoading(false);
-      }
-    }
-  }, [campaignRequest, facetScope, filters, paused]);
+    },
+    [campaignRequest, facetScope, filters, paused],
+  );
 
   useEffect(() => {
     const freshProducts = products.filter((product) => !measuredProducts.current.has(product.id));
@@ -232,7 +240,7 @@ export function CatalogProductGrid({
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting) void loadNextPage();
+        if (entry?.isIntersecting) void loadNextPage(true);
       },
       { rootMargin: '500px 0px' },
     );
@@ -288,26 +296,29 @@ export function CatalogProductGrid({
               <p role="alert" className="text-sm text-red-600">
                 {error}
               </p>
-              <Button className="mt-3" variant="outline" size="sm" onClick={loadNextPage}>
+              <Button
+                className="mt-3"
+                variant="outline"
+                size="sm"
+                onClick={() => void loadNextPage()}
+              >
                 تلاش مجدد
               </Button>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3">
-              <Button variant="text" size="sm" onClick={loadNextPage}>
+              <Button variant="text" size="sm" onClick={() => void loadNextPage()}>
                 نمایش محصولات بیشتر
               </Button>
-              <a
-                href={nextPageHref}
-                rel={
-                  noFollowPagination || (campaignRequest && campaignRequest.query)
-                    ? 'nofollow'
-                    : undefined
-                }
-                className="text-xs text-[var(--sf-color-muted)] underline underline-offset-4"
-              >
-                رفتن به صفحه {persianNumber.format(nextPage)}
-              </a>
+              {!campaignRequest && (
+                <a
+                  href={nextPageHref}
+                  rel={noFollowPagination ? 'nofollow' : undefined}
+                  className="text-xs text-[var(--sf-color-muted)] underline underline-offset-4"
+                >
+                  رفتن به صفحه {persianNumber.format(nextPage)}
+                </a>
+              )}
             </div>
           )}
         </div>
