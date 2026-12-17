@@ -457,6 +457,22 @@ it('publishes only qualifying products, limits banner placements and archives a 
             stillMediaId: assets[2].id,
           },
         },
+        {
+          id: 'welcome-highlights',
+          kind: 'HIGHLIGHTS',
+          enabled: true,
+          title: 'مزیت‌های خرید',
+          layout: 'GRID',
+          entries: [{ title: 'ضمانت اصالت' }],
+        },
+        {
+          id: 'delivery-highlights',
+          kind: 'HIGHLIGHTS',
+          enabled: true,
+          title: 'مزیت‌های ارسال',
+          layout: 'STRIP',
+          entries: [{ title: 'ارسال در بسته‌بندی هدیه' }],
+        },
         { kind: 'PRODUCTS', enabled: true, title: 'همهٔ محصولات', layout: 'GRID' },
       ],
     } satisfies FestivalDesignDto;
@@ -470,11 +486,48 @@ it('publishes only qualifying products, limits banner placements and archives a 
         ),
       }),
     ).rejects.toThrow('Section artwork needs a desktop image');
+    const products = design.sections.find(({ kind }) => kind === 'PRODUCTS')!;
+    const highlights = design.sections.find(({ id }) => id === 'welcome-highlights')!;
+    const rejected = [
+      {
+        sections: [...design.sections, { ...products, id: 'secondary-products' }],
+        message: 'instance limit',
+      },
+      { sections: [...design.sections, highlights], message: 'identifiers must be unique' },
+      {
+        sections: design.sections.filter(({ kind }) => kind !== 'PRODUCTS'),
+        message: 'full product list enabled',
+      },
+      {
+        sections: [
+          ...design.sections,
+          { ...highlights, id: 'third-highlights' },
+          { ...highlights, id: 'fourth-highlights' },
+        ],
+        message: 'instance limit',
+      },
+    ];
+    for (const { sections, message } of rejected) {
+      await expect(festivals.preview(created.id, { ...design, sections })).rejects.toThrow(message);
+      await expect(
+        festivals.save(
+          created.id,
+          { ...design, sections, expectedRevision: saved.revision },
+          owner.id,
+        ),
+      ).rejects.toThrow(message);
+    }
+    await expect(festivals.editor(created.id)).resolves.toMatchObject({
+      revision: saved.revision,
+      design: null,
+    });
+
     await expect(festivals.preview(created.id, design)).resolves.toMatchObject({
       products: { total: 2 },
       design: {
         sections: expect.arrayContaining([
           {
+            id: 'faq',
             kind: 'FAQ',
             title: 'پرسش‌ها',
             layout: 'GRID',
@@ -562,6 +615,16 @@ it('publishes only qualifying products, limits banner placements and archives a 
       { ...design, expectedRevision: saved.revision },
       owner.id,
     );
+    const sectionIds = [
+      'hero',
+      'categories',
+      'faq',
+      'picks',
+      'welcome-highlights',
+      'delivery-highlights',
+      'products',
+    ];
+    expect(firstDesign.design?.sections.map(({ id }) => id)).toEqual(sectionIds);
     await expect(
       festivals.save(created.id, { ...design, expectedRevision: saved.revision }, owner.id),
     ).rejects.toThrow('current draft');
@@ -570,9 +633,19 @@ it('publishes only qualifying products, limits banner placements and archives a 
       {
         ...design,
         theme: editor.presets[1].theme,
+        sections: [...(firstDesign.design?.sections ?? [])]
+          .reverse()
+          .map((section) =>
+            section.id === 'delivery-highlights' ? { ...section, enabled: false } : section,
+          ),
         expectedRevision: firstDesign.revision,
       },
       owner.id,
+    );
+    expect(secondDesign.design?.sections.map(({ id }) => id)).toEqual([...sectionIds].reverse());
+    const secondPreview = await festivals.preview(created.id, secondDesign.design!);
+    expect(secondPreview.design.sections.some(({ id }) => id === 'delivery-highlights')).toBe(
+      false,
     );
     const restoredDesign = await festivals.restore(
       created.id,
@@ -581,6 +654,7 @@ it('publishes only qualifying products, limits banner placements and archives a 
       owner.id,
     );
     expect(restoredDesign.design?.theme).toEqual(design.theme);
+    expect(restoredDesign.design?.sections.map(({ id }) => id)).toEqual(sectionIds);
     expect(restoredDesign.history.map(({ revision }) => revision)).toEqual([
       restoredDesign.revision,
       secondDesign.revision,
@@ -625,7 +699,17 @@ it('publishes only qualifying products, limits banner placements and archives a 
       'HERO',
       'CATEGORIES',
       'PICKS',
+      'HIGHLIGHTS',
+      'HIGHLIGHTS',
       'PRODUCTS',
+    ]);
+    expect(page.design?.sections.filter(({ kind }) => kind === 'HIGHLIGHTS')).toMatchObject([
+      { id: 'welcome-highlights', title: 'مزیت‌های خرید', entries: [{ title: 'ضمانت اصالت' }] },
+      {
+        id: 'delivery-highlights',
+        title: 'مزیت‌های ارسال',
+        entries: [{ title: 'ارسال در بسته‌بندی هدیه' }],
+      },
     ]);
     expect(page.design?.refreshAt).toBe(bannerEnd.toISOString());
     expect(page.design?.filterCategories).toEqual(

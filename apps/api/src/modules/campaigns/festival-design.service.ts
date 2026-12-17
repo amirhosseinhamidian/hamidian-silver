@@ -22,15 +22,18 @@ import { checkFestivalTheme, festivalThemePresets } from './festival-theme';
 import { checkFestivalPublication } from './festival-publication-checks';
 import type { FestivalPublicationIssueDto } from './dto/campaign-publication.dto';
 import { createFestivalTheme, requireFestivalThemeVersion } from './festival-theme-library.service';
-import type {
-  FestivalDesignDto,
-  FestivalDesignEditorDto,
-  FestivalArtworkDto,
-  FestivalPreviewDto,
-  FestivalSectionDto,
-  PublicFestivalDesignDto,
-  PublicFestivalSectionDto,
-  SaveFestivalDesignDto,
+import {
+  festivalRepeatableSectionLimit,
+  festivalSectionLimit,
+  repeatableFestivalSections,
+  type FestivalDesignDto,
+  type FestivalDesignEditorDto,
+  type FestivalArtworkDto,
+  type FestivalPreviewDto,
+  type FestivalSectionDto,
+  type PublicFestivalDesignDto,
+  type PublicFestivalSectionDto,
+  type SaveFestivalDesignDto,
 } from './dto/festival-design.dto';
 
 type CampaignProducts = Awaited<ReturnType<typeof readCampaignProducts>>;
@@ -42,6 +45,27 @@ type PreviewPlacements = Pick<FestivalPreviewDto, 'navigation' | 'announcement'>
 const sectionProductLimit = 12;
 const sectionScanSize = 96;
 const campaignOrigin = 'https://campaign.invalid';
+const repeatableSections = new Set<FestivalSectionDto['kind']>(repeatableFestivalSections);
+
+function sectionId({ id, kind }: FestivalSectionDto) {
+  return id ?? kind.toLowerCase();
+}
+
+function validateSectionStructure(sections: FestivalSectionDto[]) {
+  if (sections.length > festivalSectionLimit)
+    throw new BadRequestException('The festival design has too many sections.');
+  const ids = new Set<string>();
+  const counts = new Map<FestivalSectionDto['kind'], number>();
+  for (const section of sections) {
+    const id = sectionId(section);
+    if (ids.has(id)) throw new BadRequestException('Festival section identifiers must be unique.');
+    ids.add(id);
+    const count = (counts.get(section.kind) ?? 0) + 1;
+    if (count > (repeatableSections.has(section.kind) ? festivalRepeatableSectionLimit : 1))
+      throw new BadRequestException('This festival section type has reached its instance limit.');
+    counts.set(section.kind, count);
+  }
+}
 
 function artworkIds({ mediaId, mobileMediaId, stillMediaId }: FestivalArtworkDto) {
   return [mediaId, mobileMediaId, stillMediaId].filter((id): id is string => Boolean(id));
@@ -58,10 +82,21 @@ export function readFestivalDesign(value: Prisma.JsonValue | undefined) {
     typeof theme.background !== 'string' ||
     typeof theme.surface !== 'string' ||
     (theme.gradient != null && typeof theme.gradient !== 'string') ||
-    sections.some((section) => !section || typeof section !== 'object' || Array.isArray(section))
+    sections.some(
+      (section) =>
+        !section ||
+        typeof section !== 'object' ||
+        Array.isArray(section) ||
+        typeof section.kind !== 'string' ||
+        (section.id != null && typeof section.id !== 'string'),
+    )
   )
     return null;
-  return value as unknown as FestivalDesignDto;
+  const stored = value as unknown as FestivalDesignDto;
+  return {
+    ...stored,
+    sections: stored.sections.map((section) => ({ ...section, id: sectionId(section) })),
+  };
 }
 
 export function festivalDesignAssetIds(sections: FestivalSectionDto[]) {
@@ -82,6 +117,7 @@ function normalizeDesign(input: FestivalDesignDto): FestivalDesignDto {
     ...(input.themeSource ? { themeSource: input.themeSource } : {}),
     sections: input.sections.map(({ slides, entries, description, ...section }) => ({
       ...section,
+      id: sectionId(section),
       ...(description?.trim() ? { description: description.trim() } : {}),
       ...(entries
         ? {
@@ -131,6 +167,7 @@ async function validateSections(
   campaign: Campaign,
   design: FestivalDesignDto,
 ) {
+  validateSectionStructure(design.sections);
   const products = design.sections.find(({ kind }) => kind === 'PRODUCTS');
   if (!products?.enabled || products.startsTehran || products.endsTehran)
     throw new BadRequestException('Keep the full product list enabled throughout the campaign.');
@@ -488,6 +525,7 @@ export class FestivalDesignService {
       const description = section.description || (kind === 'INTRO' ? landing.story : undefined);
       const artwork = section.artwork;
       const view = {
+        id: sectionId(section),
         kind,
         title,
         layout,

@@ -223,6 +223,10 @@ const messages: Record<string, string> = {
     'پارامترهای مسیر مقصد را بررسی کنید.',
   'The destination already contains tracking parameters.':
     'پارامترهای ردیابی را از مسیر مقصد بردارید.',
+  'The festival design has too many sections.': 'طرح جشنواره به سقف تعداد بخش‌ها رسیده است.',
+  'Festival section identifiers must be unique.': 'هر بخش جشنواره باید شناسهٔ یکتا داشته باشد.',
+  'This festival section type has reached its instance limit.':
+    'تعداد بخش‌های این نوع به سقف مجاز رسیده است.',
   'Keep section dates inside the campaign window.': 'زمان هر بخش باید داخل بازهٔ کمپین باشد.',
   'Section artwork needs a desktop image in a content section.':
     'برای رسانهٔ بخش، ابتدا تصویر دسکتاپ را در یک بخش محتوایی انتخاب کنید.',

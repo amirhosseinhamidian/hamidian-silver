@@ -263,10 +263,11 @@ export function FestivalLanding({
     >
       {slides.length === 0 && heading}
       {design.sections.map((section) => {
+        const key = section.id ?? section.kind;
         if (section.kind === 'HERO') {
           if (!slides.length) return null;
           return (
-            <div key="HERO">
+            <div key={key}>
               <HomepageHero
                 preview={preview}
                 compact
@@ -292,7 +293,7 @@ export function FestivalLanding({
         if (section.kind === 'COUNTDOWN') {
           return (
             <aside
-              key={section.kind}
+              key={key}
               className="sticky top-16 z-30 border-y border-current/15 bg-[var(--sf-color-surface)]"
             >
               <div className="sf-container flex flex-wrap items-center justify-center gap-x-7 gap-y-2 py-3">
@@ -336,7 +337,7 @@ export function FestivalLanding({
           !section.categories?.length
         ) {
           return preview ? (
-            <section key={section.kind} className="sf-container py-5">
+            <section key={key} className="sf-container py-5">
               <h2>{section.title}</h2>
               <p className="text-sm">این بخش هنوز محتوای واجد شرایط ندارد.</p>
             </section>
@@ -344,7 +345,7 @@ export function FestivalLanding({
         }
         return (
           <section
-            key={section.kind}
+            key={key}
             id={all ? 'campaign-products' : undefined}
             className="sf-container scroll-mt-32 pt-10 sm:pt-14"
           >

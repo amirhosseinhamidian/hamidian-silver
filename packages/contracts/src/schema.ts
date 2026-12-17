@@ -6993,6 +6993,7 @@ export interface components {
             name: string;
         };
         PublicFestivalSectionDto: {
+            id?: string;
             /** @enum {string} */
             kind: "HERO" | "COUNTDOWN" | "INTRO" | "HIGHLIGHTS" | "CATEGORIES" | "DISCOUNTS" | "PICKS" | "LOW_QUOTA" | "BUDGET" | "OFFERS" | "PRODUCTS" | "FAQ";
             artwork?: components["schemas"]["PublicFestivalArtworkDto"];
@@ -7261,6 +7262,7 @@ export interface components {
             actionPath?: string;
         };
         FestivalSectionDto: {
+            id?: string;
             /** @enum {string} */
             kind: "HERO" | "COUNTDOWN" | "INTRO" | "HIGHLIGHTS" | "CATEGORIES" | "DISCOUNTS" | "PICKS" | "LOW_QUOTA" | "BUDGET" | "OFFERS" | "PRODUCTS" | "FAQ";
             artwork?: components["schemas"]["FestivalArtworkDto"];

@@ -745,8 +745,87 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   await expect(
     page.getByRole('textbox', { name: /عنوان صفحه|اسلاگ صفحه|داستان یا توضیح/ }),
   ).toHaveCount(0);
+  const designer = page.getByRole('region', { name: 'طراح سکشن‌های جشنواره' });
+  const list = designer.getByRole('list', { name: 'ترتیب بخش‌های جشنواره' });
+  const settings = designer.getByRole('region', { name: 'تنظیمات بخش', exact: true });
+  const canvas = designer.getByRole('region', { name: 'پیش‌نمایش چیدمان' });
+  const settingsToggle = designer.getByRole('button', { name: 'تنظیمات بخش', exact: true });
+  await expect(designer.getByRole('button', { name: 'کتابخانهٔ بخش‌ها' })).toBeVisible();
+  if (testInfo.project.name === 'Desktop Chrome') {
+    const [right, center, left] = await Promise.all([
+      designer.getByRole('region', { name: 'فهرست بخش‌ها' }).boundingBox(),
+      canvas.boundingBox(),
+      settings.boundingBox(),
+    ]);
+    expect(right!.x).toBeGreaterThan(center!.x);
+    expect(center!.x).toBeGreaterThan(left!.x);
+  }
+  await settingsToggle.click();
+  await expect(settingsToggle).toHaveAttribute('aria-expanded', 'false');
+  await canvas.getByRole('button', { name: 'انتخاب معرفی جشنواره در پیش‌نمایش' }).click();
+  await expect(settings.getByRole('heading', { name: 'تنظیمات معرفی جشنواره' })).toBeFocused();
+  await designer.getByRole('button', { name: 'کتابخانهٔ بخش‌ها' }).press('Enter');
+  const library = page.getByRole('dialog', { name: 'کتابخانهٔ بخش‌های جشنواره' });
+  await expect(library.getByRole('button', { name: 'افزودن همهٔ محصولات' })).toBeDisabled();
+  await library.getByRole('button', { name: 'افزودن مزیت‌های جشنواره' }).click();
+  await expect(library).toBeHidden();
+  await settings.getByRole('textbox', { name: 'توضیح بخش' }).fill('مزیت قابل نمایش');
+  const first = list
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: 'انتخاب مزیت‌های جشنواره', exact: true }) });
+  const firstId = await first.getAttribute('data-section-id');
+  await settings.getByRole('button', { name: 'تکثیر بخش' }).click();
+  await settings.getByRole('textbox', { name: 'عنوان بخش' }).fill('مزیت دوم');
+  const duplicate = list
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: 'انتخاب مزیت دوم', exact: true }) });
+  const duplicateId = await duplicate.getAttribute('data-section-id');
+  expect(duplicateId).not.toBe(firstId);
+  await expect(settings.getByRole('textbox', { name: 'توضیح بخش' })).toHaveValue('مزیت قابل نمایش');
+  await settings.getByRole('checkbox', { name: 'نمایش بخش در فروشگاه' }).uncheck();
+  await expect(canvas.getByRole('button', { name: 'انتخاب مزیت دوم در پیش‌نمایش' })).toHaveCount(0);
+  await duplicate.getByRole('button', { name: 'بردن مزیت دوم به بالا' }).press('Enter');
+  await expect(list.getByRole('listitem').nth(4)).toHaveAttribute('data-section-id', duplicateId!);
+  const target = list.getByRole('listitem').nth(2);
+  if (testInfo.project.name === 'Desktop Chrome') {
+    await first.locator('[data-section-drag]').dragTo(target);
+  } else {
+    const drag = await page.evaluateHandle(() => new DataTransfer());
+    await first.locator('[data-section-drag]').dispatchEvent('dragstart', { dataTransfer: drag });
+    await target.dispatchEvent('dragover', { dataTransfer: drag });
+    await target.dispatchEvent('drop', { dataTransfer: drag });
+    await first.locator('[data-section-drag]').dispatchEvent('dragend', { dataTransfer: drag });
+    await drag.dispose();
+  }
+  await expect(list.getByRole('listitem').nth(2)).toHaveAttribute('data-section-id', firstId!);
+  const fullDesigner = designer.getByRole('button', { name: 'پیش‌نمایش تمام‌صفحهٔ طرح' });
+  await fullDesigner.press('Enter');
+  const fullLayout = page.getByRole('dialog', { name: 'پیش‌نمایش تمام‌صفحهٔ طرح' });
+  await expect(fullLayout.getByText('مزیت‌های جشنواره')).toBeVisible();
+  await expect(fullLayout.getByText('مزیت دوم')).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await page.keyboard.press('Escape');
+  await expect(fullDesigner).toBeFocused();
+  const collapseList = designer.getByRole('button', { name: 'فهرست بخش‌ها', exact: true });
+  await collapseList.click();
+  await expect(list).toBeHidden();
+  await collapseList.click();
+  await expect(list).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('festival-layout-designer.png'),
+    animations: 'disabled',
+  });
+  const savedLayout = page.waitForRequest(
+    (request) =>
+      request.method() === 'PUT' &&
+      new URL(request.url()).pathname === `/api/campaigns/${id}/design`,
+  );
   await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
   await expect(page).toHaveURL(/step=placements/);
+  const { sections: storedSections } = (await savedLayout).postDataJSON();
+  expect(storedSections[2]).toMatchObject({ id: firstId, kind: 'HIGHLIGHTS', enabled: true });
+  expect(storedSections[5]).toMatchObject({ id: duplicateId, kind: 'HIGHLIGHTS', enabled: false });
+
   await page.getByRole('checkbox', { name: 'منوی بالای فروشگاه' }).check();
   await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
   await expect(page).toHaveURL(/step=marketing/);
@@ -788,6 +867,10 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   await tabs.getByRole('link', { name: 'طراحی لندینگ' }).click();
   await expect(page).toHaveURL(`${adminOrigin}${managementPath}?step=landing`);
   await expect(page.getByRole('heading', { name: 'طراحی صفحهٔ جشنواره' })).toBeVisible();
+  await expect(list.getByRole('listitem').nth(2)).toHaveAttribute('data-section-id', firstId!);
+  await expect(list.getByRole('listitem').nth(5)).toHaveAttribute('data-section-id', duplicateId!);
+  await expect(settings.getByRole('textbox', { name: 'عنوان بخش' })).toBeDisabled();
+  await expect(designer.getByRole('button', { name: 'کتابخانهٔ بخش‌ها' })).toHaveCount(0);
   await expect(
     page.getByRole('textbox', { name: /عنوان صفحه|اسلاگ صفحه|داستان یا توضیح/ }),
   ).toHaveCount(0);

@@ -27,12 +27,16 @@ export function FestivalWorkspace({
   const [designDraft, setDesignDraft] = useState<typeof festival.design>(() =>
     initialFestivalDesign(festival),
   );
+  const livePreview = (
+    <FestivalLivePreview
+      campaignId={campaign.id}
+      draft={landingDraft && designDraft ? { ...designDraft, landing: landingDraft } : null}
+    />
+  );
+  const previewInDesigner = view === 'sections' || view === 'all';
   return (
     <>
-      <FestivalLivePreview
-        campaignId={campaign.id}
-        draft={landingDraft && designDraft ? { ...designDraft, landing: landingDraft } : null}
-      />
+      {!previewInDesigner && livePreview}
       {view === 'all' && Boolean(landing.publishedVersions?.length) && (
         <FestivalPublicationRestore
           campaignId={campaign.id}
@@ -57,6 +61,7 @@ export function FestivalWorkspace({
           editor={festival}
           editable={canWrite && campaign.status === 'DRAFT'}
           onPreviewChange={setDesignDraft}
+          storefrontPreview={previewInDesigner ? livePreview : undefined}
           view={view}
           continueHref={continueHref}
         />

@@ -39,6 +39,9 @@ export const festivalSections = [
   'FAQ',
 ] as const;
 export type FestivalSectionKind = (typeof festivalSections)[number];
+export const repeatableFestivalSections = ['HIGHLIGHTS', 'PICKS', 'FAQ'] as const;
+export const festivalSectionLimit = 24;
+export const festivalRepeatableSectionLimit = 3;
 
 export class FestivalCardThemeDto {
   @IsOptional() @IsString() @Matches(/^#[0-9a-f]{6}$/i) surface?: string;
@@ -119,6 +122,12 @@ export class FestivalHeroSlideDto {
 }
 
 export class FestivalSectionDto {
+  @ApiPropertyOptional({ type: String, maxLength: 64, pattern: '^[a-z0-9][a-z0-9-]{0,63}$' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z0-9][a-z0-9-]{0,63}$/)
+  id?: string;
+
   @ApiProperty({ enum: festivalSections })
   @IsIn(festivalSections)
   kind!: FestivalSectionKind;
@@ -187,10 +196,9 @@ export class FestivalDesignDto {
   @Type(() => FestivalThemeSourceDto)
   themeSource?: FestivalThemeSourceDto;
 
-  @ApiProperty({ type: () => FestivalSectionDto, isArray: true, maxItems: festivalSections.length })
+  @ApiProperty({ type: () => FestivalSectionDto, isArray: true, maxItems: festivalSectionLimit })
   @IsArray()
-  @ArrayMaxSize(festivalSections.length)
-  @ArrayUnique((row: FestivalSectionDto) => row?.kind)
+  @ArrayMaxSize(festivalSectionLimit)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => FestivalSectionDto)
@@ -266,6 +274,9 @@ export class PublicFestivalCategoryDto {
 }
 
 export class PublicFestivalSectionDto {
+  @ApiPropertyOptional({ type: String })
+  id?: string;
+
   @ApiProperty({ enum: festivalSections })
   kind!: FestivalSectionKind;
   title!: string;

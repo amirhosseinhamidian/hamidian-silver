@@ -37,7 +37,7 @@ function ArtworkFields({
 }) {
   const [alt, setAlt] = useState<Partial<Record<(typeof mediaFields)[number][0], string>>>({});
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid gap-3 @lg:grid-cols-3">
       {mediaFields.map(([key, label]) => {
         const media = assets[artwork[key] ?? ''] ?? null;
         const altText = alt[key] ?? media?.altText ?? '';
@@ -89,7 +89,7 @@ function SlideFields({
 }) {
   return (
     <div className="space-y-3 rounded-lg border border-[var(--admin-color-border)] p-3">
-      <div className="grid gap-2 md:grid-cols-2">
+      <div className="grid gap-2 @sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
           عنوان اسلاید
           <Input
@@ -166,7 +166,7 @@ export function FestivalSectionEditor({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
           عنوان بخش
           <Input
@@ -178,7 +178,7 @@ export function FestivalSectionEditor({
         </label>
         {section.kind !== 'HERO' && section.kind !== 'COUNTDOWN' && (
           <>
-            <label className="grid gap-1 text-sm sm:col-span-2">
+            <label className="grid gap-1 text-sm @sm:col-span-2">
               توضیح بخش
               <Textarea
                 maxLength={500}
