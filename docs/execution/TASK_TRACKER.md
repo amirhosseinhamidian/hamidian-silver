@@ -231,7 +231,7 @@
 | `MCR-T31` | تنظیمات رسانه و محتوای سکشن          | `MCR-P07` | `MCR-T30`                                  | `DONE`        | [گزارش MCR-T31](reports/MCR-T31.md) |
 | `MCR-T32` | پیش‌نمایش زنده امن و واقعی           | `MCR-P07` | `MCR-T31`                                  | `DONE`        | [گزارش MCR-T32](reports/MCR-T32.md) |
 | `MCR-T33` | لندینگ موبایل و دسکتاپ               | `MCR-P08` | `MCR-T32`، `MCR-T12`                       | `DONE`        | [گزارش MCR-T33](reports/MCR-T33.md) |
-| `MCR-T34` | کارت محصول و صفحه محصول              | `MCR-P08` | `MCR-T33`                                  | `NOT_STARTED` | `reports/MCR-T34.md`        |
+| `MCR-T34` | کارت محصول و صفحه محصول              | `MCR-P08` | `MCR-T33`                                  | `IN_REVIEW`   | [گزارش MCR-T34](reports/MCR-T34.md) |
 | `MCR-T35` | جایگاه‌ها و اسلایدر مستقل خانه       | `MCR-P08` | `MCR-T33`                                  | `NOT_STARTED` | `reports/MCR-T35.md`        |
 | `MCR-T36` | پذیرش تجربه عمومی و سبد              | `MCR-P08` | `MCR-T34`، `MCR-T35`، `MCR-T27`            | `NOT_STARTED` | `reports/MCR-T36.md`        |
 | `MCR-T37` | مرکز عملیات اختصاصی                  | `MCR-P11` | `MCR-T36`، `MCR-T21`                       | `NOT_STARTED` | `reports/MCR-T37.md`        |

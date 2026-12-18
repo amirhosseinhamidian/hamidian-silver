@@ -16,11 +16,13 @@ import {
   quotaTargetKey,
   type QuotaReader,
 } from '../campaigns/campaign-quota';
+import type { PublicCampaignQuotaDto } from '../campaigns/dto/campaign-quota.dto';
 import { readBasketOffers } from '../campaigns/campaign-offer-pricing';
 import { linkedFestivalMemberships, readFestivalMemberIds } from '../campaigns/festival-membership';
 import { sellableFestivalOwner } from '../campaigns/festival-activities';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import { calculateV2Promotion } from './promotion-engine-v2';
+import { catalogCampaignConditions } from './promotion-presentation';
 import {
   calculatePromotion,
   isPromotionTarget,
@@ -672,19 +674,48 @@ export class PromotionsService {
   ) {
     const products = new Map<string, CatalogCampaignOfferDto>();
     const variants = new Map<string, CatalogCampaignOfferDto>();
-    if (!productIds.length || !this.checkoutV2Enabled()) return { products, variants };
-    const offers = await tx.campaign.findMany({
-      where: this.checkoutSalesV2(new Date(), null),
+    const productQuotas = new Map<string, PublicCampaignQuotaDto>();
+    const variantQuotas = new Map<string, PublicCampaignQuotaDto>();
+    const result = { products, variants, productQuotas, variantQuotas };
+    if (!productIds.length || !this.checkoutV2Enabled()) return result;
+    const now = new Date();
+    const active = this.activeSalesV2(now);
+    const offerQuery = {
       orderBy: [{ promotion: { priority: 'desc' } }, { id: 'asc' }],
-      include: { promotion: true },
-      take: maxOfferCandidates + 1,
-    });
-    const publicOffers = offers.filter(
-      ({ audience, promotion }) =>
-        audience === 'ALL_CUSTOMERS' &&
-        (promotion?.kind === 'PERCENT' || promotion?.kind === 'FIXED_PRICE'),
-    );
-    if (!publicOffers.length || offers.length > maxOfferCandidates) return { products, variants };
+      include: {
+        promotion: true,
+        salesFestival: { select: { endsAt: true } },
+        landing: {
+          select: {
+            placements: {
+              where: {
+                slot: 'COUNTDOWN',
+                AND: [
+                  { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+                  { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+                ],
+              },
+              select: { endsAt: true },
+            },
+          },
+        },
+      },
+    } satisfies Prisma.CampaignFindManyArgs;
+    const [automatic, coupons] = await Promise.all([
+      tx.campaign.findMany({
+        ...offerQuery,
+        where: this.checkoutSalesV2(now, null),
+        take: maxOfferCandidates + 1,
+      }),
+      tx.campaign.findMany({
+        ...offerQuery,
+        where: { ...active, promotion: { is: { couponCode: { not: null } } } },
+        take: maxOfferCandidates,
+      }),
+    ]);
+    if (automatic.length > maxOfferCandidates) return result;
+    const publicOffers = [...automatic, ...coupons];
+    if (!publicOffers.length) return result;
 
     const [listed, stock] = await Promise.all([
       tx.product.findMany({
@@ -717,43 +748,71 @@ export class PromotionsService {
         ];
       }),
     );
-    const { candidates } = await readBasketOffers(tx, publicOffers, lines, {
-      coupon: null,
-      hasPaidOrder: false,
-    });
-    const endTimes = new Map(publicOffers.map(({ id, endsAt }) => [id, endsAt]));
-    const now = new Date();
+    const { candidates } = await readBasketOffers(tx, publicOffers, lines, { catalog: true });
+    const details = new Map(publicOffers.map((offer) => [offer.id, offer]));
     for (const line of lines) {
+      let chosen: CatalogCampaignOfferDto | undefined;
+      let chosenQuota: PublicCampaignQuotaDto | undefined;
+      let exhausted: PublicCampaignQuotaDto | undefined;
       for (const rule of candidates) {
-        const limit = rule.eligible.get(line.lineId);
-        const endsAt = endTimes.get(rule.campaignId)!;
-        if (!limit?.quantity || limit.limits.some(({ limit }) => limit < 1) || endsAt <= now)
+        const eligible = rule.eligible.get(line.lineId);
+        if (!eligible) continue;
+        const activity = details.get(rule.campaignId)!;
+        const end = Math.min(
+          +activity.endsAt,
+          activity.salesFestival ? +activity.salesFestival.endsAt : Infinity,
+        );
+        if (end <= +now) continue;
+        const info = {
+          campaignId: activity.id,
+          name: activity.name,
+          endsAt: new Date(end).toISOString(),
+        };
+        const quota = eligible.presentation ? { ...info, ...eligible.presentation } : undefined;
+        if (!eligible.quantity || eligible.limits.some(({ limit }) => limit < 1)) {
+          if (quota?.exhausted) exhausted ??= quota;
           continue;
-        const amounts = calculateV2Promotion(rule, [line], 0, rule.remainingToman, rule.policy);
+        }
+        if (rule.remainingToman <= 0) continue;
+        const conditions = catalogCampaignConditions(activity, rule, rule.policy);
+        const amounts = conditions.length
+          ? null
+          : calculateV2Promotion(rule, [line], 0, rule.remainingToman, rule.policy);
         const discountToman = amounts?.merchandiseDiscountToman ?? 0;
-        if (discountToman <= (variants.get(line.variantId)?.price?.discountToman ?? 0)) continue;
+        if (conditions.length ? chosen : discountToman <= (chosen?.price?.discountToman ?? 0))
+          continue;
         const regularToman = line.unitSalePriceToman;
-        variants.set(line.variantId, {
-          campaignId: rule.campaignId,
-          name: rule.name,
-          endsAt: endsAt.toISOString(),
-          conditions: [],
-          minimumToman: null,
-          price: {
-            regularToman,
-            discountToman,
-            discountPercent: Math.round((discountToman * 10_000) / regularToman) / 100,
-            finalToman: regularToman - discountToman,
-          },
-        });
+        const placement = activity.landing?.placements[0];
+        const deadline = Math.min(end, placement?.endsAt ? +placement.endsAt : Infinity);
+        chosen = {
+          ...info,
+          ...(placement ? { countdownEndsAt: new Date(deadline).toISOString() } : {}),
+          conditions,
+          minimumToman: rule.minSubtotalToman || null,
+          price: conditions.length
+            ? null
+            : {
+                regularToman,
+                discountToman,
+                discountPercent: Math.round((discountToman * 10_000) / regularToman) / 100,
+                finalToman: regularToman - discountToman,
+              },
+        };
+        chosenQuota = quota;
       }
+      if (chosen) variants.set(line.variantId, chosen);
+      const quota = chosen ? chosenQuota : exhausted;
+      if (quota) variantQuotas.set(line.variantId, quota);
     }
     for (const product of listed) {
       if (product.variants.length !== 1) continue;
-      const offer = variants.get(product.variants[0].id);
+      const variantId = product.variants[0].id;
+      const offer = variants.get(variantId);
+      const quota = variantQuotas.get(variantId);
       if (offer) products.set(product.id, offer);
+      if (quota) productQuotas.set(product.id, quota);
     }
-    return { products, variants };
+    return result;
   }
 
   async lockCheckoutOfferCampaigns(

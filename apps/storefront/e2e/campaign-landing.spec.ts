@@ -204,10 +204,14 @@ test('renders merchant groups and progressively loads the festival without a fil
     'content',
     'noindex, follow',
   );
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    'href',
-    `${baseURL}/campaigns/festival-nowruz`,
-  );
+  const canonical = page.locator('link[rel="canonical"]');
+  await expect
+    .poll(() =>
+      canonical.evaluateAll((links) => [
+        ...new Set(links.map((link) => link.getAttribute('href'))),
+      ]),
+    )
+    .toEqual([`${baseURL}/campaigns/festival-nowruz`]);
   await expect(page.getByRole('link', { name: 'صفحهٔ بعد', exact: true })).toHaveAttribute(
     'href',
     '/campaigns/festival-nowruz?category=rings&page=2',
@@ -363,12 +367,79 @@ test('applies festival card colors to real prices and quotas only inside the des
     'false',
   );
   await expect(card.getByText('انگشتر نقره برای آزمون کامل فرایند خرید.')).toBeHidden();
+  if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+    const alternate = card.locator('.sf-catalog-card__secondary');
+    await expect(alternate).toHaveCSS('opacity', '0');
+    await card.hover();
+    await expect(alternate).toHaveCSS('opacity', '1');
+    await expect
+      .poll(() =>
+        alternate.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Tab');
+    await card.getByRole('link').first().focus();
+    await expect(alternate).toHaveCSS('opacity', '1');
+  }
 
   await page.goto('/campaigns/nowruz');
   await expect(
     page.getByRole('heading', { name: 'انگشتر نقره حمیدیان', exact: true }),
   ).toBeVisible();
   await expect(page.locator('li[data-festival-card]')).toHaveCount(0);
+});
+
+test('shows real festival prices and distinguishes variant quota from ordinary stock', async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+  }
+  await page.goto('/products/festival-offer-ring');
+  await waitForClientHydration(page);
+  const offer = page.getByRole('region', { name: 'پیشنهاد کمپین برای انتخاب فعلی' });
+  const buy = page.getByRole('button', { name: 'افزودن به سبد خرید' }).filter({ visible: true });
+  await expect(offer).toHaveCount(0);
+
+  const variant = page.getByRole('radio', { name: 'طرح دارای سهمیه' });
+  await variant.focus();
+  await variant.press('Space');
+  await expect(variant).toBeChecked();
+  await expect(offer.getByText('جشنوارهٔ نوروز', { exact: true })).toBeVisible();
+  await expect(offer.getByRole('progressbar')).toHaveAttribute('value', '1');
+  await expect(offer.getByRole('progressbar')).toHaveCSS('border-radius', '9999px');
+  await expect(offer.locator('[aria-label="شمارش معکوس"]')).toBeVisible();
+  await expect(
+    page.getByText('۷۲۰,۰۰۰ تومان', { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(buy).toBeEnabled();
+  await offer.scrollIntoViewIfNeeded();
+  const screenshot = testInfo.outputPath('festival-variant-offer.png');
+  await page.screenshot({ path: screenshot });
+  await testInfo.attach('festival-variant-offer', { path: screenshot, contentType: 'image/png' });
+
+  await page.getByText('طرح سهمیه‌تمام', { exact: true }).click();
+  await expect(offer.getByText('سهمیهٔ کمپین تمام شده است', { exact: true })).toBeVisible();
+  await expect(offer.getByText('خرید با قیمت عادی در دسترس است.')).toBeVisible();
+  await expect(page.getByText('۷۲۰,۰۰۰ تومان', { exact: true })).toHaveCount(0);
+  await expect(buy).toBeEnabled();
+
+  await page.getByText('طرح بدون موجودی', { exact: true }).click();
+  await expect(page.getByText('این تنوع در حال حاضر ناموجود است.')).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  await expect(buy).toBeDisabled();
+
+  await page.getByText('طرح کوپنی', { exact: true }).click();
+  await expect(
+    offer.getByText('مبلغ پیشنهاد پس از بررسی شرایط در سبد خرید مشخص می‌شود.'),
+  ).toBeVisible();
+  await expect(offer.locator('[aria-label="شمارش معکوس"]')).toHaveCount(0);
+  await expect(page.getByText('۷۲۰,۰۰۰ تومان', { exact: true })).toHaveCount(0);
+  await expect(buy).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    (page.viewportSize()?.width ?? 0) + 1,
+  );
 });
 
 test('uses the standard home slideshow, links catalog banners and lists the eligible landing', async ({

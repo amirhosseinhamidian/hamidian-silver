@@ -41,20 +41,22 @@ export function Countdown({
   tiles = false,
 }: Readonly<{
   announcement: StorefrontAnnouncement;
-  initialSeconds: number;
+  initialSeconds?: number;
   large?: boolean;
   simulate?: boolean;
   tiles?: boolean;
 }>) {
-  const [remainingSeconds, setRemainingSeconds] = useState(initialSeconds);
+  const [remainingSeconds, setRemainingSeconds] = useState(initialSeconds ?? 0);
 
   useEffect(() => {
-    if (initialSeconds <= 0) {
+    const hydrateDeadline =
+      initialSeconds === undefined && announcement.countdown.mode === 'deadline' && !simulate;
+    if (!hydrateDeadline && (initialSeconds ?? 0) <= 0) {
       return;
     }
 
     const now = Date.now();
-    let clientDeadline = now + initialSeconds * 1000;
+    let clientDeadline = now + (initialSeconds ?? 0) * 1000;
 
     if (announcement.countdown.mode === 'fixed') {
       const storageKey = getFixedCountdownStorageKey(announcement);
@@ -73,7 +75,7 @@ export function Countdown({
         } catch {
           clientDeadline =
             now +
-            (getInitialCountdownSeconds(announcement.countdown, now) ?? initialSeconds) * 1000;
+            (getInitialCountdownSeconds(announcement.countdown, now) ?? initialSeconds ?? 0) * 1000;
         }
       }
     } else if (announcement.countdown.mode === 'deadline' && !simulate) {

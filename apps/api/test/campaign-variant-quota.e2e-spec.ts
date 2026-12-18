@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { formatTehranDate } from '../src/modules/campaigns/campaign-calendar';
+import { CampaignLandingsService } from '../src/modules/campaigns/campaign-landings.service';
 import {
   campaignQuotaTotals,
   captureCampaignQuota,
@@ -13,6 +14,7 @@ import {
 } from '../src/modules/campaigns/campaign-quota';
 import { CampaignQuotasService } from '../src/modules/campaigns/campaign-quotas.service';
 import { CampaignsService } from '../src/modules/campaigns/campaigns.service';
+import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { PromotionsService } from '../src/modules/promotions/promotions.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
@@ -24,9 +26,11 @@ it('keeps variant buckets isolated, records manual corrections once, and seriali
     const warehouse = await db.warehouse.create({
       data: { code: 'MCR-T09', name: 'انبار آزمایش', isDefault: true },
     });
-    const promotions = new PromotionsService(db);
+    const config = new ConfigService({ CAMPAIGN_V2_CHECKOUT_ENABLED: true });
+    const publicMedia = new PublicMediaUrlService(config);
+    const promotions = new PromotionsService(db, config);
     const quotas = new CampaignQuotasService(db, promotions);
-    const campaigns = new CampaignsService(db, new PublicMediaUrlService(new ConfigService()));
+    const campaigns = new CampaignsService(db, publicMedia);
     const now = new Date();
     const draft = {
       name: 'فروش آزمایشی',
@@ -226,6 +230,22 @@ it('keeps variant buckets isolated, records manual corrections once, and seriali
     await expect(
       quotas.save(offer.id, { ...command(2, a.id), expectedRevision: 3, manualSold: 2 }, owner.id),
     ).rejects.toMatchObject({ status: 400 });
+    const catalog = new CatalogService(db, publicMedia, undefined, promotions);
+    const landings = new CampaignLandingsService(db, catalog, publicMedia);
+    const { revision, endsAt } = await db.campaign.findUniqueOrThrow({ where: { id: offer.id } });
+    await landings.saveSalesPage(
+      offer.id,
+      {
+        expectedRevision: revision,
+        page: {
+          slug: 'public-quota-ring',
+          title: 'جشنوارهٔ آزمایشی',
+          story: '',
+          showCountdown: true,
+        },
+      },
+      owner.id,
+    );
     await db.campaign.updateMany({
       where: { id: { in: [offer.id, otherOffer.id] } },
       data: { status: 'ACTIVE' },
@@ -260,6 +280,48 @@ it('keeps variant buckets isolated, records manual corrections once, and seriali
       reserved: 0,
       remaining: 0,
     });
+
+    const readVariant = async (id: string) =>
+      (await catalog.getPublicProduct(product.slug)).variants.find((variant) => variant.id === id);
+    expect(await readVariant(a.id)).toMatchObject({
+      isAvailable: true,
+      salePriceToman: 4_500_000,
+      campaignOffer: null,
+      campaignQuota: { campaignId: offer.id, remaining: 0, exhausted: true },
+    });
+    expect(await readVariant(b.id)).toMatchObject({
+      campaignQuota: { campaignId: offer.id, limit: 2, remaining: 1, exhausted: false },
+      campaignOffer: {
+        conditions: [],
+        countdownEndsAt: endsAt.toISOString(),
+        price: { regularToman: 4_500_000, finalToman: 4_000_000, discountToman: 500_000 },
+      },
+    });
+    expect(await readVariant(unset.id)).toMatchObject({
+      isAvailable: true,
+      campaignOffer: null,
+      campaignQuota: null,
+    });
+    await db.campaignPromotion.update({
+      where: { campaignId: offer.id },
+      data: { couponCode: 'PRIVATE-QUOTA-COUPON', minSubtotalToman: 1_000_000 },
+    });
+    const conditional = await readVariant(b.id);
+    expect(conditional?.campaignOffer).toMatchObject({
+      conditions: ['COUPON', 'MINIMUM'],
+      price: null,
+    });
+    expect(JSON.stringify(conditional)).not.toContain('PRIVATE-QUOTA-COUPON');
+    await db.inventory.update({
+      where: { warehouseId_variantId: { warehouseId: warehouse.id, variantId: b.id } },
+      data: { onHand: 0 },
+    });
+    expect(await readVariant(b.id)).toMatchObject({
+      isAvailable: false,
+      campaignOffer: null,
+      campaignQuota: null,
+    });
+    expect(await db.campaignQuotaAllocation.count({ where: { orderId } })).toBe(2);
   } finally {
     await close();
   }

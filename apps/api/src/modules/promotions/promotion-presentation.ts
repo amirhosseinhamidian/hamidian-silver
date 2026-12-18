@@ -1,3 +1,4 @@
+import type { PublicCampaignQuotaDto } from '../campaigns/dto/campaign-quota.dto';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
 import type { CatalogCampaignOfferDto, CampaignCondition } from './dto/promotion.dto';
@@ -50,8 +51,17 @@ export function bestPublicCatalogOffer(
   legacy: CatalogCampaignOfferDto | null,
   current?: CatalogCampaignOfferDto,
 ) {
-  if (!current?.price) return legacy;
+  if (!current?.price) return legacy ?? current ?? null;
   return legacy?.price && legacy.price.finalToman <= current.price.finalToman ? legacy : current;
+}
+
+export function catalogQuotaForOffer(
+  offer: CatalogCampaignOfferDto | null | undefined,
+  legacy: PublicCampaignQuotaDto | undefined,
+  current: PublicCampaignQuotaDto | undefined,
+) {
+  if (offer) return [current, legacy].find((quota) => quota?.campaignId === offer.campaignId);
+  return current ?? legacy;
 }
 
 export function selectCatalogPromotion(

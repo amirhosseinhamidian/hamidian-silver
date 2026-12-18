@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FiAlertCircle } from 'react-icons/fi';
 
+import { CampaignPurchaseSummary } from '@/components/catalog/campaign-purchase-summary';
 import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progress';
 import { CatalogPrice } from '@/components/catalog/catalog-price';
 import { StockNotificationButton } from '@/components/catalog/stock-notification-button';
@@ -14,6 +15,7 @@ import { usePurchaseRewardEstimate } from '@/components/wallet/use-purchase-rewa
 import { trackAddToCart } from '@/lib/analytics/commerce-events';
 import type { ComplementPlacement } from '@/lib/analytics/funnel-contract';
 import { trackFunnelEvent } from '@/lib/analytics/funnel-tracker';
+import { availableCatalogOffer } from '@/lib/catalog/pricing';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import type { PublicCatalogProductDetail } from '@/lib/catalog/public-catalog';
 import { cartItemKey, type CartPlatingType } from '@/lib/cart/cart-state';
@@ -132,7 +134,16 @@ function PurchaseOptions({
   const selectedSalePriceToman = selectedVariant?.salePriceToman ?? product.salePriceToman;
   const selectedCompareAtPriceToman =
     selectedVariant?.compareAtPriceToman ?? product.compareAtPriceToman;
-  const campaignOffer = selectedVariant ? selectedVariant.campaignOffer : product.campaignOffer;
+  const campaignQuota =
+    selectedVariant?.campaignQuota === undefined
+      ? product.campaignQuota
+      : selectedVariant.campaignQuota;
+  const variantHasStock = Boolean(
+    selectedVariant?.isAvailable && selectedVariant.availableQuantity > 0,
+  );
+  const campaignOffer = selectedVariant
+    ? availableCatalogOffer(selectedVariant.campaignOffer, campaignQuota, variantHasStock)
+    : null;
   const platingToman = selectedPlating?.unitPriceToman ?? 0;
   const canAdd =
     selectedVariant?.isAvailable === true &&
@@ -293,7 +304,7 @@ function PurchaseOptions({
           تنوع پیشنهادی در حال حاضر قابل خرید نیست.
         </p>
       )}
-      {product.campaignQuota && (
+      {embedded && product.campaignQuota && (
         <CampaignQuotaProgress
           quota={product.campaignQuota}
           showName={product.campaignQuota.campaignId !== product.campaignOffer?.campaignId}
@@ -323,6 +334,7 @@ function PurchaseOptions({
                     border border-[var(--sf-color-border)] px-4 py-2 text-sm
                     transition-colors peer-checked:border-[var(--sf-color-ink)]
                     peer-checked:bg-[var(--sf-color-ink)] peer-checked:text-white
+                    peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2
                   "
                 >
                   <span>{getVariantOptionLabel(variant)}</span>
@@ -348,6 +360,16 @@ function PurchaseOptions({
           این محصول در حال حاضر گزینه قابل خریدی ندارد.
         </p>
       ) : null}
+
+      {!embedded &&
+        selectedVariant &&
+        (variantHasStock ? (
+          <CampaignPurchaseSummary offer={campaignOffer} quota={campaignQuota} preview={preview} />
+        ) : (
+          <p role="status" className="mt-4 text-sm text-[var(--sf-color-muted)]">
+            این تنوع در حال حاضر ناموجود است.
+          </p>
+        ))}
 
       {selectedVariant?.isAvailable &&
       (product.defaultPlatingType || paidPlatingOptions.length > 0) ? (
@@ -438,6 +460,8 @@ function PurchaseOptions({
               extra={platingToman}
               priceClassName="text-lg"
               details
+              showCampaignDetails={embedded}
+              preview={preview}
             />
             {rewardStrip}
           </div>
@@ -520,6 +544,8 @@ function PurchaseOptions({
                   extra={platingToman}
                   priceClassName="text-right text-xl font-semibold leading-none sm:text-2xl"
                   details
+                  showCampaignDetails={false}
+                  preview={preview}
                 />
               )}
               {rewardStrip}

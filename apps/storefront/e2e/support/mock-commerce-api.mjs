@@ -192,6 +192,65 @@ const product = {
   attributes: [],
 };
 
+function festivalOfferProduct() {
+  const endsAt = new Date(Date.now() + 3_600_000).toISOString();
+  const campaign = { campaignId: 'festival-nowruz', name: 'جشنوارهٔ نوروز', endsAt };
+  const offer = {
+    ...campaign,
+    conditions: [],
+    minimumToman: null,
+    countdownEndsAt: endsAt,
+    price: {
+      regularToman: 800_000,
+      discountToman: 80_000,
+      finalToman: 720_000,
+      discountPercent: 10,
+    },
+  };
+  return {
+    ...product,
+    id: '10000000-0000-4000-8000-000000000033',
+    name: 'انگشتر پیشنهاد جشنواره',
+    slug: 'festival-offer-ring',
+    seoCanonicalPath: '/products/festival-offer-ring',
+    compareAtPriceToman: null,
+    variants: [
+      {
+        name: 'طرح دارای سهمیه',
+        campaignOffer: offer,
+        campaignQuota: { ...campaign, limit: 3, sold: 1, remaining: 2, exhausted: false },
+      },
+      {
+        name: 'طرح سهمیه‌تمام',
+        campaignOffer: null,
+        campaignQuota: { ...campaign, limit: 3, sold: 3, remaining: 0, exhausted: true },
+      },
+      {
+        name: 'طرح بدون موجودی',
+        availableQuantity: 0,
+        isAvailable: false,
+        campaignOffer: null,
+        campaignQuota: null,
+      },
+      {
+        name: 'طرح کوپنی',
+        campaignOffer: {
+          ...offer,
+          conditions: ['COUPON'],
+          price: null,
+          countdownEndsAt: null,
+        },
+        campaignQuota: null,
+      },
+    ].map((variant, index) => ({
+      ...product.variants[0],
+      id: `20000000-0000-4000-8000-00000000003${index}`,
+      salePriceToman: 800_000,
+      ...variant,
+    })),
+  };
+}
+
 const smokeWarehouse = {
   id: '60000000-0000-4000-8000-000000000001',
   code: 'SMOKE',
@@ -1779,6 +1838,7 @@ async function handler(request, response) {
     };
     const festivalRing = {
       ...product,
+      secondaryMedia: festivalHero.mobileMedia,
       campaignOffer: {
         campaignId: slug,
         name: 'جشنوارهٔ نوروز',
@@ -2289,6 +2349,13 @@ async function handler(request, response) {
           }
         : product,
     );
+  }
+
+  if (
+    request.method === 'GET' &&
+    url.pathname === '/api/v1/catalog/public/products/festival-offer-ring'
+  ) {
+    return json(response, 200, festivalOfferProduct());
   }
 
   if (

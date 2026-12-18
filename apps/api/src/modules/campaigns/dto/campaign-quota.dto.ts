@@ -85,6 +85,9 @@ export class PublicCampaignQuotaDto {
 
   @ApiProperty({ type: 'integer' })
   remaining!: number;
+
+  @ApiPropertyOptional({ type: Boolean })
+  exhausted?: boolean;
 }
 
 export class CampaignQuotaAdminDto {

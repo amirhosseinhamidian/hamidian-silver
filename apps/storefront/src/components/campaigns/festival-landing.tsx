@@ -280,7 +280,7 @@ export function FestivalLanding({
       }
       data-festival-card-density={card?.density === 'COMPACT' ? 'compact' : undefined}
       data-festival-card-shadow={card?.shadow === 'SOFT' ? 'soft' : undefined}
-      data-festival-card-hover={card?.hoverEmphasis !== false ? 'emphasis' : undefined}
+      data-festival-card-hover={card?.hoverEmphasis !== false ? 'emphasis' : 'quiet'}
       data-festival-card-description={card?.showDescription === false ? 'hidden' : undefined}
     >
       {slides.length === 0 && heading}

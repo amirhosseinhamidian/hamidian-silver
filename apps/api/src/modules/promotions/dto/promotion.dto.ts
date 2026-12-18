@@ -291,6 +291,9 @@ export class CatalogCampaignOfferDto {
   @ApiProperty({ format: 'date-time' })
   endsAt!: string;
 
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  countdownEndsAt?: string;
+
   @ApiProperty({ enum: [...campaignConditions], isArray: true })
   conditions!: CampaignCondition[];
 

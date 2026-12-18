@@ -176,6 +176,9 @@ export class PublicCatalogVariantDto {
   @ApiPropertyOptional({ type: () => CatalogCampaignOfferDto, nullable: true })
   campaignOffer?: CatalogCampaignOfferDto | null;
 
+  @ApiPropertyOptional({ type: () => PublicCampaignQuotaDto, nullable: true })
+  campaignQuota?: PublicCampaignQuotaDto | null;
+
   @ApiProperty({ type: () => PublicCatalogSizeDto, nullable: true })
   size!: PublicCatalogSizeDto | null;
 
@@ -248,6 +251,9 @@ export class PublicCatalogProductSummaryDto {
 
   @ApiProperty({ type: () => PublicCatalogMediaDto, nullable: true })
   primaryMedia!: PublicCatalogMediaDto | null;
+
+  @ApiPropertyOptional({ type: () => PublicCatalogMediaDto })
+  secondaryMedia?: PublicCatalogMediaDto;
 
   availableQuantity!: number;
   isAvailable!: boolean;

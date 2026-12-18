@@ -244,6 +244,7 @@ it('enforces gallery capacity and replaces only the selected product attachment,
     ]);
     expect(activeDetail.primaryMedia).toEqual(activeDetail.media[0]);
     expect(card?.primaryMedia?.url).toBe(activeDetail.primaryMedia?.url);
+    expect(card?.secondaryMedia?.url).toBe(activeDetail.media[1]?.url);
     expect(card?.primaryMedia?.altText).toBe('نمای ویژه');
     const sitemap = new SeoSitemapService(db, publicMedia);
     expect(

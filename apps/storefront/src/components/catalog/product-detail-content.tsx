@@ -6,6 +6,7 @@ import { CatalogPrice } from '@/components/catalog/catalog-price';
 import { ProductMediaGallery } from '@/components/catalog/product-media-gallery';
 import { WishlistButton } from '@/components/wishlist/wishlist-button';
 import { productAttributeFeatures } from '@/lib/catalog/product-attribute-presentation';
+import { availableCatalogOffer } from '@/lib/catalog/pricing';
 import { platingPresentation } from '@/lib/plating/presentation';
 import type { PublicCatalogProductDetail } from '@/lib/catalog/public-catalog';
 
@@ -111,7 +112,7 @@ export function ProductDetailContent({
     ? undefined
     : product.variants
         .flatMap((variant) => {
-          const currentPrice = variant.campaignOffer?.price?.finalToman ?? variant.salePriceToman;
+          const currentPrice = variant.salePriceToman;
           const sellable = variant.checkoutAvailableQuantity ?? variant.availableQuantity;
           return sellable > 0 && currentPrice !== null ? [{ variant, currentPrice }] : [];
         })
@@ -165,7 +166,18 @@ export function ProductDetailContent({
             <CatalogPrice
               sale={cheapest ? cheapest.salePriceToman : product.salePriceToman}
               compare={cheapest ? cheapest.compareAtPriceToman : product.compareAtPriceToman}
-              offer={cheapest ? cheapest.campaignOffer : product.campaignOffer}
+              offer={
+                product.variants.length <= 1
+                  ? availableCatalogOffer(
+                      cheapest ? cheapest.campaignOffer : product.campaignOffer,
+                      cheapest?.campaignQuota === undefined
+                        ? product.campaignQuota
+                        : cheapest.campaignQuota,
+                      product.isAvailable,
+                    )
+                  : null
+              }
+              showCampaignDetails={false}
               priceClassName="text-2xl font-medium sm:text-3xl"
               preview={preview}
             />

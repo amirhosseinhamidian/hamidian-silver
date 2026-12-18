@@ -172,6 +172,7 @@ export async function readPublicQuotas(
       variantId: null,
       campaign: {
         activityVersion: null,
+        archivedAt: null,
         ...(previewCampaignId ? { id: previewCampaignId } : activeQuotaCampaign(now)),
       },
     },
@@ -229,6 +230,7 @@ export async function readPublicQuotas(
           limit,
           sold: siteSold + manualSold,
           remaining: Math.min(remaining, stock.get(quota.productId) ?? 0),
+          exhausted: remaining === 0,
         },
       ] as const;
     }),
@@ -274,6 +276,7 @@ export type QuotaConstraint = {
   quotaId: string | null;
   quantity: number;
   limits: readonly { key: string; limit: number }[];
+  presentation?: Pick<PublicCampaignQuotaDto, 'limit' | 'sold' | 'remaining' | 'exhausted'>;
 };
 
 export async function readQuotaConstraints(
@@ -281,6 +284,7 @@ export async function readQuotaConstraints(
   campaignId: string,
   lines: readonly QuotaLine[],
   limitByStock = false,
+  includePresentation = false,
 ): Promise<QuotaConstraint[]> {
   if (!lines.length) return [];
   const ids = [...new Set(lines.map(({ productId }) => productId))];
@@ -318,7 +322,19 @@ export async function readQuotaConstraints(
       const variantKey = quotaTargetKey(line);
       limits.push({ key: variantKey, limit: stock.get(variantKey) ?? 0 });
     }
-    return { quotaId: bucket.id, quantity: line.quantity, limits };
+    if (!includePresentation) return { quotaId: bucket.id, quantity: line.quantity, limits };
+    const { limit, siteSold, manualSold, remaining } = quotaCounts(bucket, usage);
+    return {
+      quotaId: bucket.id,
+      quantity: line.quantity,
+      limits,
+      presentation: {
+        limit,
+        sold: siteSold + manualSold,
+        remaining: Math.min(...limits.map((constraint) => constraint.limit)),
+        exhausted: remaining === 0,
+      },
+    };
   });
 }
 

@@ -6,6 +6,7 @@ import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progr
 import { CatalogPrice } from '@/components/catalog/catalog-price';
 import { ButtonLink } from '@/components/ui/button';
 import { CatalogWishlistButton } from '@/components/wishlist/catalog-wishlist-button';
+import { availableCatalogOffer } from '@/lib/catalog/pricing';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import type { PublicCatalogProductSummary } from '@/lib/catalog/public-catalog';
 
@@ -59,6 +60,11 @@ export function CatalogProductCard({
     product.defaultCompareAtPriceToman === undefined
       ? product.compareAtPriceToman
       : product.defaultCompareAtPriceToman;
+  const offer = availableCatalogOffer(
+    product.campaignOffer,
+    product.campaignQuota,
+    product.isAvailable,
+  );
   const wishlistItem = {
     productId: product.id,
     slug: product.slug,
@@ -94,6 +100,18 @@ export function CatalogProductCard({
             preload={preloadImage}
             fetchPriority={preloadImage ? 'high' : undefined}
           />
+          {product.secondaryMedia?.url && (
+            <span
+              aria-hidden="true"
+              className="sf-catalog-card__secondary pointer-events-none absolute inset-0 opacity-0 motion-safe:transition-opacity"
+            >
+              <CatalogMedia
+                media={{ ...product.secondaryMedia, altText: '' }}
+                alt=""
+                sizes={imageSizes}
+              />
+            </span>
+          )}
           {badge ? (
             <span
               className={
@@ -157,7 +175,7 @@ export function CatalogProductCard({
             <CatalogPrice
               sale={sale}
               compare={compare}
-              offer={product.campaignOffer}
+              offer={offer}
               preview={preview}
               priceClassName="text-xs font-medium sm:text-base"
             />
@@ -182,11 +200,11 @@ export function CatalogProductCard({
           <p className="mt-2 text-xs leading-5 text-[var(--sf-color-muted)]">{giftReason}</p>
         )}
 
-        {product.campaignQuota && (
+        {product.isAvailable && product.campaignQuota && (
           <CampaignQuotaProgress
             quota={product.campaignQuota}
             preview={preview}
-            showName={product.campaignQuota.campaignId !== product.campaignOffer?.campaignId}
+            showName={product.campaignQuota.campaignId !== offer?.campaignId}
           />
         )}
         {!gift && (

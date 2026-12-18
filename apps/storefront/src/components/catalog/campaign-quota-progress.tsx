@@ -10,9 +10,11 @@ export function CampaignQuotaProgress({
   quota,
   showName = false,
   preview = false,
+  compact = false,
 }: {
   showName?: boolean;
   preview?: boolean;
+  compact?: boolean;
   quota: components['schemas']['PublicCampaignQuotaDto'];
 }) {
   const visible = useCampaignVisibility(
@@ -22,19 +24,23 @@ export function CampaignQuotaProgress({
   if (!visible) return null;
 
   return (
-    <div className="mt-3 space-y-1 text-start text-xs leading-5 text-[var(--sf-color-muted)]">
+    <div
+      className={`${compact ? '' : 'mt-3 '}space-y-1 text-start text-xs leading-5 text-[var(--sf-color-muted)]`}
+    >
       {showName && <CampaignTag name={quota.name} />}
       <div className="flex flex-wrap justify-between gap-x-2">
         <span>{number.format(quota.sold)} فروش‌رفته</span>
         <span>
           {quota.remaining > 0
             ? `${number.format(quota.remaining)} باقی‌مانده`
-            : 'سهمیهٔ کمپین در دسترس نیست'}
+            : quota.exhausted
+              ? 'سهمیهٔ کمپین تمام شده است'
+              : 'سهمیهٔ کمپین در دسترس نیست'}
         </span>
       </div>
       <progress
         aria-label={`فروش سهمیهٔ ${quota.name}`}
-        className="block h-1 w-full accent-[var(--sf-color-ink)]"
+        className="sf-campaign-quota-progress block w-full"
         value={quota.sold}
         max={quota.limit}
       />

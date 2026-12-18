@@ -23,12 +23,15 @@ export async function readBasketOffers(
     Pick<Prisma.TransactionClient, 'campaignOfferCommitment' | 'campaignLanding' | '$queryRaw'>,
   offers: readonly Offer[],
   lines: readonly BasketOfferLine[],
-  context: {
-    coupon: string | null;
-    hasPaidOrder: boolean;
-    customerId?: string;
-    sampleCustomerUnderLimit?: boolean;
-  },
+  context:
+    | { catalog: true }
+    | {
+        catalog?: never;
+        coupon: string | null;
+        hasPaidOrder: boolean;
+        customerId?: string;
+        sampleCustomerUnderLimit?: boolean;
+      },
 ) {
   const candidates: BasketOffer[] = [];
   let customerRequired = false;
@@ -47,8 +50,9 @@ export async function readBasketOffers(
     if (
       !rule ||
       !policy ||
-      (rule.couponCode !== null && rule.couponCode !== context.coupon) ||
-      !matchesPromotionAudience(offer.audience, context.hasPaidOrder)
+      (!context.catalog &&
+        ((rule.couponCode !== null && rule.couponCode !== context.coupon) ||
+          !matchesPromotionAudience(offer.audience, context.hasPaidOrder)))
     )
       continue;
 
@@ -78,7 +82,11 @@ export async function readBasketOffers(
 
     const usage = await offerCommitmentUsage(tx, offer.id);
     if (rule.maxUses !== null && usage._count._all >= rule.maxUses) continue;
-    if (policy.maxUsesPerCustomer !== null && !context.sampleCustomerUnderLimit) {
+    if (
+      !context.catalog &&
+      policy.maxUsesPerCustomer !== null &&
+      !context.sampleCustomerUnderLimit
+    ) {
       if (!context.customerId) {
         customerRequired = true;
         continue;
@@ -88,7 +96,7 @@ export async function readBasketOffers(
       });
       if (customerUsage._count._all >= policy.maxUsesPerCustomer) continue;
     }
-    const quotas = await readQuotaConstraints(tx, offer.id, eligible, true);
+    const quotas = await readQuotaConstraints(tx, offer.id, eligible, true, context.catalog);
     const budgetRemainingToman = discountBudget(offer) - committedDiscount(usage);
     candidates.push({
       ...rule,

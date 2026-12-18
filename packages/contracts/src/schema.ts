@@ -6899,6 +6899,8 @@ export interface components {
             campaignId?: string;
             /** Format: date-time */
             endsAt: string;
+            /** Format: date-time */
+            countdownEndsAt?: string;
             conditions: ("COUPON" | "CUSTOMER" | "MINIMUM" | "ORDER_AMOUNT" | "BUNDLE" | "SHIPPING")[];
             minimumToman: number | null;
             price: components["schemas"]["CampaignUnitPriceDto"] | null;
@@ -6913,6 +6915,7 @@ export interface components {
             limit: number;
             sold: number;
             remaining: number;
+            exhausted?: boolean;
         };
         PublicCatalogMediaDto: {
             /** Format: uri */
@@ -6968,6 +6971,7 @@ export interface components {
             brand: components["schemas"]["PublicCatalogBrandDto"] | null;
             categories: components["schemas"]["PublicCatalogCategoryDto"][];
             primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            secondaryMedia?: components["schemas"]["PublicCatalogMediaDto"];
             id: string;
             name: string;
             slug: string;
@@ -7776,6 +7780,7 @@ export interface components {
             salePriceToman: number | null;
             compareAtPriceToman: number | null;
             campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
+            campaignQuota?: components["schemas"]["PublicCampaignQuotaDto"] | null;
             size: components["schemas"]["PublicCatalogSizeDto"] | null;
             checkoutAvailableQuantity?: number;
             /** @enum {string} */
@@ -7836,6 +7841,7 @@ export interface components {
             brand: components["schemas"]["PublicCatalogBrandDto"] | null;
             categories: components["schemas"]["PublicCatalogCategoryDto"][];
             primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            secondaryMedia?: components["schemas"]["PublicCatalogMediaDto"];
             primaryCategoryId?: string;
             /** @enum {string} */
             purchaseMode: "SIMPLE" | "COMPOSITE";
@@ -11659,6 +11665,7 @@ export interface components {
             brand: components["schemas"]["PublicCatalogBrandDto"] | null;
             categories: components["schemas"]["PublicCatalogCategoryDto"][];
             primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            secondaryMedia?: components["schemas"]["PublicCatalogMediaDto"];
             /** @enum {string} */
             section: "best" | "economical" | "other";
             /** @enum {string} */

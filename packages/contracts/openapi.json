@@ -20200,6 +20200,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "countdownEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "conditions": {
             "type": "array",
             "items": {
@@ -20261,6 +20265,9 @@
           },
           "remaining": {
             "type": "integer"
+          },
+          "exhausted": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -20530,6 +20537,9 @@
                 "$ref": "#/components/schemas/PublicCatalogMediaDto"
               }
             ]
+          },
+          "secondaryMedia": {
+            "$ref": "#/components/schemas/PublicCatalogMediaDto"
           },
           "id": {
             "type": "string"
@@ -24108,6 +24118,15 @@
               }
             ]
           },
+          "campaignQuota": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCampaignQuotaDto"
+              }
+            ]
+          },
           "size": {
             "nullable": true,
             "type": "object",
@@ -24385,6 +24404,9 @@
                 "$ref": "#/components/schemas/PublicCatalogMediaDto"
               }
             ]
+          },
+          "secondaryMedia": {
+            "$ref": "#/components/schemas/PublicCatalogMediaDto"
           },
           "primaryCategoryId": {
             "type": "string"
@@ -40112,6 +40134,9 @@
                 "$ref": "#/components/schemas/PublicCatalogMediaDto"
               }
             ]
+          },
+          "secondaryMedia": {
+            "$ref": "#/components/schemas/PublicCatalogMediaDto"
           },
           "section": {
             "enum": [

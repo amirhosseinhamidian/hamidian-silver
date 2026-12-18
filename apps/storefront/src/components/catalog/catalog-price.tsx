@@ -18,6 +18,7 @@ export function CatalogPrice({
   priceClassName,
   details = false,
   preview = false,
+  showCampaignDetails = true,
 }: {
   sale: number | null;
   compare?: number | null;
@@ -26,20 +27,21 @@ export function CatalogPrice({
   priceClassName: string;
   details?: boolean;
   preview?: boolean;
+  showCampaignDetails?: boolean;
 }) {
   const visible = useCampaignVisibility(
     preview ? undefined : offer?.campaignId,
     preview ? undefined : offer?.endsAt,
   );
   const active = visible ? offer : null;
-  const price = active?.price;
+  const price = active?.conditions.length ? null : active?.price;
   const previous = price?.regularToman ?? (active ? null : compare);
   const percent = price?.discountPercent ?? getDiscountPercent(previous, sale);
   const final = price?.finalToman ?? sale;
 
   return (
     <>
-      {active && (
+      {showCampaignDetails && active && (
         <div>
           <CampaignTag name={active.name} />
         </div>
@@ -59,12 +61,12 @@ export function CatalogPrice({
       >
         {formatTomanPrice(final === null ? null : final + extra)}
       </p>
-      {details && price && (
+      {showCampaignDetails && details && price && (
         <p className="text-xs text-[var(--sf-color-muted)]">
           تخفیف هر واحد {formatTomanPrice(price.discountToman)}
         </p>
       )}
-      {active && !price && active.conditions.length > 0 && (
+      {showCampaignDetails && active && !price && active.conditions.length > 0 && (
         <p className="text-xs leading-5 text-[var(--sf-color-muted)]">
           {active.conditions
             .map((condition) => catalogOfferConditionLabel(condition, active.minimumToman))
