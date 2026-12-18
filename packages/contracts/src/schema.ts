@@ -6292,6 +6292,8 @@ export interface components {
             overlay?: "NONE" | "SOFT" | "STRONG";
             /** @enum {string} */
             ctaStyle?: "LINK" | "SOLID" | "OUTLINE";
+            homePosition?: number;
+            textBackgroundOpacity?: number;
             useTheme?: boolean;
             title?: string;
             message?: string;
@@ -6301,6 +6303,9 @@ export interface components {
             ctaPath?: string;
             ctaLabel?: string;
             showCountdown?: boolean;
+            showText?: boolean;
+            showCta?: boolean;
+            textBackgroundColor?: string;
         };
         CampaignBannerDto: {
             /** Format: uuid */
@@ -7119,7 +7124,7 @@ export interface components {
         };
         CampaignPlacementDraftDto: {
             /** @enum {string} */
-            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION";
+            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION" | "HOME_HERO" | "CATALOG";
             targetSlug?: string | null;
             startsTehran?: string | null;
             endsTehran?: string | null;
@@ -7141,7 +7146,7 @@ export interface components {
         };
         CampaignPlacementMediaDto: {
             /** @enum {string} */
-            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION";
+            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION" | "HOME_HERO" | "CATALOG";
             media: components["schemas"]["CampaignMediaDto"] | null;
             mobileMedia: components["schemas"]["CampaignMediaDto"] | null;
             stillMedia: components["schemas"]["CampaignMediaDto"] | null;
@@ -7385,6 +7390,10 @@ export interface components {
             previewTime?: string;
             navigation?: components["schemas"]["CampaignBannerDto"];
             announcement?: components["schemas"]["CampaignBannerDto"];
+            homepageSlide?: components["schemas"]["CampaignBannerDto"];
+            catalogBanner?: components["schemas"]["CampaignBannerDto"];
+            categoryBanner?: components["schemas"]["CampaignBannerDto"];
+            productBanner?: components["schemas"]["CampaignBannerDto"];
             design: components["schemas"]["PublicFestivalDesignDto"];
             products: components["schemas"]["PublicCatalogProductListDto"];
             title: string;
@@ -13449,7 +13458,7 @@ export interface operations {
     CampaignLandingsController_placement_v1: {
         parameters: {
             query: {
-                slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION";
+                slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION" | "HOME_HERO" | "CATALOG";
                 slug?: string;
             };
             header?: never;

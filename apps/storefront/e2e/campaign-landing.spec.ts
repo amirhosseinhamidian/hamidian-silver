@@ -22,6 +22,10 @@ test('shows the festival menu and optional deadline and hides the placements whe
       '/products',
     );
     await expect(notice).toHaveCSS('background-color', 'rgb(32, 22, 46)');
+    await expect(notice.getByText('پیشنهاد ویژهٔ جشنواره').locator('..')).toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)',
+    );
 
     await waitForClientHydration(page);
     const mobileMenu = page.getByRole('button', { name: 'باز کردن منوی موبایل' });
@@ -81,6 +85,9 @@ test('shows the collection without horizontal overflow and normalizes campaign U
 
   await page.getByRole('link', { name: 'صفحهٔ بعد' }).click();
   await expect(page.getByRole('heading', { name: 'زنجیر نقره آتنا' })).toBeVisible();
+  await expect(page).toHaveURL(`${baseURL}/campaigns/nowruz?page=2`);
+  // Verify the metadata crawlers receive for the URL reached by the client navigation.
+  await page.reload();
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute(
     'content',
     'noindex, follow',
@@ -446,12 +453,14 @@ test('uses the standard home slideshow, links catalog banners and lists the elig
   page,
   request,
   baseURL,
-}) => {
+}, testInfo) => {
   const enabled = await request.post(`${mockApi}/__e2e/campaign-placements`, {
     data: { enabled: true },
   });
   expect(enabled.ok()).toBe(true);
   try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.install();
     await page.goto('/');
     const slideshow = page.getByRole('region', { name: 'اسلایدهای اصلی فروشگاه' });
     await expect(slideshow.getByRole('link', { name: 'مشاهدهٔ جشنواره' })).toHaveAttribute(
@@ -459,7 +468,37 @@ test('uses the standard home slideshow, links catalog banners and lists the elig
       '/campaigns/nowruz',
     );
     await expect(page.getByRole('complementary', { name: 'کمپین نوروز' })).toHaveCount(0);
+    const next = slideshow.getByRole('button', { name: 'اسلاید بعدی' });
+    await next.focus();
+    await next.press('Enter');
+    const festival = slideshow.getByRole('heading', { name: 'اسلاید اختصاصی نوروز' });
+    await expect(festival).toBeVisible();
+    await expect(festival.locator('..')).toHaveCSS('background-color', 'rgba(0, 34, 68, 0.5)');
+    const media = slideshow.locator('picture img');
+    const imageName = (page.viewportSize()?.width ?? 0) < 640 ? 'mobile' : 'desktop';
+    await expect
+      .poll(() => media.evaluate((img: HTMLImageElement) => img.currentSrc))
+      .toContain(`/media/gift-intro-${imageName}.png`);
+    await expect(slideshow.getByRole('link', { name: 'دیدن جشنوارهٔ نوروز' })).toHaveAttribute(
+      'href',
+      '/campaigns/festival-nowruz',
+    );
+    await page.screenshot({ path: testInfo.outputPath('festival-home-slide.png') });
+    await next.click();
+    await expect(slideshow.getByRole('heading', { name: 'اسلاید عادی دوم' })).toBeVisible();
+    await slideshow.getByRole('button', { name: 'اسلاید قبلی' }).click();
+    await expect(festival).toBeVisible();
+    await page.clock.fastForward(91_000);
+    await expect(festival).toHaveCount(0);
+    await next.click();
+    await expect(slideshow.getByRole('heading', { name: 'اسلاید عادی دوم' })).toBeVisible();
 
+    await request.post(`${mockApi}/__e2e/campaign-placements`, { data: { enabled: true } });
+    await page.clock.setSystemTime(new Date());
+    await page.goto('/products');
+    await expect(page.getByRole('complementary', { name: 'پیشنهاد کاتالوگ نوروز' })).toBeVisible();
+    await page.goto('/campaigns/festival-nowruz');
+    await expect(page.getByRole('heading', { name: 'اسلاید اختصاصی نوروز' })).toHaveCount(0);
     for (const path of ['/categories/rings', '/products/silver-ring']) {
       await page.goto(path);
       await expect(

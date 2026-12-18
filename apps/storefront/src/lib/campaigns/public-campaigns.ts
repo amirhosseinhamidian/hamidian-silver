@@ -35,7 +35,7 @@ async function readPublicCampaignLanding(
 
 export const getPublicCampaignLanding = cache(readPublicCampaignLanding);
 export async function getPublicCampaignPlacement(
-  slot: 'CATEGORY' | 'PRODUCT' | 'COUNTDOWN' | 'NAVIGATION',
+  slot: Exclude<components['schemas']['CampaignPlacementDraftDto']['slot'], 'HOME'>,
   slug?: string,
 ) {
   const client = campaignClient();

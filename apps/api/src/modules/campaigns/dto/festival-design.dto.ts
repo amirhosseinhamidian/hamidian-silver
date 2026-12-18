@@ -409,6 +409,18 @@ export class FestivalPreviewDto {
   @ApiPropertyOptional({ type: () => CampaignBannerDto })
   announcement?: CampaignBannerDto;
 
+  @ApiPropertyOptional({ type: () => CampaignBannerDto })
+  homepageSlide?: CampaignBannerDto;
+
+  @ApiPropertyOptional({ type: () => CampaignBannerDto })
+  catalogBanner?: CampaignBannerDto;
+
+  @ApiPropertyOptional({ type: () => CampaignBannerDto })
+  categoryBanner?: CampaignBannerDto;
+
+  @ApiPropertyOptional({ type: () => CampaignBannerDto })
+  productBanner?: CampaignBannerDto;
+
   @ApiProperty({ type: () => PublicFestivalDesignDto })
   design!: PublicFestivalDesignDto;
 

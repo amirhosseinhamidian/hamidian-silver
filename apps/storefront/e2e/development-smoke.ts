@@ -1000,8 +1000,36 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   expect(storedSections[2]).toMatchObject({ id: firstId, kind: 'HIGHLIGHTS', enabled: true });
   expect(storedSections[5]).toMatchObject({ id: duplicateId, kind: 'HIGHLIGHTS', enabled: false });
 
+  const homepageSlide = page.getByRole('checkbox', { name: 'اسلایدر اصلی صفحهٔ نخست' });
+  await homepageSlide.check();
+  await page.getByLabel('شمارهٔ اسلاید در صفحهٔ نخست').fill('2');
+  await expect(page.getByLabel('شمارهٔ اسلاید در صفحهٔ نخست')).toHaveValue('2');
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('festival-placement-admin.png') });
+  await homepageSlide.uncheck();
+
+  const catalogPlacement = page.getByRole('checkbox', { name: 'کاتالوگ محصولات', exact: true });
+  await catalogPlacement.check();
+  const catalogSettings = catalogPlacement.locator('xpath=../..');
+  await catalogSettings.getByLabel('درصد پوشش پشت نوشته').fill('0');
+  await catalogSettings.getByRole('checkbox', { name: 'نمایش دکمه', exact: true }).uncheck();
   await page.getByRole('checkbox', { name: 'منوی بالای فروشگاه' }).check();
+  const savedPlacements = page.waitForRequest(
+    (request) =>
+      request.method() === 'PUT' &&
+      new URL(request.url()).pathname === `/api/campaigns/${id}/landing`,
+  );
   await page.getByRole('button', { name: 'ذخیره و ادامه' }).click();
+  expect((await savedPlacements).postDataJSON().placements).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        slot: 'CATALOG',
+        appearance: expect.objectContaining({
+          display: expect.objectContaining({ textBackgroundOpacity: 0, showCta: false }),
+        }),
+      }),
+    ]),
+  );
   await expect(page).toHaveURL(/step=marketing/);
   await expect(page.getByRole('heading', { name: 'بازاریابی اختیاری' })).toBeVisible();
   await page.getByRole('link', { name: 'عبور و بازبینی' }).click();

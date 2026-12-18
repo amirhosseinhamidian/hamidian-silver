@@ -52,6 +52,8 @@ const navigationEffects = [
 
 const slotLabels: Record<Slot, string> = {
   HOME: 'ردیف قدیمی صفحهٔ نخست (خارج از نمایش فروشگاه)',
+  HOME_HERO: 'اسلایدر اصلی صفحهٔ نخست',
+  CATALOG: 'کاتالوگ محصولات',
   CATEGORY: 'صفحهٔ دسته',
   PRODUCT: 'صفحهٔ محصول',
   COUNTDOWN: 'نوار سراسری شمارش معکوس',
@@ -309,11 +311,11 @@ export function CampaignLandingEditor({
                     mediaId: placementMedia[slot]?.media?.id ?? null,
                     mobileMediaId: placementMedia[slot]?.mobileMedia?.id ?? null,
                     stillMediaId: placementMedia[slot]?.stillMedia?.id ?? null,
+                    ...(slot !== 'HOME' ? readCampaignPlacementStyle(slot, text) : {}),
                     ...(slot === 'COUNTDOWN'
                       ? {
                           desktopHeight: readOptionalNumber(text('countdown-desktop-height')),
                           mobileHeight: readOptionalNumber(text('countdown-mobile-height')),
-                          ...readCampaignPlacementStyle(slot, text),
                         }
                       : {}),
                   },
@@ -885,12 +887,13 @@ export function CampaignLandingEditor({
                 برای نمایش، گزینهٔ بنر را در پیش‌نویس اصلی کمپین هم فعال کنید. زمان‌های خالی از
                 بازهٔ کمپین خوانده می‌شوند.
               </p>
-              <p className="text-xs text-[var(--admin-color-muted)]">
-                برای معرفی کمپین در صفحهٔ نخست، پیوند لندینگ را در اسلایدشوی اصلی فروشگاه قرار دهید.
-              </p>
               {slots.map((slot) => {
                 const saved = draft?.placements.find((item) => item.slot === slot);
-                if (slot === 'HOME' && !saved) return null;
+                if (
+                  (slot === 'HOME' && !saved) ||
+                  (slot === 'HOME_HERO' && campaign.kind !== 'FESTIVAL')
+                )
+                  return null;
                 return (
                   <div key={slot} className="grid gap-3">
                     <label className="flex items-center gap-2 text-sm font-semibold">
@@ -990,8 +993,12 @@ export function CampaignLandingEditor({
                             )}
                           </FormField>
                         )}
-                        {(slot === 'NAVIGATION' || slot === 'COUNTDOWN') && (
-                          <CampaignPlacementStyleFields slot={slot} saved={saved?.appearance} />
+                        {slot !== 'HOME' && (
+                          <CampaignPlacementStyleFields
+                            slot={slot}
+                            saved={saved?.appearance}
+                            inheritByDefault={festivalV2 && !saved}
+                          />
                         )}
                         {slot === 'COUNTDOWN' && (
                           <>

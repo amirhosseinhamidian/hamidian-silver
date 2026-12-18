@@ -118,6 +118,7 @@ let orderCreated = false;
 let receiptSubmitted = false;
 let apiUnavailable = false;
 let campaignPlacements = false;
+let campaignPlacementEndsAt = null;
 let homepageGift = {};
 let giftSettingsReads = 0;
 let festivalHeader = null;
@@ -1658,6 +1659,7 @@ async function handler(request, response) {
     receiptSubmitted = false;
     apiUnavailable = false;
     campaignPlacements = false;
+    campaignPlacementEndsAt = null;
     homepageGift = {};
     festivalHeader = null;
     measuredStages.clear();
@@ -1675,6 +1677,9 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/__e2e/campaign-placements') {
     campaignPlacements = Boolean((await body(request)).enabled);
+    campaignPlacementEndsAt = campaignPlacements
+      ? new Date(Date.now() + 90_000).toISOString()
+      : null;
     return json(response, 200, { campaignPlacements });
   }
 
@@ -1718,6 +1723,30 @@ async function handler(request, response) {
   ) {
     const slug = url.searchParams.get('slug');
     const slot = url.searchParams.get('slot');
+    if (slot === 'HOME_HERO' || slot === 'CATALOG') {
+      return json(response, 200, {
+        banner: campaignPlacements
+          ? {
+              campaignId: 'festival-nowruz',
+              name: 'جشنوارهٔ نوروز',
+              message: 'پیشنهاد ویژهٔ نوروز',
+              endsAt: campaignPlacementEndsAt,
+              ctaPath: '/campaigns/festival-nowruz',
+              ctaLabel: 'دیدن جشنوارهٔ نوروز',
+              media: { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png` },
+              mobileMedia: { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-mobile.png` },
+              textColor: '#ffffff',
+              display: {
+                title: slot === 'HOME_HERO' ? 'اسلاید اختصاصی نوروز' : 'پیشنهاد کاتالوگ نوروز',
+                homePosition: 2,
+                backgroundColor: '#20162e',
+                textBackgroundColor: '#002244',
+                textBackgroundOpacity: 50,
+              },
+            }
+          : null,
+      });
+    }
     if (slot === 'NAVIGATION' || slot === 'COUNTDOWN') {
       return json(response, 200, {
         banner:
@@ -1740,6 +1769,8 @@ async function handler(request, response) {
                   icon: 'STAR',
                   ctaStyle: 'SOLID',
                   showCountdown: festivalHeader.showCountdown,
+                  textBackgroundColor: '#002244',
+                  textBackgroundOpacity: 0,
                 },
               }
             : null,
@@ -2146,6 +2177,15 @@ async function handler(request, response) {
               subtitle: null,
               actionHref: '/campaigns/nowruz',
               actionLabel: 'مشاهدهٔ جشنواره',
+              contentColor: '#FFFFFF',
+              media,
+              mobileMedia: null,
+            },
+            {
+              title: 'اسلاید عادی دوم',
+              subtitle: null,
+              actionHref: '/products',
+              actionLabel: 'خرید نقره',
               contentColor: '#FFFFFF',
               media,
               mobileMedia: null,

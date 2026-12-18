@@ -34,6 +34,7 @@ import { PublicFestivalDesignDto } from './festival-design.dto';
 import { campaignConditions, type CampaignCondition } from '../../promotions/dto/promotion.dto';
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const placementLimit = Object.values(CampaignBannerSlot).length;
 
 export class CampaignCollectionFiltersDto extends PickType(PublicCatalogFacetsQueryDto, [
   'categories',
@@ -233,9 +234,9 @@ export class CampaignLandingDraftDto {
   @Length(1, 220, { each: true })
   manualProductSlugs!: string[];
 
-  @ApiProperty({ type: () => CampaignPlacementDraftDto, isArray: true, maxItems: 5 })
+  @ApiProperty({ type: () => CampaignPlacementDraftDto, isArray: true, maxItems: placementLimit })
   @IsArray()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(placementLimit)
   @ArrayUnique((placement: CampaignPlacementDraftDto) => placement?.slot)
   @IsObject({ each: true })
   @ValidateNested({ each: true })

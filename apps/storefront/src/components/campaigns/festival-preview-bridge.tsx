@@ -2,6 +2,8 @@
 
 import type { components } from '@hamidian/contracts';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { CampaignBanner } from '@/components/home/campaign-banner';
+import { HomepageFestivalHero } from '@/components/home/homepage-festival-hero';
 import {
   StorefrontHeader,
   type StorefrontNavigationCategory,
@@ -160,6 +162,11 @@ function Frame({
       </p>
     );
   const { preview, initialSeconds } = data;
+  const banners = [
+    { title: 'کاتالوگ محصولات', banner: preview.catalogBanner },
+    { title: 'صفحهٔ دسته', banner: preview.categoryBanner },
+    { title: 'صفحهٔ محصول', banner: preview.productBanner },
+  ];
   const timingLabel = {
     BEFORE: 'قبل از شروع جشنواره',
     ACTIVE: 'هنگام آغاز جشنواره',
@@ -182,6 +189,33 @@ function Frame({
         <p className="bg-[var(--sf-color-surface)] p-3 text-center text-sm">
           پیش‌نمایش {timingLabel[preview.timing]}
         </p>
+      )}
+      {(preview.homepageSlide || banners.some(({ banner }) => banner)) && (
+        <details className="sf-container py-4">
+          <summary className="cursor-pointer font-semibold">پیش‌نمایش جایگاه‌های دیگر</summary>
+          <div className="space-y-4 pt-4">
+            {preview.homepageSlide && (
+              <section aria-label="پیش‌نمایش اسلاید صفحهٔ نخست">
+                <p className="mb-2 text-sm">
+                  اسلایدر صفحهٔ نخست · جایگاه{' '}
+                  {new Intl.NumberFormat('fa-IR').format(
+                    preview.homepageSlide.display?.homePosition ?? 100,
+                  )}
+                </p>
+                <HomepageFestivalHero primarySlides={[]} festival={preview.homepageSlide} preview />
+              </section>
+            )}
+            {banners.map(
+              ({ title, banner }) =>
+                banner && (
+                  <section key={title} aria-label={title}>
+                    <p className="mb-2 text-sm">{title}</p>
+                    <CampaignBanner banner={banner} preview contained={false} />
+                  </section>
+                ),
+            )}
+          </div>
+        </details>
       )}
       <FestivalLanding
         preview

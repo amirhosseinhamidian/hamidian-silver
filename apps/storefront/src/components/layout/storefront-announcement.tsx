@@ -7,6 +7,7 @@ import { useCampaignVisibility } from '@/lib/campaigns/campaign-visibility';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 import { FiArrowLeft } from 'react-icons/fi';
 import { campaignPlacementMotion } from './campaign-placement-motion';
+import { campaignTextBackground } from './campaign-placement-style';
 
 import {
   getFixedCountdownStorageKey,
@@ -208,7 +209,15 @@ export function StorefrontAnnouncementBar({
         <div className="sf-container pointer-events-none relative flex min-h-[var(--campaign-height)] items-center justify-center py-2 sm:min-h-[var(--campaign-desktop-height)]">
           <div
             className={`pointer-events-auto flex min-w-0 flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-sm px-4 py-2 text-center text-sm leading-6 [overflow-wrap:anywhere] ${campaignPlacementMotion(display?.motion)}`}
-            style={{ color, backgroundColor: customPalette && !hasArtwork ? undefined : chip }}
+            style={{
+              color,
+              backgroundColor:
+                display?.textBackgroundOpacity != null || display?.textBackgroundColor
+                  ? campaignTextBackground(display)
+                  : customPalette && !hasArtwork
+                    ? undefined
+                    : chip,
+            }}
           >
             <span>{campaign.message || campaign.name}</span>
             {display?.showCountdown !== false && (

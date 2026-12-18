@@ -5,10 +5,12 @@ import { useEffect, useState } from 'react';
 import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 
 import { CampaignArtwork, type FestivalArtwork } from './campaign-artwork';
+import { campaignPlacementMotion } from '@/components/layout/campaign-placement-motion';
 import { ResponsiveHeroImage } from '@/components/media/responsive-hero-image';
+import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 import type { PublicHomepageHeroSlide } from '@/lib/home/public-homepage';
 
-type HomepageSlide = Pick<
+export type HomepageSlide = Pick<
   PublicHomepageHeroSlide,
   'title' | 'subtitle' | 'actionLabel' | 'actionHref' | 'contentColor'
 > & {
@@ -17,6 +19,10 @@ type HomepageSlide = Pick<
   festivalArtwork?: FestivalArtwork;
   overlay?: 'NONE' | 'SOFT' | 'STRONG';
   showText?: boolean;
+  background?: string;
+  textBackground?: string;
+  actionStyle?: 'LINK' | 'SOLID' | 'OUTLINE';
+  motion?: NonNullable<PublicCampaignBanner['display']>['motion'];
 };
 
 type HomepageHeroProps = Readonly<{
@@ -35,10 +41,20 @@ function HeroAction({
   label,
   preview,
   compact,
-}: Readonly<{ href: string; label: string; preview: boolean; compact: boolean }>) {
-  const className = compact
-    ? 'inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black transition-colors hover:bg-white/85'
-    : 'inline-flex min-h-11 items-center justify-center border border-current px-7 text-sm font-medium text-current transition-opacity hover:opacity-75';
+  appearance,
+}: Readonly<{
+  href: string;
+  label: string;
+  preview: boolean;
+  compact: boolean;
+  appearance?: HomepageSlide['actionStyle'];
+}>) {
+  const className =
+    appearance === 'LINK'
+      ? 'inline-flex min-h-11 items-center justify-center px-2 text-sm font-semibold underline underline-offset-4'
+      : appearance === 'SOLID' || (compact && !appearance)
+        ? 'inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2 text-sm font-semibold text-black transition-colors hover:bg-white/85'
+        : 'inline-flex min-h-11 items-center justify-center border border-current px-7 text-sm font-medium text-current transition-opacity hover:opacity-75';
 
   return (href.startsWith('/') && !href.startsWith('//')) || href.startsWith('#') ? (
     <Link href={href} prefetch={preview ? false : undefined} className={className}>
@@ -125,7 +141,7 @@ export function HomepageHero({
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
-      style={{ color: activeSlide.contentColor }}
+      style={{ color: activeSlide.contentColor, background: activeSlide.background }}
       className={`relative isolate overflow-hidden bg-black ${
         compact
           ? 'flex min-h-[clamp(22rem,102vw,29rem)] items-end rounded-2xl sm:min-h-[clamp(20rem,31vw,36rem)] sm:items-center'
@@ -156,25 +172,26 @@ export function HomepageHero({
           ) : null,
         )
       )}
-      {!compact && (
+      {!compact && !activeSlide.festivalArtwork && (
         <div className="pointer-events-none absolute inset-0 -z-0 bg-gradient-to-t from-black/60 via-black/5 to-black/10" />
       )}
       {!showText && headingText && <Heading className="sr-only">{headingText}</Heading>}
 
       {showCopy ? (
         <div
-          className={
+          style={{ backgroundColor: activeSlide.textBackground }}
+          className={`${
             compact
               ? 'relative z-10 flex w-full flex-col items-center gap-3 px-12 pb-14 pt-24 text-center sm:max-w-[58%] sm:items-start sm:px-16 sm:py-12 sm:text-start lg:px-20'
               : 'absolute inset-x-0 bottom-[10%] z-10 mx-auto flex max-w-3xl flex-col items-center px-6 text-center'
-          }
+          } ${campaignPlacementMotion(activeSlide.motion)}`}
         >
           {showText && headingText ? (
             <Heading
               className={
                 compact
                   ? 'max-w-full text-[clamp(1.75rem,4vw,3.8rem)] leading-tight font-semibold [overflow-wrap:anywhere] drop-shadow-md'
-                  : 'text-[clamp(2rem,5vw,4.75rem)] leading-tight font-normal drop-shadow-sm'
+                  : 'max-w-full text-[clamp(2rem,5vw,4.75rem)] leading-tight font-normal [overflow-wrap:anywhere] drop-shadow-sm'
               }
             >
               {headingText}
@@ -185,7 +202,7 @@ export function HomepageHero({
               className={
                 compact
                   ? 'max-w-full text-sm leading-7 [overflow-wrap:anywhere] drop-shadow-md lg:text-base'
-                  : 'mt-4 max-w-2xl text-sm leading-7 opacity-90 sm:text-lg'
+                  : 'mt-4 max-w-full text-sm leading-7 opacity-90 [overflow-wrap:anywhere] sm:text-lg'
               }
             >
               {activeSlide.subtitle}
@@ -198,6 +215,7 @@ export function HomepageHero({
                 label={activeSlide.actionLabel}
                 preview={preview}
                 compact={compact}
+                appearance={activeSlide.actionStyle}
               />
             </div>
           ) : null}

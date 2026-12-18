@@ -1349,7 +1349,9 @@
                 "CATEGORY",
                 "PRODUCT",
                 "COUNTDOWN",
-                "NAVIGATION"
+                "NAVIGATION",
+                "HOME_HERO",
+                "CATALOG"
               ]
             }
           },
@@ -17685,6 +17687,16 @@
             ],
             "type": "string"
           },
+          "homePosition": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "textBackgroundOpacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
           "useTheme": {
             "type": "boolean"
           },
@@ -17722,6 +17734,16 @@
           },
           "showCountdown": {
             "type": "boolean"
+          },
+          "showText": {
+            "type": "boolean"
+          },
+          "showCta": {
+            "type": "boolean"
+          },
+          "textBackgroundColor": {
+            "type": "string",
+            "pattern": "^#[0-9a-f]{6}$"
           }
         }
       },
@@ -21198,7 +21220,9 @@
               "CATEGORY",
               "PRODUCT",
               "COUNTDOWN",
-              "NAVIGATION"
+              "NAVIGATION",
+              "HOME_HERO",
+              "CATALOG"
             ],
             "type": "string"
           },
@@ -21269,7 +21293,7 @@
           },
           "placements": {
             "uniqueItems": true,
-            "maxItems": 5,
+            "maxItems": 7,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CampaignPlacementDraftDto"
@@ -21311,7 +21335,9 @@
               "CATEGORY",
               "PRODUCT",
               "COUNTDOWN",
-              "NAVIGATION"
+              "NAVIGATION",
+              "HOME_HERO",
+              "CATALOG"
             ],
             "type": "string"
           },
@@ -21552,7 +21578,7 @@
           },
           "placements": {
             "uniqueItems": true,
-            "maxItems": 5,
+            "maxItems": 7,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CampaignPlacementDraftDto"
@@ -22359,6 +22385,18 @@
             "$ref": "#/components/schemas/CampaignBannerDto"
           },
           "announcement": {
+            "$ref": "#/components/schemas/CampaignBannerDto"
+          },
+          "homepageSlide": {
+            "$ref": "#/components/schemas/CampaignBannerDto"
+          },
+          "catalogBanner": {
+            "$ref": "#/components/schemas/CampaignBannerDto"
+          },
+          "categoryBanner": {
+            "$ref": "#/components/schemas/CampaignBannerDto"
+          },
+          "productBanner": {
             "$ref": "#/components/schemas/CampaignBannerDto"
           },
           "design": {

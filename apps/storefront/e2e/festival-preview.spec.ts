@@ -104,6 +104,8 @@ test('keeps the preview private and accepts successive snapshots only for the pa
       design: PublicDesign;
       previewTime?: string;
       announcement?: typeof snapshot.announcement;
+      homepageSlide?: components['schemas']['CampaignBannerDto'];
+      catalogBanner?: components['schemas']['CampaignBannerDto'];
       timing?: 'BEFORE' | 'ACTIVE' | 'AFTER';
     },
     token: string,
@@ -161,9 +163,38 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   await send({ ...snapshot, timing: 'BEFORE', announcement: undefined }, nonce);
   await expect(frame.getByText('پیش‌نمایش قبل از شروع جشنواره')).toBeVisible();
   await expect(frame.getByText(snapshot.announcement.message)).toHaveCount(0);
-  await send({ ...snapshot, timing: 'ACTIVE' }, nonce);
+  const homepageSlide = {
+    ...snapshot.announcement,
+    message: 'متن اسلایدر خصوصی خانه',
+    media: {
+      id: nonce,
+      url: `${adminOrigin}/media/silver-ring.png`,
+      altText: 'تصویر اسلاید خانه',
+      mimeType: 'image/png',
+    },
+    display: { title: 'اسلاید ذخیره‌نشدهٔ خانه', homePosition: 2 },
+  };
+  await send(
+    {
+      ...snapshot,
+      timing: 'ACTIVE',
+      homepageSlide,
+      catalogBanner: {
+        ...snapshot.announcement,
+        message: 'متن پیش‌نمایش کاتالوگ',
+        ctaLabel: null,
+        ctaPath: null,
+        display: { title: 'بنر خصوصی کاتالوگ', textBackgroundOpacity: 0 },
+      },
+    },
+    nonce,
+  );
   await expect(frame.getByText('پیش‌نمایش هنگام آغاز جشنواره')).toBeVisible();
   await expect(frame.getByText(snapshot.announcement.message)).toBeVisible();
+  await frame.getByText('پیش‌نمایش جایگاه‌های دیگر', { exact: true }).click();
+  await expect(frame.getByRole('heading', { name: 'اسلاید ذخیره‌نشدهٔ خانه' })).toBeVisible();
+  await expect(frame.getByRole('complementary', { name: 'بنر خصوصی کاتالوگ' })).toBeVisible();
+  await expect(frame.getByText('اسلایدر صفحهٔ نخست · جایگاه ۲')).toBeVisible();
   await send({ ...snapshot, timing: 'AFTER', announcement: undefined }, nonce);
   await expect(frame.getByText('پیش‌نمایش بعد از پایان جشنواره')).toBeVisible();
   await expect(frame.getByText(snapshot.announcement.message)).toHaveCount(0);

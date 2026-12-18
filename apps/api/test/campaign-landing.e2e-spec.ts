@@ -61,13 +61,50 @@ it('saves the festival and its public identity together while preserving the sav
     await expect(landings.publicLanding(festivalPage.slug, 1, now)).rejects.toThrow(
       'Campaign landing not found',
     );
+    const artwork = await Promise.all(
+      ['desktop', 'mobile'].map((device) =>
+        db.media.create({
+          data: {
+            storageKey: `catalog/t35-${device}.webp`,
+            mimeType: 'image/webp',
+            sizeBytes: 128,
+            altText: `بنر ${device}`,
+          },
+        }),
+      ),
+    );
+    const heroEnd = new Date(+now + 600_000);
     await landings.save(
       festival.id,
       {
         ...landing!,
         filters: { minimumQuantity: 3 },
         expectedRevision: 1,
-        placements: [{ slot: 'NAVIGATION', priority: 1 }],
+        placements: [
+          { slot: 'NAVIGATION', priority: 1 },
+          {
+            slot: 'HOME_HERO',
+            priority: 1,
+            endsTehran: formatTehranDate(heroEnd),
+            appearance: {
+              mediaId: artwork[0].id,
+              mobileMediaId: artwork[1].id,
+              display: { useTheme: true, homePosition: 2, title: 'اسلاید اختصاصی خانه' },
+            },
+          },
+          {
+            slot: 'CATALOG',
+            priority: 1,
+            appearance: {
+              display: {
+                title: 'بنر کاتالوگ',
+                textBackgroundColor: '#112233',
+                textBackgroundOpacity: 0,
+                showCta: false,
+              },
+            },
+          },
+        ],
       },
       owner.id,
     );
@@ -106,7 +143,11 @@ it('saves the festival and its public identity together while preserving the sav
       landing: {
         ...renamed,
         filters: { minimumQuantity: 3 },
-        placements: [{ slot: 'NAVIGATION' }],
+        placements: expect.arrayContaining([
+          expect.objectContaining({ slot: 'NAVIGATION' }),
+          expect.objectContaining({ slot: 'HOME_HERO' }),
+          expect.objectContaining({ slot: 'CATALOG' }),
+        ]),
       },
     });
     expect(
@@ -246,11 +287,20 @@ it('saves the festival and its public identity together while preserving the sav
       if (timing === 'ACTIVE') {
         expect(sample.design.productFallbackPath).toBe('/products');
         expect(sample.design.sections).toHaveLength(3);
+        expect(sample.homepageSlide?.display).toMatchObject({
+          homePosition: 2,
+          title: 'اسلاید اختصاصی خانه',
+        });
+        expect(sample.catalogBanner).toMatchObject({
+          ctaPath: null,
+          display: { textBackgroundOpacity: 0 },
+        });
       } else {
         expect(sample.design.productFallbackPath).toBeUndefined();
         expect(sample.design.sections).toHaveLength(0);
         expect(sample.announcement).toBeUndefined();
         expect(sample.navigation).toBeUndefined();
+        expect(sample.homepageSlide).toBeUndefined();
       }
     }
     await expect(festivals.editor(festival.id)).resolves.toMatchObject({
@@ -292,6 +342,23 @@ it('saves the festival and its public identity together while preserving the sav
     expect(budget.products.items).toEqual([]);
     expect(await landings.placement('NAVIGATION', undefined, now)).toMatchObject({
       banner: { name: renamed.title },
+    });
+    expect(await landings.placement('HOME_HERO', undefined, now)).toMatchObject({
+      banner: {
+        endsAt: heroEnd.toISOString(),
+        media: { id: artwork[0].id },
+        mobileMedia: { id: artwork[1].id },
+        display: {
+          title: 'اسلاید اختصاصی خانه',
+          homePosition: 2,
+          backgroundColor: draftDesign.theme.background,
+        },
+      },
+    });
+    expect(await landings.placement('HOME', undefined, now)).toBeNull();
+    expect(await landings.placement('HOME_HERO', undefined, heroEnd)).toBeNull();
+    expect(await landings.placement('CATALOG', undefined, heroEnd)).toMatchObject({
+      banner: { ctaPath: null, ctaLabel: null, display: { title: 'بنر کاتالوگ' } },
     });
   } finally {
     await close();

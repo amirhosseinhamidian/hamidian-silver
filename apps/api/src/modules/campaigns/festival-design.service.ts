@@ -54,7 +54,15 @@ type CampaignProduct = CampaignProducts['items'][number];
 type PreviewLanding = Prisma.CampaignLandingGetPayload<{
   include: { campaign: { include: { media: true } } };
 }>;
-type PreviewPlacements = Pick<FestivalPreviewDto, 'navigation' | 'announcement'>;
+type PreviewPlacements = Pick<
+  FestivalPreviewDto,
+  | 'navigation'
+  | 'announcement'
+  | 'homepageSlide'
+  | 'catalogBanner'
+  | 'categoryBanner'
+  | 'productBanner'
+>;
 const sectionProductLimit = 12;
 const sectionScanSize = 96;
 const repeatableSections = new Set<FestivalSectionDto['kind']>(repeatableFestivalSections);

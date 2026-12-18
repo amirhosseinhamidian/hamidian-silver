@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { CampaignBanner } from '@/components/home/campaign-banner';
+import { getPublicCampaignPlacement } from '@/lib/campaigns/public-campaigns';
 import { notFound } from 'next/navigation';
 import { FiArrowLeft, FiGift } from 'react-icons/fi';
 
@@ -55,9 +57,10 @@ export async function generateMetadata({ searchParams }: ProductsPageProps): Pro
 export default async function ProductsPage({ searchParams }: ProductsPageProps) {
   const filters = parseCatalogFacetFilters(await searchParams);
   if (filters.page > maxCatalogFacetPage) notFound();
-  const [listing, siteSettings] = await Promise.all([
+  const [listing, siteSettings, campaignBanner] = await Promise.all([
     getPublicFacetedCatalog(filters),
     getPublicSiteSettings(),
+    getPublicCampaignPlacement('CATALOG'),
   ]);
   if (!hasCatalogFacetFilters(filters) && isCatalogPageOutOfRange(filters, listing)) {
     notFound();
@@ -65,6 +68,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   return (
     <main id="main-content" className="pb-[var(--sf-section-space)]">
       <CatalogHero settings={siteSettings} devFallbackSrc={getCatalogDevHeroImageSrc()} />
+      {campaignBanner && <CampaignBanner banner={campaignBanner} />}
       <section className="sf-container pt-8" aria-label="فهرست محصولات">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <StorefrontBreadcrumbs

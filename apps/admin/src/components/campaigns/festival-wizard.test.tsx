@@ -493,6 +493,79 @@ it('keeps the saved collection and announcement when editing only landing detail
   });
 });
 
+it('saves the homepage slide position and catalog overlay as independent placements', async () => {
+  const save = vi.fn<typeof fetch>(async () => new Response('{}'));
+  vi.stubGlobal('fetch', save);
+  render(
+    <CampaignLandingEditor
+      campaign={campaign}
+      editor={{
+        revision: 7,
+        landing: {
+          slug: campaign.slug,
+          seoMode: 'RECURRING',
+          title: campaign.name,
+          story: '',
+          collectionMode: 'FILTERED',
+          filters: { minimumQuantity: 1 },
+          manualProductSlugs: [],
+          placements: [
+            {
+              slot: 'HOME_HERO',
+              priority: 10,
+              appearance: {
+                mediaId: 'desktop-media',
+                mobileMediaId: 'mobile-media',
+                display: { homePosition: 2 },
+              },
+            },
+          ],
+        },
+        placementMedia: [
+          {
+            slot: 'HOME_HERO',
+            media: { id: 'desktop-media', mimeType: 'image/png', altText: 'دسکتاپ', url: null },
+            mobileMedia: {
+              id: 'mobile-media',
+              mimeType: 'image/png',
+              altText: 'موبایل',
+              url: null,
+            },
+            stillMedia: null,
+          },
+        ],
+      }}
+      canWrite
+      view="placements"
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('شمارهٔ اسلاید در صفحهٔ نخست'), {
+    target: { value: '3' },
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'کاتالوگ محصولات' }));
+  const catalog = screen
+    .getByRole('checkbox', { name: 'کاتالوگ محصولات' })
+    .closest('label')!.parentElement!;
+  fireEvent.change(within(catalog).getByLabelText('درصد پوشش پشت نوشته'), {
+    target: { value: '0' },
+  });
+  fireEvent.click(within(catalog).getByRole('checkbox', { name: 'نمایش دکمه' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ جایگاه‌ها' }));
+
+  await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+  expect(JSON.parse(String(save.mock.calls[0][1]?.body)).placements).toMatchObject([
+    {
+      slot: 'HOME_HERO',
+      appearance: {
+        mediaId: 'desktop-media',
+        mobileMediaId: 'mobile-media',
+        display: { homePosition: 3 },
+      },
+    },
+    { slot: 'CATALOG', appearance: { display: { textBackgroundOpacity: 0, showCta: false } } },
+  ]);
+});
+
 it('marks the selected step and resumes the draft from the list in the same browser', () => {
   render(
     <>

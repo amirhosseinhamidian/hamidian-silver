@@ -2063,6 +2063,8 @@ enum CampaignBannerSlot {
   PRODUCT
   COUNTDOWN
   NAVIGATION
+  HOME_HERO
+  CATALOG
 }
 
 enum CampaignNavigationEffect {

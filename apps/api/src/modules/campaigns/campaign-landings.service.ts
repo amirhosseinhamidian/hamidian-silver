@@ -73,6 +73,14 @@ import type {
 
 const placementMedia = { media: true, mobileMedia: true, stillMedia: true } as const;
 const headerSlots = ['NAVIGATION', 'COUNTDOWN'] as const;
+const previewSlots = {
+  navigation: 'NAVIGATION',
+  announcement: 'COUNTDOWN',
+  homepageSlide: 'HOME_HERO',
+  catalogBanner: 'CATALOG',
+  categoryBanner: 'CATEGORY',
+  productBanner: 'PRODUCT',
+} as const;
 type PlacementAppearance = Pick<
   CampaignPlacement,
   'slot' | 'endsAt' | 'desktopHeight' | 'mobileHeight' | 'textColor' | 'navigationEffect'
@@ -562,9 +570,7 @@ export class CampaignLandingsService {
         : saved;
       let rows: (PlacementAppearance & Pick<CampaignPlacement, 'startsAt'>)[];
       if (prepared) {
-        const selected = prepared.placements.filter(
-          ({ slot }) => slot === 'NAVIGATION' || slot === 'COUNTDOWN',
-        );
+        const selected = prepared.placements.filter(({ slot }) => slot !== 'HOME');
         const ids = [
           ...new Set(
             selected.flatMap(({ mediaId, mobileMediaId, stillMediaId }) =>
@@ -584,7 +590,7 @@ export class CampaignLandingsService {
         }));
       } else {
         rows = await tx.campaignPlacement.findMany({
-          where: { campaignId, slot: { in: [...headerSlots] } },
+          where: { campaignId, slot: { in: Object.values(previewSlots) } },
           include: placementMedia,
         });
       }
@@ -596,18 +602,16 @@ export class CampaignLandingsService {
                 (!endsAt || campaign.startsAt < endsAt),
             )
           : rows;
-      const nav = placements.find(({ slot }) => slot === 'NAVIGATION');
-      const bar = placements.find(({ slot }) => slot === 'COUNTDOWN');
       return {
         landing,
-        placements: {
-          ...(nav
-            ? { navigation: this.projectPlacement(campaign, landing, nav, normalized.theme) }
-            : {}),
-          ...(bar
-            ? { announcement: this.projectPlacement(campaign, landing, bar, normalized.theme) }
-            : {}),
-        },
+        placements: Object.fromEntries(
+          Object.entries(previewSlots).flatMap(([key, slot]) => {
+            const placement = placements.find((value) => value.slot === slot);
+            return placement
+              ? [[key, this.projectPlacement(campaign, landing, placement, normalized.theme)]]
+              : [];
+          }),
+        ),
       };
     });
   }
@@ -1101,7 +1105,10 @@ export class CampaignLandingsService {
     } satisfies Prisma.CampaignPlacementWhereInput;
     const landings = await tx.campaignLanding.findMany({
       where: {
-        campaign: activeWindow(now),
+        campaign: {
+          ...activeWindow(now),
+          ...(slot === 'HOME_HERO' ? { kind: 'FESTIVAL' } : {}),
+        },
         OR: [
           { publication: { not: Prisma.DbNull } },
           { campaign: { bannerEnabled: true }, placements: { some: matching } },
@@ -1242,6 +1249,8 @@ export class CampaignLandingsService {
       ? { ...saved, backgroundColor: theme.background, gradientColor: theme.gradient }
       : saved;
     const announcement = candidate.slot === 'COUNTDOWN';
+    const canCustomizeCta =
+      announcement || (candidate.slot !== 'NAVIGATION' && candidate.slot !== 'HOME');
     return {
       campaignId: campaign.id,
       name: campaign.kind === 'FESTIVAL' ? landing.title : campaign.name,
@@ -1249,8 +1258,17 @@ export class CampaignLandingsService {
       endsAt: endsAt.toISOString(),
       ...(announcement ? { countdownEndsAt: campaign.endsAt.toISOString() } : {}),
       ctaPath:
-        (announcement && (display?.ctaPath ?? campaign.ctaPath)) || `/campaigns/${landing.slug}`,
-      ctaLabel: (announcement && (display?.ctaLabel ?? campaign.ctaLabel)) || 'دیدن مجموعه',
+        display?.showCta === false
+          ? null
+          : (canCustomizeCta && display?.ctaPath) ||
+            (announcement && campaign.ctaPath) ||
+            `/campaigns/${landing.slug}`,
+      ctaLabel:
+        display?.showCta === false
+          ? null
+          : (canCustomizeCta && display?.ctaLabel) ||
+            (announcement && campaign.ctaLabel) ||
+            'دیدن مجموعه',
       media:
         candidate.slot === 'NAVIGATION'
           ? null
@@ -1336,6 +1354,8 @@ export class CampaignLandingsService {
     const placements = [];
     for (const inputPlacement of input.placements) {
       const { slot, priority } = inputPlacement;
+      if (slot === 'HOME_HERO' && campaign.kind !== 'FESTIVAL')
+        throw new BadRequestException('The main homepage slide belongs to a festival.');
       const targetSlug = inputPlacement.targetSlug?.trim();
       if (slot !== 'CATEGORY' && slot !== 'PRODUCT' && targetSlug)
         throw new BadRequestException('This placement does not take a target.');
