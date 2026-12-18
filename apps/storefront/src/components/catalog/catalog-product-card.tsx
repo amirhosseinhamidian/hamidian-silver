@@ -21,6 +21,7 @@ type CatalogProductCardProps = Readonly<{
   onSelect?: () => void;
   recommendationId?: string;
   showBudgetMatch?: boolean;
+  useMatchingPrice?: boolean;
   budgetVariantId?: string;
   giftReason?: string;
   variant?: CatalogProductCardVariant;
@@ -37,6 +38,7 @@ export function CatalogProductCard({
   onSelect,
   recommendationId,
   showBudgetMatch = false,
+  useMatchingPrice = false,
   budgetVariantId,
   giftReason,
   variant = 'default',
@@ -52,27 +54,33 @@ export function CatalogProductCard({
       : budgetVariantId
         ? `${productPath}?${new URLSearchParams({ giftVariant: budgetVariantId })}`
         : productPath;
-  const sale =
+  const defaultSale =
     product.defaultSalePriceToman === undefined
       ? product.salePriceToman
       : product.defaultSalePriceToman;
-  const compare =
+  const defaultCompare =
     product.defaultCompareAtPriceToman === undefined
       ? product.compareAtPriceToman
       : product.defaultCompareAtPriceToman;
-  const offer = availableCatalogOffer(
+  const sale = useMatchingPrice ? product.salePriceToman : defaultSale;
+  const compare = useMatchingPrice ? product.compareAtPriceToman : defaultCompare;
+  const publicOffer = availableCatalogOffer(
     product.campaignOffer,
     product.campaignQuota,
     product.isAvailable,
   );
+  const offer =
+    useMatchingPrice && publicOffer?.price && publicOffer.price.regularToman !== sale
+      ? null
+      : publicOffer;
   const wishlistItem = {
     productId: product.id,
     slug: product.slug,
     name: product.name,
     brandName: product.brand?.name ?? null,
     media: product.primaryMedia,
-    salePriceToman: sale,
-    compareAtPriceToman: compare,
+    salePriceToman: defaultSale,
+    compareAtPriceToman: defaultCompare,
   };
 
   return (
@@ -179,6 +187,11 @@ export function CatalogProductCard({
               preview={preview}
               priceClassName="text-xs font-medium sm:text-base"
             />
+          )}
+          {useMatchingPrice && offer?.price && (
+            <p className="text-xs text-[var(--sf-color-muted)]">
+              قیمت عادی برای فیلتر و مرتب‌سازی {formatTomanPrice(sale)}
+            </p>
           )}
         </div>
 

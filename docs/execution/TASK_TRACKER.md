@@ -233,7 +233,7 @@
 | `MCR-T33` | لندینگ موبایل و دسکتاپ               | `MCR-P08` | `MCR-T32`، `MCR-T12`                       | `DONE`        | [گزارش MCR-T33](reports/MCR-T33.md) |
 | `MCR-T34` | کارت محصول و صفحه محصول              | `MCR-P08` | `MCR-T33`                                  | `DONE`        | [گزارش MCR-T34](reports/MCR-T34.md) |
 | `MCR-T35` | جایگاه‌ها و اسلایدر مستقل خانه       | `MCR-P08` | `MCR-T33`                                  | `DONE`        | [گزارش MCR-T35](reports/MCR-T35.md) |
-| `MCR-T36` | پذیرش تجربه عمومی و سبد              | `MCR-P08` | `MCR-T34`، `MCR-T35`، `MCR-T27`            | `NOT_STARTED` | `reports/MCR-T36.md`        |
+| `MCR-T36` | پذیرش تجربه عمومی و سبد              | `MCR-P08` | `MCR-T34`، `MCR-T35`، `MCR-T27`            | `IN_REVIEW`   | [گزارش MCR-T36](reports/MCR-T36.md) |
 | `MCR-T37` | مرکز عملیات اختصاصی                  | `MCR-P11` | `MCR-T36`، `MCR-T21`                       | `NOT_STARTED` | `reports/MCR-T37.md`        |
 | `MCR-T38` | هشدار و تازگی داده                   | `MCR-P11` | `MCR-T37`                                  | `NOT_STARTED` | `reports/MCR-T38.md`        |
 | `MCR-T39` | محاسبات گزارش و انتساب اقلام         | `MCR-P11` | `MCR-T37`، `MCR-T15`                       | `NOT_STARTED` | `reports/MCR-T39.md`        |

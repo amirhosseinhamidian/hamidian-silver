@@ -38,6 +38,7 @@ type CatalogProductGridProps = Readonly<{
   campaignRequest?: Readonly<{ pathname: string; query: string }>;
   autoLoad?: boolean;
   cardVariant?: CatalogProductCardVariant;
+  useMatchingPrice?: boolean;
 }>;
 
 let campaignPosition: {
@@ -98,6 +99,7 @@ export function CatalogProductGrid({
   campaignRequest,
   autoLoad = true,
   cardVariant,
+  useMatchingPrice,
 }: CatalogProductGridProps) {
   const [products, setProducts] = useState<PublicCatalogProductSummary[]>(initialProducts.items);
   const [nextPage, setNextPage] = useState(initialProducts.page + 1);
@@ -258,6 +260,7 @@ export function CatalogProductGrid({
             key={product.id}
             product={product}
             variant={cardVariant}
+            useMatchingPrice={useMatchingPrice}
             fallbackSrc={initialFallbackSources[product.id]}
             imageSizes={imageSizes}
             preloadImage={prioritizeFirstImage && index === 0}

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { CartRecoveryPanel } from '@/components/cart/cart-recovery-panel';
 import { CartReviewNotice } from '@/components/cart/cart-review-notice';
+import { CartLinePricing } from '@/components/cart/cart-line-pricing';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { DiscountBadge } from '@/components/catalog/discount-badge';
 import { ComplementRecommendations } from '@/components/catalog/complement-recommendations';
@@ -28,10 +29,10 @@ export default function CartPage() {
   const review = useCartReview(items);
   const checkoutBlocked = review.checking || review.error || review.unavailable;
 
-  const { items: publicOffers } = usePromotions();
+  const { available: promotionsAvailable, items: publicOffers } = usePromotions();
   const [estimate, setEstimate] = useState<{
     request: string;
-    value: components['schemas']['PromotionEstimateDto'];
+    value: components['schemas']['PromotionEstimateDto'] | null;
   } | null>(null);
   const cartRequest = JSON.stringify({
     items: items.map(({ variantId, quantity, platingType }) => ({
@@ -47,34 +48,60 @@ export default function CartPage() {
     ]),
   );
   const request =
-    items.length > 0 && publicOffers.length > 0 && !checkoutBlocked
-      ? JSON.stringify([cartRequest, pricingKey])
+    items.length > 0 && promotionsAvailable && !checkoutBlocked
+      ? JSON.stringify([
+          cartRequest,
+          pricingKey,
+          publicOffers.map(({ name, endsAt }) => [name, endsAt]),
+        ])
       : null;
 
   useEffect(() => {
     if (!request) return;
+    const estimateKey = request;
     const controller = new AbortController();
-    void fetch('/api/cart/promotion-estimate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: cartRequest,
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (response.ok) {
-          const value = (await response.json()) as components['schemas']['PromotionEstimateDto'];
-          if (!controller.signal.aborted) setEstimate({ request, value });
-        }
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
+    let loading = false;
+    async function refresh() {
+      if (loading || document.visibilityState === 'hidden') return;
+      loading = true;
+      try {
+        const response = await fetch('/api/cart/promotion-estimate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: cartRequest,
+          signal: controller.signal,
+        });
+        const value = response.ok
+          ? ((await response.json()) as components['schemas']['PromotionEstimateDto'])
+          : null;
+        if (!controller.signal.aborted) setEstimate({ request: estimateKey, value });
+      } catch {
+        if (!controller.signal.aborted) setEstimate({ request: estimateKey, value: null });
+      } finally {
+        loading = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+    };
   }, [request, cartRequest]);
-  const offer =
-    estimate?.request === request && estimate?.value.discountTotalToman ? estimate.value : null;
-  const cartTotal = offer?.payableToman ?? subtotalToman;
-  const discount = offer && (
+  const currentEstimate = estimate?.request === request ? estimate.value : null;
+  const lines = new Map(currentEstimate?.pricingLines?.map((line) => [line.lineId, line]));
+  const cartTotal = currentEstimate?.payableToman ?? subtotalToman;
+  const regularTotal = currentEstimate
+    ? currentEstimate.merchandiseTotalToman + currentEstimate.platingTotalToman
+    : subtotalToman;
+  const discount = currentEstimate && currentEstimate.discountTotalToman > 0 && (
     <p className="mt-1 text-xs text-[var(--sf-color-muted)]">
-      {offer.campaignName} · {formatTomanPrice(offer.discountTotalToman)} تخفیف
+      تخفیف برآوردی {currentEstimate.campaignName ?? 'کمپین'}{' '}
+      {formatTomanPrice(currentEstimate.discountTotalToman)}
     </p>
   );
   function checkoutAction(className: string) {
@@ -115,11 +142,17 @@ export default function CartPage() {
       )}
 
       <CartReviewNotice review={review} />
+      {request && estimate?.request === request && !currentEstimate && (
+        <p role="status" className="pt-4 text-sm text-[var(--sf-color-muted)]">
+          برآورد پیشنهادها در دسترس نیست. مبلغ نهایی در تسویه‌حساب بررسی می‌شود.
+        </p>
+      )}
       {!review.checking && !review.error && <CartRecoveryPanel items={items} />}
       {items.length > 0 && !review.checking && !review.error && (
         <div className="grid gap-10 py-8 lg:min-h-[calc(100dvh+6rem)] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-0">
           <ul className="divide-y divide-[var(--sf-color-border)] lg:col-start-1 lg:row-start-1">
             {items.map((item) => {
+              const pricing = lines.get(`${item.variantId}/${item.platingType ?? ''}`);
               const lineTotal =
                 (item.unitSalePriceToman + item.unitPlatingPriceToman) * item.quantity;
               const discountPercent = getDiscountPercent(
@@ -174,7 +207,7 @@ export default function CartPage() {
                             : ''}
                         </p>
                       ) : null}
-                      {discountPercent !== null ? (
+                      {!pricing && discountPercent !== null ? (
                         <div className="mt-2 flex items-center gap-2 text-xs text-(--sf-color-muted)">
                           <span className="line-through">
                             {formatTomanPrice(item.unitCompareAtPriceToman)}
@@ -182,16 +215,24 @@ export default function CartPage() {
                           <DiscountBadge percent={discountPercent} />
                         </div>
                       ) : null}
-                      <p
-                        className={
-                          discountPercent !== null
-                            ? 'mt-1 text-sm font-medium'
-                            : 'mt-2 text-sm font-medium'
-                        }
-                      >
-                        {formatTomanPrice(item.unitSalePriceToman + item.unitPlatingPriceToman)}
-                      </p>
+                      {!pricing && (
+                        <p
+                          className={
+                            discountPercent !== null
+                              ? 'mt-1 text-sm font-medium'
+                              : 'mt-2 text-sm font-medium'
+                          }
+                        >
+                          {formatTomanPrice(item.unitSalePriceToman + item.unitPlatingPriceToman)}
+                        </p>
+                      )}
                     </div>
+
+                    {pricing && (
+                      <div className="w-full max-w-md">
+                        <CartLinePricing line={pricing} estimate />
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <QuantityControl
@@ -202,10 +243,12 @@ export default function CartPage() {
                         label={`تعداد ${item.productName}`}
                       />
 
-                      <div>
-                        <p className="text-xs text-(--sf-color-muted)">جمع این مورد</p>
-                        <p className="mt-1 text-sm">{formatTomanPrice(lineTotal)}</p>
-                      </div>
+                      {!pricing && (
+                        <div>
+                          <p className="text-xs text-(--sf-color-muted)">جمع این مورد</p>
+                          <p className="mt-1 text-sm">{formatTomanPrice(lineTotal)}</p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </li>
@@ -217,11 +260,24 @@ export default function CartPage() {
             <div className="contents lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-6">
               <aside className="hidden shrink-0 border border-[var(--sf-color-border)] p-5 lg:block">
                 <h2 className="text-lg font-medium">خلاصه سبد</h2>
+                {discount && (
+                  <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                    <span className="text-[var(--sf-color-muted)]">جمع پیش از تخفیف</span>
+                    <bdi>{formatTomanPrice(regularTotal)}</bdi>
+                  </div>
+                )}
                 <div className="mt-5 flex items-center justify-between gap-4 text-sm">
-                  <span className="text-[var(--sf-color-muted)]">مجموع کالاها</span>
+                  <span className="text-[var(--sf-color-muted)]">
+                    {currentEstimate ? 'جمع برآوردی سبد' : 'مجموع کالاها'}
+                  </span>
                   <span className="text-xl font-semibold">{formatTomanPrice(cartTotal)}</span>
                 </div>
                 {discount}
+                {currentEstimate && (
+                  <p className="mt-2 text-xs text-[var(--sf-color-muted)]">
+                    مبلغ نهایی در تسویه‌حساب دوباره بررسی می‌شود.
+                  </p>
+                )}
                 <div className="mt-6 grid gap-3">{checkoutAction('w-full')}</div>
               </aside>
               {!checkoutBlocked && (
@@ -241,7 +297,9 @@ export default function CartPage() {
           >
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs text-[var(--sf-color-muted)]">مجموع</p>
+                <p className="text-xs text-[var(--sf-color-muted)]">
+                  {currentEstimate ? 'جمع برآوردی' : 'مجموع'}
+                </p>
 
                 <p className="text-xl font-bold">{formatTomanPrice(cartTotal)}</p>
                 {discount}

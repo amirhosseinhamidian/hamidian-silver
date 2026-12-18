@@ -118,6 +118,7 @@ let orderCreated = false;
 let receiptSubmitted = false;
 let apiUnavailable = false;
 let campaignPlacements = false;
+let cartCampaignEnabled = false;
 let campaignPlacementEndsAt = null;
 let homepageGift = {};
 let giftSettingsReads = 0;
@@ -1659,6 +1660,7 @@ async function handler(request, response) {
     receiptSubmitted = false;
     apiUnavailable = false;
     campaignPlacements = false;
+    cartCampaignEnabled = false;
     campaignPlacementEndsAt = null;
     homepageGift = {};
     festivalHeader = null;
@@ -1681,6 +1683,15 @@ async function handler(request, response) {
       ? new Date(Date.now() + 90_000).toISOString()
       : null;
     return json(response, 200, { campaignPlacements });
+  }
+
+  if (request.method === 'POST' && url.pathname === '/__e2e/cart-campaign') {
+    cartCampaignEnabled = Boolean((await body(request)).enabled);
+    return json(response, 200, { enabled: cartCampaignEnabled });
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/v1/promotions/public') {
+    return json(response, 200, { available: cartCampaignEnabled, items: [] });
   }
 
   if (url.pathname === '/__e2e/homepage-gift') {

@@ -43,10 +43,16 @@ import type { BasketOfferLine } from '../promotions/promotion-combinations';
 import type { PromotionLine } from '../promotions/promotion-engine';
 import type {
   BasketOfferAllocationDto,
+  BasketOfferPlanDto,
+  BasketLinePricingDto,
   CheckoutPriceQuoteDto,
   OfferCouponStatus,
 } from '../promotions/dto/promotion.dto';
-import { effectiveCampaignPrice } from '../pricing/campaign-base-price';
+import {
+  catalogCampaignConditions,
+  selectCatalogPromotion,
+} from '../promotions/promotion-presentation';
+import { effectiveCampaignPrice, hasValidCampaignBase } from '../pricing/campaign-base-price';
 import { NotificationOutboxService } from '../notifications/notification-outbox.service';
 import { ShippingPricingService } from '../shipping/shipping-pricing.service';
 import { ShippingCarriersService } from '../shipping/shipping-carriers.service';
@@ -104,6 +110,36 @@ function offerLineDiscounts(
       amounts.set(lineId, (amounts.get(lineId) ?? 0) + discountToman);
   }
   return offerLines.map(({ lineId }) => amounts.get(lineId) ?? 0);
+}
+
+function basketPricingLines(
+  offerLines: readonly BasketOfferLine[],
+  items: readonly PreparedOrderItem[],
+  discounts: readonly number[],
+  offerPlan: BasketOfferPlanDto | null,
+): BasketLinePricingDto[] {
+  const quotaLimited = new Map(
+    offerPlan?.ordinaryItems
+      .filter(({ quotaLimited }) => quotaLimited)
+      .map(({ lineId, quantity }) => [lineId, quantity]),
+  );
+  return offerLines.map((line, index) => {
+    const { lineId, unitSalePriceToman, quantity, campaignBasePriceToman } = line;
+    const unitPlatingToman = items[index].unitPlatingPriceToman;
+    const campaignDiscountToman = discounts[index];
+    return {
+      lineId,
+      quantity,
+      unitBaseToman: hasValidCampaignBase(unitSalePriceToman, campaignBasePriceToman)
+        ? campaignBasePriceToman
+        : null,
+      unitRegularToman: unitSalePriceToman,
+      unitPlatingToman,
+      campaignDiscountToman,
+      lineTotalToman: (unitSalePriceToman + unitPlatingToman) * quantity - campaignDiscountToman,
+      quotaLimitedQuantity: quotaLimited.get(lineId) ?? 0,
+    };
+  });
 }
 
 function offerPrecedes(
@@ -821,14 +857,67 @@ export class OrdersService {
 
   async estimatePromotions(items: CreateOrderItemDto[]) {
     this.assertUniqueItemSelections(items);
-    return this.prisma.$transaction(async (tx) => {
-      const { lines, merchandiseTotalToman, platingTotalToman } = await this.preparePricingItems(
-        tx,
-        items,
-      );
-      const promotion = await this.promotions?.apply(tx, lines, 0, new Date(), null);
-      return this.promotionTotals(merchandiseTotalToman, platingTotalToman, 0, promotion);
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        const { lines, offerLines, preparedItems, merchandiseTotalToman, platingTotalToman } =
+          await this.preparePricingItems(tx, items);
+        const [{ offerPlan, promotion }, catalog, legacy] = await Promise.all([
+          this.pickCheckoutPromotion(tx, lines, offerLines, 0, null, undefined, true),
+          this.promotions?.catalogOfferPrices?.(tx, [
+            ...new Set(lines.map(({ productId }) => productId)),
+          ]),
+          this.promotions?.catalogPromotions?.(tx),
+        ]);
+        const totals = this.promotionTotals(
+          merchandiseTotalToman,
+          platingTotalToman,
+          0,
+          offerPlan?.offers.length
+            ? {
+                ...offerPlan,
+                campaignName: offerPlan.offers.map(({ name }) => name).join('، '),
+              }
+            : promotion,
+        );
+        const discounts = offerPlan
+          ? offerLineDiscounts(offerLines, offerPlan.offers)
+          : allocateCheckoutDiscount(lines, promotion);
+        const conditionalLegacy = (legacy ?? []).filter(
+          (rule) => catalogCampaignConditions(rule.campaign, rule).length > 0,
+        );
+        const pricingLines = basketPricingLines(offerLines, preparedItems, discounts, offerPlan);
+        const conditionalByVariant = new Map<
+          string,
+          NonNullable<BasketLinePricingDto['conditionalOffers']>
+        >();
+        return {
+          ...totals,
+          pricingLines: pricingLines.map((price, index) => {
+            const line = offerLines[index];
+            if (!conditionalByVariant.has(line.variantId)) {
+              const legacyOffer = selectCatalogPromotion(
+                conditionalLegacy,
+                line,
+                line.unitSalePriceToman,
+              );
+              const offers = [...(catalog?.conditionalVariants.get(line.variantId) ?? [])];
+              if (legacyOffer) offers.push(legacyOffer);
+              conditionalByVariant.set(
+                line.variantId,
+                offers.map(({ name, conditions, minimumToman }) => ({
+                  name,
+                  conditions,
+                  minimumToman,
+                })),
+              );
+            }
+            const conditionalOffers = conditionalByVariant.get(line.variantId);
+            return conditionalOffers?.length ? { ...price, conditionalOffers } : price;
+          }),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   async reviewCart(items: CreateOrderItemDto[]) {
@@ -954,6 +1043,7 @@ export class OrdersService {
         }
         return {
           ...priced.totals,
+          pricingLines: priced.pricingLines,
           ...(priced.quoteVersion === 2
             ? {
                 quoteVersion: priced.quoteVersion,
@@ -1330,6 +1420,7 @@ export class OrdersService {
     return {
       preparedItems,
       lines,
+      pricingLines: basketPricingLines(offerLines, preparedItems, campaignDiscounts, offerPlan),
       shippingSelection,
       promotion,
       offerPlan,

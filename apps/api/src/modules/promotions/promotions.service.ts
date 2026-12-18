@@ -676,7 +676,8 @@ export class PromotionsService {
     const variants = new Map<string, CatalogCampaignOfferDto>();
     const productQuotas = new Map<string, PublicCampaignQuotaDto>();
     const variantQuotas = new Map<string, PublicCampaignQuotaDto>();
-    const result = { products, variants, productQuotas, variantQuotas };
+    const conditionalVariants = new Map<string, CatalogCampaignOfferDto[]>();
+    const result = { products, variants, productQuotas, variantQuotas, conditionalVariants };
     if (!productIds.length || !this.checkoutV2Enabled()) return result;
     const now = new Date();
     const active = this.activeSalesV2(now);
@@ -775,6 +776,16 @@ export class PromotionsService {
         }
         if (rule.remainingToman <= 0) continue;
         const conditions = catalogCampaignConditions(activity, rule, rule.policy);
+        if (conditions.length) {
+          const conditional = conditionalVariants.get(line.variantId) ?? [];
+          conditional.push({
+            ...info,
+            conditions,
+            minimumToman: rule.minSubtotalToman || null,
+            price: null,
+          });
+          conditionalVariants.set(line.variantId, conditional);
+        }
         const amounts = conditions.length
           ? null
           : calculateV2Promotion(rule, [line], 0, rule.remainingToman, rule.policy);

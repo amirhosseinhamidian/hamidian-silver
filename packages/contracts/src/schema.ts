@@ -10651,8 +10651,25 @@ export interface components {
         PromotionEstimateRequestDto: {
             items: components["schemas"]["CreateOrderItemDto"][];
         };
+        BasketLineConditionDto: {
+            conditions: ("COUPON" | "CUSTOMER" | "MINIMUM" | "ORDER_AMOUNT" | "BUNDLE" | "SHIPPING")[];
+            minimumToman: number | null;
+            name: string;
+        };
+        BasketLinePricingDto: {
+            unitBaseToman: number | null;
+            conditionalOffers?: components["schemas"]["BasketLineConditionDto"][];
+            lineId: string;
+            quantity: number;
+            unitRegularToman: number;
+            unitPlatingToman: number;
+            campaignDiscountToman: number;
+            lineTotalToman: number;
+            quotaLimitedQuantity: number;
+        };
         PromotionEstimateDto: {
             campaignName: string | null;
+            pricingLines?: components["schemas"]["BasketLinePricingDto"][];
             merchandiseTotalToman: number;
             platingTotalToman: number;
             discountTotalToman: number;
@@ -10708,6 +10725,7 @@ export interface components {
         };
         CheckoutPriceQuoteDto: {
             campaignName: string | null;
+            pricingLines?: components["schemas"]["BasketLinePricingDto"][];
             /** @enum {number} */
             quoteVersion?: 2;
             offerPlan?: components["schemas"]["CheckoutOfferPlanDto"];

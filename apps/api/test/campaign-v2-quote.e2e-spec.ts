@@ -232,6 +232,33 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       ],
     } satisfies CreateOrderDto;
 
+    const estimate = await orders.estimatePromotions(basket.items);
+    expect(estimate).toMatchObject({
+      merchandiseTotalToman: 11_000_000,
+      discountTotalToman: 500_000,
+      payableToman: 10_500_000,
+      pricingLines: [
+        {
+          quantity: 2,
+          unitBaseToman: 5_000_000,
+          unitRegularToman: 4_500_000,
+          campaignDiscountToman: 500_000,
+          lineTotalToman: 8_500_000,
+          quotaLimitedQuantity: 1,
+        },
+        {
+          quantity: 1,
+          campaignDiscountToman: 0,
+          lineTotalToman: 2_000_000,
+          conditionalOffers: expect.arrayContaining([
+            { name: 'پیشنهاد با کد', conditions: ['COUPON'], minimumToman: null },
+            { name: 'ارسال رایگان', conditions: ['SHIPPING'], minimumToman: null },
+          ]),
+        },
+      ],
+    });
+    expect(JSON.stringify(estimate)).not.toContain('QUOTE10');
+
     const signed = await orders.quotePrice(buyer.id, basket);
     expect(parseQuoteToken(signed.quoteToken)?.version).toBe(2);
     expect(signed).toMatchObject({
@@ -239,6 +266,10 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       couponStatus: 'APPLIED',
       discountTotalToman: 900_000,
       payableToman: 10_100_000,
+      pricingLines: [
+        { unitBaseToman: 5_000_000, lineTotalToman: 8_500_000, quotaLimitedQuantity: 1 },
+        { campaignDiscountToman: 400_000, lineTotalToman: 1_600_000, quotaLimitedQuantity: 0 },
+      ],
       offerPlan: {
         quotaLimited: true,
         ordinaryItems: [
@@ -406,6 +437,13 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       buyer.id,
     );
     await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'PAUSED' });
+    await expect(orders.estimatePromotions(basket.items)).resolves.toMatchObject({
+      discountTotalToman: 0,
+      pricingLines: [
+        { campaignDiscountToman: 0, quotaLimitedQuantity: 0 },
+        { campaignDiscountToman: 0 },
+      ],
+    });
     expect(await db.campaignQuotaAllocation.count({ where: { orderId, state: 'RESERVED' } })).toBe(
       1,
     );
@@ -424,6 +462,9 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       data: { endsAt: new Date(Date.now() - 1_000) },
     });
     expect(await campaigns.advance()).toBe(2);
+    const after = await orders.estimatePromotions(basket.items);
+    expect(after.campaignName).toBeNull();
+    expect(after.pricingLines.every(({ conditionalOffers }) => !conditionalOffers)).toBe(true);
     const callbacks = await Promise.all(
       [0, 1].map(() => payments.verifyCallback(attempt.attemptId, attempt.attemptId)),
     );

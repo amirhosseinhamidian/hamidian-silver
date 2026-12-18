@@ -36074,12 +36074,95 @@
           "items"
         ]
       },
+      "BasketLineConditionDto": {
+        "type": "object",
+        "properties": {
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COUPON",
+                "CUSTOMER",
+                "MINIMUM",
+                "ORDER_AMOUNT",
+                "BUNDLE",
+                "SHIPPING"
+              ]
+            }
+          },
+          "minimumToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conditions",
+          "minimumToman",
+          "name"
+        ]
+      },
+      "BasketLinePricingDto": {
+        "type": "object",
+        "properties": {
+          "unitBaseToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "conditionalOffers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketLineConditionDto"
+            }
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unitRegularToman": {
+            "type": "number"
+          },
+          "unitPlatingToman": {
+            "type": "number"
+          },
+          "campaignDiscountToman": {
+            "type": "number"
+          },
+          "lineTotalToman": {
+            "type": "number"
+          },
+          "quotaLimitedQuantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "unitBaseToman",
+          "lineId",
+          "quantity",
+          "unitRegularToman",
+          "unitPlatingToman",
+          "campaignDiscountToman",
+          "lineTotalToman",
+          "quotaLimitedQuantity"
+        ]
+      },
       "PromotionEstimateDto": {
         "type": "object",
         "properties": {
           "campaignName": {
             "type": "string",
             "nullable": true
+          },
+          "pricingLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketLinePricingDto"
+            }
           },
           "merchandiseTotalToman": {
             "type": "number"
@@ -36327,6 +36410,12 @@
           "campaignName": {
             "type": "string",
             "nullable": true
+          },
+          "pricingLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BasketLinePricingDto"
+            }
           },
           "quoteVersion": {
             "type": "number",

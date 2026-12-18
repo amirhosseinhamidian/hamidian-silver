@@ -405,6 +405,27 @@ export class CampaignBatchPriceResultDto {
   specialPrices?: PromotionSpecialPriceDto[];
 }
 
+export class BasketLineConditionDto extends PickType(CatalogCampaignOfferDto, [
+  'name',
+  'conditions',
+  'minimumToman',
+] as const) {}
+
+export class BasketLinePricingDto {
+  lineId!: string;
+  quantity!: number;
+  @ApiProperty({ type: Number, nullable: true })
+  unitBaseToman!: number | null;
+  unitRegularToman!: number;
+  unitPlatingToman!: number;
+  campaignDiscountToman!: number;
+  lineTotalToman!: number;
+  quotaLimitedQuantity!: number;
+
+  @ApiPropertyOptional({ type: () => BasketLineConditionDto, isArray: true })
+  conditionalOffers?: BasketLineConditionDto[];
+}
+
 export class PromotionEstimateDto {
   merchandiseTotalToman!: number;
   platingTotalToman!: number;
@@ -416,6 +437,9 @@ export class PromotionEstimateDto {
 
   @ApiProperty({ type: String, nullable: true })
   campaignName!: string | null;
+
+  @ApiPropertyOptional({ type: () => BasketLinePricingDto, isArray: true })
+  pricingLines?: BasketLinePricingDto[];
 }
 
 export const offerCouponStatuses = ['NONE', 'APPLIED', 'BETTER_OFFER', 'UNAVAILABLE'] as const;
