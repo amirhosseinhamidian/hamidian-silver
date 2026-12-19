@@ -520,8 +520,19 @@
             "schema": {
               "type": "string",
               "enum": [
-                "campaign"
+                "campaign",
+                "festival-members"
               ]
+            }
+          },
+          {
+            "name": "variantPage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "type": "number"
             }
           },
           {
@@ -18353,10 +18364,16 @@
             "format": "uuid"
           },
           "scope": {
-            "type": "string",
             "enum": [
-              "campaign"
-            ]
+              "campaign",
+              "festival-members"
+            ],
+            "type": "string"
+          },
+          "variantPage": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000
           },
           "categoryMode": {
             "enum": [

@@ -9,7 +9,7 @@ import type {
   CampaignCollectionFiltersDto,
   FestivalMembershipDto,
 } from './dto/campaign-landing.dto';
-import { activeFestivalPublication } from './festival-publication';
+import { activeFestivalPublication, readFestivalPublication } from './festival-publication';
 
 type MembershipRule = {
   filters: CampaignCollectionFiltersDto;
@@ -129,6 +129,18 @@ function storedRule(
       excluded: [],
     }
   );
+}
+
+export function festivalManagementMemberQuery(campaign: Campaign, landing: CampaignLanding) {
+  const publication =
+    campaign.status === 'ENDED' || campaign.archivedAt
+      ? readFestivalPublication(landing.publication)
+      : activeFestivalPublication(landing.publication, campaign.revision);
+  const savedLanding = publication?.landing ?? landing;
+  const membership = storedFestivalMembership(savedLanding.filters);
+  return membership
+    ? festivalMemberQuery(membership)
+    : rulesQuery(storedRule(campaign, savedLanding));
 }
 
 export async function prepareFestivalMembership(

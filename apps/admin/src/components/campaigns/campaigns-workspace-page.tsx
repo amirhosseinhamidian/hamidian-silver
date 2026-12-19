@@ -198,7 +198,11 @@ export async function CampaignsWorkspacePage({
   const showingList = id === undefined && !(createKind && canWrite);
   let returnView = listView;
 
-  async function campaignOperations(campaign: CampaignDetail, section?: CampaignListView) {
+  async function campaignOperations(
+    campaign: CampaignDetail,
+    section?: CampaignListView,
+    view: 'all' | 'orders' | 'overview' = 'all',
+  ) {
     const operations = canReadOperations
       ? await client
           .GET('/api/v1/campaigns/{id}/operations', {
@@ -206,10 +210,10 @@ export async function CampaignsWorkspacePage({
             params: {
               path: { id: campaign.id },
               query: {
-                orderPage: operationsPage(orderPage),
-                quotaPage: operationsPage(quotaPage),
-                orderState: orderFilter,
-                orderSort: sort,
+                orderPage: view === 'overview' ? 1 : operationsPage(orderPage),
+                quotaPage: view === 'all' ? operationsPage(quotaPage) : 1,
+                orderState: view === 'overview' ? undefined : orderFilter,
+                orderSort: view === 'overview' ? 'newest' : sort,
               },
             },
           })
@@ -226,6 +230,7 @@ export async function CampaignsWorkspacePage({
         canWrite={canWrite}
         canEditCatalog={user.permissions.includes('catalog.write')}
         canReadAudit={user.permissions.includes('audit.read')}
+        view={view}
       />
     ) : (
       <Alert tone="danger">
@@ -474,30 +479,37 @@ export async function CampaignsWorkspacePage({
       );
     } else if (campaign?.kind === 'FESTIVAL') {
       returnView = 'festivals';
+      const festivalPanel =
+        edit === '1' && campaign.status === 'DRAFT'
+          ? 'basics'
+          : step === 'links' && canWrite
+            ? 'links'
+            : step === 'orders' && festivalManagementId
+              ? 'orders'
+              : step === 'operations'
+                ? 'operations'
+                : (festivalStep(step) ?? (festivalManagementId ? 'overview' : 'review'));
       content = (
         <FestivalWizard
           campaign={campaign}
           client={client}
           accountId={user.id}
           listQuery={listQuery}
-          step={
-            edit === '1' && campaign.status === 'DRAFT'
-              ? 'basics'
-              : step === 'links' && canWrite
-                ? 'links'
-                : step === 'operations'
-                  ? 'operations'
-                  : (festivalStep(step) ?? 'review')
-          }
+          step={festivalPanel}
           management={Boolean(festivalManagementId)}
           operations={
-            step === 'operations' ? await campaignOperations(campaign, 'festivals') : undefined
+            festivalPanel === 'operations'
+              ? await campaignOperations(campaign, 'festivals')
+              : festivalPanel === 'orders' || (festivalPanel === 'overview' && canReadOperations)
+                ? await campaignOperations(campaign, 'festivals', festivalPanel)
+                : undefined
           }
           canWrite={canWrite}
           canReadOperations={canReadOperations}
           canReadFinance={canReadFinance}
           activity={params.activity}
           offerStep={params.offerStep}
+          activityHistoryPage={pageNumber(history)}
         />
       );
     } else if (

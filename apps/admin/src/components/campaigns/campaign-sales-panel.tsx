@@ -15,6 +15,7 @@ export function CampaignSalesPanel({
   canWrite,
   section = 'all',
   promotionContinueHref,
+  liveQuotaBatch = false,
 }: {
   campaign: CampaignDetail;
   rule: components['schemas']['SavePromotionDto'] | null | undefined;
@@ -22,6 +23,7 @@ export function CampaignSalesPanel({
   canWrite: boolean;
   section?: 'all' | 'promotion' | 'quota';
   promotionContinueHref?: string;
+  liveQuotaBatch?: boolean;
 }) {
   if (rule === undefined && section !== 'quota') {
     return (
@@ -32,6 +34,7 @@ export function CampaignSalesPanel({
   }
   const v2Sales = campaign.activityVersion === 2 && campaign.managementPurpose === 'SALES';
   const canAddQuota = ['DRAFT', 'APPROVED', 'SCHEDULED'].includes(campaign.status);
+  const canBatchExisting = liveQuotaBatch && ['ACTIVE', 'PAUSED'].includes(campaign.status);
 
   return (
     <>
@@ -56,8 +59,8 @@ export function CampaignSalesPanel({
           canAdd={canAddQuota}
         />
       )}
-      {section !== 'promotion' && canWrite && canAddQuota && v2Sales && (
-        <CampaignQuotaBatchEditor campaignId={campaign.id} />
+      {section !== 'promotion' && canWrite && (canAddQuota || canBatchExisting) && v2Sales && (
+        <CampaignQuotaBatchEditor campaignId={campaign.id} existingOnly={canBatchExisting} />
       )}
       {section !== 'promotion' && (
         <CampaignProductPricePreview

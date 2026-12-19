@@ -27,7 +27,13 @@ function parseLimit(value: string) {
   return Number.isSafeInteger(limit) && limit >= 1 && limit <= campaignIntMax ? limit : null;
 }
 
-export function CampaignQuotaBatchEditor({ campaignId }: { campaignId: string }) {
+export function CampaignQuotaBatchEditor({
+  campaignId,
+  existingOnly = false,
+}: {
+  campaignId: string;
+  existingOnly?: boolean;
+}) {
   const id = useId();
   const taxonomy = useCampaignTaxonomy();
   const [product, setProduct] = useState<Quota | null>(null);
@@ -95,6 +101,12 @@ export function CampaignQuotaBatchEditor({ campaignId }: { campaignId: string })
     setError(null);
     try {
       const quota = await loadQuota(product.slug, target === shared ? undefined : target);
+      if (existingOnly && quota.revision === 0) {
+        setError(
+          'برای این هدف سهمیه‌ای ثبت نشده است. هنگام اجرا فقط سهمیه‌های موجود قابل اصلاح‌اند.',
+        );
+        return;
+      }
       setEntries([
         ...entries,
         { quota, label: option.label, limit: quota.limit ? String(quota.limit) : '' },
@@ -156,6 +168,12 @@ export function CampaignQuotaBatchEditor({ campaignId }: { campaignId: string })
       setError('سقف هیچ ردیفی تغییر نکرده است.');
       return;
     }
+    if (
+      existingOnly &&
+      !window.confirm(`سقف ${formatAdminInteger(commands.length)} سهمیهٔ موجود ثبت شود؟`)
+    ) {
+      return;
+    }
     const key = JSON.stringify(commands);
     if (pending.current?.key !== key) {
       pending.current = {
@@ -194,7 +212,11 @@ export function CampaignQuotaBatchEditor({ campaignId }: { campaignId: string })
   return (
     <Card
       title="ثبت گروهی سهمیه"
-      description="چند محصول یا چند واریانت را انتخاب کنید و سقف‌های آن‌ها را با یک درخواست ثبت کنید."
+      description={
+        existingOnly
+          ? 'سقف سهمیه‌های ثبت‌شدهٔ محصول یا واریانت را با یک درخواست اصلاح کنید.'
+          : 'چند محصول یا چند واریانت را انتخاب کنید و سقف‌های آن‌ها را با یک درخواست ثبت کنید.'
+      }
     >
       <form className="space-y-4" onSubmit={(event) => void save(event)} noValidate>
         <CampaignProductSearch

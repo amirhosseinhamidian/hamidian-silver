@@ -14,6 +14,8 @@ const ADMIN_REPORTS_TOKEN = 'e2e-admin-reports-token';
 const ADMIN_READ_TOKEN = 'e2e-admin-read-token';
 const ADMIN_MARKETING_ID = '70000000-0000-4000-8000-000000000016';
 const ADMIN_FESTIVAL_ID = '70000000-0000-4000-8000-000000000017';
+const ADMIN_OPERATIONS_FESTIVAL_ID = '70000000-0000-4000-8000-000000000025';
+const ADMIN_OPERATIONS_OFFER_ID = '70000000-0000-4000-8000-000000000026';
 const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
 const ADMIN_DRAFT_ID = '70000000-0000-4000-8000-000000000020';
 const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
@@ -91,7 +93,7 @@ const adminUser = {
 const adminReportsUser = {
   ...adminUser,
   phone: '09120000002',
-  permissions: [...adminUser.permissions, 'finance.read'],
+  permissions: [...adminUser.permissions, 'finance.read', 'orders.read'],
 };
 const adminAccounts = [
   { token: ADMIN_TOKEN, user: adminUser },
@@ -1376,10 +1378,20 @@ async function handler(request, response) {
         hasMore: false,
       });
     }
+    const members = url.searchParams.get('scope') === 'festival-members';
+    const selected = url.searchParams.get('selected');
+    const variantPage = Number(url.searchParams.get('variantPage') ?? 1);
+    if (members && selected) {
+      return json(response, 200, {
+        items: salesWizardProducts.slice(0, 15).filter(({ slug }) => slug === selected),
+        page: variantPage,
+        hasMore: false,
+      });
+    }
     const page = Number(url.searchParams.get('page') ?? 1);
     const query = url.searchParams.get('q') ?? '';
     const stock = url.searchParams.get('stock');
-    const matches = salesWizardProducts.filter(
+    const matches = (members ? salesWizardProducts.slice(0, 15) : salesWizardProducts).filter(
       ({ name, availableQuantity }) =>
         name.includes(query) && (!stock || (stock === 'in-stock') === Boolean(availableQuantity)),
     );
@@ -1557,7 +1569,11 @@ async function handler(request, response) {
         policy: { remindersEnabled: false, idleHours: 24, retentionDays: 30 },
       });
     }
-    if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/landing`) {
+    if (
+      [ADMIN_FESTIVAL_ID, ADMIN_OPERATIONS_FESTIVAL_ID].some(
+        (id) => url.pathname === `/api/v1/campaigns/${id}/landing`,
+      )
+    ) {
       return json(response, 200, {
         revision: 3,
         landing: {
@@ -1572,7 +1588,11 @@ async function handler(request, response) {
         },
       });
     }
-    if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/design`) {
+    if (
+      [ADMIN_FESTIVAL_ID, ADMIN_OPERATIONS_FESTIVAL_ID].some(
+        (id) => url.pathname === `/api/v1/campaigns/${id}/design`,
+      )
+    ) {
       return json(response, 200, {
         revision: 3,
         design: null,
@@ -1584,25 +1604,112 @@ async function handler(request, response) {
     if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/relationships`) {
       return json(response, 200, { items: [], page: 1, hasMore: false });
     }
-    if (url.pathname === `/api/v1/promotions/${ADMIN_FESTIVAL_ID}`) {
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/relationships`) {
+      return json(response, 200, {
+        items:
+          url.searchParams.get('role') === 'SALES'
+            ? [
+                {
+                  id: ADMIN_OPERATIONS_OFFER_ID,
+                  name: 'پیشنهاد متصل آزمایشی',
+                  status: 'ACTIVE',
+                  revision: 3,
+                  relationships: ['SALES_OFFER'],
+                },
+              ]
+            : [],
+        page: 1,
+        hasMore: false,
+      });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/operations`) {
+      if (!adminAccount.user.permissions.includes('orders.read')) return json(response, 403, {});
+      return json(response, 200, {
+        checkedAt: '2026-12-15T09:30:00Z',
+        publication: 'LIVE',
+        landingSlug: 'fixture-festival',
+        salesRuleConfigured: false,
+        festival: {
+          version: 3,
+          navigation: true,
+          announcement: false,
+          publicationError: null,
+          stockShortfallProducts: 0,
+          missingDefaultPriceProducts: 0,
+        },
+        orders: {
+          registered: 1,
+          confirmed: 1,
+          pending: 0,
+          awaitingReceipt: 0,
+          rejectedReceipt: 0,
+          cancelled: 0,
+          reconciliation: 0,
+          paymentFailed: 0,
+          overdueReservations: 0,
+          expired: 0,
+        },
+        orderItems: [
+          {
+            id: ORDER_ID,
+            number: 'HS-T37-001',
+            createdAt: '2026-12-15T09:25:00Z',
+            state: 'CONFIRMED',
+            discountApplied: true,
+          },
+        ],
+        orderPage: 1,
+        hasMoreOrders: false,
+        quota: { products: 0, limit: 0, siteSold: 0, manualSold: 0, reserved: 0, remaining: 0 },
+        quotaItems: [],
+        quotaPage: 1,
+        hasMoreQuotas: false,
+        finance: null,
+      });
+    }
+    if (
+      [ADMIN_FESTIVAL_ID, ADMIN_OPERATIONS_OFFER_ID].some(
+        (id) => url.pathname === `/api/v1/promotions/${id}`,
+      )
+    ) {
       return json(response, 200, { rule: null });
     }
     if (
-      [ADMIN_MARKETING_ID, ADMIN_FESTIVAL_ID, ADMIN_LIVE_ID].some(
-        (id) => url.pathname === `/api/v1/campaigns/${id}`,
-      )
+      [
+        ADMIN_MARKETING_ID,
+        ADMIN_FESTIVAL_ID,
+        ADMIN_LIVE_ID,
+        ADMIN_OPERATIONS_FESTIVAL_ID,
+        ADMIN_OPERATIONS_OFFER_ID,
+      ].some((id) => url.pathname === `/api/v1/campaigns/${id}`)
     ) {
-      const festival = url.pathname.endsWith(ADMIN_FESTIVAL_ID);
+      const operationsFestival = url.pathname.endsWith(ADMIN_OPERATIONS_FESTIVAL_ID);
+      const operationsOffer = url.pathname.endsWith(ADMIN_OPERATIONS_OFFER_ID);
+      const festival = operationsFestival || url.pathname.endsWith(ADMIN_FESTIVAL_ID);
       const live = url.pathname.endsWith(ADMIN_LIVE_ID);
       return json(response, 200, {
-        id: festival ? ADMIN_FESTIVAL_ID : live ? ADMIN_LIVE_ID : ADMIN_MARKETING_ID,
-        kind: festival ? 'FESTIVAL' : 'MARKETING',
-        status: festival ? 'PAUSED' : live ? 'ACTIVE' : 'APPROVED',
+        id: url.pathname.split('/').at(-1),
+        kind: festival ? 'FESTIVAL' : operationsOffer ? 'LEGACY' : 'MARKETING',
+        status: festival ? 'PAUSED' : live || operationsOffer ? 'ACTIVE' : 'APPROVED',
         slug: festival ? 'fixture-festival' : 'fixture-marketing',
-        name: festival ? 'جشنوارهٔ آزمایشی' : 'بازاریابی آزمایشی',
+        name: festival
+          ? 'جشنوارهٔ آزمایشی'
+          : operationsOffer
+            ? 'پیشنهاد متصل آزمایشی'
+            : 'بازاریابی آزمایشی',
+        ...(operationsFestival ? { activityVersion: 2 } : {}),
+        ...(operationsOffer
+          ? {
+              activityVersion: 2,
+              managementPurpose: 'SALES',
+              salesFestivalId: ADMIN_OPERATIONS_FESTIVAL_ID,
+            }
+          : {}),
         revision: 3,
         startsAt: '2026-12-15T09:30:00Z',
-        endsAt: '2026-12-16T09:30:00Z',
+        endsAt: operationsOffer
+          ? new Date(Date.now() + 86400000).toISOString()
+          : '2026-12-16T09:30:00Z',
         startsTehran: '1405/09/24 13:00',
         endsTehran: '1405/09/25 13:00',
         ownerId: adminUser.id,
@@ -1635,7 +1742,9 @@ async function handler(request, response) {
                 },
               ],
             }
-          : { marketing: { destinationPath: '/products' }, history: [] }),
+          : operationsOffer
+            ? { history: [] }
+            : { marketing: { destinationPath: '/products' }, history: [] }),
       });
     }
     if (url.pathname === '/api/v1/inventory/warehouses') {

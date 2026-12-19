@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CampaignLinkBuilder } from '@/components/site-settings/campaign-link-builder';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { RetryButton } from '@/components/ui/retry-button';
@@ -12,6 +13,7 @@ import {
 } from '@/lib/campaigns/campaign-model';
 import { campaignsPath, festivalManagementPath } from '@/lib/campaigns/campaign-routes';
 import { festivalSteps, type FestivalStep } from '@/lib/campaigns/festival-wizard';
+import { formatAdminDateTime } from '@/lib/presentation/formatters';
 import { CampaignBudgetReview } from './campaign-budget-review';
 import { CampaignDetailView } from './campaign-detail-view';
 import { CampaignEditor } from './campaign-editor';
@@ -23,8 +25,11 @@ import { FestivalPublicationRestore } from './festival-publication-restore';
 import { FestivalWizardNavigation } from './festival-wizard-navigation';
 import { FestivalWorkspace } from './festival-workspace';
 import { FestivalRelatedActivities } from './festival-related-activities';
+import { FestivalProductsPanel } from './festival-products-panel';
 import { MarketingCampaignEditor } from './marketing-campaign-editor';
 import { SalesOfferWizard } from './sales-offer-wizard';
+
+type FestivalPanel = FestivalStep | 'links' | 'operations' | 'overview' | 'orders';
 
 export async function FestivalWizard({
   campaign,
@@ -39,12 +44,13 @@ export async function FestivalWizard({
   offerStep,
   management = false,
   operations,
+  activityHistoryPage,
 }: {
   campaign: CampaignDetail;
   client: ReturnType<typeof createAdminApiClient>;
   accountId: string;
   listQuery?: Record<string, string>;
-  step: FestivalStep | 'links' | 'operations';
+  step: FestivalPanel;
   canWrite: boolean;
   canReadOperations: boolean;
   canReadFinance: boolean;
@@ -52,6 +58,7 @@ export async function FestivalWizard({
   offerStep?: string;
   management?: boolean;
   operations?: ReactNode;
+  activityHistoryPage?: number;
 }) {
   const { id, name, revision } = campaign;
   const canEdit = canWrite && campaign.status === 'DRAFT';
@@ -65,7 +72,7 @@ export async function FestivalWizard({
   const params = { path: { id } };
   const designStep =
     step === 'theme' || step === 'placements' || step === 'landing' || step === 'review';
-  const href = (target: FestivalStep | 'links' | 'operations') =>
+  const href = (target: FestivalPanel) =>
     management
       ? festivalManagementPath(id, { ...listQuery, step: target })
       : campaignsPath('festivals', { ...listQuery, id, step: target });
@@ -141,6 +148,38 @@ export async function FestivalWizard({
 
   let panel;
   switch (step) {
+    case 'overview':
+      panel = (
+        <>
+          {!canReadOperations && (
+            <Card
+              title={name}
+              action={
+                <Badge>
+                  {campaign.archivedAt ? 'بایگانی‌شده' : campaignStatusLabels[campaign.status]}
+                </Badge>
+              }
+            >
+              <p className="text-sm">
+                شروع {formatAdminDateTime(campaign.startsAt)} · پایان{' '}
+                {formatAdminDateTime(campaign.endsAt)}
+              </p>
+            </Card>
+          )}
+          {operations}
+          {festivalV2 && (
+            <FestivalRelatedActivities
+              id={id}
+              role="SALES"
+              editable={false}
+              listQuery={listQuery}
+              management
+            />
+          )}
+        </>
+      );
+      break;
+    case 'orders':
     case 'operations':
       panel = operations;
       break;
@@ -150,6 +189,9 @@ export async function FestivalWizard({
     case 'products':
       panel = (
         <>
+          {management && (
+            <FestivalProductsPanel key={id} campaignId={id} quotaHref={href('promotion')} />
+          )}
           {!festivalV2 && campaignEditor('products')}
           {landingEditor?.landing ? (
             <CampaignLandingEditor
@@ -171,20 +213,95 @@ export async function FestivalWizard({
     case 'promotion': {
       if (festivalV2) {
         const selected =
-          canWrite && activity && isCampaignId(activity)
+          (canWrite || management) && activity && isCampaignId(activity)
             ? await client
                 .GET('/api/v1/campaigns/{id}', {
-                  params: { path: { id: activity } },
+                  params: { path: { id: activity }, query: { page: activityHistoryPage } },
                   cache: 'no-store',
                 })
                 .catch(() => null)
             : null;
         const offer = selected?.data;
-        const editingOffer =
+        const linkedOffer =
           offer?.salesFestivalId === id &&
           offer.managementPurpose === 'SALES' &&
-          offer.activityVersion === 2 &&
-          offer.status === 'DRAFT';
+          offer.activityVersion === 2
+            ? offer
+            : null;
+        const ended = campaign.status === 'ENDED' || Boolean(campaign.archivedAt);
+        const editingOffer = Boolean(linkedOffer?.status === 'DRAFT' && !ended);
+        if (management && linkedOffer && !(canWrite && editingOffer)) {
+          const offerPath = (section: string) =>
+            festivalManagementPath(id, {
+              ...listQuery,
+              step: 'promotion',
+              activity: linkedOffer.id,
+              offerStep: section,
+            });
+          const quota = offerStep === 'quota';
+          const offerCanWrite = canWrite && (!ended || linkedOffer.status === 'ENDED');
+          const salesRule = quota
+            ? null
+            : await client
+                .GET('/api/v1/promotions/{campaignId}', {
+                  params: { path: { campaignId: linkedOffer.id } },
+                  cache: 'no-store',
+                })
+                .catch(() => null);
+          panel = (
+            <>
+              <nav className="flex flex-wrap gap-2" aria-label="مدیریت پیشنهاد متصل">
+                <ButtonLink href={href('promotion')} variant="outline" size="sm">
+                  بازگشت به پیشنهادهای جشنواره
+                </ButtonLink>
+                <ButtonLink
+                  href={offerPath('review')}
+                  variant={quota ? 'outline' : 'secondary'}
+                  aria-current={!quota ? 'page' : undefined}
+                  size="sm"
+                >
+                  وضعیت و سابقهٔ پیشنهاد
+                </ButtonLink>
+                <ButtonLink
+                  href={offerPath('quota')}
+                  variant={quota ? 'secondary' : 'outline'}
+                  aria-current={quota ? 'page' : undefined}
+                  size="sm"
+                >
+                  سهمیه و پیش‌نمایش قیمت
+                </ButtonLink>
+              </nav>
+              {quota ? (
+                <CampaignSalesPanel
+                  key={linkedOffer.id}
+                  campaign={linkedOffer}
+                  rule={null}
+                  canWrite={offerCanWrite && !linkedOffer.archivedAt}
+                  section="quota"
+                  liveQuotaBatch
+                />
+              ) : (
+                <>
+                  <CampaignDetailView
+                    key={`${linkedOffer.id}-${linkedOffer.revision}`}
+                    campaign={linkedOffer}
+                    canWrite={offerCanWrite}
+                    listQuery={listQuery}
+                    detailPath={offerPath('review')}
+                  />
+                  <CampaignSalesPanel
+                    campaign={linkedOffer}
+                    rule={salesRule?.data?.rule}
+                    rateTargets={salesRule?.data?.rateTargets}
+                    canWrite={false}
+                    section="promotion"
+                  />
+                </>
+              )}
+            </>
+          );
+          break;
+        }
         panel =
           canWrite && (editingOffer || (canEdit && activity === 'new')) ? (
             <>
@@ -194,7 +311,7 @@ export async function FestivalWizard({
               <SalesOfferWizard
                 accountId={accountId}
                 client={client}
-                campaign={editingOffer ? offer : undefined}
+                campaign={editingOffer ? (linkedOffer ?? undefined) : undefined}
                 requestedStep={offerStep}
                 canWrite={canWrite}
                 listQuery={listQuery}
@@ -202,12 +319,20 @@ export async function FestivalWizard({
               />
             </>
           ) : (
-            <FestivalRelatedActivities
-              id={id}
-              role="SALES"
-              editable={canEdit}
-              listQuery={listQuery}
-            />
+            <>
+              {management && activity && (
+                <Alert tone="info">
+                  این پیشنهاد در فهرست پیشنهادهای متصل به جشنواره در دسترس نیست.
+                </Alert>
+              )}
+              <FestivalRelatedActivities
+                id={id}
+                role="SALES"
+                editable={canEdit}
+                listQuery={listQuery}
+                management={management}
+              />
+            </>
           );
         break;
       }
@@ -260,6 +385,7 @@ export async function FestivalWizard({
                 role="MARKETING"
                 editable={canEdit}
                 listQuery={listQuery}
+                management={management}
               />
               {canWrite && builder}
             </>
@@ -359,6 +485,7 @@ export async function FestivalWizard({
               role="SALES"
               editable={false}
               listQuery={listQuery}
+              management={management}
             />
           ) : promotion?.data ? (
             budget
@@ -420,9 +547,13 @@ export async function FestivalWizard({
 
   if (management) {
     const tabs = [
-      { id: 'review', label: 'وضعیت و سابقه' },
-      ...festivalSteps.filter(({ id }) => id !== 'review'),
-      ...(canReadOperations ? [{ id: 'operations', label: 'مرکز عملیات' } as const] : []),
+      { id: 'overview', label: 'نمای کلی' },
+      { id: 'products', label: 'محصولات' },
+      { id: 'promotion', label: 'پیشنهادهای فروش' },
+      { id: 'landing', label: 'طراحی و نمایش' },
+      ...(canReadOperations ? [{ id: 'orders', label: 'سفارش‌ها' } as const] : []),
+      { id: 'marketing', label: 'بازاریابی' },
+      { id: 'review', label: 'انتشار و تاریخچه' },
       ...(canWrite ? [{ id: 'links', label: 'لینک ردیابی' } as const] : []),
     ] as const;
     return (
@@ -433,8 +564,20 @@ export async function FestivalWizard({
             <ButtonLink
               key={tab}
               href={href(tab)}
-              variant={tab === step ? 'secondary' : 'outline'}
-              aria-current={tab === step ? 'page' : undefined}
+              variant={
+                tab === step ||
+                (tab === 'landing' && (step === 'theme' || step === 'placements')) ||
+                (tab === 'overview' && step === 'operations')
+                  ? 'secondary'
+                  : 'outline'
+              }
+              aria-current={
+                tab === step ||
+                (tab === 'landing' && (step === 'theme' || step === 'placements')) ||
+                (tab === 'overview' && step === 'operations')
+                  ? 'page'
+                  : undefined
+              }
               size="sm"
             >
               {label}
@@ -446,6 +589,27 @@ export async function FestivalWizard({
             </ButtonLink>
           )}
         </nav>
+        {(step === 'landing' || step === 'theme' || step === 'placements') && (
+          <nav className="flex flex-wrap gap-2" aria-label="بخش‌های طراحی جشنواره">
+            {(
+              [
+                { id: 'landing', label: 'بخش‌های صفحه' },
+                { id: 'theme', label: 'ظاهر جشنواره' },
+                { id: 'placements', label: 'جایگاه‌های نمایش' },
+              ] as const
+            ).map(({ id: tab, label }) => (
+              <ButtonLink
+                key={tab}
+                href={href(tab)}
+                variant={tab === step ? 'secondary' : 'outline'}
+                aria-current={tab === step ? 'page' : undefined}
+                size="sm"
+              >
+                {label}
+              </ButtonLink>
+            ))}
+          </nav>
+        )}
         {panel}
       </>
     );
@@ -457,7 +621,7 @@ export async function FestivalWizard({
         id={id}
         accountId={accountId}
         name={name}
-        step={step === 'links' || step === 'operations' ? undefined : step}
+        step={festivalSteps.find(({ id: tab }) => tab === step)?.id}
         remember={canEdit}
         listQuery={listQuery}
       />

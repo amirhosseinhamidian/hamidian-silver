@@ -80,10 +80,18 @@ export class CampaignProductQueryDto {
   @IsUUID('4')
   campaignId?: string;
 
-  @ApiPropertyOptional({ enum: ['campaign'] })
+  @ApiPropertyOptional({ enum: ['campaign', 'festival-members'] })
   @IsOptional()
-  @IsIn(['campaign'])
-  scope?: 'campaign';
+  @IsIn(['campaign', 'festival-members'])
+  scope?: 'campaign' | 'festival-members';
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 1000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  variantPage?: number;
 
   @ApiPropertyOptional({ type: String, isArray: true, maxItems: 50 })
   @IsOptional()

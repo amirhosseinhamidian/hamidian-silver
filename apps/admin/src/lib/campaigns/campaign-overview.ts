@@ -119,9 +119,12 @@ export function overviewHref(
   return `${path}?${query}`;
 }
 
-export function overviewActivityHref(activity: OverviewReference) {
+export function overviewActivityHref(activity: OverviewReference, festivalReview = false) {
   if (activity.kind === 'FESTIVAL')
-    return campaignsPath('festivals', { id: activity.id, step: 'review' });
+    return campaignsPath('festivals', {
+      id: activity.id,
+      step: festivalReview ? 'review' : undefined,
+    });
   if (activity.managementPurpose === 'SALES')
     return campaignsPath('sales', { id: activity.id, step: 'review' });
   return campaignsPath(activity.kind === 'MARKETING' ? 'marketing' : undefined, {

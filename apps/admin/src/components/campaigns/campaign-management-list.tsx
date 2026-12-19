@@ -67,13 +67,16 @@ export function CampaignManagementList({
           : sales && row.activityVersion === 2
             ? salesCampaignManagementPath
             : undefined;
-    const detail = managementPath
+    const review = managementPath
       ? managementPath(row.id, { ...listQuery, step: 'review' })
       : campaignsPath(view, { ...listQuery, id: row.id, ...(festival ? { step: 'basics' } : {}) });
+    const detail = festival && managementPath ? managementPath(row.id, listQuery) : review;
     const operations = managementPath
-      ? managementPath(row.id, { ...listQuery, step: 'operations' })
+      ? festival
+        ? detail
+        : managementPath(row.id, { ...listQuery, step: 'operations' })
       : campaignsPath(view, { ...listQuery, id: row.id, step: 'operations' });
-    return { festival, sales, marketing, view, detail, operations };
+    return { festival, sales, marketing, view, detail, review, operations };
   };
   const name = (row: CampaignSummary) => {
     const { festival, sales, detail } = rowLinks(row);
@@ -118,16 +121,16 @@ export function CampaignManagementList({
       </div>
     );
   const actions = (row: CampaignSummary) => {
-    const { festival, sales, marketing, view, detail, operations } = rowLinks(row);
+    const { festival, sales, marketing, view, detail, review, operations } = rowLinks(row);
     const links = [{ label: 'مشاهدهٔ جزئیات', href: detail }];
     if (canReadOperations && !marketing && row.status !== 'DRAFT')
       links.push({ label: 'مرکز عملیات', href: operations });
     if (canWrite && row.status === 'DRAFT' && !row.archivedAt)
       links.push({ label: 'ویرایش پیش‌نویس', href: `${detail}&edit=1` });
     if (canWrite && ['APPROVED', 'SCHEDULED', 'ACTIVE', 'PAUSED'].includes(row.status))
-      links.push({ label: 'مدیریت وضعیت', href: `${detail}#campaign-actions` });
+      links.push({ label: 'مدیریت وضعیت', href: `${review}#campaign-actions` });
     if (canWrite && (festival || sales || marketing) && row.status === 'ACTIVE')
-      links.push({ label: 'ویرایش فعالیت فعال', href: `${detail}#campaign-live-edit` });
+      links.push({ label: 'ویرایش فعالیت فعال', href: `${review}#campaign-live-edit` });
     if (canWrite && marketing)
       links.push({
         label: 'تکثیر به پیش‌نویس',

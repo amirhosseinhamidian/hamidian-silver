@@ -6456,7 +6456,8 @@ export interface components {
             /** Format: uuid */
             campaignId?: string;
             /** @enum {string} */
-            scope?: "campaign";
+            scope?: "campaign" | "festival-members";
+            variantPage?: number;
             /** @enum {string} */
             categoryMode?: "direct" | "tree";
             selected?: string[];
@@ -13049,7 +13050,8 @@ export interface operations {
                 brand?: string;
                 stock?: "in-stock" | "out-of-stock";
                 campaignId?: string;
-                scope?: "campaign";
+                scope?: "campaign" | "festival-members";
+                variantPage?: number;
                 selected?: string[];
                 categoryMode?: "direct" | "tree";
             };

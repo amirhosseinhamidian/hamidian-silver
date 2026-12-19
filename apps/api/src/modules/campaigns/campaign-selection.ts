@@ -22,6 +22,7 @@ import type {
   CampaignProductQueryDto,
   CampaignTaxonomyOptionsDto,
 } from './dto/campaign-operations.dto';
+import { festivalManagementMemberQuery } from './festival-membership';
 
 const pageSize = 12;
 const checkoutStock = buildCatalogProductStockSql(true);
@@ -33,30 +34,51 @@ export async function selectCampaignProducts(
   mediaUrls: PublicMediaUrlService,
   query: CampaignProductQueryDto,
 ): Promise<CampaignProductOptionsDto> {
-  const { q, category, brand, stock, categoryMode = 'tree', campaignId, selected } = query;
+  const {
+    q,
+    category,
+    brand,
+    stock,
+    categoryMode = 'tree',
+    campaignId,
+    selected,
+    variantPage,
+  } = query;
   const page = query.page ?? 1;
-  if (query.scope === 'campaign' && !campaignId) {
+  const festivalMembers = query.scope === 'festival-members';
+  if (query.scope && !campaignId) {
     throw new BadRequestException('Campaign scope requires a campaign identifier.');
+  }
+  if (variantPage !== undefined && (!festivalMembers || selected?.length !== 1)) {
+    throw new BadRequestException('Variant pagination requires one festival product.');
   }
   if ([q, category, brand, ...(selected ?? [])].some((part) => part?.includes('\0'))) {
     throw new BadRequestException('Invalid product search.');
   }
   const campaign = campaignId
-    ? await tx.campaign.findUnique({ where: { id: campaignId }, include: { promotion: true } })
+    ? await tx.campaign.findUnique({
+        where: { id: campaignId },
+        include: { promotion: true, landing: festivalMembers },
+      })
     : null;
   if (campaignId && !campaign) throw new NotFoundException('Campaign not found.');
+  if (festivalMembers && campaign?.kind !== 'FESTIVAL') {
+    throw new BadRequestException('Festival membership requires a festival identifier.');
+  }
   const requested = selected && [...new Set(selected)];
   if (requested?.length === 0) return { items: [], page: 1, hasMore: false };
   const scope =
-    query.scope === 'campaign' && campaign && !campaign.allProducts
-      ? Prisma.sql`AND (product.id = ANY(${idArray(campaign.productIds)}) OR EXISTS (
+    festivalMembers && campaign?.landing
+      ? Prisma.sql`AND product.id IN (${festivalManagementMemberQuery(campaign, campaign.landing)})`
+      : query.scope && campaign && !campaign.allProducts
+        ? Prisma.sql`AND (product.id = ANY(${idArray(campaign.productIds)}) OR EXISTS (
         SELECT 1 FROM "product_categories" membership
         JOIN "categories" scope_category ON scope_category.id = membership."categoryId"
         WHERE membership."productId" = product.id
           AND membership."categoryId" = ANY(${idArray(campaign.categoryIds)})
           AND scope_category."isActive" AND scope_category."deletedAt" IS NULL
       ))`
-      : Prisma.empty;
+        : Prisma.empty;
   const subtree = !requested && category && categoryMode === 'tree';
   const matchesCategory = category
     ? Prisma.sql`AND EXISTS (
@@ -76,7 +98,7 @@ export async function selectCampaignProducts(
       : Prisma.empty;
   const filterByStock = !requested && Boolean(stock);
   const where = requested
-    ? Prisma.sql`AND product.slug IN (${Prisma.join(requested)})`
+    ? Prisma.sql`AND product.slug IN (${Prisma.join(requested)}) ${festivalMembers ? scope : Prisma.empty}`
     : Prisma.sql`
         ${scope} ${matchesCategory}
         ${brand ? Prisma.sql`AND EXISTS (SELECT 1 FROM "brands" b WHERE b.id = product."brandId" AND b.slug = ${brand} AND b."isActive" AND b."deletedAt" IS NULL)` : Prisma.empty}
@@ -115,9 +137,10 @@ export async function selectCampaignProducts(
     ${filterByStock ? pageWindow : Prisma.empty}
   `;
   const shown = requested ? matches : matches.slice(0, pageSize);
-  if (shown.length === 0) return { items: [], page, hasMore: false };
+  if (shown.length === 0) return { items: [], page: variantPage ?? page, hasMore: false };
   const ids = shown.map(({ id }) => id);
   const salesWizard = campaign?.activityVersion === 2 && campaign.managementPurpose === 'SALES';
+  const showVariantCount = salesWizard || festivalMembers;
   const activeVariant = { isActive: true, deletedAt: null };
   const [products, quotas, usage] = await Promise.all([
     tx.product.findMany({
@@ -130,10 +153,11 @@ export async function selectCampaignProducts(
         variants: {
           where: activeVariant,
           orderBy: { sku: 'asc' },
-          take: salesWizard ? 3 : 0,
+          skip: variantPage ? (variantPage - 1) * pageSize : undefined,
+          take: variantPage ? pageSize : salesWizard ? 3 : 0,
           select: { sku: true, name: true },
         },
-        _count: salesWizard ? { select: { variants: { where: activeVariant } } } : false,
+        _count: showVariantCount ? { select: { variants: { where: activeVariant } } } : false,
         categories: {
           where: { category: { isActive: true, deletedAt: null } },
           select: { categoryId: true, category: { select: { name: true } } },
@@ -183,8 +207,10 @@ export async function selectCampaignProducts(
   }
   const productsById = new Map(products.map((product) => [product.id, product]));
   return {
-    page: requested ? 1 : page,
-    hasMore: !requested && matches.length > pageSize,
+    page: variantPage ?? (requested ? 1 : page),
+    hasMore: variantPage
+      ? products.some(({ _count }) => _count.variants > variantPage * pageSize)
+      : !requested && matches.length > pageSize,
     items: shown.flatMap(({ id, stock: available }) => {
       const product = productsById.get(id);
       if (!product) return [];
@@ -217,9 +243,8 @@ export async function selectCampaignProducts(
           categories: product.categories.map(({ category }) => category.name),
           imageUrl: image ? mediaUrls.resolve(image.media.storageKey) : null,
           imageAlt: image?.altText ?? image?.media.altText ?? null,
-          ...(salesWizard
-            ? { variantCount: product._count.variants, variantPreview: product.variants }
-            : {}),
+          ...(showVariantCount ? { variantCount: product._count.variants } : {}),
+          ...(salesWizard || variantPage ? { variantPreview: product.variants } : {}),
         },
       ];
     }),

@@ -66,7 +66,7 @@ function ActivityUpdates({ data }: { data: Overview | null }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={tone}>{level}</Badge>
                     <Link
-                      href={`${overviewActivityHref(activity)}#campaign-actions`}
+                      href={`${overviewActivityHref(activity, true)}#campaign-actions`}
                       className="underline"
                       aria-label={`بررسی وضعیت ${activity.name}`}
                     >

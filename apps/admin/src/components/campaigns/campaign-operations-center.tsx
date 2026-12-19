@@ -203,6 +203,7 @@ export function CampaignOperationsCenter({
   canWrite,
   canEditCatalog,
   canReadAudit,
+  view = 'all',
 }: {
   campaign: OperationCampaign;
   data: Operations;
@@ -213,6 +214,7 @@ export function CampaignOperationsCenter({
   canWrite: boolean;
   canEditCatalog: boolean;
   canReadAudit: boolean;
+  view?: 'all' | 'overview' | 'orders';
 }) {
   const { orders, quota, finance, festival } = data;
   const reportPath =
@@ -224,6 +226,7 @@ export function CampaignOperationsCenter({
     campaign.activityVersion === 2 &&
     campaign.status !== 'DRAFT';
   const managedFestival = campaign.kind === 'FESTIVAL' && campaign.status !== 'DRAFT';
+  const linkedSales = managedFestival && campaign.activityVersion === 2;
   const workspacePath = (query: Record<string, string | undefined>) =>
     managedFestival
       ? festivalManagementPath(campaign.id, query)
@@ -234,9 +237,11 @@ export function CampaignOperationsCenter({
   const reviewPath = campaignPath('review');
   const salesPath = campaignPath('promotion');
   const landingPath = campaignPath(managedSales ? 'sales-page' : 'landing');
+  const orderStep = view === 'all' ? 'operations' : 'orders';
+  const basePath = workspacePath({});
   const operationPath = (orderPage: number, quotaPage: number, filter = orderState) =>
     workspacePath({
-      step: 'operations',
+      step: orderStep,
       ...listQuery,
       orderPage: orderPage > 1 ? String(orderPage) : undefined,
       quotaPage: quotaPage > 1 ? String(quotaPage) : undefined,
@@ -265,8 +270,9 @@ export function CampaignOperationsCenter({
       (data.publication === 'EMPTY' ||
         data.publication === 'UNKNOWN' ||
         (festival !== null && data.publication === 'NO_LANDING')));
-  const budgetBlockers = finance ? campaign.budget.blockers : [];
-  const budgetWarnings = finance ? campaign.budget.warnings : [];
+  const offerFinance = linkedSales ? null : finance;
+  const budgetBlockers = offerFinance ? campaign.budget.blockers : [];
+  const budgetWarnings = offerFinance ? campaign.budget.warnings : [];
   const active =
     !campaign.archivedAt && (campaign.status === 'ACTIVE' || campaign.status === 'SCHEDULED');
   const nearQuotaIds = new Set(
@@ -280,7 +286,7 @@ export function CampaignOperationsCenter({
   const committedReward = campaign.budget.committedReferralRewardToman ?? 0;
   const committedBudget = campaign.budget.committedDiscountToman + committedReward;
   const budgetSignal =
-    finance && active ? discountCommitmentSignal(budgetLimit, committedBudget) : null;
+    offerFinance && active ? discountCommitmentSignal(budgetLimit, committedBudget) : null;
   const needsAttention =
     orderActions.some(([, count]) => count > 0) ||
     stockShortfall > 0 ||
@@ -307,8 +313,14 @@ export function CampaignOperationsCenter({
           timeRemaining(campaign.endsAt, data.checkedAt, 'زمان پایان گذشته است'),
         ] as const);
 
-  return (
-    <div className="space-y-5">
+  const overview = view === 'overview';
+  const orderSummary = [
+    ['سفارش ثبت‌شده', integer(orders.registered)],
+    ['خرید تأییدشده', integer(orders.confirmed)],
+    ['در انتظار پرداخت', integer(orders.pending)],
+  ] as const;
+  const panels = {
+    status: (
       <Card
         title={campaign.name}
         description={`آخرین بررسی ${formatAdminDateTime(data.checkedAt)}`}
@@ -323,21 +335,35 @@ export function CampaignOperationsCenter({
             ['شروع', formatAdminDateTime(campaign.startsAt)],
             ['پایان', formatAdminDateTime(campaign.endsAt)],
             ...(active && !campaign.archivedAt ? [timing] : []),
-            [
-              'قانون فروش',
-              <Link key="rule" href={salesPath} className="underline">
-                {data.salesRuleConfigured ? 'قانون تخفیف ثبت شده' : 'قانون تخفیف ثبت نشده'}
-              </Link>,
-            ],
-            [
-              'سهمیه',
-              <Link key="quota" href="#campaign-quota" className="underline">
-                {quota.products > 0
-                  ? `${integer(quota.remaining)} واحد باقی‌مانده`
-                  : 'سهمیه تعریف نشده'}
-              </Link>,
-            ],
-            ...(finance
+            ...(overview
+              ? orderSummary
+              : ([
+                  [
+                    linkedSales ? 'پیشنهادهای فروش' : 'قانون فروش',
+                    <Link key="rule" href={salesPath} className="underline">
+                      {linkedSales
+                        ? 'مشاهدهٔ پیشنهادهای مرتبط'
+                        : data.salesRuleConfigured
+                          ? 'قانون تخفیف ثبت شده'
+                          : 'قانون تخفیف ثبت نشده'}
+                    </Link>,
+                  ],
+                  [
+                    'سهمیه',
+                    <Link
+                      key="quota"
+                      href={linkedSales ? salesPath : '#campaign-quota'}
+                      className="underline"
+                    >
+                      {linkedSales
+                        ? 'سهمیهٔ پیشنهادهای متصل'
+                        : quota.products > 0
+                          ? `${integer(quota.remaining)} واحد باقی‌مانده`
+                          : 'سهمیه تعریف نشده'}
+                    </Link>,
+                  ],
+                ] as const)),
+            ...(offerFinance
               ? [
                   [
                     'ماندهٔ بودجهٔ تخفیف',
@@ -374,7 +400,8 @@ export function CampaignOperationsCenter({
           )}
         </div>
       </Card>
-
+    ),
+    health: (
       <Card
         title="سلامت عملیاتی"
         action={
@@ -469,7 +496,8 @@ export function CampaignOperationsCenter({
           از ثبت سفارش در اینجا شمارش نمی‌شوند.
         </p>
       </Card>
-
+    ),
+    publication: (
       <Card
         id="campaign-publication"
         className="scroll-mt-24"
@@ -514,73 +542,91 @@ export function CampaignOperationsCenter({
           </Alert>
         )}
       </Card>
-
-      <Card id="campaign-orders" className="scroll-mt-24" title="سفارش‌ها و پرداخت‌ها">
-        <Metrics
-          rows={[
-            ['سفارش ثبت‌شده', integer(orders.registered)],
-            ['خرید تأییدشده', integer(orders.confirmed)],
-            ['در انتظار پرداخت', integer(orders.pending)],
-            ['رسید در انتظار بررسی', integer(orders.awaitingReceipt)],
-            ['رسید ردشده', integer(orders.rejectedReceipt)],
-            ['لغوشده', integer(orders.cancelled)],
-            ['نیازمند تطبیق', integer(orders.reconciliation)],
-            ['پرداخت ناموفق', integer(orders.paymentFailed)],
-            ['مهلت رزرو گذشته', integer(orders.overdueReservations)],
-            ['منقضی‌شده', integer(orders.expired)],
-          ]}
-        />
-        <p className="mt-3 text-xs leading-6 text-[var(--admin-color-muted)]">
-          وضعیت خرید و پرداخت بر اساس سفارش‌های ثبت‌شدهٔ مرتبط با کمپین است. مهلت رزرو و تطبیق
-          می‌توانند هم‌زمان با وضعیت‌های دیگر ثبت شوند.
-        </p>
-        <form
-          action={`${managedSales ? salesCampaignManagementPath(campaign.id) : campaignsPath(section)}#campaign-orders`}
-          method="get"
-          className="mt-4 flex flex-wrap items-end gap-2"
-        >
-          {!managedSales && <input type="hidden" name="id" value={campaign.id} />}
-          <input type="hidden" name="step" value="operations" />
-          {Object.entries(listQuery ?? {}).map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-          {data.quotaPage > 1 && <input type="hidden" name="quotaPage" value={data.quotaPage} />}
-          <label className="grid gap-1 text-sm">
-            وضعیت سفارش یا مهلت رزرو
-            <Select
-              name="orderState"
-              defaultValue={orderState ?? ''}
-              className="min-h-9 rounded-md border border-[var(--admin-color-border)] px-2"
-              aria-label="وضعیت سفارش یا مهلت رزرو"
-              options={[
-                { value: '', label: 'همهٔ وضعیت‌ها' },
-                ...Object.entries(campaignOperationsOrderLabels).map(([key, label]) => ({
-                  value: key,
-                  label,
-                })),
+    ),
+    ordersPanel: (
+      <Card
+        id="campaign-orders"
+        className="scroll-mt-24"
+        title={overview ? 'سفارش‌های اخیر' : 'سفارش‌ها و پرداخت‌ها'}
+        action={
+          overview ? (
+            <ButtonLink href={campaignPath('orders')} variant="outline" size="sm">
+              همهٔ سفارش‌های جشنواره
+            </ButtonLink>
+          ) : undefined
+        }
+      >
+        {!overview && (
+          <>
+            <Metrics
+              rows={[
+                ...orderSummary,
+                ['رسید در انتظار بررسی', integer(orders.awaitingReceipt)],
+                ['رسید ردشده', integer(orders.rejectedReceipt)],
+                ['لغوشده', integer(orders.cancelled)],
+                ['نیازمند تطبیق', integer(orders.reconciliation)],
+                ['پرداخت ناموفق', integer(orders.paymentFailed)],
+                ['مهلت رزرو گذشته', integer(orders.overdueReservations)],
+                ['منقضی‌شده', integer(orders.expired)],
               ]}
             />
-          </label>
-          <label className="grid gap-1 text-sm">
-            ترتیب ثبت
-            <Select
-              name="orderSort"
-              defaultValue={orderSort}
-              className="min-h-9 rounded-md border border-[var(--admin-color-border)] px-2"
-              aria-label="ترتیب ثبت"
-              options={[
-                { value: 'newest', label: 'جدیدترین' },
-                { value: 'oldest', label: 'قدیمی‌ترین' },
-              ]}
-            />
-          </label>
-          <button
-            type="submit"
-            className="min-h-9 rounded-md border border-[var(--admin-color-border)] px-3 text-sm font-semibold"
-          >
-            اعمال فیلتر
-          </button>
-        </form>
+            <p className="mt-3 text-xs leading-6 text-[var(--admin-color-muted)]">
+              وضعیت خرید و پرداخت بر اساس سفارش‌های ثبت‌شدهٔ مرتبط با کمپین است. مهلت رزرو و تطبیق
+              می‌توانند هم‌زمان با وضعیت‌های دیگر ثبت شوند.
+            </p>
+            <form
+              action={`${basePath.split('?')[0]}#campaign-orders`}
+              method="get"
+              className="mt-4 flex flex-wrap items-end gap-2"
+            >
+              {!managedSales && !managedFestival && (
+                <input type="hidden" name="id" value={campaign.id} />
+              )}
+              <input type="hidden" name="step" value={orderStep} />
+              {Object.entries(listQuery ?? {}).map(([name, value]) => (
+                <input key={name} type="hidden" name={name} value={value} />
+              ))}
+              {data.quotaPage > 1 && (
+                <input type="hidden" name="quotaPage" value={data.quotaPage} />
+              )}
+              <label className="grid gap-1 text-sm">
+                وضعیت سفارش یا مهلت رزرو
+                <Select
+                  name="orderState"
+                  defaultValue={orderState ?? ''}
+                  className="min-h-9 rounded-md border border-[var(--admin-color-border)] px-2"
+                  aria-label="وضعیت سفارش یا مهلت رزرو"
+                  options={[
+                    { value: '', label: 'همهٔ وضعیت‌ها' },
+                    ...Object.entries(campaignOperationsOrderLabels).map(([key, label]) => ({
+                      value: key,
+                      label,
+                    })),
+                  ]}
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                ترتیب ثبت
+                <Select
+                  name="orderSort"
+                  defaultValue={orderSort}
+                  className="min-h-9 rounded-md border border-[var(--admin-color-border)] px-2"
+                  aria-label="ترتیب ثبت"
+                  options={[
+                    { value: 'newest', label: 'جدیدترین' },
+                    { value: 'oldest', label: 'قدیمی‌ترین' },
+                  ]}
+                />
+              </label>
+              <button
+                type="submit"
+                className="min-h-9 rounded-md border border-[var(--admin-color-border)] px-3 text-sm font-semibold"
+              >
+                اعمال فیلتر
+              </button>
+            </form>
+          </>
+        )}
         {data.orderItems.length ? (
           <TableScrollRegion label="جدول سفارش‌های کمپین" className="mt-3">
             <table className="w-full min-w-[34rem] text-sm">
@@ -601,34 +647,41 @@ export function CampaignOperationsCenter({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--admin-color-border)]">
-                {data.orderItems.map(({ id, number, createdAt, state, discountApplied }) => (
-                  <tr key={id}>
-                    <td className={cell}>
-                      <Link href={`/orders?orderId=${id}`} className="underline">
-                        <bdi>{number}</bdi>
-                      </Link>
-                    </td>
-                    <td className={cell}>{formatAdminDateTime(createdAt)}</td>
-                    <td className={cell}>{campaignOrderLabels[state]}</td>
-                    <td className={cell}>{discountApplied ? 'تخفیف ثبت‌شده' : 'انتساب کمپین'}</td>
-                  </tr>
-                ))}
+                {(overview ? data.orderItems.slice(0, 5) : data.orderItems).map(
+                  ({ id, number, createdAt, state, discountApplied }) => (
+                    <tr key={id}>
+                      <td className={cell}>
+                        <Link href={`/orders?orderId=${id}`} className="underline">
+                          <bdi>{number}</bdi>
+                        </Link>
+                      </td>
+                      <td className={cell}>{formatAdminDateTime(createdAt)}</td>
+                      <td className={cell}>{campaignOrderLabels[state]}</td>
+                      <td className={cell}>{discountApplied ? 'تخفیف ثبت‌شده' : 'انتساب کمپین'}</td>
+                    </tr>
+                  ),
+                )}
               </tbody>
             </table>
           </TableScrollRegion>
         ) : (
           <p role="status" className="mt-4 text-sm">
-            سفارشی برای این فیلتر ثبت نشده است.
+            {overview
+              ? 'سفارشی برای این جشنواره ثبت نشده است.'
+              : 'سفارشی برای این فیلتر ثبت نشده است.'}
           </p>
         )}
-        <PageLinks
-          label="صفحات سفارش‌های کمپین"
-          page={data.orderPage}
-          hasMore={data.hasMoreOrders}
-          url={(page) => `${operationPath(page, data.quotaPage)}#campaign-orders`}
-        />
+        {!overview && (
+          <PageLinks
+            label="صفحات سفارش‌های کمپین"
+            page={data.orderPage}
+            hasMore={data.hasMoreOrders}
+            url={(page) => `${operationPath(page, data.quotaPage)}#campaign-orders`}
+          />
+        )}
       </Card>
-
+    ),
+    quotas: (
       <Card
         id="campaign-quota"
         className="scroll-mt-24"
@@ -645,151 +698,187 @@ export function CampaignOperationsCenter({
             ['ماندهٔ سهمیه', integer(quota.remaining)],
           ]}
         />
-        {data.quotaItems.length ? (
-          <TableScrollRegion label="جدول سهمیهٔ کمپین" className="mt-3">
-            <table className="w-full min-w-[44rem] text-sm">
-              <thead>
-                <tr>
-                  {[
-                    'محصول',
-                    'وضعیت محصول',
-                    'قیمت پیش‌فرض',
-                    'سقف',
-                    'فروش سایت',
-                    'فروش دستی',
-                    'رزرو',
-                    'مانده',
-                    'موجودی',
-                    'وضعیت سهمیه',
-                  ].map((label) => (
-                    <th key={label} scope="col" className={cell}>
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--admin-color-border)]">
-                {data.quotaItems.map((row) => (
-                  <tr key={row.variantId ?? row.productId}>
-                    <th scope="row" className={cell}>
-                      <QuotaProductName row={row} canEditCatalog={canEditCatalog} />
-                      {row.variantId && (
-                        <span className="text-xs text-[var(--admin-color-muted)]">
-                          {row.variants[0]?.name ?? row.variants[0]?.sku}
-                        </span>
-                      )}
-                    </th>
-                    <td className={cell}>{productStatusLabels[row.productStatus]}</td>
-                    <td className={cell}>
-                      {row.defaultPriceToman !== null && row.defaultPriceToman > 0 ? (
-                        money(row.defaultPriceToman)
-                      ) : row.productStatus === 'ACTIVE' ? (
-                        <Badge tone="warning">قیمت معتبر ثبت نشده</Badge>
-                      ) : (
-                        'ثبت نشده'
-                      )}
-                    </td>
+        {!overview &&
+          (data.quotaItems.length ? (
+            <TableScrollRegion label="جدول سهمیهٔ کمپین" className="mt-3">
+              <table className="w-full min-w-[44rem] text-sm">
+                <thead>
+                  <tr>
                     {[
-                      row.limit,
-                      row.siteSold,
-                      row.manualSold,
-                      row.reserved,
-                      row.remaining,
-                      row.sellableStock,
-                    ].map((value, index) => (
-                      <td key={index} className={cell}>
-                        {integer(value)}
-                      </td>
+                      'محصول',
+                      'وضعیت محصول',
+                      'قیمت پیش‌فرض',
+                      'سقف',
+                      'فروش سایت',
+                      'فروش دستی',
+                      'رزرو',
+                      'مانده',
+                      'موجودی',
+                      'وضعیت سهمیه',
+                    ].map((label) => (
+                      <th key={label} scope="col" className={cell}>
+                        {label}
+                      </th>
                     ))}
-                    <td className={cell}>
-                      <div className="flex flex-wrap gap-1">
-                        {row.stockShortfall > 0 && (
-                          <Badge tone="warning">{integer(row.stockShortfall)} کسری</Badge>
-                        )}
-                        {nearQuotaIds.has(row.variantId ?? row.productId) && (
-                          <Badge tone="warning">نزدیک اتمام سهمیه</Badge>
-                        )}
-                        {row.remaining === 0 && <Badge tone="neutral">سهمیه تمام شده</Badge>}
-                        {row.stockShortfall === 0 &&
-                          row.remaining > 0 &&
-                          !nearQuotaIds.has(row.variantId ?? row.productId) &&
-                          'دارای مانده'}
-                      </div>
-                    </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScrollRegion>
-        ) : (
-          <p className="mt-4 text-sm">در این صفحه سهمیه‌ای برای نمایش وجود ندارد.</p>
-        )}
-        {canWrite && (
-          <ButtonLink href={salesPath} variant="outline" size="sm" className="mt-3">
-            مدیریت سهمیه و فروش دستی
+                </thead>
+                <tbody className="divide-y divide-[var(--admin-color-border)]">
+                  {data.quotaItems.map((row) => (
+                    <tr key={row.variantId ?? row.productId}>
+                      <th scope="row" className={cell}>
+                        <QuotaProductName row={row} canEditCatalog={canEditCatalog} />
+                        {row.variantId && (
+                          <span className="text-xs text-[var(--admin-color-muted)]">
+                            {row.variants[0]?.name ?? row.variants[0]?.sku}
+                          </span>
+                        )}
+                      </th>
+                      <td className={cell}>{productStatusLabels[row.productStatus]}</td>
+                      <td className={cell}>
+                        {row.defaultPriceToman !== null && row.defaultPriceToman > 0 ? (
+                          money(row.defaultPriceToman)
+                        ) : row.productStatus === 'ACTIVE' ? (
+                          <Badge tone="warning">قیمت معتبر ثبت نشده</Badge>
+                        ) : (
+                          'ثبت نشده'
+                        )}
+                      </td>
+                      {[
+                        row.limit,
+                        row.siteSold,
+                        row.manualSold,
+                        row.reserved,
+                        row.remaining,
+                        row.sellableStock,
+                      ].map((value, index) => (
+                        <td key={index} className={cell}>
+                          {integer(value)}
+                        </td>
+                      ))}
+                      <td className={cell}>
+                        <div className="flex flex-wrap gap-1">
+                          {row.stockShortfall > 0 && (
+                            <Badge tone="warning">{integer(row.stockShortfall)} کسری</Badge>
+                          )}
+                          {nearQuotaIds.has(row.variantId ?? row.productId) && (
+                            <Badge tone="warning">نزدیک اتمام سهمیه</Badge>
+                          )}
+                          {row.remaining === 0 && <Badge tone="neutral">سهمیه تمام شده</Badge>}
+                          {row.stockShortfall === 0 &&
+                            row.remaining > 0 &&
+                            !nearQuotaIds.has(row.variantId ?? row.productId) &&
+                            'دارای مانده'}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScrollRegion>
+          ) : (
+            <p className="mt-4 text-sm">در این صفحه سهمیه‌ای برای نمایش وجود ندارد.</p>
+          ))}
+        {(canWrite || overview) && (
+          <ButtonLink
+            href={overview ? `${campaignPath('operations')}#campaign-quota` : salesPath}
+            variant="outline"
+            size="sm"
+            className="mt-3"
+          >
+            {overview ? 'جزئیات سهمیه‌ها' : 'مدیریت سهمیه و فروش دستی'}
           </ButtonLink>
         )}
-        <PageLinks
-          label="صفحات سهمیهٔ محصولات"
-          page={data.quotaPage}
-          hasMore={data.hasMoreQuotas}
-          url={(page) => `${operationPath(data.orderPage, page)}#campaign-quota`}
-        />
+        {!overview && (
+          <PageLinks
+            label="صفحات سهمیهٔ محصولات"
+            page={data.quotaPage}
+            hasMore={data.hasMoreQuotas}
+            url={(page) => `${operationPath(data.orderPage, page)}#campaign-quota`}
+          />
+        )}
       </Card>
+    ),
+    budget: offerFinance && (
+      <Card
+        id="campaign-budget"
+        className="scroll-mt-24"
+        title="هزینهٔ تخفیف و بودجه"
+        action={
+          <ButtonLink href={reportPath} variant="outline" size="sm">
+            گزارش مالی و درآمد
+          </ButtonLink>
+        }
+      >
+        <Metrics
+          rows={[
+            ['تخفیف کالای خریدهای تأییدشده', money(offerFinance.confirmedMerchandiseDiscountToman)],
+            ['تخفیف ارسال خریدهای تأییدشده', money(offerFinance.confirmedShippingDiscountToman)],
+            ['سقف تخفیف کمپین', money(campaign.budget.discountBudgetToman)],
+            ['کل تخفیف تعهدشده', money(campaign.budget.committedDiscountToman)],
+            ...(committedReward > 0
+              ? [['پاداش معرف منظورشده در بودجه', money(committedReward)] as const]
+              : []),
+            ['بودجهٔ تخفیف باقی‌مانده', money(campaign.budget.remainingDiscountToman)],
+          ]}
+        />
+        {budgetLimit > 0 && (
+          <label className="mt-3 grid gap-1 text-sm">
+            <span>بودجهٔ درگیر {integer(committedPercent)}٪</span>
+            <progress
+              className="h-2 w-full accent-[var(--admin-color-info)]"
+              max={budgetLimit}
+              value={Math.min(committedBudget, budgetLimit)}
+            />
+          </label>
+        )}
+        <p className="mt-3 text-xs leading-6 text-[var(--admin-color-muted)]">
+          تخفیف تعهدشده شامل تخفیف سفارش‌های تأییدشده و تعهد سفارش‌های باز است. پاداش معرف نیز از
+          همان سقف کسر می‌شود.
+        </p>
+        {(budgetBlockers.length > 0 || budgetWarnings.length > 0) && (
+          <Alert tone="warning" title="موانع و هشدارهای قانون فروش" className="mt-3">
+            <ul>
+              {Array.from(new Set([...budgetBlockers, ...budgetWarnings]), (reason) => (
+                <li key={reason}>
+                  {campaignMessage(reason, 'تنظیمات قانون و بودجه را بررسی کنید.')}
+                </li>
+              ))}
+            </ul>
+            <Link href={salesPath} className="underline">
+              مشاهدهٔ قوانین فروش
+            </Link>
+          </Alert>
+        )}
+      </Card>
+    ),
+  };
 
-      {finance && (
+  if (view === 'orders') return panels.ordersPanel;
+  return (
+    <div className="space-y-5">
+      {panels.status}
+      {panels.health}
+      {overview && panels.ordersPanel}
+      {panels.publication}
+      {!overview && panels.ordersPanel}
+      {linkedSales ? (
         <Card
-          id="campaign-budget"
-          className="scroll-mt-24"
-          title="هزینهٔ تخفیف و بودجه"
+          id="campaign-quota"
+          title="سهمیه و موجودی"
           action={
-            <ButtonLink href={reportPath} variant="outline" size="sm">
-              گزارش مالی و درآمد
+            <ButtonLink href={salesPath} variant="outline" size="sm">
+              مشاهدهٔ پیشنهادهای فروش
             </ButtonLink>
           }
         >
-          <Metrics
-            rows={[
-              ['تخفیف کالای خریدهای تأییدشده', money(finance.confirmedMerchandiseDiscountToman)],
-              ['تخفیف ارسال خریدهای تأییدشده', money(finance.confirmedShippingDiscountToman)],
-              ['سقف تخفیف کمپین', money(campaign.budget.discountBudgetToman)],
-              ['کل تخفیف تعهدشده', money(campaign.budget.committedDiscountToman)],
-              ...(committedReward > 0
-                ? [['پاداش معرف منظورشده در بودجه', money(committedReward)] as const]
-                : []),
-              ['بودجهٔ تخفیف باقی‌مانده', money(campaign.budget.remainingDiscountToman)],
-            ]}
-          />
-          {budgetLimit > 0 && (
-            <label className="mt-3 grid gap-1 text-sm">
-              <span>بودجهٔ درگیر {integer(committedPercent)}٪</span>
-              <progress
-                className="h-2 w-full accent-[var(--admin-color-info)]"
-                max={budgetLimit}
-                value={Math.min(committedBudget, budgetLimit)}
-              />
-            </label>
-          )}
-          <p className="mt-3 text-xs leading-6 text-[var(--admin-color-muted)]">
-            تخفیف تعهدشده شامل تخفیف سفارش‌های تأییدشده و تعهد سفارش‌های باز است. پاداش معرف نیز از
-            همان سقف کسر می‌شود.
+          <p className="text-sm">
+            مانده، رزرو و فروش دستی هر سهمیه را در پیشنهاد فروش مربوط بررسی کنید.
           </p>
-          {(budgetBlockers.length > 0 || budgetWarnings.length > 0) && (
-            <Alert tone="warning" title="موانع و هشدارهای قانون فروش" className="mt-3">
-              <ul>
-                {Array.from(new Set([...budgetBlockers, ...budgetWarnings]), (reason) => (
-                  <li key={reason}>
-                    {campaignMessage(reason, 'تنظیمات قانون و بودجه را بررسی کنید.')}
-                  </li>
-                ))}
-              </ul>
-              <Link href={salesPath} className="underline">
-                مشاهدهٔ قوانین فروش
-              </Link>
-            </Alert>
-          )}
         </Card>
+      ) : (
+        panels.quotas
       )}
+      {panels.budget}
     </div>
   );
 }

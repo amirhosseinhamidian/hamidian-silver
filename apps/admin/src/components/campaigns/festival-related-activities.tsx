@@ -8,7 +8,11 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/form-control';
 import { campaignError, campaignMessage } from '@/lib/campaigns/campaign-api-errors';
 import { campaignStatusLabels } from '@/lib/campaigns/campaign-model';
-import { campaignsPath, salesCampaignManagementPath } from '@/lib/campaigns/campaign-routes';
+import {
+  campaignsPath,
+  festivalManagementPath,
+  salesCampaignManagementPath,
+} from '@/lib/campaigns/campaign-routes';
 import { useCampaignSelection } from '@/lib/campaigns/campaign-selection';
 import { salesOfferStepHref } from '@/lib/campaigns/sales-offer-wizard';
 import { formatAdminToman } from '@/lib/presentation/formatters';
@@ -21,11 +25,13 @@ export function FestivalRelatedActivities({
   role,
   editable,
   listQuery,
+  management = false,
 }: {
   id: string;
   role: 'SALES' | 'MARKETING';
   editable: boolean;
   listQuery?: Record<string, string>;
+  management?: boolean;
 }) {
   const sales = role === 'SALES';
   const [page, setPage] = useState(1);
@@ -77,7 +83,9 @@ export function FestivalRelatedActivities({
       description={
         sales
           ? 'جشنواره می‌تواند بدون تخفیف منتشر شود. بودجه و سهمیه روی خود پیشنهادها ثبت می‌شوند.'
-          : 'پیش از بازبینی می‌توانید از این مرحله عبور کنید.'
+          : management
+            ? 'فعالیت‌های بازاریابی مرتبط با این جشنواره'
+            : 'پیش از بازبینی می‌توانید از این مرحله عبور کنید.'
       }
     >
       <div className="space-y-4">
@@ -130,9 +138,15 @@ export function FestivalRelatedActivities({
           <ul className="divide-y divide-[var(--admin-color-border)]">
             {linked.data.items.map((item) => {
               const href = sales
-                ? item.status === 'DRAFT'
-                  ? salesOfferStepHref(item.id, undefined, listQuery, id)
-                  : salesCampaignManagementPath(item.id)
+                ? management
+                  ? festivalManagementPath(id, {
+                      ...listQuery,
+                      step: 'promotion',
+                      activity: item.id,
+                    })
+                  : item.status === 'DRAFT'
+                    ? salesOfferStepHref(item.id, undefined, listQuery, id)
+                    : salesCampaignManagementPath(item.id)
                 : campaignsPath('marketing', { id: item.id });
               const directlyRelated = item.relationships.includes(
                 sales ? 'SALES_OFFER' : 'DIRECT_MARKETING',

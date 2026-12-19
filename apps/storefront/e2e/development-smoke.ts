@@ -174,6 +174,112 @@ test('admin smoke shows immediate publication and a localized scheduling conflic
   await recordView(page, testInfo, errors);
 });
 
+test('admin smoke uses the festival operations dashboard, product table and linked offer', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  const id = '70000000-0000-4000-8000-000000000025';
+  const offerId = '70000000-0000-4000-8000-000000000026';
+  await signInAdmin(page, `/campaigns/festivals/${id}`, '09120000002');
+  await waitForClientHydration(page);
+  await page.setViewportSize({
+    width:
+      testInfo.project.name === 'Mobile Chrome'
+        ? 320
+        : testInfo.project.name === 'Tablet Chrome'
+          ? 768
+          : 1440,
+    height: 900,
+  });
+  const nav = page.getByRole('navigation', { name: 'مدیریت جشنواره', exact: true });
+  await expect(nav.getByRole('link', { name: 'نمای کلی' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'مراحل جشنواره' })).toHaveCount(0);
+  const order = page.getByRole('link', { name: 'HS-T37-001' });
+  await expect(order).toHaveAttribute(
+    'href',
+    '/orders?orderId=30000000-0000-4000-8000-000000000001',
+  );
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('festival-operations-overview.png') });
+  await nav.getByRole('link', { name: 'سفارش‌ها', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'سفارش‌ها و پرداخت‌ها' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'وضعیت سفارش یا مهلت رزرو' }).click();
+  await page.getByRole('option', { name: 'خرید تأییدشده', exact: true }).click();
+  await page.getByRole('button', { name: 'اعمال فیلتر' }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/festivals/${id}\\?.*step=orders.*orderState=CONFIRMED`),
+  );
+  await expect(order).toBeVisible();
+  await nav.getByRole('link', { name: 'محصولات', exact: true }).click();
+  const table = page.getByRole('table', { name: 'محصولات عضو جشنواره' });
+  await expect(table.getByRole('row')).toHaveCount(13);
+  await page.getByRole('button', { name: 'صفحهٔ بعد', exact: true }).click();
+  await expect(table.getByRole('row')).toHaveCount(4);
+  await page.getByRole('searchbox').fill('انگشتر آزمون 70');
+  await expect(page.getByText('محصولی با این فیلترها در جشنواره پیدا نشد.')).toBeVisible();
+  await page.getByRole('searchbox').fill('انگشتر آزمون 1');
+  await expect(table.getByRole('rowheader', { name: 'انگشتر آزمون 1', exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'موجودی قابل فروش' }).click();
+  await page.getByRole('option', { name: 'موجود', exact: true }).click();
+  await expect(table.getByRole('rowheader', { name: 'انگشتر آزمون 10', exact: true })).toHaveCount(
+    0,
+  );
+  const variants = page.getByRole('button', { name: 'واریانت‌های انگشتر آزمون 1', exact: true });
+  await variants.press('Enter');
+  await expect(variants).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('WIZARD-RING-1', { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('festival-operations-products.png') });
+  await nav.getByRole('link', { name: 'پیشنهادهای فروش', exact: true }).click();
+  await page.getByRole('link', { name: 'پیشنهاد متصل آزمایشی' }).click();
+  await expect(page).toHaveURL(new RegExp(`/festivals/${id}\\?.*activity=${offerId}`));
+  await page.getByRole('link', { name: 'سهمیه و پیش‌نمایش قیمت' }).click();
+  await expect(page.getByRole('heading', { name: 'ثبت گروهی سهمیه' })).toBeVisible();
+  if (testInfo.project.name === 'Desktop Chrome') {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: testInfo.outputPath('festival-operations-linked-quota.png') });
+  }
+  await recordView(page, testInfo, errors);
+});
+
+test('admin smoke keeps festival operations private for settings-only readers', async ({
+  page,
+}) => {
+  const id = '70000000-0000-4000-8000-000000000025';
+  const offerId = '70000000-0000-4000-8000-000000000026';
+  const path = `/campaigns/festivals/${id}`;
+  await signInAdmin(page, '/campaigns/festivals', '09120000003');
+  await page.getByRole('link', { name: 'جشنوارهٔ آزمایشی', exact: true }).click();
+  await expect(page).toHaveURL(
+    `${adminOrigin}/campaigns/festivals/70000000-0000-4000-8000-000000000017`,
+  );
+  await expect(page.getByRole('link', { name: 'نمای کلی', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.goto(`${adminOrigin}${path}`);
+  await expect(page.getByRole('link', { name: 'نمای کلی', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.getByRole('link', { name: 'سفارش‌ها', exact: true })).toHaveCount(0);
+  await expect(page.getByText('HS-T37-001')).toHaveCount(0);
+  await page.goto(`${adminOrigin}${path}?step=orders`);
+  await expect(
+    page.getByText('مشاهدهٔ مرکز عملیات به دسترسی خواندن سفارش‌ها نیاز دارد.'),
+  ).toBeVisible();
+  await page.goto(`${adminOrigin}${path}?step=promotion&activity=${offerId}&offerStep=quota`);
+  await expect(page.getByRole('link', { name: 'سهمیه و پیش‌نمایش قیمت' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ثبت گروهی سهمیه' })).toHaveCount(0);
+  await page.goto(
+    `${adminOrigin}${path}?step=promotion&activity=70000000-0000-4000-8000-000000000016`,
+  );
+  await expect(
+    page.getByText('این پیشنهاد در فهرست پیشنهادهای متصل به جشنواره در دسترس نیست.'),
+  ).toBeVisible();
+});
+
 test('admin smoke submits a festival extension in Tehran time', async ({ page }, testInfo) => {
   const errors = await observePage(page);
   const id = '70000000-0000-4000-8000-000000000017';
@@ -328,7 +434,7 @@ test('admin smoke navigates the six marketing destinations and preserves saved l
   );
   await expect(
     page.getByRole('navigation', { name: 'مدیریت جشنواره' }).locator('[aria-current]'),
-  ).toHaveText('وضعیت و سابقه');
+  ).toHaveText('انتشار و تاریخچه');
   await expect(page.getByText('شرایط «زمان‌بندی دوباره» برقرار است.')).toBeVisible();
   await waitForClientHydration(page);
   await showMenu();
@@ -1062,11 +1168,11 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
   await expect(page).toHaveURL(`${adminOrigin}${managementPath}?step=review`);
   const tabs = page.getByRole('navigation', { name: 'مدیریت جشنواره' });
   await expect(steps).toHaveCount(0);
-  await expect(tabs.locator('[aria-current]')).toHaveText('وضعیت و سابقه');
+  await expect(tabs.locator('[aria-current]')).toHaveText('انتشار و تاریخچه');
   await page.getByRole('radio', { name: 'انتشار فوری' }).check();
   await expect(page.getByRole('button', { name: 'انتشار فوری' })).toBeDisabled();
   await expect(page.getByRole('link', { name: 'مشاهدهٔ اطلاعات و زمان‌بندی' })).toBeVisible();
-  await tabs.getByRole('link', { name: 'طراحی لندینگ' }).click();
+  await tabs.getByRole('link', { name: 'طراحی و نمایش' }).click();
   await expect(page).toHaveURL(`${adminOrigin}${managementPath}?step=landing`);
   await expect(page.getByRole('heading', { name: 'طراحی صفحهٔ جشنواره' })).toBeVisible();
   await expect(list.getByRole('listitem').nth(2)).toHaveAttribute('data-section-id', firstId!);
@@ -1077,7 +1183,7 @@ test('admin smoke saves, resumes and reviews the eight-step festival wizard', as
     page.getByRole('textbox', { name: /عنوان صفحه|اسلاگ صفحه|داستان یا توضیح/ }),
   ).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'ذخیره و ادامه' })).toHaveCount(0);
-  await tabs.getByRole('link', { name: 'وضعیت و سابقه' }).click();
+  await tabs.getByRole('link', { name: 'انتشار و تاریخچه' }).click();
   const schedule = page.getByRole('button', { name: 'زمان‌بندی انتشار', exact: true });
   await expect(schedule).toBeEnabled();
   await schedule.click();
@@ -1110,9 +1216,9 @@ test('admin smoke gives festival readers read-only navigation and public identit
   await expect(page.getByRole('textbox', { name: /عنوان عمومی/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'ذخیره و ادامه' })).toHaveCount(0);
   const management = page.getByRole('navigation', { name: 'مدیریت جشنواره' });
-  await expect(management.getByRole('link', { name: 'مرکز عملیات' })).toHaveCount(0);
+  await expect(management.getByRole('link', { name: 'سفارش‌ها', exact: true })).toHaveCount(0);
   await expect(management.getByRole('link', { name: 'لینک ردیابی' })).toHaveCount(0);
-  await management.getByRole('link', { name: 'بازاریابی اختیاری' }).click();
+  await management.getByRole('link', { name: 'بازاریابی', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'بازاریابی اختیاری' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ساخت لینک ردیابی' })).toHaveCount(0);
   await page.goto(`${adminOrigin}/campaigns/festivals/themes`);

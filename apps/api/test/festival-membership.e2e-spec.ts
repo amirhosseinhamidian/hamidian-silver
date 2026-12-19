@@ -143,6 +143,9 @@ it('preserves fixed festival membership, publishes without a festival discount a
     expect(await count()).toBe(1);
     await save({ ...rules, stability: 'DYNAMIC' }, { brands: [brand.slug] });
     expect(await count()).toBe(4);
+    const membersQuery = { scope: 'festival-members' as const, campaignId: festival.id };
+    const dynamicMembers = await campaigns.selectProducts({ ...membersQuery, q: late.slug });
+    expect(dynamicMembers.items.map(({ slug }) => slug)).toEqual([late.slug]);
     await save(rules, { brands: [brand.slug] });
     const future = await add('mcr-t26-future', 3, true);
     expect(await count()).toBe(4);
@@ -295,6 +298,44 @@ it('preserves fixed festival membership, publishes without a festival discount a
     const tiles = await promotions.catalogOfferPrices(db, [main.id, outside.id]);
     expect(tiles.products.get(main.id)?.price?.finalToman).toBe(450_000);
     expect(tiles.products.has(outside.id)).toBe(false);
+    const members = await campaigns.selectProducts(membersQuery);
+    expect(members.items.map(({ slug }) => slug).sort()).toEqual(
+      [main.slug, out.slug, late.slug, manual.slug].sort(),
+    );
+    const unavailable = await campaigns.selectProducts({ ...membersQuery, stock: 'out-of-stock' });
+    expect(unavailable.items.map(({ slug }) => slug).sort()).toEqual(
+      [out.slug, manual.slug].sort(),
+    );
+    await expect(
+      campaigns.selectProducts({ ...membersQuery, selected: [omitted.slug], variantPage: 1 }),
+    ).resolves.toMatchObject({ items: [], hasMore: false });
+    await expect(
+      campaigns.selectProducts({ ...membersQuery, campaignId: sale.id }),
+    ).rejects.toThrow('festival identifier');
+    await db.productVariant.createMany({
+      data: Array.from({ length: 12 }, (_, index) => ({
+        productId: main.id,
+        sku: `variant-${String(index + 1).padStart(2, '0')}`,
+      })),
+    });
+    const variants = { ...membersQuery, selected: [main.slug] };
+    const first = await campaigns.selectProducts({ ...variants, variantPage: 1 });
+    expect(first.hasMore).toBe(true);
+    expect(first.items[0].variantPreview).toHaveLength(12);
+    await expect(campaigns.selectProducts({ ...variants, variantPage: 2 })).resolves.toMatchObject({
+      hasMore: false,
+      page: 2,
+      items: [{ variantCount: 13, variantPreview: [{ sku: 'variant-12' }] }],
+    });
+    const { revision } = await campaigns.detail(festival.id, 1);
+    await campaigns.transition(
+      festival.id,
+      { action: 'END', expectedRevision: revision, requestId: randomUUID() },
+      owner.id,
+    );
+    expect(
+      (await campaigns.selectProducts(membersQuery)).items.map(({ slug }) => slug).sort(),
+    ).toEqual(members.items.map(({ slug }) => slug).sort());
   } finally {
     await close();
   }
