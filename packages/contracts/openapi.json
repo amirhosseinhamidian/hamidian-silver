@@ -2341,12 +2341,14 @@
               "type": "string",
               "enum": [
                 "products",
+                "variants",
                 "categories",
                 "brands",
                 "offers",
                 "sources",
                 "orders",
-                "quotas"
+                "quotas",
+                "adjustments"
               ]
             }
           },
@@ -23034,6 +23036,13 @@
           "sellableStock": {
             "type": "integer"
           },
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offerName": {
+            "type": "string"
+          },
           "productId": {
             "type": "string",
             "format": "uuid"
@@ -23287,6 +23296,124 @@
           "discountToman"
         ]
       },
+      "FestivalSalesBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "membershipBasis": {
+            "enum": [
+              "FIXED",
+              "DYNAMIC",
+              "UNAVAILABLE"
+            ],
+            "type": "string"
+          },
+          "memberOrders": {
+            "type": "number",
+            "nullable": true
+          },
+          "memberUnits": {
+            "type": "number",
+            "nullable": true
+          },
+          "memberMerchandiseToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "offerOrders": {
+            "type": "number"
+          },
+          "offerUnits": {
+            "type": "number"
+          },
+          "offerMerchandiseToman": {
+            "type": "number"
+          },
+          "attributedOrders": {
+            "type": "number"
+          },
+          "attributedMerchandiseToman": {
+            "type": "number"
+          },
+          "relatedMerchandiseToman": {
+            "type": "number"
+          },
+          "wholeOrderMerchandiseToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "membershipBasis",
+          "memberOrders",
+          "memberUnits",
+          "memberMerchandiseToman",
+          "offerOrders",
+          "offerUnits",
+          "offerMerchandiseToman",
+          "attributedOrders",
+          "attributedMerchandiseToman",
+          "relatedMerchandiseToman",
+          "wholeOrderMerchandiseToman"
+        ]
+      },
+      "FestivalFinanceBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "ordinaryDiscountToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "extraMerchandiseDiscountToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "advertisingCostToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "grossMarginBeforeServiceCostsToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "shippingDiscountToman": {
+            "type": "number"
+          },
+          "walletAppliedToman": {
+            "type": "number"
+          },
+          "referralDiscountToman": {
+            "type": "number"
+          },
+          "purchaseRewardIssuedToman": {
+            "type": "number"
+          },
+          "referralRewardIssuedToman": {
+            "type": "number"
+          },
+          "refundedToman": {
+            "type": "number"
+          },
+          "returnedUnits": {
+            "type": "number"
+          },
+          "netCollectedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ordinaryDiscountToman",
+          "extraMerchandiseDiscountToman",
+          "advertisingCostToman",
+          "grossMarginBeforeServiceCostsToman",
+          "shippingDiscountToman",
+          "walletAppliedToman",
+          "referralDiscountToman",
+          "purchaseRewardIssuedToman",
+          "referralRewardIssuedToman",
+          "refundedToman",
+          "returnedUnits",
+          "netCollectedToman"
+        ]
+      },
       "FestivalDailySalesDto": {
         "type": "object",
         "properties": {
@@ -23299,12 +23426,16 @@
           },
           "collectedToman": {
             "type": "number"
+          },
+          "refundedToman": {
+            "type": "number"
           }
         },
         "required": [
           "day",
           "confirmedOrders",
-          "collectedToman"
+          "collectedToman",
+          "refundedToman"
         ]
       },
       "FestivalSalesGroupDto": {
@@ -23315,6 +23446,13 @@
             "nullable": true
           },
           "units": {
+            "type": "number",
+            "nullable": true
+          },
+          "sku": {
+            "type": "string"
+          },
+          "extraDiscountToman": {
             "type": "number",
             "nullable": true
           },
@@ -23420,6 +23558,14 @@
             "type": "number",
             "nullable": true
           },
+          "wholeMerchandiseToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "relatedMerchandiseToman": {
+            "type": "number",
+            "nullable": true
+          },
           "number": {
             "type": "string"
           }
@@ -23429,6 +23575,52 @@
           "occurredAt",
           "state",
           "collectedToman",
+          "wholeMerchandiseToman",
+          "relatedMerchandiseToman",
+          "number"
+        ]
+      },
+      "FestivalReportAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kind": {
+            "enum": [
+              "RETURN",
+              "REFUND"
+            ],
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "units": {
+            "type": "number",
+            "nullable": true
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "occurredAt",
+          "kind",
+          "amountToman",
+          "units",
           "number"
         ]
       },
@@ -23448,6 +23640,12 @@
           },
           "totals": {
             "$ref": "#/components/schemas/FestivalSalesTotalsDto"
+          },
+          "breakdown": {
+            "$ref": "#/components/schemas/FestivalSalesBreakdownDto"
+          },
+          "finance": {
+            "$ref": "#/components/schemas/FestivalFinanceBreakdownDto"
           },
           "daily": {
             "type": "array",
@@ -23506,6 +23704,12 @@
               "$ref": "#/components/schemas/FestivalReportOrderDto"
             }
           },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FestivalReportAdjustmentDto"
+            }
+          },
           "quotaItems": {
             "type": "array",
             "items": {
@@ -23527,6 +23731,8 @@
           "checkedAt",
           "period",
           "totals",
+          "breakdown",
+          "finance",
           "daily",
           "topProducts",
           "topCategories",
@@ -23537,6 +23743,7 @@
           "quota",
           "groups",
           "orders",
+          "adjustments",
           "quotaItems",
           "name",
           "page",

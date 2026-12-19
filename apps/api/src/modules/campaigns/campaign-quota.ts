@@ -50,16 +50,17 @@ function activeQuotaCampaign(now: Date) {
 
 export async function campaignQuotaTotals(
   reader: Pick<QuotaReader, 'campaignQuota' | 'campaignQuotaAllocation'>,
-  campaignId: string,
+  campaignId: string | string[],
 ) {
+  const where = { campaignId: typeof campaignId === 'string' ? campaignId : { in: campaignId } };
   const products = await reader.campaignQuota.groupBy({
     by: ['productId'],
-    where: { campaignId },
+    where,
     _sum: { limit: true, manualSold: true },
   });
   const allocations = await reader.campaignQuotaAllocation.groupBy({
     by: ['state'],
-    where: { quota: { campaignId }, state: { in: ['RESERVED', 'CAPTURED'] } },
+    where: { quota: where, state: { in: ['RESERVED', 'CAPTURED'] } },
     _sum: { quantity: true, returnedQuantity: true },
   });
   const captured = allocations.find(({ state }) => state === 'CAPTURED')?._sum;

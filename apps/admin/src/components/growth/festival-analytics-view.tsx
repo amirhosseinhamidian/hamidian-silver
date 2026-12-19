@@ -27,6 +27,7 @@ const cell = 'px-3 py-2.5 text-start align-top';
 const muted = 'text-sm text-[var(--admin-color-muted)]';
 const unknown = 'داده در دسترس نیست';
 const percent = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });
+const reportedMoney = (amount: number | null) => (amount === null ? unknown : money(amount));
 const dayLabel = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   month: 'short',
   day: 'numeric',
@@ -250,7 +251,17 @@ function ReportTable({
     if (!report.orders.length)
       return <p className={muted}>سفارشی برای این صفحه یا فیلتر پیدا نشد.</p>;
     return (
-      <Table label="سفارش‌ها" headers={['شماره سفارش', 'زمان ثبت یا پرداخت', 'وضعیت', 'وصول قطعی']}>
+      <Table
+        label="سفارش‌ها"
+        headers={[
+          'شماره سفارش',
+          'زمان ثبت یا پرداخت',
+          'وضعیت',
+          'ارزش اقلام مرتبط',
+          'ارزش کل کالاهای سفارش',
+          'وصول قطعی',
+        ]}
+      >
         {report.orders.map((order) => (
           <tr key={order.id}>
             <th scope="row" className={cell}>
@@ -265,8 +276,54 @@ function ReportTable({
             <td className={cell}>{formatAdminDateTime(order.occurredAt)}</td>
             <td className={cell}>{campaignOrderLabels[order.state]}</td>
             <td className={cell}>
+              {order.collectedToman === null ? '—' : money(order.relatedMerchandiseToman ?? 0)}
+            </td>
+            <td className={cell}>
+              {order.wholeMerchandiseToman === null ? '—' : money(order.wholeMerchandiseToman)}
+            </td>
+            <td className={cell}>
               {order.collectedToman === null ? 'پرداخت تأیید نشده' : money(order.collectedToman)}
             </td>
+          </tr>
+        ))}
+      </Table>
+    );
+  }
+  if (section === 'adjustments') {
+    if (!report.adjustments.length)
+      return (
+        <p className={muted}>
+          مرجوعی دریافت‌شده یا بازپرداخت تأییدشده‌ای در این بازه ثبت نشده است.
+        </p>
+      );
+    return (
+      <Table
+        label="مرجوعی و بازپرداخت"
+        headers={[
+          'شماره سفارش',
+          'تاریخ ثبت اصلاح',
+          'رویداد',
+          'تعداد اقلام مرتبط',
+          'مبلغ بازپرداخت سفارش',
+        ]}
+      >
+        {report.adjustments.map((entry) => (
+          <tr key={`${entry.kind}/${entry.id}`}>
+            <th scope="row" className={cell}>
+              {canReadOrders ? (
+                <Link className="underline" href={`/orders?orderId=${entry.orderId}`}>
+                  <bdi>{entry.number}</bdi>
+                </Link>
+              ) : (
+                <bdi>{entry.number}</bdi>
+              )}
+            </th>
+            <td className={cell}>{formatAdminDateTime(entry.occurredAt)}</td>
+            <td className={cell}>
+              {entry.kind === 'RETURN' ? 'دریافت مرجوعی' : 'تأیید بازپرداخت'}
+            </td>
+            <td className={cell}>{entry.units === null ? '—' : integer(entry.units)}</td>
+            <td className={cell}>{entry.amountToman === null ? '—' : money(entry.amountToman)}</td>
           </tr>
         ))}
       </Table>
@@ -289,9 +346,15 @@ function ReportTable({
         ]}
       >
         {report.quotaItems.map((row) => (
-          <tr key={row.productId}>
+          <tr key={`${row.offerId ?? ''}/${row.productId}/${row.variantId ?? ''}`}>
             <th scope="row" className={cell}>
               {row.name}
+              {row.variantId && (
+                <p className={muted}>
+                  <bdi>{row.variants[0]?.sku}</bdi>
+                </p>
+              )}
+              {row.offerName && <p className={muted}>{row.offerName}</p>}
             </th>
             {[
               row.limit,
@@ -314,6 +377,7 @@ function ReportTable({
     return <p className={muted}>خرید تأییدشده‌ای برای این بخش یا فیلتر پیدا نشد.</p>;
   const offer = section === 'offers';
   const showUnits = !offer && section !== 'sources';
+  const showDiscount = section === 'products' || section === 'variants';
   const amountLabel = offer
     ? 'تخفیف ثبت‌شده'
     : section === 'sources'
@@ -322,14 +386,22 @@ function ReportTable({
   return (
     <Table
       label={festivalSectionLabels[section]}
-      headers={['عنوان', 'سفارش تأییدشده', ...(showUnits ? ['تعداد فروخته‌شده'] : []), amountLabel]}
+      headers={[
+        'عنوان',
+        'سفارش تأییدشده',
+        ...(showUnits ? ['تعداد فروخته‌شده'] : []),
+        amountLabel,
+        ...(showDiscount ? ['تخفیف اضافهٔ کالا'] : []),
+      ]}
     >
       {report.groups.map((row) => {
         const version = offer ? row.key.split('/')[1] : null;
         const label = offer
           ? Object.hasOwn(offerLabels, row.label)
             ? offerLabels[row.label]
-            : 'نوع پیشنهاد ثبت نشده'
+            : row.label === 'UNKNOWN'
+              ? 'نوع پیشنهاد ثبت نشده'
+              : row.label
           : row.label;
         return (
           <tr key={row.key}>
@@ -349,10 +421,18 @@ function ReportTable({
               {version && /^\d+$/.test(version) && (
                 <span className="ms-1 font-normal">نسخهٔ {integer(Number(version))}</span>
               )}
+              {row.sku && (
+                <p className={muted}>
+                  <bdi>{row.sku}</bdi>
+                </p>
+              )}
             </th>
             <td className={cell}>{integer(row.orders)}</td>
             {showUnits && <td className={cell}>{row.units === null ? '—' : integer(row.units)}</td>}
             <td className={cell}>{money(row.amountToman)}</td>
+            {showDiscount && (
+              <td className={cell}>{reportedMoney(row.extraDiscountToman ?? null)}</td>
+            )}
           </tr>
         );
       })}
@@ -384,7 +464,7 @@ export function FestivalAnalyticsView({
   const { section, sort } = filters;
   const groupCountSort = section === 'offers' || section === 'sources';
   const sortLabels =
-    section === 'orders'
+    section === 'orders' || section === 'adjustments'
       ? ['جدیدترین', 'قدیمی‌ترین']
       : groupCountSort
         ? ['بیشترین سفارش', 'کمترین سفارش']
@@ -516,7 +596,7 @@ function ReportSections({
   filterHref: (filter: { product?: string; category?: string }) => string;
   canReadOrders: boolean;
 }) {
-  const { totals, quota, budget, funnel } = report;
+  const { totals, quota, budget, funnel, breakdown, finance } = report;
   const budgetUsed = Math.max(0, budget.discountBudgetToman - budget.remainingDiscountToman);
   const usedQuota = quota.siteSold + quota.manualSold + quota.reserved;
   const [categoryLeader, categoryRunnerUp] = report.topCategories;
@@ -557,21 +637,61 @@ function ReportSections({
         <details className="mt-3 text-sm">
           <summary className="cursor-pointer font-semibold">تعریف شاخص‌ها</summary>
           <ul className={`mt-2 list-inside list-disc space-y-1 ${muted}`}>
-            <li>سفارش با تخفیف ثبت‌شدهٔ جشنواره یا انتساب نهایی به آن، یک‌بار در گزارش می‌آید.</li>
             <li>
-              وصول و تخفیف قطعی در روز پرداخت ثبت می‌شوند. سفارش‌های دیگر با تاریخ ثبت گزارش
-              می‌شوند. مبلغ سفارشِ دارای فیلتر کالا یا دسته، مبلغ کل همان سفارش است.
+              سفارش‌های دارای قلم عضو، پیشنهاد ثبت‌شده یا انتساب نهایی در شمار کل یک‌بار محاسبه
+              می‌شوند. سه گروه فروش می‌توانند هم‌پوشانی داشته باشند.
             </li>
             <li>
-              در خرید تخفیف‌دار، جدول کالا از اقلام ثبت‌شده برای جشنواره می‌آید. دسته و برند بر
-              پایهٔ عضویت فعلی کاتالوگ‌اند و یک کالا می‌تواند در چند دسته شمرده شود.
+              وصول در روز پرداخت و بازپرداخت در تاریخ تأیید آن گزارش می‌شود. فیلتر کالا یا دسته
+              اقلام را محدود می‌کند. مبلغ کل سفارش و بازپرداخت همچنان در سطح سفارش‌اند.
             </li>
             <li>
-              نرخ تأیید، سهم سفارش‌هایی است که در بازه ثبت شده‌اند و تا پایان همان بازه به خرید قطعی
-              رسیده‌اند.
+              گزارش دسته‌ها هر قلم را به یک دستهٔ کاتالوگ تخصیص می‌دهد. هنگام انتخاب فیلتر دسته،
+              همان دسته ملاک است.
+            </li>
+            <li>
+              نرخ تأیید برای سفارش‌های ثبت‌شده با پیشنهاد یا انتساب در بازه و پرداخت‌شده تا پایان
+              همان بازه محاسبه می‌شود.
             </li>
           </ul>
         </details>
+      </Card>
+      <Card title="تفکیک فروش کالا">
+        <Stats
+          items={[
+            ['ارزش اقلام عضو جشنواره', reportedMoney(breakdown.memberMerchandiseToman)],
+            ['ارزش اقلام دارای پیشنهاد ثبت‌شده', money(breakdown.offerMerchandiseToman)],
+            ['ارزش اقلام سفارش‌های منتسب', money(breakdown.attributedMerchandiseToman)],
+            ['ارزش یکتای اقلام مرتبط', money(breakdown.relatedMerchandiseToman)],
+            ['ارزش کل کالاهای سفارش‌های مرتبط', money(breakdown.wholeOrderMerchandiseToman)],
+          ]}
+        />
+        {breakdown.membershipBasis === 'DYNAMIC' && (
+          <p className={`mt-3 ${muted}`}>
+            قواعد عضویت نسخهٔ منتشرشده روی دادهٔ فعلی کاتالوگ اعمال شده‌اند.
+          </p>
+        )}
+      </Card>
+      <Card title="تخفیف، اعتبار و بازپرداخت">
+        <Stats
+          items={[
+            ['تخفیف عادیِ قابل‌سنجش اقلام پیشنهاد', reportedMoney(finance.ordinaryDiscountToman)],
+            ['تخفیف اضافهٔ کالا', reportedMoney(finance.extraMerchandiseDiscountToman)],
+            ['تخفیف ارسال سفارش‌های مرتبط', money(finance.shippingDiscountToman)],
+            ['تخفیف خرید معرفی‌شونده', money(finance.referralDiscountToman)],
+            ['اعتبار کیف پول مصرف‌شده', money(finance.walletAppliedToman)],
+            ['پاداش خرید صادرشده در بازه', money(finance.purchaseRewardIssuedToman)],
+            ['پاداش معرف صادرشده در بازه', money(finance.referralRewardIssuedToman)],
+            ['بازپرداخت تأییدشده در بازه', money(finance.refundedToman)],
+            ['خالص وصول در بازه', money(finance.netCollectedToman)],
+            ['تعداد اقلام مرتبط مرجوع‌شده', integer(finance.returnedUnits)],
+            ['هزینهٔ تبلیغ ثبت‌شده', reportedMoney(finance.advertisingCostToman)],
+            [
+              'حاشیهٔ سود ثبت‌شده پیش از هزینهٔ خدمات',
+              reportedMoney(finance.grossMarginBeforeServiceCostsToman),
+            ],
+          ]}
+        />
       </Card>
       {totals.confirmedOrders > 0 && report.daily.length > 0 && (
         <DailyTrends daily={report.daily} />
@@ -589,8 +709,7 @@ function ReportSections({
             تعداد را داشته است.
           </p>
           <p className={`mt-2 ${muted}`}>
-            منبع، تعداد اقلام خرید قطعی و عضویت فعلی کالا در کاتالوگ است. یک قلم ممکن است در بیش از
-            یک دسته شمرده شود.
+            منبع، تعداد اقلام خرید قطعی و تخصیص هر قلم به یک دستهٔ کاتالوگ در این گزارش است.
           </p>
         </Card>
       )}

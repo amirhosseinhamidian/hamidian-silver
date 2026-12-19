@@ -137,6 +137,13 @@ export function festivalManagementMemberQuery(campaign: Campaign, landing: Campa
       ? readFestivalPublication(landing.publication)
       : activeFestivalPublication(landing.publication, campaign.revision);
   const savedLanding = publication?.landing ?? landing;
+  return festivalLandingMemberQuery(campaign, savedLanding);
+}
+
+export function festivalLandingMemberQuery(
+  campaign: Pick<Campaign, 'allProducts' | 'productIds' | 'categoryIds'>,
+  savedLanding: Pick<CampaignLanding, 'filters' | 'collectionMode' | 'manualProductIds'>,
+) {
   const membership = storedFestivalMembership(savedLanding.filters);
   return membership
     ? festivalMemberQuery(membership)

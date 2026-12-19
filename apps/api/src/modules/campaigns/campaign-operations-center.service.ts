@@ -297,17 +297,24 @@ export class CampaignOperationsCenterService {
     };
   }
 
-  async readQuotas(tx: Prisma.TransactionClient, campaignId: string, page?: number) {
+  async readQuotas(tx: Prisma.TransactionClient, campaignId: string | string[], page?: number) {
     const rows =
       page === undefined
         ? []
         : await tx.campaignQuota.findMany({
-            where: { campaignId },
-            orderBy: [{ productId: 'asc' }, { variantId: 'asc' }, { id: 'asc' }],
+            where: { campaignId: typeof campaignId === 'string' ? campaignId : { in: campaignId } },
+            orderBy: [
+              { campaignId: 'asc' },
+              { productId: 'asc' },
+              { variantId: 'asc' },
+              { id: 'asc' },
+            ],
             skip: (page - 1) * pageSize,
             take: pageSize + 1,
             select: {
               id: true,
+              campaignId: true,
+              campaign: { select: { managementPurpose: true, name: true } },
               productId: true,
               variantId: true,
               variant: { select: { sku: true, name: true, salePriceToman: true } },
@@ -357,6 +364,12 @@ export class CampaignOperationsCenterService {
         const { product } = row;
         const image = product.media[0]?.media;
         return {
+          ...(row.campaign.managementPurpose === 'SALES'
+            ? {
+                offerId: row.campaignId,
+                offerName: row.campaign.name,
+              }
+            : {}),
           slug: product.slug,
           name: product.name,
           productStatus: product.deletedAt ? ('DELETED' as const) : product.status,

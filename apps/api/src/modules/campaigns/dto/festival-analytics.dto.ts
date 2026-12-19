@@ -14,12 +14,14 @@ import {
 
 export const festivalReportSections = [
   'products',
+  'variants',
   'categories',
   'brands',
   'offers',
   'sources',
   'orders',
   'quotas',
+  'adjustments',
 ] as const;
 export const festivalReportSorts = ['desc', 'asc'] as const;
 
@@ -82,6 +84,7 @@ export class FestivalDailySalesDto {
 
   confirmedOrders!: number;
   collectedToman!: number;
+  refundedToman!: number;
 }
 
 export class FestivalSalesGroupDto {
@@ -97,6 +100,12 @@ export class FestivalSalesGroupDto {
   units!: number | null;
 
   amountToman!: number;
+
+  @ApiPropertyOptional({ type: String })
+  sku?: string;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  extraDiscountToman?: number | null;
 }
 
 export class FestivalOrderStatusCountDto {
@@ -120,6 +129,79 @@ export class FestivalReportOrderDto {
 
   @ApiProperty({ type: Number, nullable: true })
   collectedToman!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  wholeMerchandiseToman!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  relatedMerchandiseToman!: number | null;
+}
+
+export class FestivalSalesBreakdownDto {
+  @ApiProperty({ enum: ['FIXED', 'DYNAMIC', 'UNAVAILABLE'] })
+  membershipBasis!: 'FIXED' | 'DYNAMIC' | 'UNAVAILABLE';
+
+  @ApiProperty({ type: Number, nullable: true })
+  memberOrders!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  memberUnits!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  memberMerchandiseToman!: number | null;
+
+  offerOrders!: number;
+  offerUnits!: number;
+  offerMerchandiseToman!: number;
+  attributedOrders!: number;
+  attributedMerchandiseToman!: number;
+  relatedMerchandiseToman!: number;
+  wholeOrderMerchandiseToman!: number;
+}
+
+export class FestivalFinanceBreakdownDto {
+  @ApiProperty({ type: Number, nullable: true })
+  ordinaryDiscountToman!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  extraMerchandiseDiscountToman!: number | null;
+
+  shippingDiscountToman!: number;
+  walletAppliedToman!: number;
+  referralDiscountToman!: number;
+  purchaseRewardIssuedToman!: number;
+  referralRewardIssuedToman!: number;
+  refundedToman!: number;
+  returnedUnits!: number;
+  netCollectedToman!: number;
+
+  @ApiProperty({ type: Number, nullable: true })
+  advertisingCostToman!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  grossMarginBeforeServiceCostsToman!: number | null;
+}
+
+export class FestivalReportAdjustmentDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  orderId!: string;
+
+  number!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  occurredAt!: string;
+
+  @ApiProperty({ enum: ['RETURN', 'REFUND'] })
+  kind!: 'RETURN' | 'REFUND';
+
+  @ApiProperty({ type: Number, nullable: true })
+  amountToman!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  units!: number | null;
 }
 
 export class FestivalMeasuredFunnelDto {
@@ -144,6 +226,12 @@ export class FestivalAnalyticsDto {
 
   @ApiProperty({ type: () => FestivalSalesTotalsDto })
   totals!: FestivalSalesTotalsDto;
+
+  @ApiProperty({ type: () => FestivalSalesBreakdownDto })
+  breakdown!: FestivalSalesBreakdownDto;
+
+  @ApiProperty({ type: () => FestivalFinanceBreakdownDto })
+  finance!: FestivalFinanceBreakdownDto;
 
   @ApiProperty({ type: () => FestivalDailySalesDto, isArray: true })
   daily!: FestivalDailySalesDto[];
@@ -174,6 +262,9 @@ export class FestivalAnalyticsDto {
 
   @ApiProperty({ type: () => FestivalReportOrderDto, isArray: true })
   orders!: FestivalReportOrderDto[];
+
+  @ApiProperty({ type: () => FestivalReportAdjustmentDto, isArray: true })
+  adjustments!: FestivalReportAdjustmentDto[];
 
   @ApiProperty({ type: () => CampaignQuotaOperationDto, isArray: true })
   quotaItems!: CampaignQuotaOperationDto[];

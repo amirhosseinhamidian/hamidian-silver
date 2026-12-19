@@ -1423,6 +1423,101 @@ async function handler(request, response) {
 
   if (adminAccount && request.method === 'GET') {
     if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminAccount.user);
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/analytics`) {
+      if (!adminAccount.user.permissions.includes('finance.read')) return json(response, 403, {});
+      const section = url.searchParams.get('section');
+      const variant = {
+        key: 'report-variant',
+        label: 'سایز آزمایشی',
+        sku: 'REPORT-RING-52',
+        slug: 'silver-ring',
+        orders: 1,
+        units: 2,
+        amountToman: 3000000,
+      };
+      return json(response, 200, {
+        campaignId: ADMIN_OPERATIONS_FESTIVAL_ID,
+        name: 'جشنوارهٔ آزمایشی',
+        checkedAt: '2026-12-19T13:00:00Z',
+        period: { from: '2026-12-10', to: '2026-12-19', timezone: 'Asia/Tehran' },
+        totals: {
+          orders: 1,
+          confirmedOrders: 1,
+          units: 2,
+          collectedToman: 4600000,
+          discountToman: 300000,
+          averageOrderToman: 4600000,
+          orderConfirmationPercent: null,
+        },
+        breakdown: {
+          membershipBasis: 'FIXED',
+          memberOrders: 1,
+          memberUnits: 2,
+          memberMerchandiseToman: 3000000,
+          offerOrders: 1,
+          offerUnits: 2,
+          offerMerchandiseToman: 3000000,
+          attributedOrders: 0,
+          attributedMerchandiseToman: 0,
+          relatedMerchandiseToman: 3000000,
+          wholeOrderMerchandiseToman: 5000000,
+        },
+        finance: {
+          ordinaryDiscountToman: null,
+          extraMerchandiseDiscountToman: 300000,
+          shippingDiscountToman: 0,
+          walletAppliedToman: 100000,
+          referralDiscountToman: 0,
+          purchaseRewardIssuedToman: 0,
+          referralRewardIssuedToman: 0,
+          refundedToman: 125000,
+          netCollectedToman: 4475000,
+          returnedUnits: 1,
+          advertisingCostToman: 0,
+          grossMarginBeforeServiceCostsToman: null,
+        },
+        daily: [],
+        topProducts: [],
+        topCategories: [],
+        topSources: [],
+        funnel: null,
+        states: [],
+        groups: section === 'variants' ? [variant] : [],
+        orders:
+          section === 'orders'
+            ? [
+                {
+                  id: ORDER_ID,
+                  number: 'HS-T39-001',
+                  state: 'CONFIRMED',
+                  occurredAt: '2026-12-10T09:05:00Z',
+                  collectedToman: 4600000,
+                  relatedMerchandiseToman: 3000000,
+                  wholeMerchandiseToman: 5000000,
+                },
+              ]
+            : [],
+        adjustments:
+          section === 'adjustments'
+            ? [
+                {
+                  id: ORDER_ID,
+                  orderId: ORDER_ID,
+                  number: 'HS-T39-001',
+                  kind: 'REFUND',
+                  occurredAt: '2026-12-12T10:00:00Z',
+                  amountToman: 125000,
+                  units: null,
+                },
+              ]
+            : [],
+        quota: { products: 0, limit: 0, siteSold: 0, reserved: 0, manualSold: 0, remaining: 0 },
+        budget: { discountBudgetToman: 0, remainingDiscountToman: 0, committedDiscountToman: 0 },
+        quotaItems: [],
+        page: 1,
+        hasMore: false,
+      });
+    }
     if (url.pathname === '/api/v1/profile') {
       return json(response, 200, { firstName: 'مدیر', lastName: 'آزمایشی' });
     }

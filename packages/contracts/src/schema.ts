@@ -7549,6 +7549,9 @@ export interface components {
             remaining: number;
             sellableStock: number;
             /** Format: uuid */
+            offerId?: string;
+            offerName?: string;
+            /** Format: uuid */
             productId: string;
             /** @enum {string} */
             productStatus: "ACTIVE" | "DRAFT" | "ARCHIVED" | "DELETED";
@@ -7605,15 +7608,46 @@ export interface components {
             collectedToman: number;
             discountToman: number;
         };
+        FestivalSalesBreakdownDto: {
+            /** @enum {string} */
+            membershipBasis: "FIXED" | "DYNAMIC" | "UNAVAILABLE";
+            memberOrders: number | null;
+            memberUnits: number | null;
+            memberMerchandiseToman: number | null;
+            offerOrders: number;
+            offerUnits: number;
+            offerMerchandiseToman: number;
+            attributedOrders: number;
+            attributedMerchandiseToman: number;
+            relatedMerchandiseToman: number;
+            wholeOrderMerchandiseToman: number;
+        };
+        FestivalFinanceBreakdownDto: {
+            ordinaryDiscountToman: number | null;
+            extraMerchandiseDiscountToman: number | null;
+            advertisingCostToman: number | null;
+            grossMarginBeforeServiceCostsToman: number | null;
+            shippingDiscountToman: number;
+            walletAppliedToman: number;
+            referralDiscountToman: number;
+            purchaseRewardIssuedToman: number;
+            referralRewardIssuedToman: number;
+            refundedToman: number;
+            returnedUnits: number;
+            netCollectedToman: number;
+        };
         FestivalDailySalesDto: {
             /** Format: date */
             day: string;
             confirmedOrders: number;
             collectedToman: number;
+            refundedToman: number;
         };
         FestivalSalesGroupDto: {
             slug: string | null;
             units: number | null;
+            sku?: string;
+            extraDiscountToman?: number | null;
             key: string;
             label: string;
             orders: number;
@@ -7639,6 +7673,21 @@ export interface components {
             /** @enum {string} */
             state: "PENDING" | "CONFIRMED" | "RECEIPT_REVIEW" | "RECEIPT_REJECTED" | "PAYMENT_FAILED" | "RECONCILIATION" | "CANCELLED" | "EXPIRED";
             collectedToman: number | null;
+            wholeMerchandiseToman: number | null;
+            relatedMerchandiseToman: number | null;
+            number: string;
+        };
+        FestivalReportAdjustmentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @enum {string} */
+            kind: "RETURN" | "REFUND";
+            amountToman: number | null;
+            units: number | null;
             number: string;
         };
         FestivalAnalyticsDto: {
@@ -7648,6 +7697,8 @@ export interface components {
             checkedAt: string;
             period: components["schemas"]["GrowthRevenuePeriodDto"];
             totals: components["schemas"]["FestivalSalesTotalsDto"];
+            breakdown: components["schemas"]["FestivalSalesBreakdownDto"];
+            finance: components["schemas"]["FestivalFinanceBreakdownDto"];
             daily: components["schemas"]["FestivalDailySalesDto"][];
             topProducts: components["schemas"]["FestivalSalesGroupDto"][];
             topCategories: components["schemas"]["FestivalSalesGroupDto"][];
@@ -7658,6 +7709,7 @@ export interface components {
             quota: components["schemas"]["CampaignQuotaTotalsDto"];
             groups: components["schemas"]["FestivalSalesGroupDto"][];
             orders: components["schemas"]["FestivalReportOrderDto"][];
+            adjustments: components["schemas"]["FestivalReportAdjustmentDto"][];
             quotaItems: components["schemas"]["CampaignQuotaOperationDto"][];
             name: string;
             page: number;
@@ -14058,7 +14110,7 @@ export interface operations {
                 product?: string;
                 category?: string;
                 orderState?: "PENDING" | "CONFIRMED" | "RECEIPT_REVIEW" | "RECEIPT_REJECTED" | "PAYMENT_FAILED" | "RECONCILIATION" | "CANCELLED" | "EXPIRED";
-                section?: "products" | "categories" | "brands" | "offers" | "sources" | "orders" | "quotas";
+                section?: "products" | "variants" | "categories" | "brands" | "offers" | "sources" | "orders" | "quotas" | "adjustments";
                 sort?: "desc" | "asc";
                 page?: number;
             };

@@ -243,6 +243,49 @@ test('admin smoke uses the festival operations dashboard, product table and link
   await recordView(page, testInfo, errors);
 });
 
+test('admin smoke shows distinct festival sales and dated adjustments', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  const id = '70000000-0000-4000-8000-000000000025';
+  const report = `/growth/festivals/${id}?from=2026-12-10&to=2026-12-19`;
+  await signInAdmin(page, report, '09120000002');
+  await page.setViewportSize({
+    width:
+      testInfo.project.name === 'Mobile Chrome'
+        ? 320
+        : testInfo.project.name === 'Tablet Chrome'
+          ? 768
+          : 1440,
+    height: 900,
+  });
+  const metric = (label: string) => page.getByText(label, { exact: true }).locator('..');
+  await expect(metric('ارزش اقلام عضو جشنواره')).toContainText('۳٬۰۰۰٬۰۰۰');
+  await expect(metric('ارزش کل کالاهای سفارش‌های مرتبط')).toContainText('۵٬۰۰۰٬۰۰۰');
+  await expect(metric('حاشیهٔ سود ثبت‌شده پیش از هزینهٔ خدمات')).toContainText(
+    'داده در دسترس نیست',
+  );
+  await expect(metric('هزینهٔ تبلیغ ثبت‌شده')).toContainText('۰ تومان');
+  await expect(metric('خالص وصول در بازه')).toContainText('۴٬۴۷۵٬۰۰۰');
+  await expectNoHorizontalOverflow(page);
+  await metric('ارزش اقلام عضو جشنواره').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('festival-sales-breakdown.png') });
+  const nav = page.getByRole('navigation', { name: 'بخش‌های گزارش' });
+  await nav.getByRole('link', { name: 'واریانت‌ها' }).click();
+  await expect(page.getByText('REPORT-RING-52')).toBeVisible();
+  await nav.getByRole('link', { name: 'سفارش‌ها', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'HS-T39-001' })).toHaveAttribute(
+    'href',
+    '/orders?orderId=30000000-0000-4000-8000-000000000001',
+  );
+  await expect(page.getByRole('columnheader', { name: 'ارزش اقلام مرتبط' })).toBeVisible();
+  await nav.getByRole('link', { name: 'مرجوعی و بازپرداخت' }).click();
+  await expect(page.getByText('تأیید بازپرداخت')).toBeVisible();
+  await expect(page.getByText('۱۲۵٬۰۰۰ تومان').last()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});
+
 test('admin smoke refreshes festival alerts and keeps the last successful data on error', async ({
   page,
 }, testInfo) => {

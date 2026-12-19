@@ -11,12 +11,14 @@ export type FestivalReportFilters = Required<
 
 export const festivalSectionLabels: Record<FestivalReportFilters['section'], string> = {
   products: 'محصولات',
+  variants: 'واریانت‌ها',
   categories: 'دسته‌بندی‌ها',
   brands: 'برندها',
   offers: 'پیشنهادهای فروش',
   sources: 'منابع ورودی',
   orders: 'سفارش‌ها',
   quotas: 'سهمیه‌ها',
+  adjustments: 'مرجوعی و بازپرداخت',
 };
 
 export function parseFestivalFilters(

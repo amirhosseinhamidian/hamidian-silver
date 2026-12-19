@@ -10,6 +10,13 @@ export const confirmedGrowthOrders = Prisma.sql`
   WHERE orders."paidAt" IS NOT NULL AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')
 `;
 
+export const confirmedGrowthRefunds = Prisma.sql`
+  SELECT refund.id, payment."orderId", refund."confirmedAt", refund."amountToman", refund."providerSnapshot"
+  FROM "payment_refunds" AS refund
+  JOIN "payments" AS payment ON payment.id = refund."paymentId"
+  WHERE refund.status = 'CONFIRMED' AND refund."confirmedAt" IS NOT NULL
+`;
+
 export function growthReportPeriodSql({ from, to }: Pick<GrowthRevenueQueryDto, 'from' | 'to'>) {
   return Prisma.sql`
     SELECT
@@ -143,11 +150,9 @@ export function growthRevenueEvents(
       WHERE item_return.status = 'RECEIVED' AND ${within(Prisma.sql`item_return."receivedAt"`)}
 
       UNION ALL
-      SELECT refund.id, payment."orderId", ${Kind.REFUND_ADJUSTMENT}::text, refund."confirmedAt", refund."amountToman", refund."providerSnapshot", FALSE
-      FROM "payment_refunds" AS refund
-      JOIN "payments" AS payment ON payment.id = refund."paymentId"
-      CROSS JOIN report_period
-      WHERE refund.status = 'CONFIRMED' AND ${within(Prisma.sql`refund."confirmedAt"`)}
+      SELECT refund.id, refund."orderId", ${Kind.REFUND_ADJUSTMENT}::text, refund."confirmedAt", refund."amountToman", refund."providerSnapshot", FALSE
+      FROM (${confirmedGrowthRefunds}) AS refund CROSS JOIN report_period
+      WHERE ${within(Prisma.sql`refund."confirmedAt"`)}
 
       UNION ALL
       SELECT cost.id, cost."orderId",
