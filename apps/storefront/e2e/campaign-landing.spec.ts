@@ -108,6 +108,65 @@ test('shows the collection without horizontal overflow and normalizes campaign U
   );
 });
 
+test('moves festival aliases with HTTP 301 and exposes only the reviewed edition to indexing', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  for (const slug of ['spring-2025', 'spring-old']) {
+    const move = await request.get(`/campaigns/${slug}?utm_source=email&utm_id=spring&id=private`, {
+      maxRedirects: 0,
+    });
+    expect(move.status()).toBe(301);
+    const finalUrl = new URL(move.headers().location, baseURL).href;
+    expect(finalUrl).toBe(`${baseURL}/campaigns/approved-spring?utm_source=email&utm_id=spring`);
+    const final = await request.get(finalUrl, { maxRedirects: 0 });
+    expect(final.status()).toBe(200);
+  }
+  await page.goto('/campaigns/approved-spring?utm_id=spring');
+  await expect(page).toHaveTitle(/مجموعهٔ بهار نقره/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    'content',
+    'معرفی مجموعهٔ اختصاصی بهار',
+  );
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+    'content',
+    /gift-intro-desktop.png$/,
+  );
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    `${baseURL}/campaigns/approved-spring`,
+  );
+  const schema = await page
+    .locator('script[type="application/ld+json"]')
+    .evaluateAll((scripts) =>
+      scripts
+        .map((script) => JSON.parse(script.textContent ?? '{}'))
+        .find((entry) => entry['@type'] === 'CollectionPage'),
+    );
+  expect(schema).toMatchObject({
+    url: `${baseURL}/campaigns/approved-spring`,
+    mainEntity: { itemListElement: [{ url: `${baseURL}/products/silver-ring` }] },
+  });
+  expect(JSON.stringify(schema)).not.toContain('"Offer"');
+  await page.goto('/campaigns/approved-spring?category=rings');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+
+  const starts = await page.goto('/campaigns/spring-upcoming');
+  expect(starts?.status()).toBe(200);
+  await expect(page.getByText('آغاز جشنواره')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'جشنوارهٔ بهار' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'محصولات مجموعه' })).toHaveCount(0);
+  await expect(page.getByText('این نوبت جشنواره به پایان رسیده است.')).toHaveCount(0);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, follow');
+  await page.screenshot({ path: test.info().outputPath('festival-prelaunch.png') });
+  expect((await request.get('/campaigns/private-spring')).status()).toBe(404);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain(`<loc>${baseURL}/campaigns/approved-spring</loc>`);
+  expect(sitemap).not.toMatch(/spring-upcoming|spring-2025|spring-old|private-spring/);
+});
+
 test('keeps festival, temporary, archived and empty pages out of the index', async ({
   page,
   request,

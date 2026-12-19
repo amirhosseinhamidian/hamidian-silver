@@ -358,6 +358,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/public/landing-redirect/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignLandingsController_readFestivalRedirect_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/public-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignLandingsController_festivalPublicPage_v1"];
+        put: operations["CampaignLandingsController_saveFestivalPublicPage_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/public/placement": {
         parameters: {
             query?: never;
@@ -6865,6 +6897,12 @@ export interface components {
             minimumToman: number | null;
             showCountdown: boolean;
         };
+        FestivalPublicSeoDto: {
+            shareImage: components["schemas"]["CampaignMediaDto"] | null;
+            title: string;
+            description: string;
+            indexable: boolean;
+        };
         PublicCatalogFacetOptionDto: {
             value: string;
             label: string;
@@ -7073,6 +7111,9 @@ export interface components {
         PublicCampaignLandingDto: {
             isFestival?: boolean;
             salesOffer?: components["schemas"]["PublicSalesCampaignPageDto"];
+            seo?: components["schemas"]["FestivalPublicSeoDto"];
+            /** Format: date-time */
+            upcomingStartsAt?: string;
             /** @enum {string} */
             seoMode: "TEMPORARY" | "RECURRING";
             /** Format: uuid */
@@ -7089,6 +7130,39 @@ export interface components {
             active: boolean;
             ctaPath: string;
             ctaLabel: string;
+        };
+        SeoRedirectResponseDto: {
+            destinationPath: string;
+            permanent: boolean;
+        };
+        FestivalPublicPageEditorDto: {
+            /** Format: date-time */
+            updatedAt: string;
+            seoTitle: string | null;
+            seoDescription: string | null;
+            /** Format: uuid */
+            shareImageId: string | null;
+            shareImage: components["schemas"]["CampaignMediaDto"] | null;
+            slug: string;
+            recurring: boolean;
+            canRename: boolean;
+            indexApproved: boolean;
+            canApproveIndexing: boolean;
+            prelaunchEnabled: boolean;
+            defaultTitle: string;
+            defaultDescription: string;
+        };
+        SaveFestivalPublicPageDto: {
+            /** Format: date-time */
+            expectedUpdatedAt: string;
+            seoTitle: string | null;
+            seoDescription: string | null;
+            /** Format: uuid */
+            shareImageId: string | null;
+            slug: string;
+            prelaunchEnabled: boolean;
+            approveIndexing: boolean;
+            confirmPathChange: boolean;
         };
         CampaignSitemapEntryDto: {
             /** Format: date-time */
@@ -7173,6 +7247,7 @@ export interface components {
             recordedAt: string;
         };
         CampaignLandingEditorDto: {
+            prelaunchPublic?: boolean;
             landing: components["schemas"]["CampaignLandingDraftDto"] | null;
             membershipSourceTitle?: string;
             placementMedia?: components["schemas"]["CampaignPlacementMediaDto"][];
@@ -12240,10 +12315,6 @@ export interface components {
             brands: components["schemas"]["PublicSeoSitemapBrandDto"][];
             contentPages: components["schemas"]["PublicSeoSitemapContentPageDto"][];
         };
-        SeoRedirectResponseDto: {
-            destinationPath: string;
-            permanent: boolean;
-        };
         SearchConsoleConnectionDto: {
             /** @enum {string} */
             status: "connected" | "unavailable";
@@ -13586,6 +13657,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicCampaignLandingDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_readFestivalRedirect_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeoRedirectResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_festivalPublicPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalPublicPageEditorDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_saveFestivalPublicPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFestivalPublicPageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalPublicPageEditorDto"];
                 };
             };
         };

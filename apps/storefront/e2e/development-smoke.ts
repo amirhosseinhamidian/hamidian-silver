@@ -243,6 +243,46 @@ test('admin smoke uses the festival operations dashboard, product table and link
   await recordView(page, testInfo, errors);
 });
 
+test('admin smoke edits festival SEO and requires confirmation for a public path change', async ({
+  page,
+}, testInfo) => {
+  const id = '70000000-0000-4000-8000-000000000025';
+  const base = `/campaigns/festivals/${id}`;
+  await signInAdmin(page, base, '09120000002');
+  await page.setViewportSize({
+    width:
+      testInfo.project.name === 'Mobile Chrome'
+        ? 320
+        : testInfo.project.name === 'Tablet Chrome'
+          ? 768
+          : 1440,
+    height: 900,
+  });
+  await page.getByRole('link', { name: 'صفحهٔ عمومی و سئو' }).click();
+  await expect(page).toHaveURL(`${adminOrigin}${base}/seo`);
+  await page.getByLabel('نامک عمومی').fill('approved-spring-new');
+  const save = page.getByRole('button', { name: 'ذخیره تنظیمات صفحهٔ عمومی' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('انتقال دائمی نشانی فعلی را تأیید می‌کنم').check();
+  await page.getByLabel('عنوان SEO').fill('عنوان عمومی بهار');
+  await page.getByLabel('نمایش معرفی پیش از آغاز').check();
+  await page.getByLabel('محتوا و شرایط ایندکس این نسخه را تأیید می‌کنم').check();
+  await save.click();
+  await expect(page.getByText('تنظیمات صفحهٔ عمومی ذخیره شد.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'باز کردن صفحهٔ عمومی' })).toHaveAttribute(
+    'href',
+    /\/campaigns\/approved-spring-new$/,
+  );
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('festival-seo-settings.png') });
+  await page.context().clearCookies();
+  await signInAdmin(page, `${base}/seo`, '09120000003');
+  await expect(page.getByRole('heading', { name: 'صفحهٔ عمومی و سئو' })).toBeVisible();
+  await expect(page.getByLabel('عنوان SEO')).toBeDisabled();
+  const endpoint = `${adminOrigin}/api/campaigns/${id}/public-page`;
+  expect((await page.request.put(endpoint, { data: {} })).status()).toBe(403);
+});
+
 test('admin smoke shows distinct festival sales and dated adjustments', async ({
   page,
 }, testInfo) => {

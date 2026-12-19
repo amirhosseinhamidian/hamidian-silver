@@ -361,7 +361,8 @@ export async function FestivalWizard({
           canReadReports={canReadFinance}
           campaign={{
             destination:
-              live && savedLanding?.seoMode === 'RECURRING'
+              savedLanding &&
+              ((live && savedLanding.seoMode === 'RECURRING') || landingEditor?.prelaunchPublic)
                 ? `/campaigns/${savedLanding.slug}`
                 : '/products',
             campaignId: campaign.trackingId,
@@ -583,6 +584,11 @@ export async function FestivalWizard({
               {label}
             </ButtonLink>
           ))}
+          {!campaign.archivedAt && (
+            <ButtonLink href={`${festivalManagementPath(id)}/seo`} variant="outline" size="sm">
+              صفحهٔ عمومی و سئو
+            </ButtonLink>
+          )}
           {canReadFinance && (
             <ButtonLink href={`/growth/festivals/${id}`} variant="outline" size="sm">
               گزارش عملکرد
@@ -640,6 +646,11 @@ export async function FestivalWizard({
           {canReadOperations && (
             <ButtonLink href={href('operations')} variant="outline" size="sm">
               مرکز عملیات
+            </ButtonLink>
+          )}
+          {!campaign.archivedAt && (
+            <ButtonLink href={`${festivalManagementPath(id)}/seo`} variant="outline" size="sm">
+              صفحهٔ عمومی و سئو
             </ButtonLink>
           )}
           {canReadFinance && (

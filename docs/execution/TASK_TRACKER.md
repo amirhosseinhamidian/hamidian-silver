@@ -238,7 +238,7 @@
 | `MCR-T38` | هشدار و تازگی داده                   | `MCR-P11` | `MCR-T37`                                  | `DONE`        | [گزارش MCR-T38](reports/MCR-T38.md)        |
 | `MCR-T39` | محاسبات گزارش و انتساب اقلام         | `MCR-P11` | `MCR-T37`، `MCR-T15`                       | `DONE`        | [گزارش MCR-T39](reports/MCR-T39.md)        |
 | `MCR-T40` | گزارش مدیریتی و مقایسه و خروجی       | `MCR-P11` | `MCR-T39`، `MCR-T38`                       | `DONE`        | [گزارش MCR-T40](reports/MCR-T40.md)        |
-| `MCR-T41` | URL، Metadata و چرخه صفحه عمومی      | `MCR-P12` | `MCR-T36`، `MCR-T18`                       | `NOT_STARTED` | `reports/MCR-T41.md`        |
+| `MCR-T41` | URL، Metadata و چرخه صفحه عمومی      | `MCR-P12` | `MCR-T36`، `MCR-T18`                       | `IN_REVIEW`   | [گزارش MCR-T41](reports/MCR-T41.md)        |
 | `MCR-T42` | محصولات به‌روز در صفحه پایان‌یافته   | `MCR-P12` | `MCR-T41`                                  | `NOT_STARTED` | `reports/MCR-T42.md`        |
 | `MCR-T43` | کش هدفمند و کارایی                   | `MCR-P12` | `MCR-T42`، `MCR-T40`                       | `NOT_STARTED` | `reports/MCR-T43.md`        |
 | `MCR-T44` | پذیرش یکپارچه و رگرسیون              | `MCR-P13` | `MCR-T43`، `MCR-T40`، `MCR-T13`، `MCR-T18` | `NOT_STARTED` | `reports/MCR-T44.md`        |

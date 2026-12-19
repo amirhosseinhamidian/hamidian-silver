@@ -93,7 +93,7 @@ const adminUser = {
 const adminReportsUser = {
   ...adminUser,
   phone: '09120000002',
-  permissions: [...adminUser.permissions, 'finance.read', 'orders.read'],
+  permissions: [...adminUser.permissions, 'finance.read', 'orders.read', 'cms.write'],
 };
 const adminAccounts = [
   { token: ADMIN_TOKEN, user: adminUser },
@@ -1421,6 +1421,41 @@ async function handler(request, response) {
     return json(response, 201, { url: link.href, campaignId, campaign });
   }
 
+  if (
+    adminAccount &&
+    url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/public-page`
+  ) {
+    const initial = {
+      slug: 'approved-spring',
+      recurring: true,
+      canRename: true,
+      canApproveIndexing: true,
+      indexApproved: false,
+      prelaunchEnabled: false,
+      updatedAt: CREATED_AT,
+      seoTitle: null,
+      seoDescription: null,
+      shareImageId: null,
+      shareImage: null,
+      defaultTitle: 'جشنوارهٔ بهار',
+      defaultDescription: 'معرفی جشنوارهٔ بهار گالری حمیدیان',
+    };
+    if (request.method === 'GET') return json(response, 200, initial);
+    if (request.method === 'PUT') {
+      if (!adminAccount.user.permissions.includes('cms.write')) return json(response, 403, {});
+      const { slug, prelaunchEnabled, approveIndexing, seoTitle, seoDescription } =
+        await body(request);
+      return json(response, 200, {
+        ...initial,
+        slug,
+        prelaunchEnabled,
+        indexApproved: approveIndexing,
+        seoTitle,
+        seoDescription,
+      });
+    }
+  }
+
   if (adminAccount && request.method === 'GET') {
     if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminAccount.user);
     if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/analytics`) {
@@ -1965,7 +2000,10 @@ async function handler(request, response) {
 
   if (request.method === 'GET' && url.pathname === '/api/v1/campaigns/public/sitemap') {
     return json(response, 200, {
-      entries: campaignPlacements ? [{ slug: 'nowruz', updatedAt: CREATED_AT }] : [],
+      entries: [
+        { slug: 'approved-spring', updatedAt: CREATED_AT },
+        ...(campaignPlacements ? [{ slug: 'nowruz', updatedAt: CREATED_AT }] : []),
+      ],
     });
   }
 
@@ -2056,9 +2094,51 @@ async function handler(request, response) {
     });
   }
 
+  if (
+    request.method === 'GET' &&
+    url.pathname.startsWith('/api/v1/campaigns/public/landing-redirect/')
+  ) {
+    if (['spring-2025', 'spring-old'].includes(url.pathname.split('/').at(-1)))
+      return json(response, 200, {
+        destinationPath: '/campaigns/approved-spring',
+        permanent: true,
+      });
+    return json(response, 404, {});
+  }
+
   if (request.method === 'GET' && url.pathname.startsWith('/api/v1/campaigns/public/landing/')) {
     const slug = url.pathname.split('/').at(-1);
     const page = Number(url.searchParams.get('page') ?? '1');
+    if (['approved-spring', 'spring-upcoming'].includes(slug)) {
+      const active = slug === 'approved-spring';
+      if (page > 1 || (!active && url.searchParams.has('productsOnly')))
+        return json(response, 404, {});
+      return json(response, 200, {
+        slug,
+        title: 'جشنوارهٔ بهار',
+        story: 'معرفی مجموعهٔ بهاری گالری حمیدیان',
+        seoMode: 'RECURRING',
+        isFestival: true,
+        active,
+        media: null,
+        ...(!active ? { upcomingStartsAt: '2027-03-20T08:30:00Z' } : {}),
+        seo: {
+          title: 'مجموعهٔ بهار نقره',
+          description: 'معرفی مجموعهٔ اختصاصی بهار',
+          indexable: active,
+          shareImage: { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png` },
+        },
+        ctaPath: '/products',
+        ctaLabel: 'مشاهدهٔ محصولات فروشگاه',
+        products: {
+          items: active ? [product] : [],
+          total: active ? 1 : 0,
+          totalPages: active ? 1 : 0,
+          page: 1,
+          pageSize: 24,
+        },
+      });
+    }
     const sales = [...salesWizardPages.entries()].find(([, landing]) => landing?.slug === slug);
     if (sales) {
       const [id, landing] = sales;

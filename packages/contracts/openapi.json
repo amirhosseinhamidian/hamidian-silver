@@ -1345,6 +1345,104 @@
         ]
       }
     },
+    "/api/v1/campaigns/public/landing-redirect/{slug}": {
+      "get": {
+        "operationId": "CampaignLandingsController_readFestivalRedirect_v1",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeoRedirectResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignLandings"
+        ]
+      }
+    },
+    "/api/v1/campaigns/{id}/public-page": {
+      "get": {
+        "operationId": "CampaignLandingsController_festivalPublicPage_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FestivalPublicPageEditorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignLandings"
+        ]
+      },
+      "put": {
+        "operationId": "CampaignLandingsController_saveFestivalPublicPage_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveFestivalPublicPageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FestivalPublicPageEditorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignLandings"
+        ]
+      }
+    },
     "/api/v1/campaigns/public/placement": {
       "get": {
         "operationId": "CampaignLandingsController_placement_v1",
@@ -20108,6 +20206,35 @@
           "showCountdown"
         ]
       },
+      "FestivalPublicSeoDto": {
+        "type": "object",
+        "properties": {
+          "shareImage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignMediaDto"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "indexable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shareImage",
+          "title",
+          "description",
+          "indexable"
+        ]
+      },
       "PublicCatalogFacetOptionDto": {
         "type": "object",
         "properties": {
@@ -21032,6 +21159,13 @@
           "salesOffer": {
             "$ref": "#/components/schemas/PublicSalesCampaignPageDto"
           },
+          "seo": {
+            "$ref": "#/components/schemas/FestivalPublicSeoDto"
+          },
+          "upcomingStartsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "seoMode": {
             "enum": [
               "TEMPORARY",
@@ -21094,6 +21228,139 @@
           "active",
           "ctaPath",
           "ctaLabel"
+        ]
+      },
+      "SeoRedirectResponseDto": {
+        "type": "object",
+        "properties": {
+          "destinationPath": {
+            "type": "string"
+          },
+          "permanent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "destinationPath",
+          "permanent"
+        ]
+      },
+      "FestivalPublicPageEditorDto": {
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seoTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "seoDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "shareImageId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "shareImage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignMediaDto"
+              }
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "recurring": {
+            "type": "boolean"
+          },
+          "canRename": {
+            "type": "boolean"
+          },
+          "indexApproved": {
+            "type": "boolean"
+          },
+          "canApproveIndexing": {
+            "type": "boolean"
+          },
+          "prelaunchEnabled": {
+            "type": "boolean"
+          },
+          "defaultTitle": {
+            "type": "string"
+          },
+          "defaultDescription": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "updatedAt",
+          "seoTitle",
+          "seoDescription",
+          "shareImageId",
+          "shareImage",
+          "slug",
+          "recurring",
+          "canRename",
+          "indexApproved",
+          "canApproveIndexing",
+          "prelaunchEnabled",
+          "defaultTitle",
+          "defaultDescription"
+        ]
+      },
+      "SaveFestivalPublicPageDto": {
+        "type": "object",
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seoTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "seoDescription": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 320
+          },
+          "shareImageId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "prelaunchEnabled": {
+            "type": "boolean"
+          },
+          "approveIndexing": {
+            "type": "boolean"
+          },
+          "confirmPathChange": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expectedUpdatedAt",
+          "seoTitle",
+          "seoDescription",
+          "shareImageId",
+          "slug",
+          "prelaunchEnabled",
+          "approveIndexing",
+          "confirmPathChange"
         ]
       },
       "CampaignSitemapEntryDto": {
@@ -21506,6 +21773,9 @@
       "CampaignLandingEditorDto": {
         "type": "object",
         "properties": {
+          "prelaunchPublic": {
+            "type": "boolean"
+          },
           "landing": {
             "nullable": true,
             "type": "object",
@@ -42788,21 +43058,6 @@
           "categories",
           "brands",
           "contentPages"
-        ]
-      },
-      "SeoRedirectResponseDto": {
-        "type": "object",
-        "properties": {
-          "destinationPath": {
-            "type": "string"
-          },
-          "permanent": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "destinationPath",
-          "permanent"
         ]
       },
       "SearchConsoleConnectionDto": {

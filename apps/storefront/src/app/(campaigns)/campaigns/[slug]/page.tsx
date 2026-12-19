@@ -14,11 +14,16 @@ import {
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
 import { ProductRecommendations } from '@/components/catalog/product-recommendations';
 import { StorefrontImage } from '@/components/media/storefront-image';
+import { JsonLd } from '@/components/seo/json-ld';
 import { StorefrontBreadcrumbs } from '@/components/seo/storefront-breadcrumbs';
 import { ButtonLink } from '@/components/ui/button';
 import { getPublicCampaignLanding } from '@/lib/campaigns/public-campaigns';
 import { catalogOfferConditionLabel } from '@/lib/catalog/offer-conditions';
-import { buildStorefrontPageMetadata, type StorefrontSearchParams } from '@/lib/seo/metadata';
+import {
+  buildStorefrontPageMetadata,
+  getStorefrontAbsoluteUrl,
+  type StorefrontSearchParams,
+} from '@/lib/seo/metadata';
 import { getPublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 
 export const dynamic = 'force-dynamic';
@@ -29,6 +34,11 @@ type Props = {
 };
 
 const displayNumber = new Intl.NumberFormat('fa-IR');
+const activityStart = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  dateStyle: 'long',
+  timeStyle: 'short',
+  timeZone: 'Asia/Tehran',
+});
 
 function pageNumber(raw: StorefrontSearchParams['page']) {
   if (raw === undefined) return 1;
@@ -58,17 +68,17 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return buildStorefrontPageMetadata(await getPublicSiteSettings(), {
     pathname: `/campaigns/${landing.slug}`,
     searchParams,
-    title: landing.title,
-    description: landing.story.slice(0, 160),
+    title: landing.seo?.title ?? landing.title,
+    description: landing.seo?.description ?? landing.story.slice(0, 160),
     ...(hasCampaignFilters(filters) ? { seoCanonicalPath: `/campaigns/${landing.slug}` } : {}),
     seoNoIndex:
       Boolean(landing.salesOffer) ||
-      landing.isFestival === true ||
+      (landing.isFestival === true && !landing.seo?.indexable) ||
       hasCampaignFilters(filters) ||
       landing.seoMode !== 'RECURRING' ||
       !landing.active ||
       landing.products.total === 0,
-    fallbackMedia: landing.media,
+    fallbackMedia: landing.seo?.shareImage ?? landing.media,
   });
 }
 
@@ -78,7 +88,28 @@ export default async function CampaignLandingPage(props: Props) {
   const { landing, page, filters } = result;
   const pathname = `/campaigns/${landing.slug}`;
   const hasProducts = landing.active && landing.products.total > 0;
-  const historicalFestival = landing.isFestival === true && !landing.active;
+  const upcoming = landing.upcomingStartsAt;
+  const historicalFestival = landing.isFestival === true && !landing.active && !upcoming;
+  const collectionSchema =
+    landing.seo?.indexable && page === 1 && !hasCampaignFilters(filters) ? (
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          url: getStorefrontAbsoluteUrl(pathname),
+          name: landing.title,
+          description: landing.seo.description,
+          mainEntity: {
+            '@type': 'ItemList',
+            itemListElement: landing.products.items.map(({ slug }, position) => ({
+              '@type': 'ListItem',
+              position: position + 1,
+              url: getStorefrontAbsoluteUrl(`/products/${encodeURIComponent(slug)}`),
+            })),
+          },
+        }}
+      />
+    ) : null;
   const salesOffer = landing.salesOffer;
   const countdown =
     salesOffer?.showCountdown && landing.endsAt
@@ -97,34 +128,37 @@ export default async function CampaignLandingPage(props: Props) {
   if (landing.design && landing.campaignId && landing.endsAt) {
     const group = { scopeCategory: filters.scopeCategory, maxPriceToman: filters.maxPriceToman };
     return (
-      <FestivalLanding
-        design={landing.design}
-        campaignId={landing.campaignId}
-        publicationVersion={landing.publicationVersion}
-        endsAt={landing.endsAt}
-        initialSeconds={
-          getInitialCountdownSeconds({ mode: 'deadline', endsAt: landing.endsAt }) ?? 0
-        }
-        title={landing.title}
-        story={landing.story}
-        pathname={pathname}
-        recommendations={recommendations}
-        breadcrumbs={
-          <StorefrontBreadcrumbs
-            items={[
-              { label: 'خانه', href: '/' },
-              { label: landing.title, href: pathname },
-            ]}
+      <>
+        {collectionSchema}
+        <FestivalLanding
+          design={landing.design}
+          campaignId={landing.campaignId}
+          publicationVersion={landing.publicationVersion}
+          endsAt={landing.endsAt}
+          initialSeconds={
+            getInitialCountdownSeconds({ mode: 'deadline', endsAt: landing.endsAt }) ?? 0
+          }
+          title={landing.title}
+          story={landing.story}
+          pathname={pathname}
+          recommendations={recommendations}
+          breadcrumbs={
+            <StorefrontBreadcrumbs
+              items={[
+                { label: 'خانه', href: '/' },
+                { label: landing.title, href: pathname },
+              ]}
+            />
+          }
+        >
+          <FestivalProducts
+            key={`${campaignPageHref(pathname, group, page)}:${landing.publicationVersion ?? ''}`}
+            slug={landing.slug}
+            group={group}
+            products={landing.products}
           />
-        }
-      >
-        <FestivalProducts
-          key={`${campaignPageHref(pathname, group, page)}:${landing.publicationVersion ?? ''}`}
-          slug={landing.slug}
-          group={group}
-          products={landing.products}
-        />
-      </FestivalLanding>
+        </FestivalLanding>
+      </>
     );
   }
   const previousPage = campaignPageHref(pathname, filters, page - 1);
@@ -132,6 +166,7 @@ export default async function CampaignLandingPage(props: Props) {
 
   return (
     <main id="main-content" className="sf-container pb-20 pt-7 sm:pt-10">
+      {collectionSchema}
       <StorefrontBreadcrumbs
         items={[
           { label: 'خانه', href: '/' },
@@ -165,6 +200,12 @@ export default async function CampaignLandingPage(props: Props) {
               />
             </div>
           )}
+          {upcoming && (
+            <p className="mt-4 text-sm font-semibold">
+              آغاز جشنواره{' '}
+              <time dateTime={upcoming}>{activityStart.format(new Date(upcoming))}</time>
+            </p>
+          )}
           {historicalFestival && (
             <p className="mt-4 text-sm font-semibold">این نوبت جشنواره به پایان رسیده است.</p>
           )}
@@ -191,7 +232,7 @@ export default async function CampaignLandingPage(props: Props) {
         )}
       </header>
 
-      {!historicalFestival && (
+      {!historicalFestival && !upcoming && (
         <section
           id="campaign-products"
           aria-labelledby="campaign-products-title"

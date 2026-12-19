@@ -17,6 +17,8 @@ function entityPath(entityType: SeoRedirectEntityType, slug: string): string {
       return `/brands/${slug}`;
     case SeoRedirectEntityType.GUIDE_ARTICLE:
       return `/guide/${slug}`;
+    case SeoRedirectEntityType.CAMPAIGN_LANDING:
+      return `/campaigns/${slug}`;
     default:
       throw new Error(`Unsupported SEO redirect entity type: ${String(entityType)}`);
   }

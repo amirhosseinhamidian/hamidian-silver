@@ -47,3 +47,13 @@ export function excludeOtherFestivals(id: string | undefined): Prisma.CampaignWh
   const otherActivities = { kind: { not: 'FESTIVAL' } } as const;
   return { OR: id === undefined ? [otherActivities] : [otherActivities, { id }] };
 }
+
+export function scheduledFestivalWindow(now: Date) {
+  return {
+    kind: 'FESTIVAL',
+    managementPurpose: null,
+    archivedAt: null,
+    status: 'SCHEDULED',
+    startsAt: { gt: now },
+  } satisfies Prisma.CampaignWhereInput;
+}

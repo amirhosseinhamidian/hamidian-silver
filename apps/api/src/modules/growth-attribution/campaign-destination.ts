@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
-import { excludeOtherFestivals, visibleFestivalId } from '../campaigns/festival-window';
+import {
+  excludeOtherFestivals,
+  scheduledFestivalWindow,
+  visibleFestivalId,
+} from '../campaigns/festival-window';
 import { salesPageWindow } from '../campaigns/sales-campaign-page';
 
 export async function assertAvailableCampaignDestination(
@@ -43,24 +47,36 @@ export async function assertAvailableCampaignDestination(
       target = await tx.campaignLanding.findFirst({
         where: {
           slug,
-          campaign: {
-            AND: [
-              {
-                OR: [
+          OR: [
+            {
+              campaign: {
+                AND: [
                   {
-                    kind: { not: 'MARKETING' },
-                    managementPurpose: null,
-                    status: 'ACTIVE',
-                    archivedAt: null,
-                    startsAt: { lte: now },
-                    endsAt: { gt: now },
+                    OR: [
+                      {
+                        kind: { not: 'MARKETING' },
+                        managementPurpose: null,
+                        status: 'ACTIVE',
+                        archivedAt: null,
+                        startsAt: { lte: now },
+                        endsAt: { gt: now },
+                      },
+                      ...(salesEnabled ? [salesPageWindow(now)] : []),
+                    ],
                   },
-                  ...(salesEnabled ? [salesPageWindow(now)] : []),
+                  excludeOtherFestivals(await visibleFestivalId(tx, now)),
                 ],
               },
-              excludeOtherFestivals(await visibleFestivalId(tx, now)),
-            ],
-          },
+            },
+            ...(url.searchParams.has('page')
+              ? []
+              : [
+                  {
+                    prelaunchEnabled: true,
+                    campaign: scheduledFestivalWindow(now),
+                  },
+                ]),
+          ],
         },
         select: { campaignId: true },
       });

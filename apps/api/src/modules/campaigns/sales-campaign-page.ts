@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import type { Campaign, CampaignPromotion, Prisma } from '../../generated/prisma/client';
 import { matchesSalesScope } from '../promotions/promotion-v2-scope';
 import { readV2PricingPolicy } from '../promotions/promotion-v2-policy';
@@ -21,6 +22,14 @@ export function salesPageWindow(now: Date): Prisma.CampaignWhereInput {
 
 export async function lockCampaignLandingPath(tx: Prisma.TransactionClient, slug: string) {
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${`campaign-landing:${slug}`}, 0))`;
+}
+
+export async function assertUnreservedCampaignPath(tx: Prisma.TransactionClient, slug: string) {
+  const alias = await tx.seoRedirect.findUnique({
+    where: { sourcePath: `/campaigns/${slug}` },
+    select: { id: true },
+  });
+  if (alias) throw new ConflictException('This path is reserved by a public page redirect.');
 }
 
 export function salesPageScope(campaign: Campaign, rule: CampaignPromotion | null) {

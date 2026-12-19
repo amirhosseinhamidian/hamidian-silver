@@ -31,6 +31,7 @@ import { PublicCatalogProductListDto } from '../../catalog/dto/public-catalog-re
 import { CampaignMediaDto } from './campaign.dto';
 import { CampaignPlacementDisplayDto } from './campaign-placement-display.dto';
 import { PublicFestivalDesignDto } from './festival-design.dto';
+import { FestivalPublicSeoDto } from './festival-public-page.dto';
 import { campaignConditions, type CampaignCondition } from '../../promotions/dto/promotion.dto';
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -320,6 +321,9 @@ export class CampaignPlacementMediaDto {
 }
 
 export class CampaignLandingEditorDto {
+  @ApiPropertyOptional({ type: Boolean })
+  prelaunchPublic?: boolean;
+
   @ApiProperty({ type: () => CampaignLandingDraftDto, nullable: true })
   landing!: CampaignLandingDraftDto | null;
 
@@ -402,6 +406,12 @@ export class PublicCampaignLandingDto {
 
   @ApiPropertyOptional({ type: () => PublicSalesCampaignPageDto })
   salesOffer?: PublicSalesCampaignPageDto;
+
+  @ApiPropertyOptional({ type: () => FestivalPublicSeoDto })
+  seo?: FestivalPublicSeoDto;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  upcomingStartsAt?: string;
 
   slug!: string;
   title!: string;

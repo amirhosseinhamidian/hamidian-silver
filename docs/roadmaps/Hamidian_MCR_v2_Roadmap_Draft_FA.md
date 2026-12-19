@@ -318,7 +318,7 @@
 ریسک: Standard / Critical | حوزه: ۱۶
 
 **MCR-T41 — URL، Metadata و چرخه صفحه عمومی**  
-پیش‌نیاز: T36، T18 | وضعیت پیشنهادی: TODO  
+پیش‌نیاز: T36، T18 | وضعیت ثبت‌شده: IN_REVIEW | [گزارش و شواهد آزمون](../execution/reports/MCR-T41.md)  
 معیار پذیرش: URL ثابت برای دوره‌های تکراری با سوابق مستقل؛ صفحه معرفی اختیاری قبل از شروع بدون تخفیف زودهنگام؛ Index/Noindex هوشمند، SEO title/meta/اشتراک، Canonical/Sitemap/UTM خودکار؛ تغییر Slug با 301 مرتبط، پیش‌نویس خصوصی، حذف بی‌جایگزین 404/410؛ عدم تغییر URL محصول.  
 تست: HTTP، HTML canonical/robots/JSON-LD، Sitemap، UTM و صفحه‌بندی، redirect chain، حفاظت preview.
 

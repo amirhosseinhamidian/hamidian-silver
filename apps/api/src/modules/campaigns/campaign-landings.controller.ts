@@ -19,6 +19,12 @@ import type { AuthenticatedPrincipal } from '../authorization/authorization.type
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CampaignLandingsService } from './campaign-landings.service';
+import { SeoRedirectResponseDto } from '../seo/dto/seo-redirect-response.dto';
+import {
+  FestivalPublicPageEditorDto,
+  SaveFestivalPublicPageDto,
+  festivalPublicSlug,
+} from './dto/festival-public-page.dto';
 import { PublicCampaignDto } from './dto/campaign.dto';
 import {
   CampaignLandingDraftDto,
@@ -43,10 +49,39 @@ export class CampaignLandingsController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: PublicCampaignLandingDto })
   readLanding(@Param('slug') slug: string, @Query() query: PublicCampaignLandingQueryDto) {
-    if (slug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || (query.page ?? 1) > 1000)
+    if (slug.length > 64 || !festivalPublicSlug.test(slug) || (query.page ?? 1) > 1000)
       throw new NotFoundException('Campaign landing not found.');
     const { page, productsOnly, ...filters } = query;
     return this.landings.publicLanding(slug, page ?? 1, new Date(), filters, productsOnly === '1');
+  }
+
+  @Public()
+  @Get('public/landing-redirect/:slug')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: SeoRedirectResponseDto })
+  readFestivalRedirect(@Param('slug') slug: string) {
+    if (slug.length > 64 || !festivalPublicSlug.test(slug))
+      throw new NotFoundException('Festival redirect not found.');
+    return this.landings.publicFestivalRedirect(slug);
+  }
+
+  @Get(':id/public-page')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: FestivalPublicPageEditorDto })
+  festivalPublicPage(@Param('id', ParseUUIDPipe) id: string) {
+    return this.landings.festivalPublicPageEditor(id);
+  }
+
+  @Put(':id/public-page')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE, PERMISSION_CODES.CMS_WRITE)
+  @ApiOkResponse({ type: FestivalPublicPageEditorDto })
+  saveFestivalPublicPage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SaveFestivalPublicPageDto,
+  ) {
+    return this.landings.saveFestivalPublicPage(id, input);
   }
 
   @Public()

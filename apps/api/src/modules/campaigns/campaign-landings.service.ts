@@ -16,6 +16,7 @@ import {
   type Media,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { recordSeoSlugChange } from '../seo/seo-redirects.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import { CatalogService } from '../catalog/catalog.service';
 import {
@@ -36,10 +37,15 @@ import {
 } from './festival-publication';
 import type { FestivalPublicationIssueDto } from './dto/campaign-publication.dto';
 import { checkFestivalPublication } from './festival-publication-checks';
-import { excludeOtherFestivals, visibleFestivalId } from './festival-window';
+import {
+  excludeOtherFestivals,
+  scheduledFestivalWindow,
+  visibleFestivalId,
+} from './festival-window';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { catalogCampaignConditions } from '../promotions/promotion-presentation';
 import {
+  assertUnreservedCampaignPath,
   isV2SalesOffer,
   lockCampaignLandingPath,
   salesPageScope,
@@ -53,6 +59,11 @@ import { formatTehranDate, parseTehranDate } from './campaign-calendar';
 import type { CampaignBannerDto, FestivalPageIdentityDto } from './dto/campaign.dto';
 import type { FestivalThemeDto } from './dto/festival-design.dto';
 import type { RestoreFestivalPublicationDto } from './dto/campaign-landing.dto';
+import {
+  festivalPublicSlug,
+  type FestivalPublicPageEditorDto,
+  type SaveFestivalPublicPageDto,
+} from './dto/festival-public-page.dto';
 import type { FestivalPreviewDraftDto } from './dto/festival-preview.dto';
 import {
   collectionRules,
@@ -169,6 +180,7 @@ export class CampaignLandingsService {
         const page = input.page;
         if (page) {
           await lockCampaignLandingPath(tx, page.slug);
+          await assertUnreservedCampaignPath(tx, page.slug);
           await this.assertSalesPagePath(tx, campaignId, page.slug);
           await this.checkSalesBanner(tx, page.bannerMediaId);
           const values = { slug: page.slug, title: page.title, story: page.story };
@@ -282,6 +294,9 @@ export class CampaignLandingsService {
       select: {
         kind: true,
         managementPurpose: true,
+        archivedAt: true,
+        status: true,
+        startsAt: true,
         revision: true,
         landing: { include: { placements: { include: placementMedia } } },
       },
@@ -339,6 +354,12 @@ export class CampaignLandingsService {
     const slugs = new Map(products.map((row) => [row.id, row.slug]));
     return {
       revision: campaign.revision,
+      prelaunchPublic:
+        landing.prelaunchEnabled &&
+        campaign.kind === 'FESTIVAL' &&
+        !campaign.archivedAt &&
+        campaign.status === 'SCHEDULED' &&
+        campaign.startsAt > new Date(),
       membershipSourceTitle: membershipSource?.title,
       publishedVersions: versions.map(({ version, recordedAt }) => ({
         version,
@@ -463,13 +484,12 @@ export class CampaignLandingsService {
         if (
           !publication ||
           !campaign.landing ||
-          publication.landing.slug !== campaign.landing.slug ||
           publication.landing.seoMode !== campaign.landing.seoMode
         ) {
           throw new NotFoundException('Published festival version not found.');
         }
 
-        const { filters, design, ...landing } = publication.landing;
+        const { filters, design, slug: _historicSlug, ...landing } = publication.landing;
         const placements = publicationPlacements(publication);
         const restoredCampaign = { ...campaign, ...publication.presentation };
         await this.validateLandingContents(
@@ -724,6 +744,7 @@ export class CampaignLandingsService {
       throw new BadRequestException('The saved landing path and SEO mode are fixed.');
     }
     await lockCampaignLandingPath(tx, input.slug);
+    await assertUnreservedCampaignPath(tx, input.slug);
     const collision = await tx.campaignLanding.findFirst({
       where: {
         slug: input.slug,
@@ -871,21 +892,13 @@ export class CampaignLandingsService {
         const salesEnabled =
           this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') === true &&
           this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false;
-        const live = await tx.campaignLanding.findFirst({
-          where: {
-            slug,
-            campaign: {
-              AND: [
-                { OR: [activeWindow(now), ...(salesEnabled ? [salesPageWindow(now)] : [])] },
-                excludeOtherFestivals(await visibleFestivalId(tx, now)),
-              ],
-            },
-          },
-          include: { campaign: { include: { media: true } } },
-          orderBy: publicOrder,
-        });
-        const stored =
-          live ?? (page === 1 && !productsOnly ? await this.archivedLanding(tx, slug, now) : null);
+        const { live, prelaunch, stored } = await this.selectPublicLanding(
+          tx,
+          slug,
+          now,
+          salesEnabled,
+          page === 1 && !productsOnly,
+        );
         if (!stored) throw new NotFoundException('Campaign landing not found.');
         if (live && isV2SalesOffer(live.campaign))
           return this.publicSalesPage(tx, live, page, selected);
@@ -893,7 +906,7 @@ export class CampaignLandingsService {
           ? activeFestivalPublication(stored.publication, stored.campaign.revision)
           : readFestivalPublication(stored.publication);
         const campaign = await this.publicPresentation(tx, stored.campaign, published);
-        const landing = { ...stored, ...published?.landing, campaign };
+        const landing = { ...stored, ...published?.landing, slug: stored.slug, campaign };
         const showOffer =
           live && this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false;
         const design = showOffer && !productsOnly ? readFestivalDesign(landing.design) : null;
@@ -943,6 +956,17 @@ export class CampaignLandingsService {
           ...(published ? { publicationVersion: published.version } : {}),
           seoMode: landing.seoMode,
           isFestival: landing.campaign.kind === 'FESTIVAL',
+          ...(prelaunch ? { upcomingStartsAt: campaign.startsAt.toISOString() } : {}),
+          ...(campaign.kind === 'FESTIVAL' && !productsOnly
+            ? {
+                seo: await this.publicFestivalSeo(
+                  tx,
+                  landing,
+                  Boolean(live && published),
+                  products.total,
+                ),
+              }
+            : {}),
           active: Boolean(live),
           media: this.media(landing.campaign.media),
           ctaPath: showOffer ? (landing.campaign.ctaPath ?? '/products') : '/products',
@@ -953,6 +977,332 @@ export class CampaignLandingsService {
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10_000 },
+    );
+  }
+
+  private async selectPublicLanding(
+    tx: Prisma.TransactionClient,
+    slug: string,
+    now: Date,
+    includeSales: boolean,
+    includeInactive: boolean,
+  ) {
+    const include = { campaign: { include: { media: true } } } as const;
+    const live = await tx.campaignLanding.findFirst({
+      where: {
+        slug,
+        campaign: {
+          AND: [
+            { OR: [activeWindow(now), ...(includeSales ? [salesPageWindow(now)] : [])] },
+            excludeOtherFestivals(await visibleFestivalId(tx, now)),
+          ],
+        },
+      },
+      include,
+      orderBy: publicOrder,
+    });
+    if (live || !includeInactive) return { live, prelaunch: null, stored: live };
+    const prelaunch = await tx.campaignLanding.findFirst({
+      where: {
+        slug,
+        prelaunchEnabled: true,
+        campaign: scheduledFestivalWindow(now),
+      },
+      include,
+      orderBy: [{ campaign: { startsAt: 'asc' } }, { campaignId: 'asc' }],
+    });
+    return { live, prelaunch, stored: prelaunch ?? (await this.archivedLanding(tx, slug, now)) };
+  }
+
+  private festivalIndexable(
+    landing: Pick<CampaignLanding, 'seoMode' | 'seoApprovedRevision' | 'title' | 'story'>,
+    campaign: Pick<Campaign, 'revision'>,
+    active: boolean,
+    total: number,
+  ) {
+    return (
+      active &&
+      total > 0 &&
+      landing.seoMode === 'RECURRING' &&
+      landing.seoApprovedRevision === campaign.revision &&
+      landing.story.trim().length >= 30 &&
+      landing.story.trim() !== landing.title.trim()
+    );
+  }
+
+  private async publicFestivalSeo(
+    tx: Prisma.TransactionClient,
+    landing: CampaignLanding & { campaign: Campaign & { media: Media | null } },
+    live: boolean,
+    total: number,
+  ) {
+    const shareImage = landing.shareImageId
+      ? await tx.media.findFirst({
+          where: { id: landing.shareImageId, deletedAt: null, mimeType: { startsWith: 'image/' } },
+        })
+      : null;
+    return {
+      title: landing.seoTitle ?? landing.title,
+      description: landing.seoDescription ?? landing.story.slice(0, 160),
+      indexable: this.festivalIndexable(landing, landing.campaign, live, total),
+      shareImage: this.media(shareImage ?? landing.campaign.media),
+    };
+  }
+
+  private async festivalPublicPageRecord(tx: Prisma.TransactionClient, campaignId: string) {
+    const landing = await tx.campaignLanding.findFirst({
+      where: { campaignId, campaign: { kind: 'FESTIVAL', archivedAt: null } },
+      include: { campaign: true },
+    });
+    if (!landing) throw new NotFoundException('Festival public page not found.');
+    return landing;
+  }
+
+  async festivalPublicPageEditor(campaignId: string): Promise<FestivalPublicPageEditorDto> {
+    return this.db.$transaction(
+      async (tx) => {
+        const row = await this.festivalPublicPageRecord(tx, campaignId);
+        const { stored, live } = await this.selectPublicLanding(
+          tx,
+          row.slug,
+          new Date(),
+          false,
+          true,
+        );
+        const {
+          slug,
+          seoMode,
+          prelaunchEnabled,
+          updatedAt,
+          seoTitle,
+          seoDescription,
+          shareImageId,
+        } = row;
+        return {
+          slug,
+          prelaunchEnabled,
+          seoTitle,
+          seoDescription,
+          shareImageId,
+          updatedAt: updatedAt.toISOString(),
+          recurring: seoMode === 'RECURRING',
+          canRename: stored?.campaignId === campaignId && row.campaign.status !== 'DRAFT',
+          shareImage: this.media(
+            shareImageId
+              ? await tx.media.findFirst({
+                  where: { id: shareImageId, deletedAt: null, mimeType: { startsWith: 'image/' } },
+                })
+              : null,
+          ),
+          indexApproved: row.seoApprovedRevision === row.campaign.revision,
+          canApproveIndexing:
+            live?.campaignId === campaignId &&
+            seoMode === 'RECURRING' &&
+            Boolean(activeFestivalPublication(row.publication, row.campaign.revision)),
+          defaultTitle: row.title,
+          defaultDescription: row.story.slice(0, 160),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  async saveFestivalPublicPage(campaignId: string, input: SaveFestivalPublicPageDto) {
+    const changes = await this.db.$transaction(
+      async (tx) => {
+        const initial = await this.festivalPublicPageRecord(tx, campaignId);
+        for (const slug of [...new Set([initial.slug, input.slug])].sort()) {
+          await lockCampaignLandingPath(tx, slug);
+        }
+        const saved = await this.festivalPublicPageRecord(tx, campaignId);
+        if (
+          saved.slug !== initial.slug ||
+          saved.updatedAt.toISOString() !== input.expectedUpdatedAt
+        )
+          throw new ConflictException('Reload the public page settings before saving.');
+        const seoTitle = input.seoTitle?.trim() || null;
+        const seoDescription = input.seoDescription?.trim() || null;
+        const shareImageId = input.shareImageId ?? null;
+        if ([seoTitle, seoDescription].some((value) => value?.includes('\0')))
+          throw new BadRequestException('Enter valid SEO text.');
+        if (
+          shareImageId &&
+          !(await tx.media.findFirst({
+            where: { id: shareImageId, deletedAt: null, mimeType: { startsWith: 'image/' } },
+            select: { id: true },
+          }))
+        )
+          throw new BadRequestException('Choose an available sharing image.');
+
+        const { live, stored } = await this.selectPublicLanding(
+          tx,
+          saved.slug,
+          new Date(),
+          false,
+          true,
+        );
+        const renamed = saved.slug !== input.slug;
+        if (renamed) {
+          if (!input.confirmPathChange || stored?.campaignId !== campaignId)
+            throw new BadRequestException(
+              'Confirm the change on the currently public festival page.',
+            );
+          await this.renamePublicFestivalPath(tx, saved, input.slug);
+        }
+
+        let seoApprovedRevision: number | null = null;
+        if (input.approveIndexing) {
+          const publication = activeFestivalPublication(saved.publication, saved.campaign.revision);
+          if (!publication || live?.campaignId !== campaignId || saved.seoMode !== 'RECURRING')
+            throw new BadRequestException('Approve indexing on an active recurring festival.');
+          const contents = { ...saved, ...publication.landing, slug: input.slug };
+          const { total } = await this.publicCollection(tx, saved.campaign, contents, 1, 0);
+          if (
+            !this.festivalIndexable(
+              { ...contents, seoApprovedRevision: saved.campaign.revision },
+              saved.campaign,
+              true,
+              total,
+            )
+          )
+            throw new BadRequestException(
+              'Add distinct content and available products before approving indexing.',
+            );
+          seoApprovedRevision = saved.campaign.revision;
+        }
+        const settings = {
+          seoTitle,
+          seoDescription,
+          shareImageId,
+          prelaunchEnabled: input.prelaunchEnabled,
+          seoApprovedRevision,
+        };
+        // Keep public URL and review settings separate from immutable commercial snapshots.
+        const updated = await tx.campaignLanding.updateMany({
+          where: {
+            campaignId,
+            ...(renamed ? { slug: input.slug } : { updatedAt: saved.updatedAt }),
+          },
+          data: { ...settings, updatedAt: new Date(Math.max(Date.now(), +saved.updatedAt + 1)) },
+        });
+        if (updated.count !== 1)
+          throw new ConflictException('Reload the public page settings before saving.');
+        return {
+          before: {
+            slug: saved.slug,
+            seoTitle: saved.seoTitle,
+            seoDescription: saved.seoDescription,
+            shareImageId: saved.shareImageId,
+            prelaunchEnabled: saved.prelaunchEnabled,
+            seoApprovedRevision: saved.seoApprovedRevision,
+          },
+          after: { slug: input.slug, ...settings },
+        };
+      },
+      { timeout: 10_000 },
+    );
+    return attachHumanAuditEvent(await this.festivalPublicPageEditor(campaignId), {
+      title: 'تنظیمات عمومی و سئوی جشنواره ثبت شد.',
+      entityName: null,
+      operationType: 'UPDATE',
+      changes: [
+        {
+          field: 'slug',
+          label: 'نامک عمومی',
+          before: changes.before.slug,
+          after: changes.after.slug,
+        },
+        {
+          field: 'seoTitle',
+          label: 'عنوان سئو',
+          before: changes.before.seoTitle,
+          after: changes.after.seoTitle,
+        },
+        {
+          field: 'seoDescription',
+          label: 'توضیح سئو',
+          before: changes.before.seoDescription,
+          after: changes.after.seoDescription,
+        },
+        {
+          field: 'shareImageId',
+          label: 'تصویر اشتراک‌گذاری',
+          before: changes.before.shareImageId,
+          after: changes.after.shareImageId,
+        },
+        {
+          field: 'prelaunchEnabled',
+          label: 'پیش‌معرفی',
+          before: changes.before.prelaunchEnabled,
+          after: changes.after.prelaunchEnabled,
+        },
+        {
+          field: 'seoApprovedRevision',
+          label: 'نسخهٔ تأییدشده برای ایندکس',
+          before: changes.before.seoApprovedRevision,
+          after: changes.after.seoApprovedRevision,
+        },
+      ],
+    });
+  }
+
+  private async renamePublicFestivalPath(
+    tx: Prisma.TransactionClient,
+    saved: CampaignLanding,
+    nextSlug: string,
+  ) {
+    const festival = { kind: 'FESTIVAL' } as const;
+    const family =
+      saved.seoMode === 'RECURRING'
+        ? { slug: saved.slug, seoMode: 'RECURRING' as const, campaign: festival }
+        : { slug: saved.slug, campaignId: saved.campaignId };
+    const collision = await tx.campaignLanding.findFirst({
+      where: { OR: [{ slug: nextSlug }, { slug: saved.slug, NOT: family }] },
+      select: { campaignId: true },
+    });
+    if (collision) throw new ConflictException('This path belongs to another public page.');
+    const previousAlias = await tx.seoRedirect.findUnique({
+      where: { sourcePath: `/campaigns/${nextSlug}` },
+    });
+    if (
+      previousAlias &&
+      (previousAlias.entityType !== 'CAMPAIGN_LANDING' ||
+        previousAlias.destinationPath !== `/campaigns/${saved.slug}`)
+    )
+      throw new ConflictException('This path is reserved by another redirect.');
+    // Check the owner row against the version presented to the editor.
+    const changed = await tx.campaignLanding.updateMany({
+      where: { campaignId: saved.campaignId, slug: saved.slug, updatedAt: saved.updatedAt },
+      data: { slug: nextSlug },
+    });
+    if (changed.count !== 1)
+      throw new ConflictException('Reload the public page settings before saving.');
+    await tx.campaignLanding.updateMany({ where: family, data: { slug: nextSlug } });
+    await recordSeoSlugChange(tx, 'CAMPAIGN_LANDING', saved.campaignId, saved.slug, nextSlug);
+  }
+
+  async publicFestivalRedirect(slug: string, now = new Date()) {
+    return this.db.$transaction(
+      async (tx) => {
+        const redirect = await tx.seoRedirect.findUnique({
+          where: { sourcePath: `/campaigns/${slug}` },
+          select: { entityType: true, destinationPath: true },
+        });
+        if (redirect?.entityType !== 'CAMPAIGN_LANDING')
+          throw new NotFoundException('Festival redirect not found.');
+        const next = redirect.destinationPath.slice('/campaigns/'.length);
+        if (
+          !festivalPublicSlug.test(next) ||
+          redirect.destinationPath !== `/campaigns/${next}` ||
+          next === slug
+        )
+          throw new NotFoundException('Festival redirect not found.');
+        const { stored } = await this.selectPublicLanding(tx, next, now, false, true);
+        if (stored?.campaign.kind !== 'FESTIVAL')
+          throw new NotFoundException('Festival redirect not found.');
+        return { destinationPath: redirect.destinationPath, permanent: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
 
@@ -1147,7 +1497,7 @@ export class CampaignLandingsService {
           a.landing.campaignId.localeCompare(b.landing.campaignId),
       );
     for (const { landing: stored, candidate, published } of choices) {
-      const landing = { ...stored, ...published?.landing };
+      const landing = { ...stored, ...published?.landing, slug: stored.slug };
       const { total } = await this.publicCollection(tx, stored.campaign, landing, 1, 0);
       if (total === 0) continue;
       return { stored, candidate, published, landing };
@@ -1201,7 +1551,7 @@ export class CampaignLandingsService {
       return { ...base, publication: historical ? ('HISTORICAL' as const) : ('INACTIVE' as const) };
     }
     try {
-      const landing = { ...stored, ...published?.landing };
+      const landing = { ...stored, ...published?.landing, slug: stored.slug };
       const { total } = await this.readCollection(tx, campaign, landing, 1, 0);
       if (total === 0) return { ...base, publication: 'EMPTY' as const };
     } catch (error) {
@@ -1288,10 +1638,14 @@ export class CampaignLandingsService {
   async sitemap(now = new Date()): Promise<CampaignSitemapDto> {
     return this.db.$transaction(
       async (tx) => {
+        const activeFestival = await visibleFestivalId(tx, now);
         const landings = await tx.campaignLanding.findMany({
           where: {
             seoMode: 'RECURRING',
-            campaign: { ...activeWindow(now), kind: { not: 'FESTIVAL' } },
+            campaign: {
+              ...activeWindow(now),
+              ...excludeOtherFestivals(activeFestival),
+            },
           },
           include: { campaign: true },
           orderBy: publicOrder,
@@ -1299,7 +1653,24 @@ export class CampaignLandingsService {
         const entries: CampaignSitemapDto['entries'] = [];
         for (const landing of landings) {
           if (entries.some(({ slug }) => slug === landing.slug)) continue;
-          const { total } = await this.publicCollection(tx, landing.campaign, landing, 1, 0);
+          const { campaign } = landing;
+          const festival = campaign.kind === 'FESTIVAL';
+          const publication = festival
+            ? activeFestivalPublication(landing.publication, campaign.revision)
+            : null;
+          if (
+            festival &&
+            (!publication ||
+              !this.festivalIndexable({ ...landing, ...publication.landing }, campaign, true, 1))
+          )
+            continue;
+          const { total } = await this.publicCollection(
+            tx,
+            campaign,
+            { ...landing, ...publication?.landing },
+            1,
+            0,
+          );
           if (total > 0) {
             const latest =
               landing.updatedAt > landing.campaign.updatedAt

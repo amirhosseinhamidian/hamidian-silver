@@ -4,7 +4,11 @@ import { assertExclusiveQuotaWindow, quotaStockByTarget, quotaTargetKey } from '
 import { readFestivalPublication } from './festival-publication';
 import { festivalDesignAssetIds, readFestivalDesign } from './festival-design.service';
 import { formatTehranDate, parseTehranDate } from './campaign-calendar';
-import { isV2SalesOffer, lockCampaignLandingPath } from './sales-campaign-page';
+import {
+  assertUnreservedCampaignPath,
+  isV2SalesOffer,
+  lockCampaignLandingPath,
+} from './sales-campaign-page';
 
 export async function copyCampaignConfiguration(
   tx: Prisma.TransactionClient,
@@ -26,6 +30,7 @@ export async function copyCampaignConfiguration(
   let assetIds: string[] = [];
   if (landing) {
     await lockCampaignLandingPath(tx, draft.slug);
+    await assertUnreservedCampaignPath(tx, draft.slug);
     if (
       await tx.campaignLanding.findFirst({
         where: {
