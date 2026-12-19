@@ -1110,10 +1110,23 @@ it('publishes only qualifying products, limits banner placements and archives a 
         display: { title: 'نوروز', icon: 'STAR', backgroundColor: design.theme.background },
       },
     });
+    await expect(landings.header(now)).resolves.toMatchObject({
+      navigation: { campaignId: created.id },
+      countdown: { campaignId: created.id },
+    });
+    const navigationAtBannerEnd = await landings.placement('NAVIGATION', undefined, bannerEnd);
+    expect(await landings.header(bannerEnd)).toMatchObject({
+      navigation: navigationAtBannerEnd?.banner ?? null,
+      countdown: { campaignId: secondary.id },
+    });
     expect((await campaigns.publicActivity(now)).activeIds).toContain(created.id);
     await db.campaign.update({ where: { id: created.id }, data: { status: 'PAUSED' } });
     await expect(landings.placement('NAVIGATION', undefined, now)).resolves.toMatchObject({
       banner: { campaignId: secondary.id },
+    });
+    await expect(landings.header(now)).resolves.toMatchObject({
+      navigation: { campaignId: secondary.id },
+      countdown: { campaignId: secondary.id },
     });
     expect((await campaigns.publicActivity(now)).activeIds).not.toContain(created.id);
     await db.campaign.update({ where: { id: created.id }, data: { status: 'ACTIVE' } });

@@ -84,17 +84,21 @@ export function Countdown({
       if (!Number.isNaN(absoluteDeadline)) clientDeadline = absoluteDeadline;
     }
 
-    const updateRemainingSeconds = () => {
-      setRemainingSeconds(Math.max(0, Math.ceil((clientDeadline - Date.now()) / 1000)));
-    };
-    const initialUpdateId = window.setTimeout(updateRemainingSeconds, 0);
-    const intervalId = window.setInterval(() => {
-      updateRemainingSeconds();
-    }, 1000);
-
+    let timer: number | undefined;
+    function updateRemainingSeconds() {
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'hidden') return;
+      const remaining = Math.max(0, clientDeadline - Date.now());
+      const seconds = Math.ceil(remaining / 1000);
+      setRemainingSeconds(seconds);
+      if (seconds > 0)
+        timer = window.setTimeout(updateRemainingSeconds, remaining - (seconds - 1) * 1000);
+    }
+    timer = window.setTimeout(updateRemainingSeconds, 0);
+    document.addEventListener('visibilitychange', updateRemainingSeconds);
     return () => {
-      window.clearTimeout(initialUpdateId);
-      window.clearInterval(intervalId);
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', updateRemainingSeconds);
     };
   }, [announcement, initialSeconds, simulate]);
 

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { useCampaignVisibility } from '@/lib/campaigns/campaign-visibility';
+import { refreshCampaignRoute } from '@/lib/campaigns/refresh-campaign-route';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 
 export function CampaignPlacementRollover({
@@ -37,7 +38,7 @@ export function CampaignPlacementRollover({
   useEffect(() => {
     if (lastRefresh.current === invalid) return;
     lastRefresh.current = invalid;
-    if (invalid) router.refresh();
+    if (invalid) refreshCampaignRoute(() => router.refresh());
   }, [invalid, router]);
 
   return null;

@@ -1,12 +1,31 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { StorefrontImage } from '@/components/media/storefront-image';
+import { getImageProps } from 'next/image';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 
 export type FestivalArtwork = Pick<PublicCampaignBanner, 'media' | 'mobileMedia' | 'stillMedia'> & {
   fit?: 'COVER' | 'CONTAIN';
 };
+
+type ArtworkAsset = NonNullable<PublicCampaignBanner['media']>;
+const unavailable = '/images/image-unavailable.svg';
+
+function artworkImage(asset: ArtworkAsset & { url: string }, sizes: string) {
+  return getImageProps({
+    src: asset.url,
+    alt: asset.altText ?? '',
+    fill: true,
+    sizes,
+    unoptimized: asset.mimeType === 'image/gif',
+  }).props;
+}
+
+function sourceProps(asset: ArtworkAsset | null | undefined, sizes: string) {
+  if (!asset?.url) return {};
+  const { src, srcSet } = artworkImage({ ...asset, url: asset.url }, sizes);
+  return { srcSet: srcSet ?? src, ...(srcSet ? { sizes } : {}) };
+}
 
 const mobileQuery = '(max-width: 639px)';
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
@@ -39,7 +58,7 @@ export function CampaignArtwork({
   overlay?: 'NONE' | 'SOFT' | 'STRONG';
 }) {
   const [playing, setPlaying] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failures, setFailures] = useState(0);
   const { media, mobileMedia, stillMedia } = artwork;
   const animated = [media, mobileMedia].some(
     (asset) => asset?.url && asset.mimeType === 'image/gif',
@@ -50,7 +69,7 @@ export function CampaignArtwork({
   const mode = useSyncExternalStore(subscribeToArtworkMode, artworkMode, () => 0);
   const mobile = mode % 2 === 1;
   const reduced = mode >= 2;
-  const showSources = playing && !failed;
+  const showSources = playing && failures === 0;
   const preferred = (mobile && mobileMedia?.url ? mobileMedia : media) ?? poster;
   const fallback = (!showSources ? stillMedia : poster) ?? poster;
   const visibleAsset = !showSources
@@ -63,6 +82,11 @@ export function CampaignArtwork({
           : poster
       : preferred;
   if (!fallback?.url) return null;
+  const image = artworkImage(
+    { ...fallback, url: failures > 1 ? unavailable : fallback.url },
+    sizes,
+  );
+  const fallbackImage = failures > 1 ? { ...image, src: unavailable, srcSet: undefined } : image;
 
   return (
     <div className={className}>
@@ -74,35 +98,38 @@ export function CampaignArtwork({
               <>
                 <source
                   media={`${mobileQuery} and ${reducedMotionQuery}`}
-                  srcSet={stillMedia.url}
+                  {...sourceProps(stillMedia, sizes)}
                 />
-                <source media={mobileQuery} srcSet={mobileMedia.url} />
+                <source media={mobileQuery} {...sourceProps(mobileMedia, sizes)} />
               </>
             )
           ) : (
-            <source media={mobileQuery} srcSet={mobileMedia.url} />
+            <source media={mobileQuery} {...sourceProps(mobileMedia, sizes)} />
           ))}
         {showSources &&
           media?.url &&
           (media.mimeType === 'image/gif' ? (
             stillMedia?.url && (
               <>
-                <source media={reducedMotionQuery} srcSet={stillMedia.url} />
-                <source srcSet={media.url} />
+                <source media={reducedMotionQuery} {...sourceProps(stillMedia, sizes)} />
+                <source {...sourceProps(media, sizes)} />
               </>
             )
           ) : (
-            <source srcSet={media.url} />
+            <source {...sourceProps(media, sizes)} />
           ))}
-        <StorefrontImage
-          src={fallback.url}
+        {/* A media-aware source selects the first hero image before it is requested. */}
+        <img
+          {...fallbackImage}
           alt={visibleAsset?.altText ?? ''}
-          fill
-          unoptimized
-          preload={preload}
-          sizes={sizes}
+          loading={preload ? 'eager' : 'lazy'}
+          fetchPriority={preload ? 'high' : undefined}
           className={contain || artwork.fit === 'CONTAIN' ? 'object-contain' : 'object-cover'}
-          onError={() => setFailed(true)}
+          onError={() =>
+            setFailures((count) =>
+              count === 0 && stillMedia?.url && visibleAsset?.url !== stillMedia.url ? 1 : 2,
+            )
+          }
         />
       </picture>
       {(overlay === 'SOFT' || overlay === 'STRONG') && (
@@ -111,7 +138,7 @@ export function CampaignArtwork({
           className={`pointer-events-none absolute inset-0 ${overlay === 'SOFT' ? 'bg-black/30' : 'bg-black/60'}`}
         />
       )}
-      {animated && stillMedia?.url && !failed && (
+      {animated && stillMedia?.url && failures === 0 && (
         <button
           type="button"
           className="absolute bottom-1 end-1 z-10 grid size-8 place-items-center rounded-sm bg-black text-white focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:hidden"

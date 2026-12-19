@@ -25,7 +25,7 @@ import {
   SaveFestivalPublicPageDto,
   festivalPublicSlug,
 } from './dto/festival-public-page.dto';
-import { PublicCampaignDto } from './dto/campaign.dto';
+import { PublicCampaignDto, PublicCampaignHeaderDto } from './dto/campaign.dto';
 import {
   CampaignLandingDraftDto,
   CampaignLandingEditorDto,
@@ -82,6 +82,14 @@ export class CampaignLandingsController {
     @Body() input: SaveFestivalPublicPageDto,
   ) {
     return this.landings.saveFestivalPublicPage(id, input);
+  }
+
+  @Public()
+  @Get('public/header')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: PublicCampaignHeaderDto })
+  header() {
+    return this.landings.header();
   }
 
   @Public()

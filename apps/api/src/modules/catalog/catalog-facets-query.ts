@@ -338,6 +338,10 @@ export function buildPublicCatalogFacetsQuery(
       FROM eligible_products p ${ranking.join} WHERE p.scope = 'results' ${qualified}
       ORDER BY position LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
     ),
+    result_variants AS MATERIALIZED (
+      SELECT v.* FROM selected_variants v JOIN result_page p ON p.id = v."productId"
+      WHERE v.scope = 'results'
+    ),
     -- Keep facet CTE names distinct from tables read by the recursive query.
     brand_facets AS (
       SELECT p."brandSlug" AS value, p."brandLabel" AS label, COUNT(*) AS count
@@ -377,14 +381,14 @@ export function buildPublicCatalogFacetsQuery(
             ? Prisma.sql`
           COALESCE((SELECT jsonb_agg(jsonb_build_object('id', v.id, 'sizeId', v."sizeId",
             'lengthMm', v."lengthMm", 'availableQuantity', v.quantity) ORDER BY v.id)
-            FROM selected_variants v WHERE v.scope = 'results' AND v."productId" = p.id), '[]'::jsonb)
+            FROM result_variants v WHERE v."productId" = p.id), '[]'::jsonb)
         `
             : Prisma.sql`'[]'::jsonb`
         }
       ) ORDER BY p.position)
       FROM result_page p LEFT JOIN LATERAL (
-        SELECT v."compareAtPriceToman" FROM selected_variants v
-        WHERE v.scope = 'results' AND v."productId" = p.id AND v."salePriceToman" = p."salePriceToman"
+        SELECT v."compareAtPriceToman" FROM result_variants v
+        WHERE v."productId" = p.id AND v."salePriceToman" = p."salePriceToman"
         ORDER BY v.id LIMIT 1
       ) price ON TRUE), '[]'::jsonb) AS items,
       ${

@@ -89,7 +89,7 @@ export function HomepageHero({
     let timer: number | undefined;
     function updateRotation() {
       window.clearInterval(timer);
-      if (!reducedMotion?.matches) {
+      if (!reducedMotion?.matches && document.visibilityState !== 'hidden') {
         timer = window.setInterval(() => {
           setActiveIndex((current) => (current + 1) % slides.length);
         }, 6000);
@@ -97,9 +97,11 @@ export function HomepageHero({
     }
     updateRotation();
     reducedMotion?.addEventListener('change', updateRotation);
+    document.addEventListener('visibilitychange', updateRotation);
     return () => {
       window.clearInterval(timer);
       reducedMotion?.removeEventListener('change', updateRotation);
+      document.removeEventListener('visibilitychange', updateRotation);
     };
   }, [autoPlay, hasSlider, paused, slides.length]);
 

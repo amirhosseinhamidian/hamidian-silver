@@ -125,6 +125,34 @@ let campaignPlacementEndsAt = null;
 let homepageGift = {};
 let giftSettingsReads = 0;
 let festivalHeader = null;
+
+function mockFestivalHeaderPlacement(slot) {
+  return festivalHeader?.state === 'active'
+    ? {
+        campaignId: festivalHeader.sameFestival ? 'festival-nowruz' : 'festival-header',
+        name: 'جشنوارهٔ آزمایشی',
+        message: 'پیشنهاد ویژهٔ جشنواره',
+        ctaPath: slot === 'COUNTDOWN' ? '/products' : '/campaigns/festival-nowruz',
+        ctaLabel: 'دیدن پیشنهادها',
+        media: null,
+        endsAt: festivalHeader.endsAt,
+        countdownEndsAt: festivalHeader.countdownEndsAt,
+        textColor: '#fff5dc',
+        display: {
+          title: 'پیشنهاد نوروز',
+          backgroundColor: '#20162e',
+          gradientColor: '#50385d',
+          motion: 'EMPHASIS',
+          icon: 'STAR',
+          ctaStyle: 'SOLID',
+          showCountdown: festivalHeader.showCountdown,
+          textBackgroundColor: '#002244',
+          textBackgroundOpacity: 0,
+        },
+      }
+    : null;
+}
+
 const measuredStages = new Set();
 const measurements = [];
 
@@ -1985,12 +2013,14 @@ async function handler(request, response) {
   }
 
   if (request.method === 'POST' && url.pathname === '/__e2e/festival-header') {
-    const { state, showCountdown } = await body(request);
+    const { state, showCountdown, sameFestival, endsAt } = await body(request);
     festivalHeader = state
       ? {
           state,
           showCountdown: showCountdown !== false,
-          endsAt: festivalHeader?.endsAt ?? new Date(Date.now() + 5 * 60_000).toISOString(),
+          sameFestival: sameFestival === true,
+          endsAt:
+            endsAt ?? festivalHeader?.endsAt ?? new Date(Date.now() + 5 * 60_000).toISOString(),
           countdownEndsAt:
             festivalHeader?.countdownEndsAt ?? new Date(Date.now() + 130 * 60_000).toISOString(),
         }
@@ -2007,10 +2037,19 @@ async function handler(request, response) {
     });
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/v1/campaigns/public/header') {
+    return json(response, 200, {
+      navigation: mockFestivalHeaderPlacement('NAVIGATION'),
+      countdown: mockFestivalHeaderPlacement('COUNTDOWN'),
+    });
+  }
+
   if (request.method === 'GET' && url.pathname === '/api/v1/campaigns/public/activity') {
     return json(response, 200, {
       activeIds: [
-        'festival-nowruz',
+        ...(festivalHeader?.sameFestival && festivalHeader.state !== 'active'
+          ? []
+          : ['festival-nowruz']),
         ...(festivalHeader?.state === 'active' ? ['festival-header'] : []),
       ],
     });
@@ -2047,33 +2086,7 @@ async function handler(request, response) {
       });
     }
     if (slot === 'NAVIGATION' || slot === 'COUNTDOWN') {
-      return json(response, 200, {
-        banner:
-          festivalHeader?.state === 'active'
-            ? {
-                campaignId: 'festival-header',
-                name: 'جشنوارهٔ آزمایشی',
-                message: 'پیشنهاد ویژهٔ جشنواره',
-                ctaPath: slot === 'COUNTDOWN' ? '/products' : '/campaigns/festival-nowruz',
-                ctaLabel: 'دیدن پیشنهادها',
-                media: null,
-                endsAt: festivalHeader.endsAt,
-                countdownEndsAt: festivalHeader.countdownEndsAt,
-                textColor: '#fff5dc',
-                display: {
-                  title: 'پیشنهاد نوروز',
-                  backgroundColor: '#20162e',
-                  gradientColor: '#50385d',
-                  motion: 'EMPHASIS',
-                  icon: 'STAR',
-                  ctaStyle: 'SOLID',
-                  showCountdown: festivalHeader.showCountdown,
-                  textBackgroundColor: '#002244',
-                  textBackgroundOpacity: 0,
-                },
-              }
-            : null,
-      });
+      return json(response, 200, { banner: mockFestivalHeaderPlacement(slot) });
     }
     const matches =
       url.pathname.endsWith('/banner') ||
@@ -2200,8 +2213,11 @@ async function handler(request, response) {
         },
       });
     }
-    const liveFestival = slug === 'festival-nowruz';
-    const endedFestival = slug === 'festival-ended';
+    const sameFestival = slug === 'festival-nowruz' && festivalHeader?.sameFestival;
+    const liveFestival =
+      slug === 'festival-nowruz' && (!sameFestival || festivalHeader.state === 'active');
+    const endedFestival =
+      slug === 'festival-ended' || (sameFestival && festivalHeader.state === 'ended');
     const festival = liveFestival || endedFestival;
     if (
       ![
@@ -2224,7 +2240,10 @@ async function handler(request, response) {
       mobileMedia: null,
       stillMedia: null,
     };
-    const endsAt = new Date(Date.now() + 3 * 86_400_000 + 720_000).toISOString();
+    const endsAt =
+      sameFestival && liveFestival
+        ? festivalHeader.endsAt
+        : new Date(Date.now() + 3 * 86_400_000 + 720_000).toISOString();
     const festivalHero = {
       media: {
         ...media,

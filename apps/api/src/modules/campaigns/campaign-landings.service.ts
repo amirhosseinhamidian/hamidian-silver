@@ -105,6 +105,13 @@ type PlacementAppearance = Pick<
   mobileMedia?: Media | null;
   stillMedia?: Media | null;
 };
+type PlacementSelection = {
+  stored: CampaignLanding & { campaign: Campaign & { media: Media | null } };
+  candidate: PlacementAppearance &
+    Pick<CampaignPlacement, 'priority' | 'mediaId' | 'mobileMediaId' | 'stillMediaId'>;
+  published: ReturnType<typeof activeFestivalPublication>;
+  landing: CampaignLanding;
+};
 const productPageSize = 24;
 const emptyProducts = emptyCampaignProducts();
 const publicationActions = ['PUBLISH', 'PUBLISH_NOW'];
@@ -1429,56 +1436,76 @@ export class CampaignLandingsService {
   async placement(slot: CampaignBannerSlot, slug: string | undefined, now = new Date()) {
     if (this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false) return null;
     return this.db.$transaction(
+      async (tx) =>
+        this.renderPlacement(tx, (await this.findPlacements(tx, [slot], slug, now)).get(slot)),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10_000 },
+    );
+  }
+
+  async header(now = new Date()) {
+    if (this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false)
+      return { navigation: null, countdown: null };
+    return this.db.$transaction(
       async (tx) => {
-        const selected = await this.findPlacement(tx, slot, slug, now);
-        if (!selected) return null;
-        const { stored, candidate, published, landing } = selected;
-        const campaign = await this.publicPresentation(tx, stored.campaign, published);
-        const ids = [candidate.mediaId, candidate.mobileMediaId, candidate.stillMediaId].filter(
-          (id): id is string => Boolean(id),
-        );
-        const assets =
-          published && ids.length
-            ? await tx.media.findMany({ where: { id: { in: ids }, deletedAt: null } })
-            : [];
-        const byId = new Map(assets.map((asset) => [asset.id, asset]));
-        const appearance = published
-          ? {
-              ...candidate,
-              media: byId.get(candidate.mediaId ?? ''),
-              mobileMedia: byId.get(candidate.mobileMediaId ?? ''),
-              stillMedia: byId.get(candidate.stillMediaId ?? ''),
-            }
-          : candidate;
-        return {
-          priority: candidate.priority,
-          startsAt: campaign.startsAt,
-          campaignId: campaign.id,
-          banner: {
-            ...this.projectPlacement(
-              campaign,
-              landing,
-              appearance,
-              readFestivalDesign(landing.design)?.theme,
-            ),
-            ...(published ? { publicationVersion: published.version } : {}),
-          },
-        };
+        const selected = await this.findPlacements(tx, headerSlots, undefined, now);
+        const navigation = await this.renderPlacement(tx, selected.get('NAVIGATION'));
+        const countdown = await this.renderPlacement(tx, selected.get('COUNTDOWN'));
+        return { navigation: navigation?.banner ?? null, countdown: countdown?.banner ?? null };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10_000 },
     );
   }
 
-  private async findPlacement(
+  private async renderPlacement(
     tx: Prisma.TransactionClient,
-    slot: CampaignBannerSlot,
+    selected: PlacementSelection | undefined,
+  ) {
+    if (!selected) return null;
+    const { stored, candidate, published, landing } = selected;
+    const campaign = await this.publicPresentation(tx, stored.campaign, published);
+    const ids = [candidate.mediaId, candidate.mobileMediaId, candidate.stillMediaId].filter(
+      (id): id is string => Boolean(id),
+    );
+    const assets =
+      published && ids.length
+        ? await tx.media.findMany({ where: { id: { in: ids }, deletedAt: null } })
+        : [];
+    const byId = new Map(assets.map((asset) => [asset.id, asset]));
+    const appearance = published
+      ? {
+          ...candidate,
+          media: byId.get(candidate.mediaId ?? ''),
+          mobileMedia: byId.get(candidate.mobileMediaId ?? ''),
+          stillMedia: byId.get(candidate.stillMediaId ?? ''),
+        }
+      : candidate;
+    return {
+      priority: candidate.priority,
+      startsAt: campaign.startsAt,
+      campaignId: campaign.id,
+      banner: {
+        ...this.projectPlacement(
+          campaign,
+          landing,
+          appearance,
+          readFestivalDesign(landing.design)?.theme,
+        ),
+        ...(published ? { publicationVersion: published.version } : {}),
+      },
+    };
+  }
+
+  private async findPlacements(
+    tx: Prisma.TransactionClient,
+    slots: readonly [CampaignBannerSlot, ...CampaignBannerSlot[]],
     slug: string | undefined,
     now: Date,
   ) {
-    const targetId = await this.resolveTarget(tx, slot, slug);
-    if (slug && !targetId) return null;
+    const selected = new Map<CampaignBannerSlot, PlacementSelection>();
+    const targetId = slug ? await this.resolveTarget(tx, slots[0], slug) : null;
+    if (slug && !targetId) return selected;
     const matching = {
-      slot,
+      slot: { in: [...slots] },
       OR: [{ targetId: null }, ...(targetId ? [{ targetId }] : [])],
       AND: [
         { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
@@ -1489,7 +1516,7 @@ export class CampaignLandingsService {
       where: {
         campaign: {
           ...activeWindow(now),
-          ...(slot === 'HOME_HERO' ? { kind: 'FESTIVAL' } : {}),
+          ...(slots.includes('HOME_HERO') ? { kind: 'FESTIVAL' } : {}),
         },
         OR: [
           { publication: { not: Prisma.DbNull } },
@@ -1514,7 +1541,7 @@ export class CampaignLandingsService {
         const rows = published
           ? publicationPlacements(published).filter(
               (candidate) =>
-                candidate.slot === slot &&
+                slots.includes(candidate.slot) &&
                 (candidate.targetId === null || candidate.targetId === targetId) &&
                 (candidate.startsAt === null || candidate.startsAt <= now) &&
                 (candidate.endsAt === null || candidate.endsAt > now),
@@ -1528,13 +1555,19 @@ export class CampaignLandingsService {
           b.landing.campaign.startsAt.getTime() - a.landing.campaign.startsAt.getTime() ||
           a.landing.campaignId.localeCompare(b.landing.campaignId),
       );
+    const available = new Map<string, boolean>();
     for (const { landing: stored, candidate, published } of choices) {
+      if (selected.has(candidate.slot)) continue;
       const landing = { ...stored, ...published?.landing, slug: stored.slug };
-      const { total } = await this.publicCollection(tx, stored.campaign, landing, 1, 0);
-      if (total === 0) continue;
-      return { stored, candidate, published, landing };
+      if (!available.has(landing.campaignId)) {
+        const { total } = await this.publicCollection(tx, stored.campaign, landing, 1, 0);
+        available.set(landing.campaignId, total > 0);
+      }
+      if (!available.get(landing.campaignId)) continue;
+      selected.set(candidate.slot, { stored, candidate, published, landing });
+      if (selected.size === slots.length) break;
     }
-    return null;
+    return selected;
   }
 
   async operationsVisibility(
@@ -1576,14 +1609,12 @@ export class CampaignLandingsService {
     }
 
     if (!includePlacements) return { ...base, publication: 'LIVE' as const };
-    const [navigation, announcement] = await Promise.all(
-      headerSlots.map((slot) => this.findPlacement(tx, slot, undefined, now)),
-    );
+    const placements = await this.findPlacements(tx, headerSlots, undefined, now);
     return {
       ...base,
       publication: 'LIVE' as const,
-      navigation: navigation?.stored.campaignId === campaign.id,
-      announcement: announcement?.stored.campaignId === campaign.id,
+      navigation: placements.get('NAVIGATION')?.stored.campaignId === campaign.id,
+      announcement: placements.get('COUNTDOWN')?.stored.campaignId === campaign.id,
     };
   }
 

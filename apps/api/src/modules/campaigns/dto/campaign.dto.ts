@@ -677,6 +677,14 @@ export class PublicCampaignDto {
   banner!: CampaignBannerDto | null;
 }
 
+export class PublicCampaignHeaderDto {
+  @ApiProperty({ type: () => CampaignBannerDto, nullable: true })
+  countdown!: CampaignBannerDto | null;
+
+  @ApiProperty({ type: () => CampaignBannerDto, nullable: true })
+  navigation!: CampaignBannerDto | null;
+}
+
 export class PublicCampaignActivityDto {
   @ApiProperty({ type: String, isArray: true })
   activeIds!: string[];

@@ -1,7 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { waitForClientHydration } from './support/accessibility';
 
 const mockApi = 'http://127.0.0.1:4311';
+
+function currentImagePath(image: Locator) {
+  return image.evaluate((img: HTMLImageElement) => {
+    if (!img.currentSrc) return '';
+    const current = new URL(img.currentSrc);
+    const original = current.searchParams.get('url');
+    return original ? new URL(original, current).pathname : current.pathname;
+  });
+}
 
 test('shows the festival menu and optional deadline and hides the placements when paused', async ({
   page,
@@ -53,6 +62,55 @@ test('shows the festival menu and optional deadline and hides the placements whe
     await expect(notice).toHaveCount(0);
     if (mobile) await mobileMenu.click();
     await expect(link).toHaveCount(0);
+  } finally {
+    await request.post(fixture, { data: {} });
+  }
+});
+
+test('refreshes the landing and its header placements together when the festival ends', async ({
+  page,
+  request,
+}) => {
+  const fixture = `${mockApi}/__e2e/festival-header`;
+  const time = new Date();
+  const endsAt = new Date(+time + 120_000).toISOString();
+  expect(
+    (await request.post(fixture, { data: { state: 'active', sameFestival: true, endsAt } })).ok(),
+  ).toBe(true);
+  try {
+    await page.clock.install({ time });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/campaigns/festival-nowruz');
+    await waitForClientHydration(page);
+    const notice = page.getByRole('complementary', { name: 'جشنوارهٔ آزمایشی' });
+    await expect(notice.getByText('پیشنهاد ویژهٔ جشنواره')).toBeVisible();
+    await expect(
+      page.locator('#festival-section-countdown [aria-label="شمارش معکوس"]'),
+    ).toBeVisible();
+    const refreshes: string[] = [];
+    page.on('request', (pending) => {
+      const { pathname, searchParams } = new URL(pending.url());
+      if (pathname === '/campaigns/festival-nowruz' && searchParams.has('_rsc')) {
+        refreshes.push(pending.url());
+      }
+    });
+
+    expect(
+      (await request.post(fixture, { data: { state: 'ended', sameFestival: true, endsAt } })).ok(),
+    ).toBe(true);
+    await page.clock.fastForward(121_000);
+    await page.clock.runFor(250);
+    await expect(notice).toHaveCount(0);
+    await expect(
+      page.locator('#festival-section-countdown [aria-label="شمارش معکوس"]'),
+    ).toHaveCount(0);
+    await expect(page.getByText('این نوبت جشنواره به پایان رسیده است.')).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'مشاهدهٔ محصولات فروشگاه', exact: true }),
+    ).toHaveAttribute('href', '/products');
+    await expect.poll(() => refreshes.length).toBe(1);
+    await page.clock.runFor(500);
+    expect(refreshes).toHaveLength(1);
   } finally {
     await request.post(fixture, { data: {} });
   }
@@ -354,8 +412,10 @@ test('renders the responsive festival hero and timer with reduced motion', async
     const art = width < 640 ? 'تصویر موبایل جشنواره' : 'تصویر دسکتاپ جشنواره';
     const image = hero.getByRole('img', { name: art });
     await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute('fetchpriority', 'high');
+    await expect(hero.locator('img[fetchpriority="high"]')).toHaveCount(1);
     await expect
-      .poll(() => image.evaluate((img: HTMLImageElement) => new URL(img.currentSrc).pathname))
+      .poll(() => currentImagePath(image))
       .toBe(width < 640 ? '/media/gift-intro-mobile.png' : '/media/gift-intro-desktop.png');
     await expect(hero.getByRole('heading', { level: 1, name: 'جشنوارهٔ فروش نقره' })).toBeVisible();
     await expect(hero.getByRole('link', { name: 'دیدن همهٔ محصولات' })).toHaveAttribute(
@@ -394,6 +454,23 @@ test('renders the responsive festival hero and timer with reduced motion', async
     await expect(hero.getByText('متن تکرارشونده')).toHaveCount(0);
     await expect(hero.getByRole('link')).toHaveCount(0);
   }
+});
+
+test('shows a placeholder when the festival hero image fails', async ({ page }) => {
+  const heroPath = page.viewportSize()!.width < 640 ? 'gift-intro-mobile' : 'gift-intro-desktop';
+  await page.route(/\/_next\/image\?/, async (route) => {
+    const original = new URL(route.request().url()).searchParams.get('url');
+    if (original?.includes(heroPath)) await route.abort();
+    else await route.continue();
+  });
+  await page.goto('/campaigns/festival-nowruz');
+  const hero = page.getByRole('region', { name: 'اسلایدهای جشنواره' });
+  await expect(hero.getByRole('heading', { name: 'جشنوارهٔ فروش نقره' })).toBeVisible();
+  const image = hero.locator('img');
+  await expect(image).toHaveAttribute('src', '/images/image-unavailable.svg');
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
 });
 
 test.describe('server-rendered festival paging', () => {
@@ -569,9 +646,7 @@ test('uses the standard home slideshow, links catalog banners and lists the elig
     await expect(festival.locator('..')).toHaveCSS('background-color', 'rgba(0, 34, 68, 0.5)');
     const media = slideshow.locator('picture img');
     const imageName = (page.viewportSize()?.width ?? 0) < 640 ? 'mobile' : 'desktop';
-    await expect
-      .poll(() => media.evaluate((img: HTMLImageElement) => img.currentSrc))
-      .toContain(`/media/gift-intro-${imageName}.png`);
+    await expect.poll(() => currentImagePath(media)).toBe(`/media/gift-intro-${imageName}.png`);
     await expect(slideshow.getByRole('link', { name: 'دیدن جشنوارهٔ نوروز' })).toHaveAttribute(
       'href',
       '/campaigns/festival-nowruz',

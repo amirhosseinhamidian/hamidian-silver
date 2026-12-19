@@ -13,6 +13,7 @@ import { Countdown } from '@/components/layout/storefront-announcement';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import { campaignPageHref } from '@/lib/campaigns/campaign-filters';
 import { useCampaignVisibility } from '@/lib/campaigns/campaign-visibility';
+import { refreshCampaignRoute } from '@/lib/campaigns/refresh-campaign-route';
 
 type Design = components['schemas']['PublicFestivalDesignDto'];
 type Section = components['schemas']['PublicFestivalSectionDto'];
@@ -195,7 +196,7 @@ export function FestivalLanding({
     const key = `${campaignId}:${publicationVersion ?? ''}:${endsAt}`;
     if (refreshRequested.current === key) return;
     refreshRequested.current = key;
-    router.refresh();
+    refreshCampaignRoute(() => router.refresh());
   }, [campaignId, endsAt, preview, publicationVersion, router, visible]);
   const refreshAt = design.refreshAt;
   useEffect(() => {
@@ -205,7 +206,7 @@ export function FestivalLanding({
     let timer: number;
     function schedule() {
       const delay = change - Date.now();
-      if (delay <= 0) router.refresh();
+      if (delay <= 0) refreshCampaignRoute(() => router.refresh());
       else timer = window.setTimeout(schedule, Math.min(delay, 2_147_483_647));
     }
     timer = window.setTimeout(schedule, Math.min(Math.max(change - Date.now(), 0), 2_147_483_647));

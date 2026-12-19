@@ -1443,6 +1443,27 @@
         ]
       }
     },
+    "/api/v1/campaigns/public/header": {
+      "get": {
+        "operationId": "CampaignLandingsController_header_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCampaignHeaderDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignLandings"
+        ]
+      }
+    },
     "/api/v1/campaigns/public/placement": {
       "get": {
         "operationId": "CampaignLandingsController_placement_v1",
@@ -21368,6 +21389,33 @@
           "prelaunchEnabled",
           "approveIndexing",
           "confirmPathChange"
+        ]
+      },
+      "PublicCampaignHeaderDto": {
+        "type": "object",
+        "properties": {
+          "countdown": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignBannerDto"
+              }
+            ]
+          },
+          "navigation": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignBannerDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "countdown",
+          "navigation"
         ]
       },
       "CampaignSitemapEntryDto": {
