@@ -4,11 +4,11 @@ import {
   growthReportPeriodSql,
 } from '../growth-attribution/growth-revenue-events';
 import { scopedCampaignOrders } from './campaign-order-scope';
-import type { FestivalAnalyticsQueryDto } from './dto/festival-analytics.dto';
+import type { FestivalReportQuery } from './dto/festival-analytics.dto';
 
 export function festivalReportScope(
   campaign: Campaign,
-  query: FestivalAnalyticsQueryDto,
+  query: FestivalReportQuery,
   members: Prisma.Sql,
 ) {
   const { id } = campaign;
@@ -20,17 +20,19 @@ export function festivalReportScope(
         ? Prisma.sql`AND orders.state = ${orderState}`
         : Prisma.empty;
   const filtered = Boolean(product || category);
+  const isFestival = campaign.kind === 'FESTIVAL';
+  const scope = campaign.activityVersion !== 2 ? 'legacy' : isFestival ? 'festival' : 'offer';
   return Prisma.sql`
     WITH report_period AS MATERIALIZED (${growthReportPeriodSql(query)}),
     related_offers AS MATERIALIZED (
       SELECT id, "trackingId" FROM campaigns
-      WHERE id = ${id}::uuid OR ("salesFestivalId" = ${id}::uuid AND "managementPurpose" = 'SALES' AND "activityVersion" = 2)
+      WHERE id = ${id}::uuid OR (${isFestival} AND "salesFestivalId" = ${id}::uuid AND "managementPurpose" = 'SALES' AND "activityVersion" = 2)
     ),
     tracking_ids AS MATERIALIZED (
       SELECT "trackingId" FROM related_offers
       UNION SELECT marketing."trackingId" FROM campaigns marketing
       WHERE marketing.kind = 'MARKETING'
-        AND (marketing."relatedFestivalId" = ${id}::uuid
+        AND ((${isFestival} AND marketing."relatedFestivalId" = ${id}::uuid)
           OR marketing."relatedSalesCampaignId" IN (SELECT id FROM related_offers))
     ),
     refunds_in_period AS MATERIALIZED (
@@ -67,7 +69,7 @@ export function festivalReportScope(
       JOIN tracking_ids identity ON identity."trackingId" = attribution."campaignId"
     ),
     classified AS (
-      ${scopedCampaignOrders(campaign, campaign.activityVersion === 2 ? 'festival' : 'legacy', {
+      ${scopedCampaignOrders(campaign, scope, {
         members: Prisma.sql`SELECT id FROM member_orders`,
         attributed: Prisma.sql`SELECT id FROM attributed_orders`,
       })}
@@ -75,7 +77,7 @@ export function festivalReportScope(
     ),
     candidates AS MATERIALIZED (
       SELECT orders.*, COALESCE(orders."paidAt", orders."createdAt") AS "occurredAt",
-        parent."createdAt" AS "submittedAt", parent."merchandiseTotalToman" AS "wholeMerchandise",
+        parent."userId", parent."createdAt" AS "submittedAt", parent."merchandiseTotalToman" AS "wholeMerchandise",
         EXISTS (SELECT 1 FROM attributed_orders attributed WHERE attributed.id = orders.id) AS "attributed"
       FROM classified orders
       JOIN activity_orders activity ON activity.id = orders.id

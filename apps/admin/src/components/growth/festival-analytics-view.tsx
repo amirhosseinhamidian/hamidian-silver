@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { CampaignReportPeriod } from '@/components/growth/campaign-report-period';
 import { Alert } from '@/components/ui/alert';
-import { ButtonLink } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { TableScrollRegion } from '@/components/ui/data-table';
 import { DonutChart } from '@/components/ui/donut-chart';
@@ -14,6 +14,8 @@ import { campaignsPath } from '@/lib/campaigns/campaign-routes';
 import {
   festivalReportHref,
   festivalSectionLabels,
+  festivalSortLabels,
+  festivalSortOptions,
   type FestivalReport,
   type FestivalReportFilters,
 } from '@/lib/growth/festival-report';
@@ -27,7 +29,12 @@ const cell = 'px-3 py-2.5 text-start align-top';
 const muted = 'text-sm text-[var(--admin-color-muted)]';
 const unknown = 'داده در دسترس نیست';
 const percent = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });
+const ratio = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
 const reportedMoney = (amount: number | null) => (amount === null ? unknown : money(amount));
+const fullDayLabel = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  dateStyle: 'medium',
+  timeZone: 'Asia/Tehran',
+});
 const dayLabel = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   month: 'short',
   day: 'numeric',
@@ -85,7 +92,13 @@ function Table({
   );
 }
 
-function DailyTrends({ daily }: { daily: FestivalReport['daily'] }) {
+function DailyTrends({
+  daily,
+  exportHref,
+}: {
+  daily: FestivalReport['daily'];
+  exportHref: string;
+}) {
   const charts = [
     {
       key: 'collectedToman',
@@ -99,9 +112,18 @@ function DailyTrends({ daily }: { daily: FestivalReport['daily'] }) {
       format: integer,
       color: 'bg-[var(--admin-color-info)]',
     },
+    {
+      key: 'refundedToman',
+      title: 'روند روزانهٔ بازپرداخت',
+      format: money,
+      color: 'bg-[var(--admin-color-warning)]',
+    },
   ] as const;
   return (
     <Card title="روند فروش و سفارش">
+      <a className="mb-3 inline-block text-sm underline" href={exportHref}>
+        دانلود CSV روند روزانه
+      </a>
       <div className="grid gap-4 lg:grid-cols-2">
         {charts.map(({ key, title, format, color }) => {
           const maximum = Math.max(1, ...daily.map((point) => point[key]));
@@ -377,7 +399,7 @@ function ReportTable({
     return <p className={muted}>خرید تأییدشده‌ای برای این بخش یا فیلتر پیدا نشد.</p>;
   const offer = section === 'offers';
   const showUnits = !offer && section !== 'sources';
-  const showDiscount = section === 'products' || section === 'variants';
+  const showDiscount = festivalSortOptions(section).some((option) => option === 'discount');
   const amountLabel = offer
     ? 'تخفیف ثبت‌شده'
     : section === 'sources'
@@ -461,7 +483,7 @@ export function FestivalAnalyticsView({
     festivalReportHref(path, { ...filters, ...changes });
   const filterHref = (filter: { product?: string; category?: string }) =>
     href({ ...filter, page: 1 });
-  const { section, sort } = filters;
+  const { section, sort, sortBy } = filters;
   const groupCountSort = section === 'offers' || section === 'sources';
   const sortLabels =
     section === 'orders' || section === 'adjustments'
@@ -495,6 +517,17 @@ export function FestivalAnalyticsView({
         </div>
       </header>
       <Card title="فیلتر گزارش" description="بازه تا ۹۲ روز تقویمی به وقت تهران">
+        {report?.defaultPeriodCapped && (
+          <p className={`mb-2 ${muted}`}>
+            فعالیت بیش از ۹۲ روز است. آخرین ۹۲ روز نمایش داده می‌شود.
+          </p>
+        )}
+        <Link
+          className="mb-3 inline-block text-sm underline"
+          href={festivalReportHref(path, { ...filters, from: undefined, to: undefined, page: 1 })}
+        >
+          بازهٔ پیش‌فرض فعالیت
+        </Link>
         <CampaignReportPeriod
           path={path}
           from={filters.from}
@@ -503,6 +536,8 @@ export function FestivalAnalyticsView({
         >
           <input type="hidden" name="section" value={section} />
           <input type="hidden" name="sort" value={sort} />
+          {sortBy && <input type="hidden" name="sortBy" value={sortBy} />}
+          {filters.compare && <input type="hidden" name="compare" value={filters.compare} />}
           <div className="grid gap-3 sm:grid-cols-3">
             <CampaignReportCatalogFilters
               canPickCatalog={canPickCatalog}
@@ -562,6 +597,8 @@ export function FestivalAnalyticsView({
           section={section}
           sort={sort}
           sortLabels={sortLabels}
+          filters={filters}
+          path={path}
           href={href}
           filterHref={filterHref}
           canReadOrders={canReadOrders}
@@ -584,6 +621,8 @@ function ReportSections({
   section,
   sort,
   sortLabels,
+  filters,
+  path,
   href,
   filterHref,
   canReadOrders,
@@ -592,11 +631,25 @@ function ReportSections({
   section: FestivalReportFilters['section'];
   sort: FestivalReportFilters['sort'];
   sortLabels: string[];
+  filters: FestivalReportFilters;
+  path: string;
   href: (changes: Partial<FestivalReportFilters>) => string;
   filterHref: (filter: { product?: string; category?: string }) => string;
   canReadOrders: boolean;
 }) {
-  const { totals, quota, budget, funnel, breakdown, finance } = report;
+  const { totals, quota, budget, funnel, breakdown, finance, audience } = report;
+  const exportPath = `/api/growth/festivals/${report.campaignId}/export`;
+  const exportHref = festivalReportHref(exportPath, { ...filters, page: 1, compare: undefined });
+  const dailyExportHref =
+    festivalReportHref(exportPath, {
+      ...filters,
+      section: 'products',
+      sort: 'desc',
+      sortBy: undefined,
+      page: 1,
+      compare: undefined,
+    }) + '&daily=1';
+  const sortBy = filters.sortBy ?? (section === 'quotas' ? undefined : 'count');
   const budgetUsed = Math.max(0, budget.discountBudgetToman - budget.remainingDiscountToman);
   const usedQuota = quota.siteSold + quota.manualSold + quota.reserved;
   const [categoryLeader, categoryRunnerUp] = report.topCategories;
@@ -693,9 +746,8 @@ function ReportSections({
           ]}
         />
       </Card>
-      {totals.confirmedOrders > 0 && report.daily.length > 0 && (
-        <DailyTrends daily={report.daily} />
-      )}
+      <DailyTrends daily={report.daily} exportHref={dailyExportHref} />
+      <FestivalComparison report={report} filters={filters} path={path} />
       {categoryInsight?.slug && categoryInsight.units !== null && (
         <Card title="تحلیل فروش دسته‌ها">
           <p className="text-sm">
@@ -765,6 +817,23 @@ function ReportSections({
           )}
         </Card>
       </div>
+      <Card title="مشتریان و بازده تبلیغات">
+        <Stats
+          items={[
+            ['مشتری با نخستین خرید قطعی', integer(audience.newCustomers)],
+            ['مشتری با سابقهٔ خرید قطعی', integer(audience.returningCustomers)],
+            ['هزینهٔ جذب مشتری (CAC)', reportedMoney(audience.cacToman)],
+            [
+              'بازده هزینهٔ تبلیغ (ROAS)',
+              audience.roas === null ? unknown : `${ratio.format(audience.roas)} برابر`,
+            ],
+          ]}
+        />
+        <p className={`mt-3 ${muted}`}>
+          مشتری بر اساس اولین خرید قطعی حساب دسته‌بندی می‌شود. بازده با خالص وصول منتسب پس از
+          بازپرداخت و هزینهٔ ثبت‌شدهٔ همان منبع و رسانه محاسبه می‌شود.
+        </p>
+      </Card>
       <Card title="قیف مشاهده‌شده">
         {funnel ? (
           <div className="space-y-2">
@@ -804,21 +873,45 @@ function ReportSections({
               size="sm"
               variant={key === section ? 'secondary' : 'outline'}
               aria-current={key === section ? 'page' : undefined}
-              href={`${href({ section: key as FestivalReportFilters['section'], page: 1, sort: 'desc' })}#festival-breakdown`}
+              href={`${href({ section: key as FestivalReportFilters['section'], page: 1, sort: 'desc', sortBy: undefined })}#festival-breakdown`}
             >
               {label}
             </ButtonLink>
           ))}
         </nav>
-        {section !== 'quotas' && (
-          <ButtonLink
-            size="sm"
-            variant="outline"
-            className="mb-3"
-            href={`${href({ sort: sort === 'desc' ? 'asc' : 'desc', page: 1 })}#festival-breakdown`}
-          >
-            نمایش {sort === 'desc' ? sortLabels[1] : sortLabels[0]}
-          </ButtonLink>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {festivalSortOptions(section).map((field) => (
+            <ButtonLink
+              key={field}
+              size="sm"
+              variant={sortBy === field ? 'secondary' : 'outline'}
+              aria-current={sortBy === field ? 'true' : undefined}
+              href={`${href({ sortBy: field, page: 1 })}#festival-breakdown`}
+            >
+              {festivalSortLabels[field]}
+            </ButtonLink>
+          ))}
+          {(section !== 'quotas' || sortBy === 'remaining') && (
+            <ButtonLink
+              size="sm"
+              variant="outline"
+              href={`${href({ sort: sort === 'desc' ? 'asc' : 'desc', page: 1 })}#festival-breakdown`}
+            >
+              {sortBy && sortBy !== 'count'
+                ? sort === 'desc'
+                  ? 'ترتیب صعودی'
+                  : 'ترتیب نزولی'
+                : `نمایش ${sort === 'desc' ? sortLabels[1] : sortLabels[0]}`}
+            </ButtonLink>
+          )}
+          <a className="text-sm underline" href={exportHref}>
+            دانلود CSV نتایج فیلترشده
+          </a>
+        </div>
+        {section === 'quotas' && (
+          <p className={`mb-3 ${muted}`}>
+            مانده‌ها بر اساس وضعیت فعلی سهمیه‌اند. بازه و وضعیت سفارش روی این جدول اثر ندارند.
+          </p>
         )}
         <ReportTable
           report={report}
@@ -851,5 +944,136 @@ function ReportSections({
         )}
       </Card>
     </>
+  );
+}
+
+function FestivalComparison({
+  report,
+  filters,
+  path,
+}: {
+  report: FestivalReport;
+  filters: FestivalReportFilters;
+  path: string;
+}) {
+  const types = { FESTIVAL: 'جشنواره', SALES: 'پیشنهاد فروش', MARKETING: 'بازاریابی' };
+  const peer = report.comparison;
+  const base = {
+    ...report.totals,
+    refundedToman: report.finance.refundedToman,
+    daily: report.daily,
+  };
+  const dateRange = (period: FestivalReport['period']) =>
+    [period.from, period.to]
+      .map((day) => fullDayLabel.format(new Date(`${day}T00:00:00Z`)))
+      .join(' تا ');
+  const countPerDay = (total: number, days: number) => (days ? ratio.format(total / days) : '—');
+  const moneyAverage = (total: number, count: number) =>
+    count ? money(Math.round(total / count)) : '—';
+  const totalRows = peer
+    ? [
+        ['بازه به وقت تهران', dateRange(report.period), dateRange(peer.period)],
+        ['تعداد روز', integer(base.daily.length), integer(peer.daily.length)],
+        ['خرید تأییدشده', integer(base.confirmedOrders), integer(peer.confirmedOrders)],
+        [
+          'خرید تأییدشده در روز',
+          countPerDay(base.confirmedOrders, base.daily.length),
+          countPerDay(peer.confirmedOrders, peer.daily.length),
+        ],
+        ['وصول قطعی', money(base.collectedToman), money(peer.collectedToman)],
+        [
+          'خالص وصول',
+          money(base.collectedToman - base.refundedToman),
+          money(peer.collectedToman - peer.refundedToman),
+        ],
+        [
+          'میانگین وصول روزانه',
+          moneyAverage(base.collectedToman, base.daily.length),
+          moneyAverage(peer.collectedToman, peer.daily.length),
+        ],
+        [
+          'میانگین مبلغ خرید',
+          moneyAverage(base.collectedToman, base.confirmedOrders),
+          moneyAverage(peer.collectedToman, peer.confirmedOrders),
+        ],
+        ['تخفیف ثبت‌شده', money(base.discountToman), money(peer.discountToman)],
+      ]
+    : [];
+  return (
+    <Card id="festival-comparison" title="مقایسهٔ فعالیت‌ها">
+      <form action={`${path}#festival-comparison`} className="mb-3 flex flex-wrap items-end gap-3">
+        {Object.entries(filters).map(([name, value]) =>
+          name !== 'compare' && value !== undefined ? (
+            <input key={name} type="hidden" name={name} value={value} />
+          ) : null,
+        )}
+        <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium sm:max-w-sm">
+          فعالیت برای مقایسه
+          <Select
+            key={peer?.id}
+            name="compare"
+            aria-label="فعالیت برای مقایسه"
+            defaultValue={peer?.id ?? ''}
+            options={[
+              { value: '', label: 'انتخاب فعالیت' },
+              ...report.comparisonOptions.map(({ id, name, activityType }) => ({
+                value: id,
+                label: `${types[activityType]} · ${name}`,
+              })),
+            ]}
+          />
+        </label>
+        <Button type="submit">مقایسه</Button>
+      </form>
+      {filters.compare && !peer && (
+        <Alert tone="danger">فعالیت انتخاب‌شده برای مقایسه در دسترس نیست.</Alert>
+      )}
+      {!report.comparisonOptions.length && (
+        <p className={muted}>فعالیت دیگری برای مقایسه در دسترس نیست.</p>
+      )}
+      {peer && (
+        <div className="space-y-3">
+          <p className={muted}>
+            فعالیت دوم در بازهٔ خودش سنجیده می‌شود. فیلترهای فروش روی هر دو فعالیت اعمال می‌شوند.
+            سفارش مشترک ممکن است در هر دو ستون ظاهر شود.
+          </p>
+          <Table label="خلاصهٔ مقایسه" headers={['شاخص', report.name, peer.name]}>
+            {totalRows.map(([label, left, right]) => (
+              <tr key={label}>
+                <th scope="row" className={cell}>
+                  {label}
+                </th>
+                <td className={cell}>{left}</td>
+                <td className={cell}>{right}</td>
+              </tr>
+            ))}
+          </Table>
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold">
+              وصول قطعی و خرید به تفکیک روز
+            </summary>
+            <Table label="مقایسهٔ روزانه" headers={['روز دوره', report.name, peer.name]}>
+              {Array.from(
+                { length: Math.max(base.daily.length, peer.daily.length) },
+                (_, index) => (
+                  <tr key={index}>
+                    <th scope="row" className={cell}>
+                      {integer(index + 1)}
+                    </th>
+                    {[base.daily[index], peer.daily[index]].map((day, column) => (
+                      <td key={column} className={cell}>
+                        {day
+                          ? `${shortDay(day.day)} · ${money(day.collectedToman)} · ${integer(day.confirmedOrders)} خرید`
+                          : '—'}
+                      </td>
+                    ))}
+                  </tr>
+                ),
+              )}
+            </Table>
+          </details>
+        </div>
+      )}
+    </Card>
   );
 }

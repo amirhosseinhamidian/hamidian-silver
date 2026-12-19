@@ -249,6 +249,8 @@ test('admin smoke shows distinct festival sales and dated adjustments', async ({
   const errors = await observePage(page);
   const id = '70000000-0000-4000-8000-000000000025';
   const report = `/growth/festivals/${id}?from=2026-12-10&to=2026-12-19`;
+  const exportUrl = `${adminOrigin}/api/growth/festivals/${id}/export`;
+  expect((await page.request.get(exportUrl)).status()).toBe(401);
   await signInAdmin(page, report, '09120000002');
   await page.setViewportSize({
     width:
@@ -270,9 +272,42 @@ test('admin smoke shows distinct festival sales and dated adjustments', async ({
   await expectNoHorizontalOverflow(page);
   await metric('ارزش اقلام عضو جشنواره').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('festival-sales-breakdown.png') });
+  await expect(metric('مشتری با نخستین خرید قطعی')).toContainText('۱');
+  await expect(metric('بازده هزینهٔ تبلیغ (ROAS)')).toContainText('داده در دسترس نیست');
+  await page.getByRole('combobox', { name: 'فعالیت برای مقایسه' }).click();
+  await page.getByRole('option', { name: 'جشنواره · جشنوارهٔ بهار' }).click();
+  await page.getByRole('button', { name: 'مقایسه', exact: true }).click();
+  const comparison = page.getByRole('table', { name: 'خلاصهٔ مقایسه' });
+  await expect(comparison.getByText('۲٬۵۰۰٬۰۰۰ تومان').first()).toBeVisible();
+  await page.getByText('وصول قطعی و خرید به تفکیک روز').click();
+  await expect(page.getByRole('table', { name: 'مقایسهٔ روزانه' })).toBeVisible();
+  await comparison.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('festival-comparison.png') });
   const nav = page.getByRole('navigation', { name: 'بخش‌های گزارش' });
   await nav.getByRole('link', { name: 'واریانت‌ها' }).click();
   await expect(page.getByText('REPORT-RING-52')).toBeVisible();
+  await page.getByRole('link', { name: 'ارزش', exact: true }).click();
+  await expect(page).toHaveURL(/sortBy=amount/);
+  const csvHref = await page
+    .getByRole('link', { name: 'دانلود CSV نتایج فیلترشده' })
+    .getAttribute('href');
+  expect(csvHref).toContain('section=variants');
+  expect(csvHref).toContain('sortBy=amount');
+  const csv = await page.request.get(new URL(csvHref!, adminOrigin).href);
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()['cache-control']).toBe('private, no-store');
+  expect(await csv.text()).toContain('REPORT-RING-52');
+  expect(await csv.text()).toContain('3000000');
+  const formulaCsv = await page.request.get(`${exportUrl}?section=variants&product=csv-formula`);
+  expect(await formulaCsv.text()).toContain(`"'=SUM(1,2)"`);
+  expect((await page.request.get(`${exportUrl}?product=csv-too-many`)).status()).toBe(422);
+
+  const dailyHref = await page
+    .getByRole('link', { name: 'دانلود CSV روند روزانه' })
+    .getAttribute('href');
+  const dailyCsv = await page.request.get(new URL(dailyHref!, adminOrigin).href);
+  expect(await dailyCsv.text()).toContain('"2026-12-19",0,0,125000');
+
   await nav.getByRole('link', { name: 'سفارش‌ها', exact: true }).click();
   await expect(page.getByRole('link', { name: 'HS-T39-001' })).toHaveAttribute(
     'href',
@@ -284,6 +319,9 @@ test('admin smoke shows distinct festival sales and dated adjustments', async ({
   await expect(page.getByText('۱۲۵٬۰۰۰ تومان').last()).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await recordView(page, testInfo, errors);
+  await page.context().clearCookies();
+  await signInAdmin(page, '/campaigns/festivals', '09120000003');
+  expect((await page.request.get(exportUrl)).status()).toBe(403);
 });
 
 test('admin smoke refreshes festival alerts and keeps the last successful data on error', async ({

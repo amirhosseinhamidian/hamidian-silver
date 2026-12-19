@@ -2277,7 +2277,7 @@
           },
           {
             "name": "from",
-            "required": true,
+            "required": false,
             "in": "query",
             "description": "First included calendar day in Asia/Tehran.",
             "schema": {
@@ -2287,11 +2287,34 @@
           },
           {
             "name": "to",
-            "required": true,
+            "required": false,
             "in": "query",
             "description": "Last included calendar day in Asia/Tehran.",
             "schema": {
               "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "count",
+                "amount",
+                "discount",
+                "remaining"
+              ]
+            }
+          },
+          {
+            "name": "compare",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },
@@ -2362,6 +2385,16 @@
                 "desc",
                 "asc"
               ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
             }
           },
           {
@@ -23235,6 +23268,56 @@
           "hasMoreQuotas"
         ]
       },
+      "FestivalReportAudienceDto": {
+        "type": "object",
+        "properties": {
+          "cacToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "roas": {
+            "type": "number",
+            "nullable": true
+          },
+          "newCustomers": {
+            "type": "number"
+          },
+          "returningCustomers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "cacToman",
+          "roas",
+          "newCustomers",
+          "returningCustomers"
+        ]
+      },
+      "FestivalComparisonOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "activityType": {
+            "enum": [
+              "FESTIVAL",
+              "SALES",
+              "MARKETING"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "activityType",
+          "name"
+        ]
+      },
       "GrowthRevenuePeriodDto": {
         "type": "object",
         "properties": {
@@ -23257,6 +23340,82 @@
           "from",
           "to",
           "timezone"
+        ]
+      },
+      "FestivalDailySalesDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "confirmedOrders": {
+            "type": "number"
+          },
+          "collectedToman": {
+            "type": "number"
+          },
+          "refundedToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "confirmedOrders",
+          "collectedToman",
+          "refundedToman"
+        ]
+      },
+      "FestivalComparisonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "activityType": {
+            "enum": [
+              "FESTIVAL",
+              "SALES",
+              "MARKETING"
+            ],
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/GrowthRevenuePeriodDto"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FestivalDailySalesDto"
+            }
+          },
+          "confirmedOrders": {
+            "type": "number"
+          },
+          "collectedToman": {
+            "type": "number"
+          },
+          "refundedToman": {
+            "type": "number"
+          },
+          "discountToman": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "activityType",
+          "period",
+          "daily",
+          "confirmedOrders",
+          "collectedToman",
+          "refundedToman",
+          "discountToman",
+          "name"
         ]
       },
       "FestivalSalesTotalsDto": {
@@ -23412,30 +23571,6 @@
           "refundedToman",
           "returnedUnits",
           "netCollectedToman"
-        ]
-      },
-      "FestivalDailySalesDto": {
-        "type": "object",
-        "properties": {
-          "day": {
-            "type": "string",
-            "format": "date"
-          },
-          "confirmedOrders": {
-            "type": "number"
-          },
-          "collectedToman": {
-            "type": "number"
-          },
-          "refundedToman": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "day",
-          "confirmedOrders",
-          "collectedToman",
-          "refundedToman"
         ]
       },
       "FestivalSalesGroupDto": {
@@ -23631,6 +23766,24 @@
             "type": "string",
             "format": "uuid"
           },
+          "audience": {
+            "$ref": "#/components/schemas/FestivalReportAudienceDto"
+          },
+          "comparisonOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FestivalComparisonOptionDto"
+            }
+          },
+          "comparison": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FestivalComparisonDto"
+              }
+            ]
+          },
           "checkedAt": {
             "type": "string",
             "format": "date-time"
@@ -23719,6 +23872,9 @@
           "name": {
             "type": "string"
           },
+          "defaultPeriodCapped": {
+            "type": "boolean"
+          },
           "page": {
             "type": "number"
           },
@@ -23728,6 +23884,9 @@
         },
         "required": [
           "campaignId",
+          "audience",
+          "comparisonOptions",
+          "comparison",
           "checkedAt",
           "period",
           "totals",
@@ -23746,6 +23905,7 @@
           "adjustments",
           "quotaItems",
           "name",
+          "defaultPeriodCapped",
           "page",
           "hasMore"
         ]

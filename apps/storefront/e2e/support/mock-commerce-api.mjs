@@ -1426,9 +1426,20 @@ async function handler(request, response) {
     if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/analytics`) {
       if (!adminAccount.user.permissions.includes('finance.read')) return json(response, 403, {});
       const section = url.searchParams.get('section');
+      const comparison = {
+        id: ADMIN_FESTIVAL_ID,
+        name: 'جشنوارهٔ بهار',
+        activityType: 'FESTIVAL',
+      };
+      const day = {
+        day: '2026-12-10',
+        confirmedOrders: 1,
+        collectedToman: 4600000,
+        refundedToman: 0,
+      };
       const variant = {
         key: 'report-variant',
-        label: 'سایز آزمایشی',
+        label: url.searchParams.get('product') === 'csv-formula' ? '=SUM(1,2)' : 'سایز آزمایشی',
         sku: 'REPORT-RING-52',
         slug: 'silver-ring',
         orders: 1,
@@ -1438,6 +1449,21 @@ async function handler(request, response) {
       return json(response, 200, {
         campaignId: ADMIN_OPERATIONS_FESTIVAL_ID,
         name: 'جشنوارهٔ آزمایشی',
+        defaultPeriodCapped: false,
+        audience: { newCustomers: 1, returningCustomers: 0, cacToman: null, roas: null },
+        comparisonOptions: [comparison],
+        comparison:
+          url.searchParams.get('compare') === comparison.id
+            ? {
+                ...comparison,
+                period: { from: '2026-12-09', to: '2026-12-09', timezone: 'Asia/Tehran' },
+                confirmedOrders: 1,
+                collectedToman: 2500000,
+                refundedToman: 0,
+                discountToman: 200000,
+                daily: [{ ...day, day: '2026-12-09', collectedToman: 2500000 }],
+              }
+            : null,
         checkedAt: '2026-12-19T13:00:00Z',
         period: { from: '2026-12-10', to: '2026-12-19', timezone: 'Asia/Tehran' },
         totals: {
@@ -1476,7 +1502,16 @@ async function handler(request, response) {
           advertisingCostToman: 0,
           grossMarginBeforeServiceCostsToman: null,
         },
-        daily: [],
+        daily: [
+          day,
+          {
+            ...day,
+            day: '2026-12-19',
+            confirmedOrders: 0,
+            collectedToman: 0,
+            refundedToman: 125000,
+          },
+        ],
         topProducts: [],
         topCategories: [],
         topSources: [],
@@ -1515,7 +1550,7 @@ async function handler(request, response) {
         budget: { discountBudgetToman: 0, remainingDiscountToman: 0, committedDiscountToman: 0 },
         quotaItems: [],
         page: 1,
-        hasMore: false,
+        hasMore: url.searchParams.get('product') === 'csv-too-many',
       });
     }
     if (url.pathname === '/api/v1/profile') {

@@ -13,11 +13,19 @@ describe('festival report filters', () => {
       orderState: 'CONFIRMED',
       section: 'offers',
       sort: 'asc',
+      sortBy: 'amount',
+      compare: '70000000-0000-4000-8000-000000000025',
       page: '8',
     });
     const url = new URL(festivalReportHref(path, filters), 'https://admin.example');
     expect(url.pathname).toBe(path);
     expect(parseFestivalFilters(Object.fromEntries(url.searchParams))).toEqual(filters);
+  });
+
+  it('lets the server resolve omitted dates and rejects an invalid comparison target', () => {
+    const filters = parseFestivalFilters({ compare: 'invalid' });
+    expect(filters).toMatchObject({ from: undefined, to: undefined, compare: undefined });
+    expect(festivalReportHref(path, filters)).toBe(path);
   });
 
   it('normalizes unsupported controls and limits pages', () => {

@@ -7591,6 +7591,19 @@ export interface components {
             quotaPage: number;
             hasMoreQuotas: boolean;
         };
+        FestivalReportAudienceDto: {
+            cacToman: number | null;
+            roas: number | null;
+            newCustomers: number;
+            returningCustomers: number;
+        };
+        FestivalComparisonOptionDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            activityType: "FESTIVAL" | "SALES" | "MARKETING";
+            name: string;
+        };
         GrowthRevenuePeriodDto: {
             /** Format: date */
             from: string;
@@ -7598,6 +7611,26 @@ export interface components {
             to: string;
             /** @enum {string} */
             timezone: "Asia/Tehran";
+        };
+        FestivalDailySalesDto: {
+            /** Format: date */
+            day: string;
+            confirmedOrders: number;
+            collectedToman: number;
+            refundedToman: number;
+        };
+        FestivalComparisonDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            activityType: "FESTIVAL" | "SALES" | "MARKETING";
+            period: components["schemas"]["GrowthRevenuePeriodDto"];
+            daily: components["schemas"]["FestivalDailySalesDto"][];
+            confirmedOrders: number;
+            collectedToman: number;
+            refundedToman: number;
+            discountToman: number;
+            name: string;
         };
         FestivalSalesTotalsDto: {
             averageOrderToman: number | null;
@@ -7635,13 +7668,6 @@ export interface components {
             refundedToman: number;
             returnedUnits: number;
             netCollectedToman: number;
-        };
-        FestivalDailySalesDto: {
-            /** Format: date */
-            day: string;
-            confirmedOrders: number;
-            collectedToman: number;
-            refundedToman: number;
         };
         FestivalSalesGroupDto: {
             slug: string | null;
@@ -7693,6 +7719,9 @@ export interface components {
         FestivalAnalyticsDto: {
             /** Format: uuid */
             campaignId: string;
+            audience: components["schemas"]["FestivalReportAudienceDto"];
+            comparisonOptions: components["schemas"]["FestivalComparisonOptionDto"][];
+            comparison: components["schemas"]["FestivalComparisonDto"] | null;
             /** Format: date-time */
             checkedAt: string;
             period: components["schemas"]["GrowthRevenuePeriodDto"];
@@ -7712,6 +7741,7 @@ export interface components {
             adjustments: components["schemas"]["FestivalReportAdjustmentDto"][];
             quotaItems: components["schemas"]["CampaignQuotaOperationDto"][];
             name: string;
+            defaultPeriodCapped: boolean;
             page: number;
             hasMore: boolean;
         };
@@ -14102,16 +14132,19 @@ export interface operations {
     };
     FestivalAnalyticsController_read_v1: {
         parameters: {
-            query: {
+            query?: {
                 /** @description First included calendar day in Asia/Tehran. */
-                from: string;
+                from?: string;
                 /** @description Last included calendar day in Asia/Tehran. */
-                to: string;
+                to?: string;
+                sortBy?: "count" | "amount" | "discount" | "remaining";
+                compare?: string;
                 product?: string;
                 category?: string;
                 orderState?: "PENDING" | "CONFIRMED" | "RECEIPT_REVIEW" | "RECEIPT_REJECTED" | "PAYMENT_FAILED" | "RECONCILIATION" | "CANCELLED" | "EXPIRED";
                 section?: "products" | "variants" | "categories" | "brands" | "offers" | "sources" | "orders" | "quotas" | "adjustments";
                 sort?: "desc" | "asc";
+                limit?: number;
                 page?: number;
             };
             header?: never;

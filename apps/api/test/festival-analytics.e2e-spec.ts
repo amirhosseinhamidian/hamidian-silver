@@ -2,6 +2,9 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { CampaignLandingsService } from '../src/modules/campaigns/campaign-landings.service';
 import { CampaignOperationsCenterService } from '../src/modules/campaigns/campaign-operations-center.service';
+import { festivalAnalyticsQuery } from '../src/modules/campaigns/festival-analytics-query';
+import { festivalReportPeriod } from '../src/modules/campaigns/festival-report-period';
+import { festivalReportMembership } from '../src/modules/campaigns/festival-report-membership';
 import { FestivalAnalyticsService } from '../src/modules/campaigns/festival-analytics.service';
 import {
   defaultFestivalMembership,
@@ -11,6 +14,21 @@ import { festivalPublication } from '../src/modules/campaigns/festival-publicati
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
+
+it('uses Tehran civil days, caps long activity defaults, and keeps future ranges valid', () => {
+  const startsAt = new Date('2026-09-01T22:00:00Z');
+  const endsAt = new Date('2026-12-09T20:30:00Z');
+  const activity = { startsAt, endsAt };
+  expect(festivalReportPeriod(activity, new Date('2026-12-19'))).toEqual({
+    period: { from: '2026-09-09', to: '2026-12-09', timezone: 'Asia/Tehran' },
+    defaultPeriodCapped: true,
+  });
+  expect(festivalReportPeriod(activity, new Date('2026-08-30')).period).toMatchObject({
+    from: '2026-09-02',
+    to: '2026-09-02',
+  });
+  expect(() => festivalReportPeriod(activity, endsAt, { from: '2026-11-31' })).toThrow();
+});
 
 it('reports distinct item scopes, one order, and a later partial refund without restating the sale', async () => {
   const { db, close } = await createIsolatedTestDatabase();
@@ -126,8 +144,11 @@ it('reports distinct item scopes, one order, and a later partial refund without 
         },
       ],
     });
-    await db.campaignQuota.create({
-      data: { campaignId: first.id, productId: member.id, limit: 10, manualSold: 3 },
+    await db.campaignQuota.createMany({
+      data: [
+        { campaignId: first.id, productId: member.id, limit: 10, manualSold: 3 },
+        { campaignId: second.id, productId: outside.id, limit: 5, manualSold: 0 },
+      ],
     });
     const createOrder = async (
       name: string,
@@ -137,6 +158,8 @@ it('reports distinct item scopes, one order, and a later partial refund without 
         offer?: boolean;
         failed?: boolean;
         wallet?: number;
+        buyer?: string;
+        purchasedAt?: Date;
       },
     ) => {
       const memberLine = randomUUID();
@@ -162,10 +185,10 @@ it('reports distinct item scopes, one order, and a later partial refund without 
       return db.order.create({
         data: {
           orderNumber: name,
-          userId: owner.id,
+          userId: flags.buyer ?? owner.id,
           warehouseId: warehouse.id,
-          createdAt: registered,
-          ...(flags.failed ? {} : { paidAt: paid, status: 'PAID' }),
+          createdAt: flags.purchasedAt ?? registered,
+          ...(flags.failed ? {} : { paidAt: flags.purchasedAt ?? paid, status: 'PAID' }),
           merchandiseTotalToman: merchandise,
           grandTotalToman: total,
           discountTotalToman: discount,
@@ -199,7 +222,7 @@ it('reports distinct item scopes, one order, and a later partial refund without 
           payment: {
             create: {
               amountToman: total,
-              ...(flags.failed ? {} : { status: 'PAID', paidAt: paid }),
+              ...(flags.failed ? {} : { status: 'PAID', paidAt: flags.purchasedAt ?? paid }),
             },
           },
           ...(flags.attributed
@@ -243,18 +266,26 @@ it('reports distinct item scopes, one order, and a later partial refund without 
         include: { items: true, payment: true },
       });
     };
+    await createOrder('REPORT-OLDER', { purchasedAt: new Date('2026-12-09T10:00:00Z') });
+    const newBuyer = await db.user.create({ data: { phone: '+982100004040' } });
     await createOrder('REPORT-MEMBER', { member: true });
     const discounted = await createOrder('REPORT-OFFER', {
       member: true,
       offer: true,
       wallet: 100_000,
     });
-    await createOrder('REPORT-SOURCE', { attributed: true });
-    await createOrder('REPORT-OVERLAP', { member: true, offer: true, attributed: true });
+    await createOrder('REPORT-SOURCE', { attributed: true, buyer: newBuyer.id });
+    const overlap = await createOrder('REPORT-OVERLAP', {
+      member: true,
+      offer: true,
+      attributed: true,
+    });
     await createOrder('REPORT-PENDING', { attributed: true, failed: true });
     const period = { from: '2026-12-10', to: '2026-12-10' };
-    const original = await analytics.read(festival.id, period);
+    const original = await analytics.read(festival.id, {});
     expect(original).toMatchObject({
+      period: { ...period, timezone: 'Asia/Tehran' },
+      audience: { newCustomers: 1, returningCustomers: 1, cacToman: null, roas: null },
       totals: { orders: 5, confirmedOrders: 4, collectedToman: 16_300_000 },
       breakdown: {
         membershipBasis: 'FIXED',
@@ -295,6 +326,63 @@ it('reports distinct item scopes, one order, and a later partial refund without 
       breakdown: { relatedMerchandiseToman: 9_000_000, wholeOrderMerchandiseToman: 15_000_000 },
       groups: [{ key: member.variants[0].id, units: 6, amountToman: 9_000_000 }],
     });
+    await expect(
+      analytics.read(festival.id, {
+        ...period,
+        section: 'variants',
+        sortBy: 'amount',
+        sort: 'asc',
+        limit: 1,
+        compare: first.id,
+      }),
+    ).resolves.toMatchObject({
+      hasMore: true,
+      groups: [{ key: outside.variants[0].id, amountToman: 4_000_000 }],
+      comparison: {
+        id: first.id,
+        activityType: 'SALES',
+        period,
+        confirmedOrders: 2,
+        collectedToman: 9_300_000,
+        discountToman: 300_000,
+        daily: [{ day: period.from, collectedToman: 9_300_000 }],
+      },
+    });
+    await expect(
+      analytics.read(festival.id, {
+        ...period,
+        section: 'products',
+        sortBy: 'discount',
+        sort: 'desc',
+      }),
+    ).resolves.toMatchObject({
+      groups: [
+        { slug: member.slug, extraDiscountToman: 600_000 },
+        { slug: outside.slug, extraDiscountToman: 0 },
+      ],
+    });
+    await expect(
+      analytics.read(festival.id, {
+        ...period,
+        section: 'quotas',
+        sortBy: 'remaining',
+        sort: 'asc',
+      }),
+    ).resolves.toMatchObject({
+      quotaItems: [
+        { name: outside.name, remaining: 5 },
+        { name: member.name, remaining: 7 },
+      ],
+    });
+    await expect(
+      analytics.read(festival.id, {
+        ...period,
+        section: 'quotas',
+        sortBy: 'remaining',
+        product: member.slug,
+      }),
+    ).resolves.toMatchObject({ quotaItems: [{ name: member.name }], quota: { products: 2 } });
+
     await db.growthCampaignCost.create({
       data: {
         id: randomUUID(),
@@ -341,6 +429,7 @@ it('reports distinct item scopes, one order, and a later partial refund without 
       totals: original.totals,
       breakdown: original.breakdown,
       finance: { refundedToman: 0, advertisingCostToman: 0, netCollectedToman: 16_300_000 },
+      audience: { cacToman: null, roas: null },
     });
     await expect(
       analytics.read(festival.id, {
@@ -358,6 +447,69 @@ it('reports distinct item scopes, one order, and a later partial refund without 
         expect.objectContaining({ kind: 'REFUND', amountToman: 1_400_000, orderId: discounted.id }),
       ]),
     });
+    await db.growthCampaignCost.updateMany({
+      where: { campaignId: festival.trackingId },
+      data: { amountToman: 100_000 },
+    });
+    await expect(analytics.read(festival.id, period)).resolves.toMatchObject({
+      audience: { newCustomers: 1, returningCustomers: 1, cacToman: 100_000, roas: 67 },
+    });
+    await expect(
+      analytics.read(festival.id, { ...period, product: outside.slug }),
+    ).resolves.toMatchObject({
+      audience: { cacToman: null, roas: null },
+    });
+    await db.orderAttribution.update({
+      where: { orderId: overlap.id },
+      data: { medium: 'unmatched' },
+    });
+    await expect(analytics.read(festival.id, period)).resolves.toMatchObject({
+      audience: { cacToman: null, roas: null },
+    });
+
+    if (process.env.MCR_REPORT_EXPLAIN === '1') {
+      const start = Date.now();
+      const concurrent = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          analytics.read(festival.id, {
+            from: '2026-10-01',
+            to: '2026-12-31',
+            section: 'variants',
+            sortBy: 'amount',
+          }),
+        ),
+      );
+      expect(concurrent.every((report) => report.daily.length === 92)).toBe(true);
+      process.stdout.write(
+        `Festival report load (four concurrent 92-day reads): ${Date.now() - start} ms\n`,
+      );
+      const membership = await festivalReportMembership(db, festival, landing);
+      const query = festivalAnalyticsQuery(
+        festival,
+        {
+          from: '2026-10-01',
+          to: '2026-12-31',
+          section: 'variants',
+          sortBy: 'amount',
+        },
+        1,
+        25,
+        membership.sql,
+      );
+      const [explain] = await db.$queryRaw<{ 'QUERY PLAN': Record<string, unknown>[] }[]>`
+        EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query}
+      `;
+      const [plan] = explain['QUERY PLAN'];
+      const root = plan.Plan as Record<string, unknown>;
+      process.stdout.write(
+        `Festival report plan (92 days): ${JSON.stringify({
+          executionMs: plan['Execution Time'],
+          root: root['Node Type'],
+          sharedHitBlocks: root['Shared Hit Blocks'],
+          temporaryWrittenBlocks: root['Temp Written Blocks'],
+        })}\n`,
+      );
+    }
   } finally {
     await close();
   }

@@ -57,6 +57,73 @@ function operationalOrders(campaign: Campaign) {
   return scopedCampaignOrders(campaign, source);
 }
 
+async function quotaPageSelector(
+  tx: Prisma.TransactionClient,
+  campaignId: string | string[],
+  page: number | undefined,
+  {
+    sort,
+    size = pageSize,
+    product,
+    category,
+  }: { product?: string; category?: string; sort?: 'asc' | 'desc'; size?: number },
+): Promise<{
+  selector: Omit<Prisma.CampaignQuotaFindManyArgs, 'select' | 'include' | 'omit'>;
+  ids?: string[];
+}> {
+  const offset = ((page ?? 1) - 1) * size;
+  const campaignIds = typeof campaignId === 'string' ? [campaignId] : campaignId;
+  const orderBy = [
+    { campaignId: 'asc' },
+    { productId: 'asc' },
+    { variantId: 'asc' },
+    { id: 'asc' },
+  ] satisfies Prisma.CampaignQuotaOrderByWithRelationInput[];
+  if (!sort || !page || !campaignIds.length) {
+    return {
+      selector: {
+        where: {
+          campaignId: { in: campaignIds },
+          ...(product || category
+            ? {
+                product: {
+                  slug: product,
+                  ...(category ? { categories: { some: { category: { slug: category } } } } : {}),
+                },
+              }
+            : {}),
+        },
+        orderBy,
+        skip: offset,
+        take: size + 1,
+      },
+    };
+  }
+  const direction = sort === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT q.id FROM campaign_quotas q
+    ${product ? Prisma.sql`JOIN products p ON p.id = q."productId" AND p.slug = ${product}` : Prisma.empty}
+    LEFT JOIN LATERAL (
+      SELECT SUM(allocation.quantity::bigint - allocation."returnedQuantity") AS used
+      FROM campaign_quota_allocations allocation
+      WHERE allocation."quotaId" = q.id AND allocation.state IN ('RESERVED', 'CAPTURED')
+    ) allocation ON TRUE
+    WHERE q."campaignId" IN (${Prisma.join(campaignIds.map((id) => Prisma.sql`${id}::uuid`))})
+    ${
+      category
+        ? Prisma.sql`AND EXISTS (
+      SELECT 1 FROM product_categories binding JOIN categories c ON c.id = binding."categoryId"
+      WHERE binding."productId" = q."productId" AND c.slug = ${category}
+    )`
+        : Prisma.empty
+    }
+    ORDER BY GREATEST(0, q.limit::bigint - q."manualSold" - COALESCE(allocation.used, 0)) ${direction}, q.id
+    LIMIT ${size + 1} OFFSET ${offset}
+  `;
+  const ids = rows.map(({ id }) => id);
+  return { selector: { where: { id: { in: ids } } }, ids };
+}
+
 @Injectable()
 export class CampaignOperationsCenterService {
   constructor(
@@ -297,20 +364,19 @@ export class CampaignOperationsCenterService {
     };
   }
 
-  async readQuotas(tx: Prisma.TransactionClient, campaignId: string | string[], page?: number) {
+  async readQuotas(
+    tx: Prisma.TransactionClient,
+    campaignId: string | string[],
+    page?: number,
+    options: { product?: string; category?: string; sort?: 'asc' | 'desc'; size?: number } = {},
+  ) {
+    const { selector, ids } = await quotaPageSelector(tx, campaignId, page, options);
+    const size = options.size ?? pageSize;
     const rows =
       page === undefined
         ? []
         : await tx.campaignQuota.findMany({
-            where: { campaignId: typeof campaignId === 'string' ? campaignId : { in: campaignId } },
-            orderBy: [
-              { campaignId: 'asc' },
-              { productId: 'asc' },
-              { variantId: 'asc' },
-              { id: 'asc' },
-            ],
-            skip: (page - 1) * pageSize,
-            take: pageSize + 1,
+            ...selector,
             select: {
               id: true,
               campaignId: true,
@@ -346,7 +412,14 @@ export class CampaignOperationsCenterService {
           });
     const quota = await campaignQuotaTotals(tx, campaignId);
 
-    const items = rows.slice(0, pageSize);
+    const rowsById = new Map(rows.map((row) => [row.id, row]));
+    const ordered = ids
+      ? ids.flatMap((id) => {
+          const row = rowsById.get(id);
+          return row ? [row] : [];
+        })
+      : rows;
+    const items = ordered.slice(0, size);
     const usage = await quotaUsage(
       tx,
       items.map(({ id }) => id),
@@ -357,7 +430,7 @@ export class CampaignOperationsCenterService {
     );
     return {
       quota,
-      hasMoreQuotas: rows.length > pageSize,
+      hasMoreQuotas: rows.length > size,
       quotaItems: items.map((row) => {
         const counts = quotaCounts(row, usage);
         const sellableStock = stock.get(quotaTargetKey(row)) ?? 0;

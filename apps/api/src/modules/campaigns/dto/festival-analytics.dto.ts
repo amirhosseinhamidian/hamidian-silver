@@ -1,5 +1,5 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from '@nestjs/swagger';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 import {
   GrowthRevenuePeriodDto,
   GrowthRevenueQueryDto,
@@ -25,10 +25,22 @@ export const festivalReportSections = [
 ] as const;
 export const festivalReportSorts = ['desc', 'asc'] as const;
 
-export class FestivalAnalyticsQueryDto extends PickType(GrowthRevenueQueryDto, [
-  'from',
-  'to',
-] as const) {
+export const festivalReportSortFields = ['count', 'amount', 'discount', 'remaining'] as const;
+export type FestivalReportSortField = (typeof festivalReportSortFields)[number];
+
+export class FestivalAnalyticsQueryDto extends PartialType(
+  PickType(GrowthRevenueQueryDto, ['from', 'to'] as const),
+) {
+  @ApiPropertyOptional({ enum: festivalReportSortFields })
+  @IsOptional()
+  @IsIn(festivalReportSortFields)
+  sortBy?: FestivalReportSortField;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  compare?: string;
+
   @ApiPropertyOptional({ maxLength: 220 })
   @IsOptional()
   @IsString()
@@ -56,6 +68,13 @@ export class FestivalAnalyticsQueryDto extends PickType(GrowthRevenueQueryDto, [
   @IsIn(festivalReportSorts)
   sort?: (typeof festivalReportSorts)[number];
 
+  @ApiPropertyOptional({ minimum: 1, maximum: 500 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  limit?: number;
+
   @ApiPropertyOptional({ minimum: 1, maximum: 1000 })
   @IsOptional()
   @IsInt()
@@ -63,6 +82,9 @@ export class FestivalAnalyticsQueryDto extends PickType(GrowthRevenueQueryDto, [
   @Max(1000)
   page?: number;
 }
+
+export type FestivalReportQuery = FestivalAnalyticsQueryDto &
+  Pick<GrowthRevenueQueryDto, 'from' | 'to'>;
 
 export class FestivalSalesTotalsDto {
   orders!: number;
@@ -212,11 +234,54 @@ export class FestivalMeasuredFunnelDto {
   checkoutVisits!: number;
 }
 
+export class FestivalReportAudienceDto {
+  newCustomers!: number;
+  returningCustomers!: number;
+  @ApiProperty({ type: Number, nullable: true })
+  cacToman!: number | null;
+  @ApiProperty({ type: Number, nullable: true })
+  roas!: number | null;
+}
+
+export class FestivalComparisonOptionDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  name!: string;
+
+  @ApiProperty({ enum: ['FESTIVAL', 'SALES', 'MARKETING'] })
+  activityType!: 'FESTIVAL' | 'SALES' | 'MARKETING';
+}
+
+export class FestivalComparisonDto extends FestivalComparisonOptionDto {
+  @ApiProperty({ type: () => GrowthRevenuePeriodDto })
+  period!: GrowthRevenuePeriodDto;
+
+  @ApiProperty({ type: () => FestivalDailySalesDto, isArray: true })
+  daily!: FestivalDailySalesDto[];
+
+  confirmedOrders!: number;
+  collectedToman!: number;
+  refundedToman!: number;
+  discountToman!: number;
+}
+
 export class FestivalAnalyticsDto {
   @ApiProperty({ format: 'uuid' })
   campaignId!: string;
 
   name!: string;
+
+  defaultPeriodCapped!: boolean;
+
+  @ApiProperty({ type: () => FestivalReportAudienceDto })
+  audience!: FestivalReportAudienceDto;
+
+  @ApiProperty({ type: () => FestivalComparisonOptionDto, isArray: true })
+  comparisonOptions!: FestivalComparisonOptionDto[];
+
+  @ApiProperty({ type: () => FestivalComparisonDto, nullable: true })
+  comparison!: FestivalComparisonDto | null;
 
   @ApiProperty({ format: 'date-time' })
   checkedAt!: string;

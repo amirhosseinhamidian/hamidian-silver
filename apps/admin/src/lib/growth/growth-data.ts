@@ -3,7 +3,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { createAdminApiClient } from '@/lib/auth/server-api';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
-import type { FestivalReportFilters } from '@/lib/growth/festival-report';
+import type { FestivalReportQuery } from '@/lib/growth/festival-report';
 import {
   growthQuery,
   previousGrowthPeriod,
@@ -77,7 +77,7 @@ export async function loadCampaignPerformance(
   }
 }
 
-export async function loadFestivalAnalytics(id: string, query: FestivalReportFilters) {
+export async function loadFestivalAnalytics(id: string, query: FestivalReportQuery) {
   try {
     const client = await apiClient();
     if (!client) return { report: null, status: 401 };
