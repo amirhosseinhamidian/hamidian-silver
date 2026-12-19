@@ -21166,6 +21166,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "historicalStatus": {
+            "enum": [
+              "ENDED",
+              "PAUSED"
+            ],
+            "type": "string"
+          },
           "seoMode": {
             "enum": [
               "TEMPORARY",

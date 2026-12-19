@@ -385,10 +385,14 @@ it('separates festival publication and archival from existing campaign tracking'
     await expect(move('ARCHIVE', 8)).rejects.toThrow('unavailable');
     await expect(move('PAUSE', 8)).resolves.toMatchObject({ status: 'PAUSED', revision: 9 });
     await expect(status()).resolves.toMatchObject({
-      publication: 'INACTIVE',
+      publication: 'HISTORICAL',
       festival: { version: 8, navigation: false, announcement: false, publicationError: null },
     });
-    await expect(landings.publicLanding(slug, 1)).rejects.toThrow('not found');
+    await expect(landings.publicLanding(slug, 1)).resolves.toMatchObject({
+      active: false,
+      historicalStatus: 'PAUSED',
+      products: { total: 1 },
+    });
     await expect(move('RESUME', 9)).resolves.toMatchObject({ status: 'SCHEDULED', revision: 10 });
     await campaigns.advance(new Date());
     await expect(campaigns.detail(festival.id, 1)).resolves.toMatchObject({
@@ -458,7 +462,8 @@ it('separates festival publication and archival from existing campaign tracking'
     await expect(landings.publicLanding(slug, 1)).resolves.toMatchObject({
       active: false,
       isFestival: true,
-      products: { items: [] },
+      historicalStatus: 'ENDED',
+      products: { total: 1 },
     });
     await expect(status()).resolves.toMatchObject({
       publication: 'HISTORICAL',
@@ -474,8 +479,12 @@ it('separates festival publication and archival from existing campaign tracking'
       revision: 19,
     });
     await expect(move('ARCHIVE', 18, archiveId)).resolves.toMatchObject({ revision: 19 });
-    await expect(status()).resolves.toMatchObject({ publication: 'INACTIVE' });
-    await expect(landings.publicLanding(slug, 1)).rejects.toThrow('not found');
+    await expect(status()).resolves.toMatchObject({ publication: 'HISTORICAL' });
+    await expect(landings.publicLanding(slug, 1)).resolves.toMatchObject({
+      active: false,
+      historicalStatus: 'ENDED',
+      products: { total: 1 },
+    });
   } finally {
     try {
       const owner = { owner: { phone } };

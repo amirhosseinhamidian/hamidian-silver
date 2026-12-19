@@ -171,6 +171,7 @@ function assertEligibleProductProvenance(
 }
 
 export type CampaignCollectionPricing = {
+  independentOffersAt?: Date;
   campaignPromotions?: readonly CatalogPromotionCandidate[];
   previewCampaignId?: string;
 };
@@ -2059,16 +2060,26 @@ export class CatalogService {
       this.promotions && orderedPageProducts.length
         ? await Promise.all([
             pricing?.campaignPromotions ??
-              this.promotions.catalogPromotions(reader, undefined, pricing?.previewCampaignId),
+              this.promotions.catalogPromotions(
+                reader,
+                pricing?.independentOffersAt,
+                pricing?.previewCampaignId,
+                Boolean(pricing?.independentOffersAt),
+              ),
             readPublicQuotas(
               reader,
               orderedPageProducts.map(({ id }) => id),
-              undefined,
+              pricing?.independentOffersAt,
               pricing?.previewCampaignId,
+              Boolean(pricing?.independentOffersAt),
             ),
             pricing?.previewCampaignId || pricing?.campaignPromotions
               ? undefined
-              : this.promotions.catalogOfferPrices?.(reader, pageProductIds),
+              : this.promotions.catalogOfferPrices?.(
+                  reader,
+                  pageProductIds,
+                  pricing?.independentOffersAt,
+                ),
           ])
         : [];
 

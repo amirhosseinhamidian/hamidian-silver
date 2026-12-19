@@ -2109,6 +2109,36 @@ async function handler(request, response) {
   if (request.method === 'GET' && url.pathname.startsWith('/api/v1/campaigns/public/landing/')) {
     const slug = url.pathname.split('/').at(-1);
     const page = Number(url.searchParams.get('page') ?? '1');
+    if (['festival-history', 'festival-history-paused'].includes(slug)) {
+      if (page > 2 || url.searchParams.has('productsOnly')) return json(response, 404, {});
+      const items =
+        page === 1
+          ? [
+              { ...product, salePriceToman: 925_000, compareAtPriceToman: null },
+              {
+                ...product,
+                id: 'history-sold-out',
+                slug: 'history-sold-out',
+                name: 'نقرهٔ ناموجود',
+                availableQuantity: 0,
+                isAvailable: false,
+              },
+            ]
+          : [{ ...product, id: 'history-chain', slug: 'history-chain', name: 'زنجیر دورهٔ پیشین' }];
+      return json(response, 200, {
+        slug,
+        title: 'جشنوارهٔ بهار پیشین',
+        story: 'معرفی دورهٔ پیشین',
+        isFestival: true,
+        active: false,
+        historicalStatus: slug.endsWith('-paused') ? 'PAUSED' : 'ENDED',
+        seoMode: 'RECURRING',
+        media: null,
+        ctaPath: '/products',
+        ctaLabel: 'مشاهدهٔ محصولات فروشگاه',
+        products: { items, total: 25, totalPages: 2, page, pageSize: 24 },
+      });
+    }
     if (['approved-spring', 'spring-upcoming'].includes(slug)) {
       const active = slug === 'approved-spring';
       if (page > 1 || (!active && url.searchParams.has('productsOnly')))

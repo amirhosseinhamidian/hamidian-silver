@@ -165,6 +165,7 @@ export async function readPublicQuotas(
   ids: string[],
   now = new Date(),
   previewCampaignId?: string,
+  independentOnly = false,
 ) {
   if (!ids.length) return new Map<string, PublicCampaignQuotaDto>();
   const configured = await reader.campaignQuota.findMany({
@@ -174,6 +175,7 @@ export async function readPublicQuotas(
       campaign: {
         activityVersion: null,
         archivedAt: null,
+        ...(independentOnly ? { kind: 'LEGACY', salesFestivalId: null } : {}),
         ...(previewCampaignId ? { id: previewCampaignId } : activeQuotaCampaign(now)),
       },
     },

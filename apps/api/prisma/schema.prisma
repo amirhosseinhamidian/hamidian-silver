@@ -2030,6 +2030,7 @@ model Campaign {
   salesFestival           Campaign? @relation("FestivalSales", fields: [salesFestivalId], references: [id], onDelete: Restrict)
   festivalSales           Campaign[] @relation("FestivalSales")
   quotas CampaignQuota[]
+  publishedMembers FestivalPublishedMember[]
 
   @@index([status, startsAt])
   @@index([status, endsAt])
@@ -2096,6 +2097,16 @@ model CampaignLanding {
 
   @@index([slug, seoMode])
   @@map("campaign_landings")
+}
+
+model FestivalPublishedMember {
+  campaignId String   @db.Uuid
+  revision   Int
+  productId  String   @db.Uuid
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, revision, productId])
+  @@map("festival_published_members")
 }
 
 model FestivalDesignAsset {

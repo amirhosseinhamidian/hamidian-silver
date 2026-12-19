@@ -241,6 +241,40 @@ test('keeps public festival URLs crawlable without indexing and serves the ended
   expect(sitemap).not.toContain('/campaigns/festival-');
 });
 
+test('shows historical festival products as ordinary cards with clean server pagination', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const historical = '/campaigns/festival-history';
+  expect((await page.goto(historical))?.status()).toBe(200);
+  await expect(page.getByText('این نوبت جشنواره به پایان رسیده است.')).toBeVisible();
+  const collection = page.getByRole('region', { name: 'محصولات این دوره' });
+  await expect(collection.getByText(/۹۲۵[,٬]۰۰۰/)).toBeVisible();
+  await expect(collection.getByText('ناموجود', { exact: true })).toBeVisible();
+  await expect(
+    collection.getByRole('link').filter({ hasText: 'مشاهده و خرید' }).first(),
+  ).toHaveAttribute('href', '/products/silver-ring');
+  await expect(page.getByLabel('شمارش معکوس')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'اسلایدهای جشنواره' })).toHaveCount(0);
+  await collection.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('festival-historical-products.png') });
+  const next = collection.getByRole('link', { name: 'صفحهٔ بعد' });
+  await expect(next).toHaveAttribute('href', `${historical}?page=2`);
+  const second = await request.get(`${historical}?page=2`);
+  expect(second.status()).toBe(200);
+  const html = await second.text();
+  expect(html).toContain('زنجیر دورهٔ پیشین');
+  expect(html).toContain(`href="${historical}"`);
+  expect(html).toContain(`href="${baseURL}${historical}?page=2"`);
+  expect(html).toContain('noindex, follow');
+  expect((await request.get(`${historical}?page=3`)).status()).toBe(404);
+
+  await page.goto('/campaigns/festival-history-paused');
+  await expect(page.getByText('این نوبت جشنواره متوقف شده است.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'محصولات این دوره' })).toBeVisible();
+});
+
 test('renders merchant groups and progressively loads the festival without a filter bar', async ({
   page,
   baseURL,

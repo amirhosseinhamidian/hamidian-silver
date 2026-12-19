@@ -455,6 +455,7 @@ export class PromotionsService {
     reader: Pick<Prisma.TransactionClient, 'campaignPromotion' | 'orderPriceQuote'>,
     now = new Date(),
     previewCampaignId?: string,
+    independentOnly = false,
   ) {
     if (!previewCampaignId && this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') === false)
       return [];
@@ -462,7 +463,10 @@ export class PromotionsService {
       where: {
         campaign: previewCampaignId
           ? { id: previewCampaignId, activityVersion: null }
-          : this.activeCampaign(now),
+          : {
+              ...this.activeCampaign(now),
+              ...(independentOnly ? { kind: 'LEGACY', salesFestivalId: null } : {}),
+            },
       },
       orderBy: [{ priority: 'desc' }, { campaignId: 'asc' }],
       select: {
@@ -671,6 +675,7 @@ export class PromotionsService {
         'campaign' | 'campaignOfferCommitment' | 'campaignLanding' | '$queryRaw'
       >,
     productIds: readonly string[],
+    independentOffersAt?: Date,
   ) {
     const products = new Map<string, CatalogCampaignOfferDto>();
     const variants = new Map<string, CatalogCampaignOfferDto>();
@@ -679,8 +684,9 @@ export class PromotionsService {
     const conditionalVariants = new Map<string, CatalogCampaignOfferDto[]>();
     const result = { products, variants, productQuotas, variantQuotas, conditionalVariants };
     if (!productIds.length || !this.checkoutV2Enabled()) return result;
-    const now = new Date();
-    const active = this.activeSalesV2(now);
+    const now = independentOffersAt ?? new Date();
+    const independence = independentOffersAt ? { salesFestivalId: null } : {};
+    const active = { ...this.activeSalesV2(now), ...independence };
     const offerQuery = {
       orderBy: [{ promotion: { priority: 'desc' } }, { id: 'asc' }],
       include: {
@@ -705,7 +711,7 @@ export class PromotionsService {
     const [automatic, coupons] = await Promise.all([
       tx.campaign.findMany({
         ...offerQuery,
-        where: this.checkoutSalesV2(now, null),
+        where: { ...this.checkoutSalesV2(now, null), ...independence },
         take: maxOfferCandidates + 1,
       }),
       tx.campaign.findMany({

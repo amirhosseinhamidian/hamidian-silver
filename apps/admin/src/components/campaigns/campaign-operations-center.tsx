@@ -64,7 +64,7 @@ const publicationLabels: Record<Operations['publication'], string> = {
   EMPTY: 'کمپین فعال است و مجموعه محصول قابل خرید ندارد',
   LIVE: 'صفحهٔ کمپین و محصولات قابل خرید در دسترس‌اند',
   UNKNOWN: 'بررسی مجموعه ممکن نشد',
-  HISTORICAL: 'صفحهٔ دورهٔ پایان‌یافته در دسترس است',
+  HISTORICAL: 'صفحهٔ تاریخی دوره در دسترس است',
 };
 
 const productStatusLabels: Record<QuotaProduct['productStatus'], string> = {

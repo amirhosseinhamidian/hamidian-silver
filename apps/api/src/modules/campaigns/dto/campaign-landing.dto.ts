@@ -413,6 +413,9 @@ export class PublicCampaignLandingDto {
   @ApiPropertyOptional({ type: String, format: 'date-time' })
   upcomingStartsAt?: string;
 
+  @ApiPropertyOptional({ enum: ['ENDED', 'PAUSED'] })
+  historicalStatus?: 'ENDED' | 'PAUSED';
+
   slug!: string;
   title!: string;
   story!: string;

@@ -7115,6 +7115,8 @@ export interface components {
             /** Format: date-time */
             upcomingStartsAt?: string;
             /** @enum {string} */
+            historicalStatus?: "ENDED" | "PAUSED";
+            /** @enum {string} */
             seoMode: "TEMPORARY" | "RECURRING";
             /** Format: uuid */
             campaignId?: string;

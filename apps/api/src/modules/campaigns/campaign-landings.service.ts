@@ -36,6 +36,10 @@ import {
   readFestivalPublication,
 } from './festival-publication';
 import type { FestivalPublicationIssueDto } from './dto/campaign-publication.dto';
+import {
+  readHistoricalFestivalCollection,
+  recordFestivalPublishedMembers,
+} from './festival-historical-collection';
 import { checkFestivalPublication } from './festival-publication-checks';
 import {
   excludeOtherFestivals,
@@ -428,7 +432,12 @@ export class CampaignLandingsService {
               ? { ...previous.presentation, name: campaign.name, message: campaign.message }
               : previous.presentation,
         }
-      : festivalPublication(campaign, landing);
+      : {
+          ...festivalPublication(campaign, landing),
+          ...(!mode && landing.seoMode === 'RECURRING'
+            ? { membershipRevision: await recordFestivalPublishedMembers(tx, campaign, landing) }
+            : {}),
+        };
     await tx.campaignLanding.update({
       where: { campaignId: campaign.id },
       data: { publication: publishedLanding },
@@ -897,9 +906,9 @@ export class CampaignLandingsService {
           slug,
           now,
           salesEnabled,
-          page === 1 && !productsOnly,
         );
-        if (!stored) throw new NotFoundException('Campaign landing not found.');
+        if (!stored || (!live && productsOnly) || (prelaunch && page > 1))
+          throw new NotFoundException('Campaign landing not found.');
         if (live && isV2SalesOffer(live.campaign))
           return this.publicSalesPage(tx, live, page, selected);
         const published = live
@@ -910,10 +919,12 @@ export class CampaignLandingsService {
         const showOffer =
           live && this.config?.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false;
         const design = showOffer && !productsOnly ? readFestivalDesign(landing.design) : null;
-        const collectionSelection =
-          campaign.kind === 'FESTIVAL'
-            ? { scopeCategory: selected.scopeCategory, maxPriceToman: selected.maxPriceToman }
-            : selected;
+        const historical = campaign.kind === 'FESTIVAL' && !live && !prelaunch;
+        const group = {
+          scopeCategory: selected.scopeCategory,
+          maxPriceToman: selected.maxPriceToman,
+        };
+        const collectionSelection = campaign.kind === 'FESTIVAL' ? group : selected;
         const rebase = Object.values(collectionSelection).some((value) => value !== undefined);
         const loaded = live
           ? await this.publicCollection(
@@ -925,7 +936,18 @@ export class CampaignLandingsService {
               collectionSelection,
               Boolean(design && this.festivals && !rebase),
             )
-          : emptyProducts;
+          : historical
+            ? await readHistoricalFestivalCollection(
+                this.catalog,
+                tx,
+                campaign,
+                published,
+                now,
+                page,
+                productPageSize,
+                group,
+              )
+            : emptyProducts;
         const { facets: _facets, ...products } = loaded;
         if (page > 1 && page > products.totalPages)
           throw new NotFoundException('Collection page not found.');
@@ -956,6 +978,12 @@ export class CampaignLandingsService {
           ...(published ? { publicationVersion: published.version } : {}),
           seoMode: landing.seoMode,
           isFestival: landing.campaign.kind === 'FESTIVAL',
+          ...(historical
+            ? {
+                historicalStatus:
+                  campaign.status === 'PAUSED' && campaign.endsAt > now ? 'PAUSED' : 'ENDED',
+              }
+            : {}),
           ...(prelaunch ? { upcomingStartsAt: campaign.startsAt.toISOString() } : {}),
           ...(campaign.kind === 'FESTIVAL' && !productsOnly
             ? {
@@ -985,7 +1013,6 @@ export class CampaignLandingsService {
     slug: string,
     now: Date,
     includeSales: boolean,
-    includeInactive: boolean,
   ) {
     const include = { campaign: { include: { media: true } } } as const;
     const live = await tx.campaignLanding.findFirst({
@@ -1001,7 +1028,7 @@ export class CampaignLandingsService {
       include,
       orderBy: publicOrder,
     });
-    if (live || !includeInactive) return { live, prelaunch: null, stored: live };
+    if (live) return { live, prelaunch: null, stored: live };
     const prelaunch = await tx.campaignLanding.findFirst({
       where: {
         slug,
@@ -1062,13 +1089,7 @@ export class CampaignLandingsService {
     return this.db.$transaction(
       async (tx) => {
         const row = await this.festivalPublicPageRecord(tx, campaignId);
-        const { stored, live } = await this.selectPublicLanding(
-          tx,
-          row.slug,
-          new Date(),
-          false,
-          true,
-        );
+        const { stored, live } = await this.selectPublicLanding(tx, row.slug, new Date(), false);
         const {
           slug,
           seoMode,
@@ -1134,13 +1155,7 @@ export class CampaignLandingsService {
         )
           throw new BadRequestException('Choose an available sharing image.');
 
-        const { live, stored } = await this.selectPublicLanding(
-          tx,
-          saved.slug,
-          new Date(),
-          false,
-          true,
-        );
+        const { live, stored } = await this.selectPublicLanding(tx, saved.slug, new Date(), false);
         const renamed = saved.slug !== input.slug;
         if (renamed) {
           if (!input.confirmPathChange || stored?.campaignId !== campaignId)
@@ -1297,7 +1312,7 @@ export class CampaignLandingsService {
           next === slug
         )
           throw new NotFoundException('Festival redirect not found.');
-        const { stored } = await this.selectPublicLanding(tx, next, now, false, true);
+        const { stored } = await this.selectPublicLanding(tx, next, now, false);
         if (stored?.campaign.kind !== 'FESTIVAL')
           throw new NotFoundException('Festival redirect not found.');
         return { destinationPath: redirect.destinationPath, permanent: true };
@@ -1360,9 +1375,24 @@ export class CampaignLandingsService {
         slug,
         seoMode: 'RECURRING',
         campaign: {
-          archivedAt: null,
           managementPurpose: null,
-          OR: [{ status: 'ENDED' }, { status: { in: ['ACTIVE', 'PAUSED'] }, endsAt: { lte: now } }],
+          OR: [
+            {
+              kind: 'FESTIVAL',
+              OR: [
+                { status: { in: ['ENDED', 'PAUSED'] } },
+                { status: 'ACTIVE', endsAt: { lte: now } },
+              ],
+            },
+            {
+              kind: { not: 'FESTIVAL' },
+              archivedAt: null,
+              OR: [
+                { status: 'ENDED' },
+                { status: { in: ['ACTIVE', 'PAUSED'] }, endsAt: { lte: now } },
+              ],
+            },
+          ],
           revisions: { some: { action: { in: publicationActions } } },
         },
       },
@@ -1389,7 +1419,9 @@ export class CampaignLandingsService {
       completed.find(
         ({ campaign, publication }) =>
           Boolean(readFestivalPublication(publication)) ||
-          publicationActions.includes(campaign.revisions[0]?.action ?? ''),
+          (publicationActions.includes(campaign.revisions[0]?.action ?? '') &&
+            !campaign.archivedAt &&
+            (campaign.status !== 'PAUSED' || campaign.endsAt <= now)),
       ) ?? null
     );
   }
@@ -1512,26 +1544,10 @@ export class CampaignLandingsService {
     now: Date,
     includePlacements = true,
   ) {
-    const active = await tx.campaignLanding.findFirst({
-      where: {
-        slug: stored.slug,
-        campaign: {
-          ...activeWindow(now),
-          ...excludeOtherFestivals(await visibleFestivalId(tx, now)),
-        },
-      },
-      orderBy: publicOrder,
-      select: { campaignId: true },
-    });
-    const live = active?.campaignId === campaign.id;
+    const selection = await this.selectPublicLanding(tx, stored.slug, now, false);
+    const live = selection.live?.campaignId === campaign.id;
     const historical =
-      !active &&
-      !campaign.archivedAt &&
-      stored.seoMode === 'RECURRING' &&
-      (campaign.status === 'ENDED' ||
-        ((campaign.status === 'ACTIVE' || campaign.status === 'PAUSED') &&
-          campaign.endsAt <= now)) &&
-      (await this.archivedLanding(tx, stored.slug, now))?.campaignId === campaign.id;
+      !selection.live && !selection.prelaunch && selection.stored?.campaignId === campaign.id;
     const published = live
       ? activeFestivalPublication(stored.publication, campaign.revision)
       : readFestivalPublication(stored.publication);

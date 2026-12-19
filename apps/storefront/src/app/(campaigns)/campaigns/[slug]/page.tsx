@@ -87,9 +87,10 @@ export default async function CampaignLandingPage(props: Props) {
   if (!result) notFound();
   const { landing, page, filters } = result;
   const pathname = `/campaigns/${landing.slug}`;
-  const hasProducts = landing.active && landing.products.total > 0;
   const upcoming = landing.upcomingStartsAt;
   const historicalFestival = landing.isFestival === true && !landing.active && !upcoming;
+  const hasProducts =
+    !upcoming && (landing.active || historicalFestival) && landing.products.total > 0;
   const collectionSchema =
     landing.seo?.indexable && page === 1 && !hasCampaignFilters(filters) ? (
       <JsonLd
@@ -116,7 +117,8 @@ export default async function CampaignLandingPage(props: Props) {
       ? { mode: 'deadline' as const, endsAt: landing.endsAt }
       : undefined;
   const visibleSlugs = landing.products.items.map(({ slug }) => slug);
-  const recommendations = hasProducts &&
+  const recommendations = landing.active &&
+    hasProducts &&
     !landing.design?.productFallbackPath &&
     visibleSlugs.length > 0 && (
       <ProductRecommendations
@@ -207,7 +209,11 @@ export default async function CampaignLandingPage(props: Props) {
             </p>
           )}
           {historicalFestival && (
-            <p className="mt-4 text-sm font-semibold">این نوبت جشنواره به پایان رسیده است.</p>
+            <p className="mt-4 text-sm font-semibold">
+              {landing.historicalStatus === 'PAUSED'
+                ? 'این نوبت جشنواره متوقف شده است.'
+                : 'این نوبت جشنواره به پایان رسیده است.'}
+            </p>
           )}
           {hasProducts ? (
             <ButtonLink href="#campaign-products" className="mt-6">
@@ -232,7 +238,7 @@ export default async function CampaignLandingPage(props: Props) {
         )}
       </header>
 
-      {!historicalFestival && !upcoming && (
+      {!upcoming && (!historicalFestival || hasProducts) && (
         <section
           id="campaign-products"
           aria-labelledby="campaign-products-title"
@@ -240,7 +246,7 @@ export default async function CampaignLandingPage(props: Props) {
         >
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="campaign-products-title" className="text-xl font-medium sm:text-3xl">
-              محصولات مجموعه
+              {historicalFestival ? 'محصولات این دوره' : 'محصولات مجموعه'}
             </h2>
             {hasProducts && (
               <p className="text-sm text-[var(--sf-color-muted)]">

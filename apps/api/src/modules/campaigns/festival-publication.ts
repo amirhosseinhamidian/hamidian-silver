@@ -25,6 +25,7 @@ type Placement = Omit<CampaignPlacement, 'campaignId' | 'startsAt' | 'endsAt'>;
 type FestivalPublication = {
   schemaVersion: 1;
   version: number;
+  membershipRevision?: number;
   presentation: Presentation;
   landing: Landing;
   placements: (Placement & { startsAt: string | null; endsAt: string | null })[];

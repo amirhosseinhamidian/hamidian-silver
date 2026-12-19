@@ -226,8 +226,14 @@ it('keeps a recurring public path across editions, schedules prelaunch, audits i
       where: { id: { in: [previous.id, current.id] } },
       data: { status: 'ENDED', archivedAt: now },
     });
-    await expect(landings.publicLanding('seo-final', 1, now)).rejects.toThrow('not found');
-    await expect(landings.publicFestivalRedirect(slug, now)).rejects.toThrow('not found');
+    await expect(landings.publicLanding('seo-final', 1, now)).resolves.toMatchObject({
+      historicalStatus: 'ENDED',
+      products: { total: 0 },
+      ctaPath: '/products',
+    });
+    await expect(landings.publicFestivalRedirect(slug, now)).resolves.toMatchObject({
+      destinationPath: '/campaigns/seo-final',
+    });
   } finally {
     await close();
   }
