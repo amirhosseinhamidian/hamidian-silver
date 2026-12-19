@@ -1,6 +1,6 @@
 # MCR-T37 — مرکز عملیات اختصاصی جشنواره
 
-**وضعیت** `IN_REVIEW` در ۲۰۲۶-۱۲-۱۹. **ریسک** `Critical` برای نمایش سفارش و مدیریت سهمیه. مبنا `da79d1c4` روی `feature/marketing-campaign-v2` است. این تسک به مایگریشن نیاز ندارد. [رودمپ](../../roadmaps/Hamidian_MCR_v2_Roadmap_Draft_FA.md) · [ماکاپ FES-UI-09](../../design/mcr-v2/FES-UI-09.png)
+**وضعیت** `DONE` با پذیرش مدیر پروژه در ۲۰۲۶-۱۲-۱۹ برای کامیت `33435a8a`. **ریسک** `Critical` برای نمایش سفارش و مدیریت سهمیه. مبنا `da79d1c4` روی `feature/marketing-campaign-v2` است. این تسک به مایگریشن نیاز ندارد. [رودمپ](../../roadmaps/Hamidian_MCR_v2_Roadmap_Draft_FA.md) · [ماکاپ FES-UI-09](../../design/mcr-v2/FES-UI-09.png)
 
 ## تغییر و قرارداد
 
