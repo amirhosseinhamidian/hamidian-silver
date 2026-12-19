@@ -598,6 +598,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{id}/operations/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignOperationsCenterController_health_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{id}/operations": {
         parameters: {
             query?: never;
@@ -7461,6 +7477,24 @@ export interface components {
         DeletedFestivalThemeDto: {
             name: string;
         };
+        Object: Record<string, never>;
+        CampaignHealthAlertDto: {
+            /** @enum {string} */
+            code: "RECONCILIATION" | "OVERDUE_RESERVATION" | "RECEIPT_REVIEW" | "RECEIPT_REJECTED" | "PAYMENT_FAILED" | "PUBLICATION" | "MISSING_MEDIA" | "INVALID_PRICE" | "INVALID_SPECIAL_PRICE" | "STOCK_SHORTFALL" | "QUOTA_EXHAUSTED" | "QUOTA_LOW" | "BUDGET_EXHAUSTED" | "BUDGET_LOW" | "ENDING_SOON";
+            /** @enum {string} */
+            severity: "CRITICAL" | "BUSINESS" | "INFO";
+            /** Format: date-time */
+            eventAt?: string;
+            /** Format: uuid */
+            offerId?: string;
+            count: number;
+        };
+        CampaignOperationsHealthDto: {
+            /** Format: date-time */
+            checkedAt: string;
+            alerts: components["schemas"]["CampaignHealthAlertDto"][];
+            canReadBudget: boolean;
+        };
         CampaignOrderCountsDto: {
             registered: number;
             confirmed: number;
@@ -12643,7 +12677,6 @@ export interface components {
             windowDays?: 7 | 14 | 28;
             confounders?: string;
         };
-        Object: Record<string, never>;
         UpdateSupplierCategoryMappingDto: {
             /** Format: uuid */
             catalogCategoryId?: string | null;
@@ -13961,6 +13994,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalLibraryThemeDto"];
+                };
+            };
+        };
+    };
+    CampaignOperationsCenterController_health_v1: {
+        parameters: {
+            query?: {
+                quotaPercent?: components["schemas"]["Object"];
+                budgetPercent?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOperationsHealthDto"];
                 };
             };
         };

@@ -957,6 +957,19 @@ it('publishes only qualifying products, limits banner placements and archives a 
       publication: 'LIVE',
       landingSlug: slug,
     });
+    const health = () =>
+      operations.readHealth(created.id, { quotaPercent: 20, budgetPercent: 80 }, false, now);
+    const original = await health();
+    expect(original.alerts.map(({ code }) => code)).not.toContain('PUBLICATION');
+    expect(original.alerts.map(({ code }) => code)).not.toContain('MISSING_MEDIA');
+    await db.media.update({ where: { id: assets[0].id }, data: { deletedAt: now } });
+    expect((await health()).alerts).toContainEqual({
+      code: 'MISSING_MEDIA',
+      severity: 'BUSINESS',
+      count: 1,
+    });
+    await db.media.update({ where: { id: assets[0].id }, data: { deletedAt: null } });
+    expect(await health()).toEqual(original);
 
     const page = await landings.publicLanding(slug, 1, now);
     expect(page).toMatchObject({ active: true, products: { total: 2 } });

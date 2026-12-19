@@ -12,6 +12,12 @@ import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { confirmedCampaignDiscountSums } from '../growth-attribution/growth-campaign-performance-query';
 import { confirmedGrowthOrders } from '../growth-attribution/growth-revenue-events';
 import { readCampaignProducts } from './campaign-collection';
+import {
+  budgetHealth,
+  invalidSpecialPrices,
+  missingFestivalMedia,
+  quotaHealth,
+} from './campaign-operations-health';
 import { scopedCampaignOrders } from './campaign-order-scope';
 import { CampaignLandingsService } from './campaign-landings.service';
 import {
@@ -27,6 +33,11 @@ import type {
   CampaignOrderCountsDto,
   CampaignOrderOperationDto,
 } from './dto/campaign-operations-center.dto';
+import type {
+  CampaignHealthAlertDto,
+  CampaignHealthQueryDto,
+  CampaignOperationsHealthDto,
+} from './dto/campaign-operations-health.dto';
 
 const pageSize = 25;
 const variantPreviewSize = 5;
@@ -40,6 +51,12 @@ function asInteger(value: bigint) {
   return result;
 }
 
+function operationalOrders(campaign: Campaign) {
+  const source =
+    campaign.activityVersion !== 2 ? 'legacy' : campaign.kind === 'FESTIVAL' ? 'festival' : 'offer';
+  return scopedCampaignOrders(campaign, source);
+}
+
 @Injectable()
 export class CampaignOperationsCenterService {
   constructor(
@@ -48,6 +65,126 @@ export class CampaignOperationsCenterService {
     private readonly landings: CampaignLandingsService,
     private readonly mediaUrls: PublicMediaUrlService,
   ) {}
+
+  async readHealth(
+    campaignId: string,
+    query: CampaignHealthQueryDto,
+    canReadBudget: boolean,
+    now = new Date(),
+  ): Promise<CampaignOperationsHealthDto> {
+    return this.db.$transaction(
+      async (tx) => {
+        const campaign = await tx.campaign.findUnique({
+          where: { id: campaignId },
+          include: { landing: true, promotion: true },
+        });
+        if (!campaign) throw new NotFoundException('Campaign not found.');
+
+        const current = !campaign.archivedAt && campaign.endsAt > now;
+        const active = current && campaign.status === 'ACTIVE' && campaign.startsAt <= now;
+        const liveOffer = current && ['SCHEDULED', 'ACTIVE', 'PAUSED'].includes(campaign.status);
+        const isFestival = campaign.kind === 'FESTIVAL';
+        const linked = isFestival && campaign.activityVersion === 2;
+        const offers =
+          linked && liveOffer
+            ? await tx.campaign.findMany({
+                where: {
+                  salesFestivalId: campaignId,
+                  managementPurpose: 'SALES',
+                  activityVersion: 2,
+                  archivedAt: null,
+                  endsAt: { gt: now },
+                  status: { in: ['SCHEDULED', 'ACTIVE', 'PAUSED'] },
+                },
+                include: { promotion: true },
+                orderBy: { id: 'asc' },
+              })
+            : liveOffer && !linked
+              ? [campaign]
+              : [];
+        const counts = await this.orderCounts(tx, operationalOrders(campaign), now);
+        const alerts: CampaignHealthAlertDto[] = [];
+        function add(
+          code: CampaignHealthAlertDto['code'],
+          severity: CampaignHealthAlertDto['severity'],
+          count: number,
+          detail?: Pick<CampaignHealthAlertDto, 'eventAt' | 'offerId'>,
+        ) {
+          if (count > 0) alerts.push({ code, severity, count, ...detail });
+        }
+
+        add('RECONCILIATION', 'CRITICAL', counts.reconciliation);
+        add('OVERDUE_RESERVATION', 'CRITICAL', counts.overdueReservations);
+        add('RECEIPT_REVIEW', 'BUSINESS', counts.awaitingReceipt);
+        add('RECEIPT_REJECTED', 'BUSINESS', counts.rejectedReceipt);
+        add('PAYMENT_FAILED', 'BUSINESS', counts.paymentFailed);
+
+        if (
+          (isFestival || campaign.landing) &&
+          current &&
+          ['ACTIVE', 'PAUSED', 'SCHEDULED', 'APPROVED'].includes(campaign.status)
+        ) {
+          const blocked = await this.publicationBlock(tx, campaign);
+          const publication =
+            active && campaign.landing
+              ? isFestival
+                ? (
+                    await this.landings.operationsVisibility(
+                      tx,
+                      campaign,
+                      campaign.landing,
+                      now,
+                      false,
+                    )
+                  ).publication
+                : await this.publication(tx, campaign, campaign.landing, now)
+              : null;
+          if (blocked || !campaign.landing || (publication && publication !== 'LIVE'))
+            add('PUBLICATION', 'CRITICAL', 1, { eventAt: blocked?.recordedAt.toISOString() });
+          if (campaign.landing)
+            add(
+              'MISSING_MEDIA',
+              'BUSINESS',
+              await missingFestivalMedia(tx, campaign, campaign.landing),
+            );
+        }
+
+        for (const { code, count, offerId } of await quotaHealth(
+          tx,
+          offers.map(({ id }) => id),
+          query.quotaPercent,
+        )) {
+          const severity =
+            code === 'INVALID_PRICE' || code === 'QUOTA_EXHAUSTED' ? 'CRITICAL' : 'BUSINESS';
+          add(code, severity, count, { offerId: linked ? offerId : undefined });
+        }
+        const specialPrice = await invalidSpecialPrices(tx, offers);
+        if (specialPrice)
+          add('INVALID_SPECIAL_PRICE', 'CRITICAL', specialPrice.count, {
+            offerId: linked ? specialPrice.offerId : undefined,
+          });
+        if (canReadBudget) {
+          const { exhausted, low } = await budgetHealth(tx, offers, query.budgetPercent);
+          add('BUDGET_EXHAUSTED', 'CRITICAL', exhausted.length, {
+            offerId: linked ? exhausted[0] : undefined,
+          });
+          add('BUDGET_LOW', 'BUSINESS', low.length, { offerId: linked ? low[0] : undefined });
+        }
+        if (active && +campaign.endsAt - +now <= 24 * 60 * 60_000)
+          add('ENDING_SOON', 'INFO', 1, { eventAt: campaign.endsAt.toISOString() });
+
+        const priority = { CRITICAL: 0, BUSINESS: 1, INFO: 2 };
+        return {
+          checkedAt: now.toISOString(),
+          canReadBudget,
+          alerts: alerts.sort(
+            (a, b) => priority[a.severity] - priority[b.severity] || a.code.localeCompare(b.code),
+          ),
+        };
+      },
+      { isolationLevel: 'RepeatableRead', timeout: 10_000 },
+    );
+  }
 
   async read(
     campaignId: string,
@@ -93,16 +230,11 @@ export class CampaignOperationsCenterService {
     );
   }
 
-  private async orders(
-    tx: Prisma.TransactionClient,
-    campaign: Campaign,
-    page: number,
-    { orderState: state, orderSort }: CampaignOperationsQueryDto,
-    now: Date,
-  ) {
-    const scope = scopedCampaignOrders(campaign, campaign.activityVersion === 2);
-    const sort = orderSort === 'oldest' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-    const overdue = Prisma.sql`"waitingForPayment" AND "reservationExpiresAt" <= ${now}`;
+  private overdue(now: Date) {
+    return Prisma.sql`"waitingForPayment" AND "reservationExpiresAt" <= ${now}`;
+  }
+
+  private async orderCounts(tx: Prisma.TransactionClient, scope: Prisma.Sql, now: Date) {
     const [counts] = await tx.$queryRaw<CountRow[]>`
         ${scope}
         SELECT COUNT(*) AS registered,
@@ -114,25 +246,10 @@ export class CampaignOperationsCenterService {
           COUNT(*) FILTER (WHERE state = 'RECONCILIATION') AS reconciliation,
           COUNT(*) FILTER (WHERE state = 'CANCELLED') AS cancelled,
           COUNT(*) FILTER (WHERE state = 'EXPIRED') AS expired,
-          COUNT(*) FILTER (WHERE ${overdue}) AS "overdueReservations"
+          COUNT(*) FILTER (WHERE ${this.overdue(now)}) AS "overdueReservations"
         FROM classified
       `;
-    const rows = await tx.$queryRaw<OrderRow[]>`
-        ${scope}
-        SELECT id, number, "createdAt", state, "discountApplied" FROM classified
-        ${
-          state === 'CONFIRMED'
-            ? Prisma.sql`WHERE confirmed`
-            : state === 'OVERDUE_RESERVATION'
-              ? Prisma.sql`WHERE ${overdue}`
-              : state
-                ? Prisma.sql`WHERE state = ${state}`
-                : Prisma.empty
-        }
-        ORDER BY "createdAt" ${sort}, id ${sort}
-        LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
-      `;
-    const orders = {
+    return {
       registered: asInteger(counts.registered),
       confirmed: asInteger(counts.confirmed),
       awaitingReceipt: asInteger(counts.awaitingReceipt),
@@ -144,6 +261,33 @@ export class CampaignOperationsCenterService {
       expired: asInteger(counts.expired),
       overdueReservations: asInteger(counts.overdueReservations),
     };
+  }
+
+  private async orders(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    page: number,
+    { orderState: state, orderSort }: CampaignOperationsQueryDto,
+    now: Date,
+  ) {
+    const scope = operationalOrders(campaign);
+    const sort = orderSort === 'oldest' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const orders = await this.orderCounts(tx, scope, now);
+    const rows = await tx.$queryRaw<OrderRow[]>`
+        ${scope}
+        SELECT id, number, "createdAt", state, "discountApplied" FROM classified
+        ${
+          state === 'CONFIRMED'
+            ? Prisma.sql`WHERE confirmed`
+            : state === 'OVERDUE_RESERVATION'
+              ? Prisma.sql`WHERE ${this.overdue(now)}`
+              : state
+                ? Prisma.sql`WHERE state = ${state}`
+                : Prisma.empty
+        }
+        ORDER BY "createdAt" ${sort}, id ${sort}
+        LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
+      `;
     return {
       orders,
       hasMoreOrders: rows.length > pageSize,
@@ -259,6 +403,19 @@ export class CampaignOperationsCenterService {
     };
   }
 
+  private publicationBlock(tx: Prisma.TransactionClient, campaign: Campaign) {
+    return campaign.status === 'PAUSED'
+      ? tx.campaignRevision.findFirst({
+          where: {
+            campaignId: campaign.id,
+            version: campaign.revision,
+            action: 'PUBLICATION_BLOCKED',
+          },
+          select: { snapshot: true, recordedAt: true },
+        })
+      : null;
+  }
+
   private async festivalStatus(
     tx: Prisma.TransactionClient,
     campaign: Campaign,
@@ -273,17 +430,7 @@ export class CampaignOperationsCenterService {
           navigation: false,
           announcement: false,
         };
-    const blocked =
-      campaign.status === 'PAUSED'
-        ? await tx.campaignRevision.findFirst({
-            where: {
-              campaignId: campaign.id,
-              version: campaign.revision,
-              action: 'PUBLICATION_BLOCKED',
-            },
-            select: { snapshot: true },
-          })
-        : null;
+    const blocked = await this.publicationBlock(tx, campaign);
     const snapshot = blocked?.snapshot;
     const reason =
       snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)

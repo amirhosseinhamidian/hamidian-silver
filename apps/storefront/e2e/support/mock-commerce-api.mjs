@@ -1622,6 +1622,17 @@ async function handler(request, response) {
         hasMore: false,
       });
     }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/operations/health`) {
+      if (!adminAccount.user.permissions.includes('orders.read')) return json(response, 403, {});
+      return json(response, 200, {
+        checkedAt: new Date().toISOString(),
+        canReadBudget: adminAccount.user.permissions.includes('finance.read'),
+        alerts: [
+          { code: 'RECONCILIATION', severity: 'CRITICAL', count: 1 },
+          { code: 'QUOTA_LOW', severity: 'BUSINESS', count: 2, offerId: ADMIN_OPERATIONS_OFFER_ID },
+        ],
+      });
+    }
     if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/operations`) {
       if (!adminAccount.user.permissions.includes('orders.read')) return json(response, 403, {});
       return json(response, 200, {

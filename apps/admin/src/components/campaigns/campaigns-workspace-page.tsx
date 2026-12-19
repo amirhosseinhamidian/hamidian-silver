@@ -219,10 +219,10 @@ export async function CampaignsWorkspacePage({
           })
           .catch(() => null)
       : null;
-    return operations?.data ? (
+    return canReadOperations ? (
       <CampaignOperationsCenter
         campaign={campaign}
-        data={operations.data}
+        data={operations?.data ?? null}
         section={section}
         listQuery={listQuery}
         orderState={orderFilter}
@@ -230,14 +230,11 @@ export async function CampaignsWorkspacePage({
         canWrite={canWrite}
         canEditCatalog={user.permissions.includes('catalog.write')}
         canReadAudit={user.permissions.includes('audit.read')}
+        canReadFinance={canReadFinance}
         view={view}
       />
     ) : (
-      <Alert tone="danger">
-        {canReadOperations
-          ? 'دریافت داده‌های عملیاتی ممکن نشد.'
-          : 'مشاهدهٔ مرکز عملیات به دسترسی خواندن سفارش‌ها نیاز دارد.'}
-      </Alert>
+      <Alert tone="danger">مشاهدهٔ مرکز عملیات به دسترسی خواندن سفارش‌ها نیاز دارد.</Alert>
     );
   }
 

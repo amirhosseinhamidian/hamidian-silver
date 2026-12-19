@@ -4,6 +4,10 @@ export const countedPromotionOrders = {
   OR: [{ status: { notIn: ['CANCELLED', 'EXPIRED'] } }, { paidAt: { not: null } }],
 } satisfies Prisma.OrderWhereInput;
 
+export const offerCommitmentStates = ['RESERVED', 'CAPTURED'] satisfies NonNullable<
+  Prisma.CampaignOfferCommitmentWhereInput['state']
+>[];
+
 export function discountBudget(
   campaign: Pick<Campaign, 'budgetToman' | 'plannedChannelCostToman'>,
 ) {
@@ -50,7 +54,7 @@ export async function offerCommitmentUsage(
   const usage = await tx.campaignOfferCommitment.aggregate({
     where: {
       campaignId,
-      state: { in: ['RESERVED', 'CAPTURED'] },
+      state: { in: offerCommitmentStates },
       fullyReversedAt: null,
       quote: { order },
     },

@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { formatTehranDate } from '../src/modules/campaigns/campaign-calendar';
 import { CampaignLandingsService } from '../src/modules/campaigns/campaign-landings.service';
+import { CampaignOperationsCenterService } from '../src/modules/campaigns/campaign-operations-center.service';
 import {
   campaignQuotaTotals,
   captureCampaignQuota,
@@ -322,6 +323,146 @@ it('keeps variant buckets isolated, records manual corrections once, and seriali
       campaignQuota: null,
     });
     expect(await db.campaignQuotaAllocation.count({ where: { orderId } })).toBe(2);
+
+    const center = new CampaignOperationsCenterService(db, catalog, landings, publicMedia);
+    await db.campaignQuota.updateMany({
+      where: { campaignId: offer.id, variantId: b.id },
+      data: { manualSold: 1 },
+    });
+    await db.orderPriceQuote.create({
+      data: {
+        orderId,
+        tokenHash: '0'.repeat(64),
+        snapshot: { version: 2, offerPlan: { offers: [{ campaignId: offer.id }] } },
+        merchandiseDiscountToman: 1_600_000,
+        shippingDiscountToman: 0,
+        offerCommitments: {
+          create: {
+            campaignId: offer.id,
+            merchandiseDiscountToman: 1_600_000,
+            shippingDiscountToman: 0,
+            state: 'CAPTURED',
+          },
+        },
+      },
+    });
+    const payment = await db.payment.create({
+      data: {
+        orderId,
+        status: 'RECONCILIATION_REQUIRED',
+        amountToman: 4_500_000,
+        attempts: {
+          create: {
+            provider: 'irandargah',
+            idempotencyKey: 'health-reconciliation',
+            amountToman: 4_500_000,
+            status: 'RECONCILIATION_REQUIRED',
+            authority: 'health-reconciliation',
+            paymentUrl: 'https://payments.example.test/stub',
+            providerReference: 'health-reconciliation',
+            verifiedAt: now,
+            reconciliation: {
+              create: {
+                provider: 'irandargah',
+                providerReference: 'health-reconciliation',
+                amountToman: 4_500_000,
+                detectedOrderStatus: 'EXPIRED',
+                reason: 'آزمون وضعیت مغایرت',
+              },
+            },
+          },
+        },
+      },
+      include: { attempts: true },
+    });
+    await db.campaignPromotion.update({
+      where: { campaignId: offer.id },
+      data: {
+        kind: 'FIXED_PRICE',
+        v2PricingPolicy: {
+          scopeMode: 'DYNAMIC',
+          fixedProductIds: [],
+          limitBudget: true,
+          limitOrderAmount: true,
+          limitOrderPercent: true,
+          maxUsesPerCustomer: null,
+          specialPrices: [{ productId: product.id, variantId: b.id, priceToman: 4_500_001 }],
+        },
+      },
+    });
+    const alerts = () =>
+      center.readHealth(offer.id, { quotaPercent: 50, budgetPercent: 80 }, true, now);
+    const first = await alerts();
+    expect(first.alerts).toHaveLength(7);
+    expect(first.alerts).toEqual(
+      expect.arrayContaining([
+        { code: 'RECONCILIATION', severity: 'CRITICAL', count: 1 },
+        { code: 'QUOTA_EXHAUSTED', severity: 'CRITICAL', count: 1 },
+        { code: 'INVALID_SPECIAL_PRICE', severity: 'CRITICAL', count: 1 },
+        { code: 'QUOTA_LOW', severity: 'BUSINESS', count: 1 },
+        { code: 'STOCK_SHORTFALL', severity: 'BUSINESS', count: 1 },
+        { code: 'BUDGET_LOW', severity: 'BUSINESS', count: 1 },
+        { code: 'ENDING_SOON', severity: 'INFO', count: 1, eventAt: endsAt.toISOString() },
+      ]),
+    );
+    expect(first.alerts.map(({ severity }) => severity)).toEqual([
+      'CRITICAL',
+      'CRITICAL',
+      'CRITICAL',
+      'BUSINESS',
+      'BUSINESS',
+      'BUSINESS',
+      'INFO',
+    ]);
+    expect(await alerts()).toEqual(first);
+    const reader = await center.readHealth(
+      offer.id,
+      { quotaPercent: 49, budgetPercent: 80 },
+      false,
+      now,
+    );
+    expect(reader.canReadBudget).toBe(false);
+    expect(reader.alerts.map(({ code }) => code)).not.toContain('BUDGET_LOW');
+    expect(reader.alerts.map(({ code }) => code)).not.toContain('QUOTA_LOW');
+    await db.payment.update({ where: { id: payment.id }, data: { status: 'PENDING' } });
+    expect((await alerts()).alerts.map(({ code }) => code)).toContain('RECONCILIATION');
+    await db.paymentReconciliation.update({
+      where: { paymentAttemptId: payment.attempts[0].id },
+      data: {
+        status: 'RESOLVED',
+        resolution: 'ORDER_RECOVERED',
+        resolutionNote: 'آزمون رفع مغایرت',
+        resolvedAt: now,
+        resolvedByUserId: owner.id,
+      },
+    });
+    await db.campaignOfferCommitment.update({
+      where: { orderId_campaignId: { orderId, campaignId: offer.id } },
+      data: { reversedMerchandiseToman: 1 },
+    });
+    const resolved = (await alerts()).alerts.map(({ code }) => code);
+    expect(resolved).not.toContain('RECONCILIATION');
+    expect(resolved).not.toContain('BUDGET_LOW');
+    expect(resolved).toContain('STOCK_SHORTFALL');
+    const additional = await db.product.createManyAndReturn({
+      data: Array.from({ length: 30 }, (_, index) => ({
+        slug: `health-load-${index}`,
+        name: 'محصول آزمون بار',
+        status: 'ACTIVE',
+        salePriceToman: 200_000,
+      })),
+      select: { id: true },
+    });
+    await db.campaignQuota.createMany({
+      data: additional.map(({ id: productId }) => ({ campaignId: offer.id, productId, limit: 1 })),
+    });
+    const concurrent = await Promise.all(Array.from({ length: 8 }, alerts));
+    expect(
+      concurrent.every(({ alerts }) =>
+        alerts.some(({ code, count }) => code === 'STOCK_SHORTFALL' && count === 31),
+      ),
+    ).toBe(true);
+    expect(await db.operationalAlertOutboxEvent.count()).toBe(0);
   } finally {
     await close();
   }

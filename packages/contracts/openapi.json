@@ -2122,6 +2122,66 @@
         ]
       }
     },
+    "/api/v1/campaigns/{id}/operations/health": {
+      "get": {
+        "operationId": "CampaignOperationsCenterController_health_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "quotaPercent",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 5,
+              "maximum": 50,
+              "default": 20,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "budgetPercent",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 50,
+              "maximum": 95,
+              "default": 80,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignOperationsHealthDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CampaignOperationsCenter"
+        ]
+      }
+    },
     "/api/v1/campaigns/{id}/operations": {
       "get": {
         "operationId": "CampaignOperationsCenterController_read_v1",
@@ -22695,6 +22755,82 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "Object": {
+        "type": "object",
+        "properties": {}
+      },
+      "CampaignHealthAlertDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "RECONCILIATION",
+              "OVERDUE_RESERVATION",
+              "RECEIPT_REVIEW",
+              "RECEIPT_REJECTED",
+              "PAYMENT_FAILED",
+              "PUBLICATION",
+              "MISSING_MEDIA",
+              "INVALID_PRICE",
+              "INVALID_SPECIAL_PRICE",
+              "STOCK_SHORTFALL",
+              "QUOTA_EXHAUSTED",
+              "QUOTA_LOW",
+              "BUDGET_EXHAUSTED",
+              "BUDGET_LOW",
+              "ENDING_SOON"
+            ],
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "CRITICAL",
+              "BUSINESS",
+              "INFO"
+            ],
+            "type": "string"
+          },
+          "eventAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "count"
+        ]
+      },
+      "CampaignOperationsHealthDto": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignHealthAlertDto"
+            }
+          },
+          "canReadBudget": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "alerts",
+          "canReadBudget"
         ]
       },
       "CampaignOrderCountsDto": {
@@ -44573,10 +44709,6 @@
           "revision",
           "action"
         ]
-      },
-      "Object": {
-        "type": "object",
-        "properties": {}
       },
       "UpdateSupplierCategoryMappingDto": {
         "type": "object",

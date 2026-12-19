@@ -1,12 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { components } from '@hamidian/contracts';
 
 import { CampaignOperationsCenter } from './campaign-operations-center';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 type Props = ComponentProps<typeof CampaignOperationsCenter>;
+type Health = components['schemas']['CampaignOperationsHealthDto'];
 
 const campaign: Props['campaign'] = {
   id: 'festival-id',
@@ -37,9 +39,9 @@ const festival = {
   publicationError: null,
   stockShortfallProducts: 1,
   missingDefaultPriceProducts: 0,
-} satisfies NonNullable<Props['data']['festival']>;
+} satisfies NonNullable<NonNullable<Props['data']>['festival']>;
 
-const data: Props['data'] = {
+const data = {
   publication: 'LIVE',
   festival,
   landingSlug: 'festival-test',
@@ -65,10 +67,30 @@ const data: Props['data'] = {
   hasMoreQuotas: true,
   finance: { confirmedMerchandiseDiscountToman: 0, confirmedShippingDiscountToman: 0 },
   salesRuleConfigured: true,
-};
+} satisfies NonNullable<Props['data']>;
+
+function healthResponse(alerts: Health['alerts'], canReadBudget = false) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        checkedAt: data.checkedAt,
+        alerts,
+        canReadBudget,
+      } satisfies Health),
+    ),
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('campaign operations', () => {
-  it('keeps order state and sort in pagination and shows the festival-wide shortfall', () => {
+  it('keeps order state and sort in pagination and links the health alerts to their filters', async () => {
+    healthResponse([
+      { code: 'STOCK_SHORTFALL', count: 1, severity: 'BUSINESS' },
+      { code: 'RECEIPT_REVIEW', count: 3, severity: 'BUSINESS' },
+      { code: 'OVERDUE_RESERVATION', count: 2, severity: 'CRITICAL' },
+    ]);
     render(
       <CampaignOperationsCenter
         campaign={campaign}
@@ -88,18 +110,20 @@ describe('campaign operations', () => {
       'href',
       expect.stringMatching(/\/campaigns\/festival-test$/),
     );
-    expect(screen.getByText('محصولات با کسری موجودی نسبت به سهمیه ۱')).toBeVisible();
+    expect(await screen.findByText(/کسری موجودی نسبت به ماندهٔ سهمیه/)).toBeVisible();
     expect(screen.getByRole('link', { name: 'قانون تخفیف ثبت شده' })).toHaveAttribute(
       'href',
       '/campaigns/festivals/festival-id?step=promotion&page=3',
     );
-    expect(screen.getByRole('link', { name: 'رسید در انتظار بررسی ۳' })).toHaveAttribute(
+    const receiptAlert = screen.getByText(/رسید در انتظار بررسی · ۳/).closest('li')!;
+    const expiredAlert = screen.getByText(/رزرو گذشته از مهلت · ۲/).closest('li')!;
+    expect(within(receiptAlert).getByRole('link')).toHaveAttribute(
       'href',
-      '/campaigns/festivals/festival-id?step=operations&page=3&orderState=RECEIPT_REVIEW&orderSort=oldest#campaign-orders',
+      '/campaigns/festivals/festival-id?page=3&step=orders&orderState=RECEIPT_REVIEW&orderSort=oldest#campaign-orders',
     );
-    expect(screen.getByRole('link', { name: 'رزرو گذشته از مهلت ۲' })).toHaveAttribute(
+    expect(within(expiredAlert).getByRole('link')).toHaveAttribute(
       'href',
-      '/campaigns/festivals/festival-id?step=operations&page=3&orderState=OVERDUE_RESERVATION&orderSort=oldest#campaign-orders',
+      '/campaigns/festivals/festival-id?page=3&step=orders&orderState=OVERDUE_RESERVATION&orderSort=oldest#campaign-orders',
     );
     expect(screen.getByRole('progressbar')).toHaveAttribute('value', '3000');
     expect(screen.getByRole('button', { name: 'توقف اضطراری' })).toBeVisible();
@@ -109,7 +133,8 @@ describe('campaign operations', () => {
     );
   });
 
-  it('shows the publication blocker and limits actions for the read-only role', () => {
+  it('shows the publication blocker and limits actions for the read-only role', async () => {
+    healthResponse([{ code: 'PUBLICATION', count: 1, severity: 'CRITICAL' }]);
     render(
       <CampaignOperationsCenter
         campaign={{
@@ -136,7 +161,7 @@ describe('campaign operations', () => {
         canEditCatalog={false}
       />,
     );
-    expect(screen.getByText('نیاز به بررسی انتشار')).toBeVisible();
+    expect(await screen.findByText(/نیاز به بررسی انتشار · ۱/)).toBeVisible();
     expect(screen.getByRole('link', { name: 'باز کردن تنظیمات لندینگ' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'مشاهدهٔ صفحه در فروشگاه' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'مدیریت سهمیه و فروش دستی' })).toBeNull();
@@ -148,7 +173,8 @@ describe('campaign operations', () => {
     expect(screen.queryByRole('link', { name: 'گزارش مالی و درآمد' })).toBeNull();
   });
 
-  it('shows the finance report and budget signal for a sales offer only when finance data is allowed', () => {
+  it('shows the finance report and budget signal for a sales offer only when finance data is allowed', async () => {
+    healthResponse([{ code: 'BUDGET_LOW', count: 1, severity: 'BUSINESS' }], true);
     const props = {
       campaign: {
         ...campaign,
@@ -172,12 +198,12 @@ describe('campaign operations', () => {
       'href',
       '/growth/campaigns/sales-test',
     );
-    expect(screen.getByRole('link', { name: 'تعهدها به سقف تخفیف نزدیک‌اند' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'بررسی بودجهٔ پیشنهاد' })).toHaveAttribute(
       'href',
-      '#campaign-budget',
+      '/campaigns/sales?id=festival-id&step=operations#campaign-budget',
     );
     rerender(<CampaignOperationsCenter {...props} data={{ ...props.data, finance: null }} />);
-    expect(screen.queryByRole('link', { name: 'تعهدها به سقف تخفیف نزدیک‌اند' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'بررسی بودجهٔ پیشنهاد' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'گزارش مالی و درآمد' })).toBeNull();
   });
 });

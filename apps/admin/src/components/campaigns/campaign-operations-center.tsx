@@ -17,12 +17,6 @@ import {
   type CampaignListView,
 } from '@/lib/campaigns/campaign-routes';
 import {
-  discountCommitmentSignal,
-  discountCommitmentThreshold,
-  isQuotaNearEnd,
-  quotaRemainingThreshold,
-} from '@/lib/growth/managerial-insights';
-import {
   campaignOperationsOrderLabels,
   campaignOrderLabels,
   campaignStatusLabels,
@@ -34,6 +28,7 @@ import {
   formatAdminToman,
 } from '@/lib/presentation/formatters';
 import { CampaignEmergencyPause } from './campaign-emergency-pause';
+import { CampaignOperationsHealth } from './campaign-operations-health';
 
 type Operations = components['schemas']['CampaignOperationsCenterDto'];
 type OrderFilter = NonNullable<
@@ -203,10 +198,11 @@ export function CampaignOperationsCenter({
   canWrite,
   canEditCatalog,
   canReadAudit,
+  canReadFinance = Boolean(data?.finance),
   view = 'all',
 }: {
   campaign: OperationCampaign;
-  data: Operations;
+  data: Operations | null;
   section?: CampaignListView;
   listQuery?: Readonly<Record<string, string>>;
   orderState?: OrderFilter;
@@ -214,9 +210,9 @@ export function CampaignOperationsCenter({
   canWrite: boolean;
   canEditCatalog: boolean;
   canReadAudit: boolean;
+  canReadFinance?: boolean;
   view?: 'all' | 'overview' | 'orders';
 }) {
-  const { orders, quota, finance, festival } = data;
   const reportPath =
     campaign.kind === 'FESTIVAL'
       ? `/growth/festivals/${encodeURIComponent(campaign.id)}`
@@ -226,6 +222,25 @@ export function CampaignOperationsCenter({
     campaign.activityVersion === 2 &&
     campaign.status !== 'DRAFT';
   const managedFestival = campaign.kind === 'FESTIVAL' && campaign.status !== 'DRAFT';
+  const health = (
+    <CampaignOperationsHealth
+      key={campaign.id}
+      campaignId={campaign.id}
+      managed={managedFestival ? 'festival' : managedSales ? 'sales' : undefined}
+      section={section}
+      listQuery={listQuery}
+      orderSort={orderSort}
+      canReadFinance={canReadFinance}
+    />
+  );
+  if (!data)
+    return (
+      <>
+        <Alert tone="danger">دریافت داده‌های عملیاتی ممکن نشد.</Alert>
+        {view !== 'orders' && health}
+      </>
+    );
+  const { orders, quota, finance, festival } = data;
   const linkedSales = managedFestival && campaign.activityVersion === 2;
   const workspacePath = (query: Record<string, string | undefined>) =>
     managedFestival
@@ -248,22 +263,6 @@ export function CampaignOperationsCenter({
       orderState: filter,
       orderSort: orderSort === 'oldest' ? orderSort : undefined,
     });
-  const orderActions = [
-    ['رسید در انتظار بررسی', orders.awaitingReceipt, 'RECEIPT_REVIEW'],
-    ['رسید ردشده', orders.rejectedReceipt, 'RECEIPT_REJECTED'],
-    ['پرداخت ناموفق', orders.paymentFailed, 'PAYMENT_FAILED'],
-    ['نیازمند تطبیق پرداخت', orders.reconciliation, 'RECONCILIATION'],
-    ['رزرو گذشته از مهلت', orders.overdueReservations, 'OVERDUE_RESERVATION'],
-  ] as const;
-  const stockShortfall =
-    festival?.stockShortfallProducts ??
-    data.quotaItems.filter(({ stockShortfall }) => stockShortfall > 0).length;
-  const missingPrice =
-    festival?.missingDefaultPriceProducts ??
-    data.quotaItems.filter(
-      ({ productStatus, defaultPriceToman }) =>
-        productStatus === 'ACTIVE' && (defaultPriceToman ?? 0) <= 0,
-    ).length;
   const needsPublicationReview =
     Boolean(festival?.publicationError) ||
     (!campaign.archivedAt &&
@@ -275,27 +274,9 @@ export function CampaignOperationsCenter({
   const budgetWarnings = offerFinance ? campaign.budget.warnings : [];
   const active =
     !campaign.archivedAt && (campaign.status === 'ACTIVE' || campaign.status === 'SCHEDULED');
-  const nearQuotaIds = new Set(
-    active
-      ? data.quotaItems
-          .filter(isQuotaNearEnd)
-          .map(({ productId, variantId }) => variantId ?? productId)
-      : [],
-  );
   const budgetLimit = campaign.budget.discountBudgetToman;
   const committedReward = campaign.budget.committedReferralRewardToman ?? 0;
   const committedBudget = campaign.budget.committedDiscountToman + committedReward;
-  const budgetSignal =
-    offerFinance && active ? discountCommitmentSignal(budgetLimit, committedBudget) : null;
-  const needsAttention =
-    orderActions.some(([, count]) => count > 0) ||
-    stockShortfall > 0 ||
-    missingPrice > 0 ||
-    nearQuotaIds.size > 0 ||
-    budgetSignal !== null ||
-    needsPublicationReview ||
-    budgetBlockers.length > 0 ||
-    budgetWarnings.length > 0;
   const cell = 'px-3 py-2 text-start align-top';
   const publicLanding =
     data.publication === 'LIVE' ||
@@ -323,7 +304,7 @@ export function CampaignOperationsCenter({
     status: (
       <Card
         title={campaign.name}
-        description={`آخرین بررسی ${formatAdminDateTime(data.checkedAt)}`}
+        description={`آخرین بررسی نمای کلی ${formatAdminDateTime(data.checkedAt)}`}
         action={
           <Badge tone={campaign.status === 'ACTIVE' ? 'success' : 'neutral'}>
             {campaign.archivedAt ? 'بایگانی‌شده' : campaignStatusLabels[campaign.status]}
@@ -399,102 +380,6 @@ export function CampaignOperationsCenter({
             </ButtonLink>
           )}
         </div>
-      </Card>
-    ),
-    health: (
-      <Card
-        title="سلامت عملیاتی"
-        action={
-          <Badge tone={needsAttention ? 'warning' : 'neutral'}>
-            {needsAttention ? 'نیازمند رسیدگی' : 'بدون هشدار ثبت‌شده'}
-          </Badge>
-        }
-      >
-        {needsAttention && (
-          <ul className="space-y-2 text-sm">
-            {orderActions.map(([label, count, filter]) =>
-              count > 0 ? (
-                <li key={filter}>
-                  <Link
-                    className="underline"
-                    href={`${operationPath(1, data.quotaPage, filter)}#campaign-orders`}
-                  >
-                    {label} {integer(count)}
-                  </Link>
-                </li>
-              ) : null,
-            )}
-            {stockShortfall > 0 && (
-              <li>
-                <Link className="underline" href="#campaign-quota">
-                  محصولات با کسری موجودی نسبت به سهمیه {integer(stockShortfall)}
-                </Link>
-                {!festival && ' در صفحهٔ فعلی سهمیه'}
-              </li>
-            )}
-            {missingPrice > 0 && (
-              <li>
-                <Link className="underline" href="#campaign-quota">
-                  محصولات فعال سهمیه‌دار بدون قیمت پیش‌فرض معتبر {integer(missingPrice)}
-                </Link>
-                {!festival && ' در صفحهٔ فعلی سهمیه'}
-              </li>
-            )}
-            {nearQuotaIds.size > 0 && (
-              <li>
-                <Link className="underline" href="#campaign-quota">
-                  {integer(nearQuotaIds.size)} محصول نزدیک اتمام سهمیه در همین صفحه
-                </Link>
-                <span className="ms-2 text-xs text-[var(--admin-color-muted)]">
-                  مانده پس از فروش سایت، فروش دستی و رزرو، حداکثر {integer(quotaRemainingThreshold)}
-                  ٪ سقف محصول است.
-                </span>
-              </li>
-            )}
-            {budgetSignal && (
-              <li>
-                <Link className="underline" href="#campaign-budget">
-                  {budgetSignal.exhausted
-                    ? 'سقف تخفیف درگیر شده است'
-                    : 'تعهدها به سقف تخفیف نزدیک‌اند'}
-                </Link>
-                <span className="ms-2 text-xs text-[var(--admin-color-muted)]">
-                  {money(committedBudget)} از {money(budgetLimit)} · آستانهٔ بررسی{' '}
-                  {integer(discountCommitmentThreshold)}٪
-                </span>
-              </li>
-            )}
-            {needsPublicationReview && (
-              <li>
-                <Link className="underline" href="#campaign-publication">
-                  نیاز به بررسی انتشار
-                </Link>
-              </li>
-            )}
-            {(budgetBlockers.length > 0 || budgetWarnings.length > 0) && (
-              <li>
-                <Link className="underline" href="#campaign-budget">
-                  بررسی موانع و هشدارهای قانون و بودجه
-                </Link>
-              </li>
-            )}
-          </ul>
-        )}
-        {campaign.history[0] && (
-          <p className="mt-3 text-sm">
-            <Link className="underline" href={reviewPath}>
-              تاریخچهٔ عملیات
-            </Link>{' '}
-            <span>
-              آخرین تغییر نسخهٔ {integer(campaign.history[0].version)} در{' '}
-              {formatAdminDateTime(campaign.history[0].recordedAt)}
-            </span>
-          </p>
-        )}
-        <p className="mt-3 text-xs leading-6 text-[var(--admin-color-muted)]">
-          وضعیت بر پایهٔ سفارش‌های مرتبط، تنظیمات انتشار و داده‌های سهمیه است. خطاهای Checkout پیش
-          از ثبت سفارش در اینجا شمارش نمی‌شوند.
-        </p>
       </Card>
     ),
     publication: (
@@ -760,14 +645,8 @@ export function CampaignOperationsCenter({
                           {row.stockShortfall > 0 && (
                             <Badge tone="warning">{integer(row.stockShortfall)} کسری</Badge>
                           )}
-                          {nearQuotaIds.has(row.variantId ?? row.productId) && (
-                            <Badge tone="warning">نزدیک اتمام سهمیه</Badge>
-                          )}
                           {row.remaining === 0 && <Badge tone="neutral">سهمیه تمام شده</Badge>}
-                          {row.stockShortfall === 0 &&
-                            row.remaining > 0 &&
-                            !nearQuotaIds.has(row.variantId ?? row.productId) &&
-                            'دارای مانده'}
+                          {row.stockShortfall === 0 && row.remaining > 0 && 'دارای مانده'}
                         </div>
                       </td>
                     </tr>
@@ -857,7 +736,7 @@ export function CampaignOperationsCenter({
   return (
     <div className="space-y-5">
       {panels.status}
-      {panels.health}
+      {health}
       {overview && panels.ordersPanel}
       {panels.publication}
       {!overview && panels.ordersPanel}

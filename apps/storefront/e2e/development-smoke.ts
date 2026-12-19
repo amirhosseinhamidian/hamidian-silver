@@ -243,6 +243,90 @@ test('admin smoke uses the festival operations dashboard, product table and link
   await recordView(page, testInfo, errors);
 });
 
+test('admin smoke refreshes festival alerts and keeps the last successful data on error', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  const id = '70000000-0000-4000-8000-000000000025';
+  const base = `/campaigns/festivals/${id}`;
+  const endpoint = `/api/campaigns/${id}/operations/health`;
+  let mode: 'backend' | 'failure' | 'resolved' = 'backend';
+  let requests = 0;
+  await page.clock.install();
+  await page.route(
+    (url) => url.pathname === endpoint,
+    (route) => {
+      requests++;
+      if (mode === 'backend') return route.continue();
+      if (mode === 'failure') return route.fulfill({ status: 502, json: {} });
+      return route.fulfill({
+        json: {
+          checkedAt: '2026-12-19T13:00:00Z',
+          canReadBudget: true,
+          alerts: [{ code: 'QUOTA_LOW', severity: 'BUSINESS', count: 1 }],
+        },
+      });
+    },
+  );
+  await signInAdmin(page, base, '09120000002');
+  await page.setViewportSize({
+    width:
+      testInfo.project.name === 'Mobile Chrome'
+        ? 320
+        : testInfo.project.name === 'Tablet Chrome'
+          ? 768
+          : 1440,
+    height: 900,
+  });
+  const list = page.getByRole('list', { name: 'هشدارهای اولویت‌دار فعالیت' });
+  const reconciliation = list.getByRole('listitem').filter({ hasText: 'نیازمند تطبیق پرداخت' });
+  await expect(reconciliation.getByText('بحرانی', { exact: true })).toBeVisible();
+  await expect(reconciliation.getByRole('link')).toHaveAttribute(
+    'href',
+    `${base}?step=orders&orderState=RECONCILIATION#campaign-orders`,
+  );
+  const quota = list.getByRole('listitem').filter({ hasText: 'سهمیه رو به اتمام است' });
+  await expect(quota.getByRole('link')).toHaveAttribute(
+    'href',
+    `${base}?step=promotion&activity=70000000-0000-4000-8000-000000000026&offerStep=quota`,
+  );
+  await page.getByText('آستانه‌های هشدار در این مرورگر').click();
+  await page.getByRole('combobox', { name: 'آستانهٔ ماندهٔ سهمیه' }).click();
+  const configured = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === endpoint && url.searchParams.get('quotaPercent') === '30';
+  });
+  await page.getByRole('option', { name: '۳۰٪', exact: true }).click();
+  await configured;
+  const refresh = page.getByRole('button', { name: 'به‌روزرسانی هشدارها' });
+  await expect(refresh).toBeEnabled();
+  const checkedAt = page
+    .getByRole('status')
+    .filter({ hasText: 'آخرین دریافت موفق' })
+    .locator('time');
+  const previous = await checkedAt.getAttribute('datetime');
+  mode = 'failure';
+  const before = requests;
+  await page.clock.fastForward(106_000);
+  await expect(page.getByText('دادهٔ کهنه', { exact: true })).toBeVisible();
+  expect(requests - before).toBe(1);
+  await expect(reconciliation).toBeVisible();
+  await expect(checkedAt).toHaveAttribute('datetime', previous!);
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath('festival-health-stale.png') });
+  mode = 'resolved';
+  await refresh.click();
+  await expect(reconciliation).toHaveCount(0);
+  await expect(quota).toBeVisible();
+  await expect(page.getByText('دادهٔ کهنه', { exact: true })).toHaveCount(0);
+  await expect(checkedAt).toHaveAttribute('datetime', '2026-12-19T13:00:00Z');
+  await recordView(
+    page,
+    testInfo,
+    errors.filter((error) => !error.includes(endpoint) || !error.includes('502')),
+  );
+});
+
 test('admin smoke keeps festival operations private for settings-only readers', async ({
   page,
 }) => {
@@ -259,6 +343,8 @@ test('admin smoke keeps festival operations private for settings-only readers', 
     'page',
   );
   await page.goto(`${adminOrigin}${path}`);
+  const health = await page.request.get(`${adminOrigin}/api/campaigns/${id}/operations/health`);
+  expect(health.status()).toBe(403);
   await expect(page.getByRole('link', { name: 'نمای کلی', exact: true })).toHaveAttribute(
     'aria-current',
     'page',

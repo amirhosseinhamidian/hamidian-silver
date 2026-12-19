@@ -1160,6 +1160,7 @@ export class CampaignLandingsService {
     campaign: Campaign,
     stored: CampaignLanding,
     now: Date,
+    includePlacements = true,
   ) {
     const active = await tx.campaignLanding.findFirst({
       where: {
@@ -1208,6 +1209,7 @@ export class CampaignLandingsService {
       throw error;
     }
 
+    if (!includePlacements) return { ...base, publication: 'LIVE' as const };
     const [navigation, announcement] = await Promise.all(
       headerSlots.map((slot) => this.findPlacement(tx, slot, undefined, now)),
     );

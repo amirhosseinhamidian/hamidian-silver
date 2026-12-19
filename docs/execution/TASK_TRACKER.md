@@ -235,7 +235,7 @@
 | `MCR-T35` | جایگاه‌ها و اسلایدر مستقل خانه       | `MCR-P08` | `MCR-T33`                                  | `DONE`        | [گزارش MCR-T35](reports/MCR-T35.md) |
 | `MCR-T36` | پذیرش تجربه عمومی و سبد              | `MCR-P08` | `MCR-T34`، `MCR-T35`، `MCR-T27`            | `DONE`        | [گزارش MCR-T36](reports/MCR-T36.md) |
 | `MCR-T37` | مرکز عملیات اختصاصی                  | `MCR-P11` | `MCR-T36`، `MCR-T21`                       | `DONE`        | [گزارش MCR-T37](reports/MCR-T37.md)        |
-| `MCR-T38` | هشدار و تازگی داده                   | `MCR-P11` | `MCR-T37`                                  | `NOT_STARTED` | `reports/MCR-T38.md`        |
+| `MCR-T38` | هشدار و تازگی داده                   | `MCR-P11` | `MCR-T37`                                  | `IN_REVIEW`   | [گزارش MCR-T38](reports/MCR-T38.md)        |
 | `MCR-T39` | محاسبات گزارش و انتساب اقلام         | `MCR-P11` | `MCR-T37`، `MCR-T15`                       | `NOT_STARTED` | `reports/MCR-T39.md`        |
 | `MCR-T40` | گزارش مدیریتی و مقایسه و خروجی       | `MCR-P11` | `MCR-T39`، `MCR-T38`                       | `NOT_STARTED` | `reports/MCR-T40.md`        |
 | `MCR-T41` | URL، Metadata و چرخه صفحه عمومی      | `MCR-P12` | `MCR-T36`، `MCR-T18`                       | `NOT_STARTED` | `reports/MCR-T41.md`        |

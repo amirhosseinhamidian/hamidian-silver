@@ -388,6 +388,20 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       },
     });
     const snapshot = registered.priceQuote!.snapshot;
+    await expect(operations.read(festival.id, {}, false)).resolves.toMatchObject({
+      orders: { registered: 1 },
+      orderItems: [{ id: orderId, discountApplied: true }],
+    });
+    const health = await operations.readHealth(
+      festival.id,
+      { quotaPercent: 20, budgetPercent: 80 },
+      false,
+    );
+    expect(health.alerts).toEqual(
+      expect.arrayContaining([
+        { code: 'QUOTA_EXHAUSTED', severity: 'CRITICAL', count: 1, offerId: first.id },
+      ]),
+    );
     const active = await campaigns.detail(first.id, 1);
     const changes = {
       expectedRevision: active.revision,

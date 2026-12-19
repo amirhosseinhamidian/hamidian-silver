@@ -3,11 +3,20 @@ import { confirmedGrowthOrders } from '../growth-attribution/growth-revenue-even
 
 export function scopedCampaignOrders(
   { id, trackingId }: Pick<Campaign, 'id' | 'trackingId'>,
-  withOfferCommitments = false,
+  source: 'legacy' | 'offer' | 'festival' = 'legacy',
 ) {
-  const discountOrders = withOfferCommitments
-    ? Prisma.sql`SELECT "orderId" AS id FROM "campaign_offer_commitments" WHERE "campaignId" = ${id}::uuid`
-    : Prisma.sql`SELECT "orderId" AS id FROM "order_price_quotes" WHERE "campaignId" = ${id}::uuid`;
+  const discountOrders =
+    source === 'legacy'
+      ? Prisma.sql`SELECT "orderId" AS id FROM "order_price_quotes" WHERE "campaignId" = ${id}::uuid`
+      : source === 'offer'
+        ? Prisma.sql`SELECT "orderId" AS id FROM "campaign_offer_commitments" WHERE "campaignId" = ${id}::uuid`
+        : Prisma.sql`SELECT DISTINCT commitment."orderId" AS id
+          FROM "campaigns" offer
+          JOIN "campaign_offer_commitments" commitment ON commitment."campaignId" = offer.id
+          WHERE offer.id = ${id}::uuid OR (
+            offer."salesFestivalId" = ${id}::uuid AND offer."managementPurpose" = 'SALES'
+            AND offer."activityVersion" = 2
+          )`;
   return Prisma.sql`
     WITH discount_orders AS (${discountOrders}), campaign_orders AS (
       SELECT id, TRUE AS "discountApplied" FROM discount_orders
