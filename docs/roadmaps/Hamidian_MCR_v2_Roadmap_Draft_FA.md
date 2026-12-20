@@ -24,24 +24,24 @@
 
 ## ۲. ماتریس پوشش حوزه‌ها
 
-| مرحله | حوزه | بسته |
-|---|---|---|
-| ۱ | معماری مفهومی | P01/P09 |
-| ۲ | سایدبار و معماری دسترسی | P02 |
-| ۳ | نمای کلی بازاریابی | P02/P11 |
-| ۴ | کمپین فروش | P03/P04 |
-| ۵ | ساخت جشنواره | P05/P01 |
-| ۶ | بازاریابی | P10 |
-| ۷ | لینک و انتساب | P10 |
-| ۸ | کتابخانه تم | P06 |
-| ۹ | طراح لندینگ | P07 |
-| ۱۰ | نمایش فروشگاه | P08 |
-| ۱۱ | قیمت و سهمیه | P04 |
-| ۱۲ | چرخه عمر | P09 |
-| ۱۳ | باشگاه | P10 |
-| ۱۴ | مرکز عملیات | P11 |
-| ۱۵ | گزارش‌ها | P11 |
-| ۱۶ | سئو و عملکرد | P12 |
+| مرحله | حوزه                    | بسته    |
+| ----- | ----------------------- | ------- |
+| ۱     | معماری مفهومی           | P01/P09 |
+| ۲     | سایدبار و معماری دسترسی | P02     |
+| ۳     | نمای کلی بازاریابی      | P02/P11 |
+| ۴     | کمپین فروش              | P03/P04 |
+| ۵     | ساخت جشنواره            | P05/P01 |
+| ۶     | بازاریابی               | P10     |
+| ۷     | لینک و انتساب           | P10     |
+| ۸     | کتابخانه تم             | P06     |
+| ۹     | طراح لندینگ             | P07     |
+| ۱۰    | نمایش فروشگاه           | P08     |
+| ۱۱    | قیمت و سهمیه            | P04     |
+| ۱۲    | چرخه عمر                | P09     |
+| ۱۳    | باشگاه                  | P10     |
+| ۱۴    | مرکز عملیات             | P11     |
+| ۱۵    | گزارش‌ها                | P11     |
+| ۱۶    | سئو و عملکرد            | P12     |
 
 نگاشت قابل اتکای بازه‌های پایانی: MCR-299–322 ← P04؛ 323–342 ← P09؛ 343–358 ← P10؛ 359–380 ← P11؛ 381–400 ← P11؛ 401–424 ← P12. وابستگی متقاطع در تسک‌ها مشخص است. برای MCR-001–298 پوشش موضوعی بالا موجود است، اما فهرست دقیق شماره‌به‌شماره بازیابی نشده؛ موجودی شناسه‌های تاریخی در ماتریس حفظ شده است. ممیزی و پذیرش اجرایی با شناسه‌های مصوب MCR-RS انجام می‌شود.
 
@@ -49,17 +49,17 @@
 
 ## ۳. تعارض‌های قطعی و شواهد کد
 
-| قرارداد | شاهد / شکاف | مرجع فایل | تسک |
-|---|---|---|---|
-| D-41 / CAM-X01 | تخفیف روی unitSalePriceToman و انتخاب اولین پیشنهاد معتبر؛ قرارداد جدید پایه اصلی و بهترین پیشنهاد است. | promotion-engine.ts؛ promotions.service.ts:490–593؛ promotion-presentation.ts | T07–T10 |
-| D-43 / CAM-X05 | سهمیه مشترک محصول؛ قرارداد قبلی مرجوعی سهمیه را برنمی‌گرداند؛ قرارداد جدید سهمیه واریانت و بازگشت متناسب دارد. | schema.prisma؛ campaign-quota.ts:180–340؛ campaign-quotas.service.ts | T09–T12 |
-| بودجه | committedCampaignIncentives پاداش معرفی را در تعهد لحاظ می‌کند؛ قرارداد جدید تفکیک بودجه‌ها. | promotion-budget.ts؛ campaign-operations.ts:48–102 | T07، T13، T39 |
-| مدل | یک CampaignPromotion برای هر Campaign، رابطه مستقل چند کمپین فروش با جشنواره موجود نیست؛ SALES landing رد می‌شود. | schema.prisma؛ campaign-landings.service.ts:902–914 | T04–T06، T24 |
-| چرخه | ویرایش محدود به DRAFT؛ انتشار فوری و بایگانی محدود جشنواره؛ قفل تداخل بر Slug، نه همه جشنواره‌ها. | campaigns.service.ts:328–509؛ campaign-landings.service.ts:477–510 | T16–T18 |
-| طراحی | Designer با نوع یکتای سکشن و انتخاب متنی؛ Drag & Drop و دکمه موجود؛ Preview در پنجره جدا. | festival-designer.tsx؛ festival-live-preview.tsx | T30–T32 |
-| نمایش | HomepageHero و CatalogProductCard مشترک موجود؛ فیلتر لندینگ موجود و پس‌زمینه متن اعلان ثابت/محاسبه‌شده. | festival-landing.tsx؛ festival-products.tsx؛ storefront-announcement.tsx | T33–T36 |
-| گزارش | Scope سفارش با Quote یا Attribution؛ فیلتر کالا می‌تواند مبلغ کل سفارش را نگه دارد. | campaign-order-scope.ts؛ festival-analytics-query.ts:71–115 | T39–T40 |
-| D-54 / FEST-11 | Noindex اجباری جشنواره و حذف از Sitemap؛ محصول تاریخی API خالی است. | campaign-landings.service.ts:541–660,873–898؛ campaigns/[slug]/page.tsx | T41–T43 |
+| قرارداد        | شاهد / شکاف                                                                                                       | مرجع فایل                                                                     | تسک           |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------- |
+| D-41 / CAM-X01 | تخفیف روی unitSalePriceToman و انتخاب اولین پیشنهاد معتبر؛ قرارداد جدید پایه اصلی و بهترین پیشنهاد است.           | promotion-engine.ts؛ promotions.service.ts:490–593؛ promotion-presentation.ts | T07–T10       |
+| D-43 / CAM-X05 | سهمیه مشترک محصول؛ قرارداد قبلی مرجوعی سهمیه را برنمی‌گرداند؛ قرارداد جدید سهمیه واریانت و بازگشت متناسب دارد.    | schema.prisma؛ campaign-quota.ts:180–340؛ campaign-quotas.service.ts          | T09–T12       |
+| بودجه          | committedCampaignIncentives پاداش معرفی را در تعهد لحاظ می‌کند؛ قرارداد جدید تفکیک بودجه‌ها.                      | promotion-budget.ts؛ campaign-operations.ts:48–102                            | T07، T13، T39 |
+| مدل            | یک CampaignPromotion برای هر Campaign، رابطه مستقل چند کمپین فروش با جشنواره موجود نیست؛ SALES landing رد می‌شود. | schema.prisma؛ campaign-landings.service.ts:902–914                           | T04–T06، T24  |
+| چرخه           | ویرایش محدود به DRAFT؛ انتشار فوری و بایگانی محدود جشنواره؛ قفل تداخل بر Slug، نه همه جشنواره‌ها.                 | campaigns.service.ts:328–509؛ campaign-landings.service.ts:477–510            | T16–T18       |
+| طراحی          | Designer با نوع یکتای سکشن و انتخاب متنی؛ Drag & Drop و دکمه موجود؛ Preview در پنجره جدا.                         | festival-designer.tsx؛ festival-live-preview.tsx                              | T30–T32       |
+| نمایش          | HomepageHero و CatalogProductCard مشترک موجود؛ فیلتر لندینگ موجود و پس‌زمینه متن اعلان ثابت/محاسبه‌شده.           | festival-landing.tsx؛ festival-products.tsx؛ storefront-announcement.tsx      | T33–T36       |
+| گزارش          | Scope سفارش با Quote یا Attribution؛ فیلتر کالا می‌تواند مبلغ کل سفارش را نگه دارد.                               | campaign-order-scope.ts؛ festival-analytics-query.ts:71–115                   | T39–T40       |
+| D-54 / FEST-11 | Noindex اجباری جشنواره و حذف از Sitemap؛ محصول تاریخی API خالی است.                                               | campaign-landings.service.ts:541–660,873–898؛ campaigns/[slug]/page.tsx       | T41–T43       |
 
 ریشه مسیرهای API: `apps/api/src/modules/{campaigns,promotions,orders,wallet,growth-attribution}`؛ Prisma: `apps/api/prisma/schema.prisma`؛ UI: `apps/admin/src/components/campaigns` و `apps/storefront/src/components/{campaigns,catalog,layout,home}`. مرجع کد ثابت در [GitHub](https://github.com/amirhosseinhamidian/hamidian-silver/tree/a7f94388ce0306cee56cd1fe758cda7474332b99). تعارض‌ها الزامات جدید هستند و به‌تنهایی اثبات باگ در قرارداد قدیم نیستند.
 
@@ -337,7 +337,7 @@
 ریسک: Critical | حوزه: ۱ تا ۱۶؛ ۹ ماکاپ
 
 **MCR-T44 — پذیرش یکپارچه و رگرسیون**  
-پیش‌نیاز: T43، T40، T13، T18 | وضعیت پیشنهادی: TODO  
+پیش‌نیاز: T43، T40، T13، T18 | وضعیت ثبت‌شده: IN_REVIEW | [گزارش و شواهد آزمون](../execution/reports/MCR-T44.md)  
 معیار پذیرش: تطبیق تمام ۱۴۲ بند رجیستری مصوب MCR-RS در ماتریس با شاهد، ۹ ماکاپ و Design System. تست end-to-end تمام مسیرها، بررسی دادهٔ قدیمی و قابلیت‌های سالم، ثبت نقص و رفع آن پیش از پذیرش الزامی است. برای هر بند شاهد معتبر پذیرش ثبت شود.  
 تست: verify:seo-release، test:critical، E2E API PostgreSQL و مرورگر، تست حساس و رگرسیون GF/PF/پرداخت، RBAC و دسترسی.
 
@@ -371,7 +371,7 @@
 
 - FES-UI-09 — مرکز عملیات جشنواره
 
-فایل‌های تصویر در این سند تعبیه نشده‌اند؛ تصاویر تأییدشده باید پیش از پذیرش بصری T44 در مسیر مورد تأیید پروژه در دسترس باشند. تصمیمات مصوب و Design System واقعی بالاتر از جزئیات ماکاپ هستند.
+تصاویر مرجع در [پوشهٔ ۹ ماکاپ](../design/mcr-v2) و شواهد بازبینی در [گزارش T44](../execution/reports/MCR-T44.md#بازبینی-۹-ماکاپ) قرار دارند. تصمیم‌های مصوب و Design System واقعی بالاتر از جزئیات ماکاپ هستند.
 
 ## ۶. گیت تست و ثبت شواهد
 

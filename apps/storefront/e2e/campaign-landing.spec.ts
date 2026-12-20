@@ -15,7 +15,7 @@ function currentImagePath(image: Locator) {
 test('shows the festival menu and optional deadline and hides the placements when paused', async ({
   page,
   request,
-}) => {
+}, testInfo) => {
   const fixture = `${mockApi}/__e2e/festival-header`;
   expect((await request.post(fixture, { data: { state: 'active' } })).ok()).toBe(true);
   try {
@@ -47,6 +47,10 @@ test('shows the festival menu and optional deadline and hides the placements whe
     const link = navigation.getByRole('link', { name: 'پیشنهاد نوروز', exact: true });
     await expect(link).toHaveAttribute('href', '/campaigns/festival-nowruz');
     await expect(link).toHaveCSS('animation-name', 'none');
+    await page.screenshot({
+      path: testInfo.outputPath('festival-menu-and-announcement.png'),
+      animations: 'disabled',
+    });
     if (mobile) await page.getByRole('button', { name: 'بستن منوی موبایل' }).click();
 
     expect(
@@ -90,7 +94,13 @@ test('refreshes the landing and its header placements together when the festival
     const refreshes: string[] = [];
     page.on('request', (pending) => {
       const { pathname, searchParams } = new URL(pending.url());
-      if (pathname === '/campaigns/festival-nowruz' && searchParams.has('_rsc')) {
+      const headers = pending.headers();
+      if (
+        pathname === '/campaigns/festival-nowruz' &&
+        searchParams.has('_rsc') &&
+        !headers['next-router-prefetch'] &&
+        !headers['next-router-segment-prefetch']
+      ) {
         refreshes.push(pending.url());
       }
     });
@@ -501,7 +511,7 @@ test.describe('server-rendered festival paging', () => {
 
 test('applies festival card colors to real prices and quotas only inside the designed landing', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto('/campaigns/festival-nowruz');
   await expect(page.getByRole('heading', { name: 'منتخب جشنواره' })).toBeVisible();
   const rings = page.locator('li[data-festival-card]').filter({
@@ -514,6 +524,7 @@ test('applies festival card colors to real prices and quotas only inside the des
     .filter({
       has: page.getByRole('heading', { name: 'انگشتر نقره حمیدیان', exact: true }),
     });
+  await card.screenshot({ path: testInfo.outputPath('festival-product-card.png') });
   await expect(card).toHaveCSS('background-color', 'rgb(33, 22, 45)');
   await expect(card.getByText('جشنوارهٔ نوروز', { exact: true })).toHaveCSS(
     'background-color',
@@ -665,6 +676,10 @@ test('uses the standard home slideshow, links catalog banners and lists the elig
     await page.clock.setSystemTime(new Date());
     await page.goto('/products');
     await expect(page.getByRole('complementary', { name: 'پیشنهاد کاتالوگ نوروز' })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath('festival-catalog-placement.png'),
+      animations: 'disabled',
+    });
     await page.goto('/campaigns/festival-nowruz');
     await expect(page.getByRole('heading', { name: 'اسلاید اختصاصی نوروز' })).toHaveCount(0);
     for (const path of ['/categories/rings', '/products/silver-ring']) {

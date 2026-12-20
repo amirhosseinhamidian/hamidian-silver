@@ -62,10 +62,12 @@ export const catalogVariantStockJoins = Prisma.sql`LEFT JOIN stock AS own_stock 
 export const catalogActiveVariantCriteria = Prisma.sql`AND variant."isActive" AND variant."deletedAt" IS NULL
         AND (product."sizeMode" <> 'SIZED' OR
           (size."isActive" AND size."deletedAt" IS NULL AND size_group."isActive" AND size_group."deletedAt" IS NULL))`;
+export const catalogProductStockTotalSql = Prisma.sql`CASE WHEN product."purchaseMode" = 'COMPOSITE'
+  THEN MAX(stock_amount.quantity) ELSE SUM(stock_amount.quantity) END`;
 
 export function buildCatalogProductStockSql(requirePublishedComponents = false) {
   return Prisma.sql`COALESCE((
-  SELECT CASE WHEN product."purchaseMode" = 'COMPOSITE' THEN MAX(stock_amount.quantity) ELSE SUM(stock_amount.quantity) END
+  SELECT ${catalogProductStockTotalSql}
   FROM "product_variants" AS variant
   ${catalogVariantStockJoins}
   CROSS JOIN LATERAL (SELECT ${buildCatalogVariantStockSql(requirePublishedComponents)} AS quantity) AS stock_amount

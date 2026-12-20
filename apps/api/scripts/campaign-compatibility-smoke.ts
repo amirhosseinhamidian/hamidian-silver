@@ -344,7 +344,21 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
           updatedAt: true,
         },
       },
-      landing: true,
+      landing: {
+        select: {
+          campaignId: true,
+          slug: true,
+          seoMode: true,
+          title: true,
+          story: true,
+          collectionMode: true,
+          filters: true,
+          manualProductIds: true,
+          design: true,
+          publication: true,
+          updatedAt: true,
+        },
+      },
       revisions: { orderBy: { version: 'asc' } },
       quotas: {
         orderBy: { productId: 'asc' },
@@ -418,6 +432,19 @@ async function legacyFingerprint(db: PrismaService, mcr = false) {
     : undefined;
   assert.equal(campaigns.length, 3);
   if (mcr) {
+    const changedLegacyLanding = await db.$queryRaw<{ id: string }[]>`
+      SELECT campaign.id FROM campaigns AS campaign
+      JOIN campaign_landings AS landing ON landing."campaignId" = campaign.id
+      WHERE campaign.slug IN (${legacySales}, ${legacyMarketing}, ${legacyFestival})
+        AND (
+          COALESCE(to_jsonb(landing.*)->>'prelaunchEnabled', 'false') <> 'false'
+          OR to_jsonb(landing.*)->>'seoApprovedRevision' IS NOT NULL
+          OR to_jsonb(landing.*)->>'seoTitle' IS NOT NULL
+          OR to_jsonb(landing.*)->>'seoDescription' IS NOT NULL
+          OR to_jsonb(landing.*)->>'shareImageId' IS NOT NULL
+        )
+    `;
+    assert.equal(changedLegacyLanding.length, 0, 'Legacy landings must keep neutral SEO defaults.');
     const policyAdded = await db.$queryRaw<{ id: string }[]>`
       SELECT campaign.id FROM campaigns AS campaign
       JOIN campaign_promotions AS rule ON rule."campaignId" = campaign.id

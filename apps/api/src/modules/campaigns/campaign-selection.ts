@@ -6,8 +6,11 @@ import {
   readActiveCategoryProductCounts,
 } from '../catalog/catalog-category-counts';
 import {
-  buildCatalogProductStockSql,
   buildCatalogStockCte,
+  buildCatalogVariantStockSql,
+  catalogActiveVariantCriteria,
+  catalogProductStockTotalSql,
+  catalogVariantStockJoins,
 } from '../catalog/catalog-variant-filter';
 import type { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import {
@@ -25,7 +28,7 @@ import type {
 import { festivalManagementMemberQuery } from './festival-membership';
 
 const pageSize = 12;
-const checkoutStock = buildCatalogProductStockSql(true);
+const checkoutVariantStock = buildCatalogVariantStockSql(true);
 const idArray = (ids: readonly string[]) =>
   ids.length ? Prisma.sql`ARRAY[${Prisma.join(ids)}]::uuid[]` : Prisma.sql`ARRAY[]::uuid[]`;
 
@@ -128,11 +131,19 @@ export async function selectCampaignProducts(
       SELECT product.id FROM "products" product
       WHERE product.status = 'ACTIVE' AND product."deletedAt" IS NULL ${where}
       ${requested || filterByStock ? Prisma.empty : Prisma.sql`ORDER BY product.name, product.id ${pageWindow}`}
-    ), ${buildCatalogStockCte(true, variantIds)}
-    SELECT product.id, available.units AS stock
+    ), ${buildCatalogStockCte(true, variantIds)}, product_stock AS (
+      SELECT product.id, ${catalogProductStockTotalSql} AS units
+      FROM candidates JOIN "products" product ON product.id = candidates.id
+      JOIN "product_variants" variant ON variant."productId" = product.id
+      ${catalogVariantStockJoins}
+      CROSS JOIN LATERAL (SELECT ${checkoutVariantStock} AS quantity) AS stock_amount
+      WHERE TRUE ${catalogActiveVariantCriteria}
+      GROUP BY product.id, product."purchaseMode"
+    )
+    SELECT product.id, COALESCE(product_stock.units, 0)::bigint AS stock
     FROM candidates JOIN "products" product ON product.id = candidates.id
-    CROSS JOIN LATERAL (SELECT ${checkoutStock} AS units) AS available
-    ${filterByStock ? Prisma.sql`WHERE available.units ${stock === 'in-stock' ? Prisma.sql`> 0` : Prisma.sql`= 0`}` : Prisma.empty}
+    LEFT JOIN product_stock ON product_stock.id = product.id
+    ${filterByStock ? Prisma.sql`WHERE COALESCE(product_stock.units, 0) ${stock === 'in-stock' ? Prisma.sql`> 0` : Prisma.sql`= 0`}` : Prisma.empty}
     ORDER BY product.name, product.id
     ${filterByStock ? pageWindow : Prisma.empty}
   `;

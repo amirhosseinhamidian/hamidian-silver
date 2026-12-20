@@ -2738,6 +2738,10 @@ async function handler(request, response) {
     });
   }
 
+  if (request.method === 'POST' && url.pathname === '/api/v1/catalog/public/complements') {
+    return json(response, 200, []);
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/v1/catalog/public/wishlist-review') {
     const { productIds } = await body(request);
     return json(response, 200, {

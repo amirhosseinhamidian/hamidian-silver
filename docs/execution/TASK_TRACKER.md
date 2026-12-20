@@ -196,21 +196,21 @@
 
 مدیر پروژه قراردادها و برنامهٔ مهاجرت و بازگشت `MCR-T03` و تسک‌های `MCR-T04` تا `MCR-T43` را پذیرفت. بسته‌های `MCR-P00`، `MCR-P01`، `MCR-P02` و `MCR-P03` تکمیل شدند. پیشرفت پذیرفته‌شدهٔ کل رودمپ ۴۳ از ۴۶ (۹۳٫۵٪) است. [قراردادهای مصوب T03](DECISIONS.md#قراردادهای-مصوب-mcr-t03)
 
-| شناسه     | عنوان                                | بسته      | پیش‌نیاز                                   | وضعیت         | گزارش                       |
-| --------- | ------------------------------------ | --------- | ------------------------------------------ | ------------- | --------------------------- |
-| `MCR-T01` | تثبیت مبنا و گیت رودمپ‌های قبلی      | `MCR-P00` | —                                          | `DONE`        | [گزارش](reports/MCR-T01.md) |
-| `MCR-T02` | ماتریس ردیابی و ممیزی باقیمانده      | `MCR-P00` | `MCR-T01`                                  | `DONE`        | [گزارش](reports/MCR-T02.md) |
-| `MCR-T03` | ثبت قراردادهای جایگزین و نقشه مهاجرت | `MCR-P00` | `MCR-T02`                                  | `DONE`        | [گزارش](reports/MCR-T03.md) |
-| `MCR-T04` | تفکیک نقش‌ها و روابط                 | `MCR-P01` | `MCR-T03`                                  | `DONE`        | [گزارش](reports/MCR-T04.md) |
-| `MCR-T05` | مهاجرت سازگار داده و تاریخچه         | `MCR-P01` | `MCR-T04`                                  | `DONE`        | [گزارش](reports/MCR-T05.md) |
-| `MCR-T06` | قرارداد API و عملیات مشترک           | `MCR-P01` | `MCR-T05`                                  | `DONE`        | [گزارش](reports/MCR-T06.md) |
-| `MCR-T07` | مبنای قیمت و انتخاب پیشنهاد          | `MCR-P04` | `MCR-T06`                                  | `DONE`        | [گزارش](reports/MCR-T07.md) |
-| `MCR-T08` | قیمت اختصاصی و دامنه محصول           | `MCR-P04` | `MCR-T07`                                  | `DONE`        | [گزارش](reports/MCR-T08.md) |
-| `MCR-T09` | سهمیه محصول و واریانت                | `MCR-P04` | `MCR-T08`                                  | `DONE`        | [گزارش](reports/MCR-T09.md) |
-| `MCR-T10` | Quote و محاسبه چند پیشنهاد           | `MCR-P04` | `MCR-T09`                                  | `DONE`        | [گزارش](reports/MCR-T10.md) |
-| `MCR-T11` | رزرو و پرداخت و مغایرت‌گیری          | `MCR-P04` | `MCR-T10`                                  | `DONE`        | [گزارش](reports/MCR-T11.md) |
-| `MCR-T12` | لغو، بازپرداخت و رگرسیون قیمت عمومی  | `MCR-P04` | `MCR-T11`                                  | `DONE`        | [گزارش](reports/MCR-T12.md) |
-| `MCR-T13` | هماهنگی کیف پول و پاداش              | `MCR-P10` | `MCR-T12`                                  | `DONE`        | [گزارش](reports/MCR-T13.md) |
+| شناسه     | عنوان                                | بسته      | پیش‌نیاز                                   | وضعیت         | گزارش                               |
+| --------- | ------------------------------------ | --------- | ------------------------------------------ | ------------- | ----------------------------------- |
+| `MCR-T01` | تثبیت مبنا و گیت رودمپ‌های قبلی      | `MCR-P00` | —                                          | `DONE`        | [گزارش](reports/MCR-T01.md)         |
+| `MCR-T02` | ماتریس ردیابی و ممیزی باقیمانده      | `MCR-P00` | `MCR-T01`                                  | `DONE`        | [گزارش](reports/MCR-T02.md)         |
+| `MCR-T03` | ثبت قراردادهای جایگزین و نقشه مهاجرت | `MCR-P00` | `MCR-T02`                                  | `DONE`        | [گزارش](reports/MCR-T03.md)         |
+| `MCR-T04` | تفکیک نقش‌ها و روابط                 | `MCR-P01` | `MCR-T03`                                  | `DONE`        | [گزارش](reports/MCR-T04.md)         |
+| `MCR-T05` | مهاجرت سازگار داده و تاریخچه         | `MCR-P01` | `MCR-T04`                                  | `DONE`        | [گزارش](reports/MCR-T05.md)         |
+| `MCR-T06` | قرارداد API و عملیات مشترک           | `MCR-P01` | `MCR-T05`                                  | `DONE`        | [گزارش](reports/MCR-T06.md)         |
+| `MCR-T07` | مبنای قیمت و انتخاب پیشنهاد          | `MCR-P04` | `MCR-T06`                                  | `DONE`        | [گزارش](reports/MCR-T07.md)         |
+| `MCR-T08` | قیمت اختصاصی و دامنه محصول           | `MCR-P04` | `MCR-T07`                                  | `DONE`        | [گزارش](reports/MCR-T08.md)         |
+| `MCR-T09` | سهمیه محصول و واریانت                | `MCR-P04` | `MCR-T08`                                  | `DONE`        | [گزارش](reports/MCR-T09.md)         |
+| `MCR-T10` | Quote و محاسبه چند پیشنهاد           | `MCR-P04` | `MCR-T09`                                  | `DONE`        | [گزارش](reports/MCR-T10.md)         |
+| `MCR-T11` | رزرو و پرداخت و مغایرت‌گیری          | `MCR-P04` | `MCR-T10`                                  | `DONE`        | [گزارش](reports/MCR-T11.md)         |
+| `MCR-T12` | لغو، بازپرداخت و رگرسیون قیمت عمومی  | `MCR-P04` | `MCR-T11`                                  | `DONE`        | [گزارش](reports/MCR-T12.md)         |
+| `MCR-T13` | هماهنگی کیف پول و پاداش              | `MCR-P10` | `MCR-T12`                                  | `DONE`        | [گزارش](reports/MCR-T13.md)         |
 | `MCR-T14` | مدیریت ساده بازاریابی                | `MCR-P10` | `MCR-T06`، `MCR-T13`                       | `DONE`        | [گزارش MCR-T14](reports/MCR-T14.md) |
 | `MCR-T15` | لینک‌های ردیابی و انتساب             | `MCR-P10` | `MCR-T14`                                  | `DONE`        | [گزارش MCR-T15](reports/MCR-T15.md) |
 | `MCR-T16` | چرخه عمر مشترک و زمان                | `MCR-P09` | `MCR-T12`، `MCR-T15`                       | `DONE`        | [گزارش MCR-T16](reports/MCR-T16.md) |
@@ -234,16 +234,16 @@
 | `MCR-T34` | کارت محصول و صفحه محصول              | `MCR-P08` | `MCR-T33`                                  | `DONE`        | [گزارش MCR-T34](reports/MCR-T34.md) |
 | `MCR-T35` | جایگاه‌ها و اسلایدر مستقل خانه       | `MCR-P08` | `MCR-T33`                                  | `DONE`        | [گزارش MCR-T35](reports/MCR-T35.md) |
 | `MCR-T36` | پذیرش تجربه عمومی و سبد              | `MCR-P08` | `MCR-T34`، `MCR-T35`، `MCR-T27`            | `DONE`        | [گزارش MCR-T36](reports/MCR-T36.md) |
-| `MCR-T37` | مرکز عملیات اختصاصی                  | `MCR-P11` | `MCR-T36`، `MCR-T21`                       | `DONE`        | [گزارش MCR-T37](reports/MCR-T37.md)        |
-| `MCR-T38` | هشدار و تازگی داده                   | `MCR-P11` | `MCR-T37`                                  | `DONE`        | [گزارش MCR-T38](reports/MCR-T38.md)        |
-| `MCR-T39` | محاسبات گزارش و انتساب اقلام         | `MCR-P11` | `MCR-T37`، `MCR-T15`                       | `DONE`        | [گزارش MCR-T39](reports/MCR-T39.md)        |
-| `MCR-T40` | گزارش مدیریتی و مقایسه و خروجی       | `MCR-P11` | `MCR-T39`، `MCR-T38`                       | `DONE`        | [گزارش MCR-T40](reports/MCR-T40.md)        |
-| `MCR-T41` | URL، Metadata و چرخه صفحه عمومی      | `MCR-P12` | `MCR-T36`، `MCR-T18`                       | `DONE`        | [گزارش MCR-T41](reports/MCR-T41.md)        |
-| `MCR-T42` | محصولات به‌روز در صفحه پایان‌یافته   | `MCR-P12` | `MCR-T41`                                  | `DONE`        | [گزارش MCR-T42](reports/MCR-T42.md)        |
-| `MCR-T43` | کش هدفمند و کارایی                   | `MCR-P12` | `MCR-T42`، `MCR-T40`                       | `DONE     `   | [گزارش MCR-T43](reports/MCR-T43.md)        |
-| `MCR-T44` | پذیرش یکپارچه و رگرسیون              | `MCR-P13` | `MCR-T43`، `MCR-T40`، `MCR-T13`، `MCR-T18` | `NOT_STARTED` | `reports/MCR-T44.md`        |
-| `MCR-T45` | تمرین مهاجرت، staging و بازگشت       | `MCR-P13` | `MCR-T44`                                  | `NOT_STARTED` | `reports/MCR-T45.md`        |
-| `MCR-T46` | بستن رودمپ و گیت انتشار              | `MCR-P13` | `MCR-T45`                                  | `NOT_STARTED` | `reports/MCR-T46.md`        |
+| `MCR-T37` | مرکز عملیات اختصاصی                  | `MCR-P11` | `MCR-T36`، `MCR-T21`                       | `DONE`        | [گزارش MCR-T37](reports/MCR-T37.md) |
+| `MCR-T38` | هشدار و تازگی داده                   | `MCR-P11` | `MCR-T37`                                  | `DONE`        | [گزارش MCR-T38](reports/MCR-T38.md) |
+| `MCR-T39` | محاسبات گزارش و انتساب اقلام         | `MCR-P11` | `MCR-T37`، `MCR-T15`                       | `DONE`        | [گزارش MCR-T39](reports/MCR-T39.md) |
+| `MCR-T40` | گزارش مدیریتی و مقایسه و خروجی       | `MCR-P11` | `MCR-T39`، `MCR-T38`                       | `DONE`        | [گزارش MCR-T40](reports/MCR-T40.md) |
+| `MCR-T41` | URL، Metadata و چرخه صفحه عمومی      | `MCR-P12` | `MCR-T36`، `MCR-T18`                       | `DONE`        | [گزارش MCR-T41](reports/MCR-T41.md) |
+| `MCR-T42` | محصولات به‌روز در صفحه پایان‌یافته   | `MCR-P12` | `MCR-T41`                                  | `DONE`        | [گزارش MCR-T42](reports/MCR-T42.md) |
+| `MCR-T43` | کش هدفمند و کارایی                   | `MCR-P12` | `MCR-T42`، `MCR-T40`                       | `DONE`        | [گزارش MCR-T43](reports/MCR-T43.md) |
+| `MCR-T44` | پذیرش یکپارچه و رگرسیون              | `MCR-P13` | `MCR-T43`، `MCR-T40`، `MCR-T13`، `MCR-T18` | `IN_REVIEW`   | [گزارش MCR-T44](reports/MCR-T44.md) |
+| `MCR-T45` | تمرین مهاجرت، staging و بازگشت       | `MCR-P13` | `MCR-T44`                                  | `NOT_STARTED` | `reports/MCR-T45.md`                |
+| `MCR-T46` | بستن رودمپ و گیت انتشار              | `MCR-P13` | `MCR-T45`                                  | `NOT_STARTED` | `reports/MCR-T46.md`                |
 
 ## پیگیری رودمپ نسخهٔ ۳
 

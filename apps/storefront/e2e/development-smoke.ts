@@ -750,6 +750,10 @@ test('admin smoke manages campaign rows and reads version history without raw re
     'href',
     '/campaigns/festivals?status=PAUSED&page=2',
   );
+  await page
+    .getByRole('navigation', { name: 'مدیریت جشنواره', exact: true })
+    .getByRole('link', { name: 'انتشار و تاریخچه' })
+    .click();
   await page.locator('#campaign-history summary').click();
   const history = page.locator('#campaign-history');
   await expect(history.getByText('اعمال‌کننده مدیر آزمایشی')).toBeVisible();
@@ -779,7 +783,7 @@ test('admin smoke filters management lists and hides write actions from a reader
   await expect(
     page.getByText('فیلترها را بررسی کنید. پایان بازه باید پس از آغاز آن باشد.'),
   ).toBeVisible();
-  const later = new URLSearchParams({ fromTehran: '1405/09/25 13:00' });
+  const later = new URLSearchParams({ fromTehran: '1499/01/01 00:00' });
   await page.goto(`${adminOrigin}/campaigns/festivals?${later}`);
   await expect(
     page.getByRole('heading', { name: 'فعالیتی مطابق این فیلترها پیدا نشد' }),

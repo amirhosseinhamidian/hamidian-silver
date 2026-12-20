@@ -29,8 +29,15 @@ test('applies multiple facets, preserves sort and restores results with browser 
   expect(new URL(page.url()).searchParams.get('maxPriceToman')).toBe('900000');
   await expect(page.getByRole('heading', { name: 'انگشتر نقره حمیدیان', level: 2 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'حذف فیلتر آتلیه' })).toBeVisible();
-  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/products$/);
+  // Validate the document crawlers receive for the URL reached by client navigation.
+  const filteredDocument = await page.request.get(page.url());
+  expect(filteredDocument.ok()).toBe(true);
+  const html = await filteredDocument.text();
+  expect(html).toContain('<meta name="robots" content="noindex, follow"');
+  expect(html).not.toContain('<meta name="robots" content="index, follow"');
+  expect(html).toContain(
+    `<link rel="canonical" href="${new URL('/products', filteredDocument.url()).href}"`,
+  );
 
   await page.getByRole('combobox', { name: 'مرتب‌سازی محصولات' }).click();
   await page.getByRole('option', { name: 'کمترین قیمت' }).click();
