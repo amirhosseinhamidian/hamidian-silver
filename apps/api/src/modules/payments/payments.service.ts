@@ -13,6 +13,7 @@ import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { isNonNegativeTomanInt } from '../../common/toman';
+import { detectReceiptImageMime } from '../../common/upload-image-mime';
 import type { Prisma } from '../../generated/prisma/client';
 import {
   InventoryMovementType,
@@ -763,7 +764,13 @@ export class PaymentsService {
       }
 
       const activeAccount = await transaction.cardToCardAccount.findFirst({
-        where: { isActive: true, ibanNumber: { not: null } },
+        where: {
+          isActive: true,
+          isCheckoutCard: true,
+          archivedAt: null,
+          cardNumber: { not: null },
+          ibanNumber: { not: null },
+        },
         select: { id: true },
       });
       if (!activeAccount) {
@@ -1799,21 +1806,7 @@ export class PaymentsService {
       throw new BadRequestException('Receipt image must be smaller than 10 MB.');
     }
 
-    const isJpeg = file.buffer[0] === 0xff && file.buffer[1] === 0xd8 && file.buffer[2] === 0xff;
-    const isPng = file.buffer
-      .subarray(0, 8)
-      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    const isWebp =
-      file.buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      file.buffer.subarray(8, 12).toString('ascii') === 'WEBP';
-
-    const detectedMimeType = isJpeg
-      ? 'image/jpeg'
-      : isPng
-        ? 'image/png'
-        : isWebp
-          ? 'image/webp'
-          : null;
+    const detectedMimeType = detectReceiptImageMime(file.buffer);
 
     if (!detectedMimeType || detectedMimeType !== file.mimetype.toLowerCase()) {
       throw new BadRequestException('Only valid JPEG, PNG, or WebP receipts are accepted.');

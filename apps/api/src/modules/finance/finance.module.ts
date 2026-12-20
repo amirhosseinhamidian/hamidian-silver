@@ -1,6 +1,10 @@
 import { Global, Module } from '@nestjs/common';
 import { DatabaseModule } from '../../infrastructure/database/database.module';
 import { WalletModule } from '../wallet/wallet.module';
+import { FinanceAccountsController } from './finance-accounts.controller';
+import { FinanceAccountsService } from './finance-accounts.service';
+import { FinanceDocumentsController } from './finance-documents.controller';
+import { FinanceDocumentsService } from './finance-documents.service';
 import { FinanceJournalService } from './finance-journal.service';
 import { FinancialReportingController } from './financial-reporting.controller';
 import { FinancialReportingService } from './financial-reporting.service';
@@ -21,6 +25,8 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
 @Module({
   imports: [DatabaseModule, WalletModule],
   controllers: [
+    FinanceAccountsController,
+    FinanceDocumentsController,
     SupplierPayablesController,
     SupplierSettlementsController,
     OrderFinanceController,
@@ -30,6 +36,8 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
     OrderCostsController,
   ],
   providers: [
+    FinanceAccountsService,
+    FinanceDocumentsService,
     FinanceJournalService,
     SupplierPayablesService,
     SupplierSettlementsService,
@@ -39,6 +47,12 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
     FinancialReportingService,
     OrderCostsService,
   ],
-  exports: [OrderFinanceService, OrderCostsService, FinanceJournalService],
+  exports: [
+    OrderFinanceService,
+    OrderCostsService,
+    FinanceJournalService,
+    FinanceAccountsService,
+    FinanceDocumentsService,
+  ],
 })
 export class FinanceModule {}

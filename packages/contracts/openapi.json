@@ -5738,6 +5738,283 @@
         ]
       }
     },
+    "/api/v1/finance/accounts": {
+      "get": {
+        "operationId": "FinanceAccountsController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceAccountResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceAccounts"
+        ]
+      },
+      "post": {
+        "operationId": "FinanceAccountsController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFinanceAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceAccountResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceAccounts"
+        ]
+      }
+    },
+    "/api/v1/finance/accounts/options": {
+      "get": {
+        "operationId": "FinanceAccountsController_options_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceAccountOptionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceAccounts"
+        ]
+      }
+    },
+    "/api/v1/finance/accounts/{id}": {
+      "patch": {
+        "operationId": "FinanceAccountsController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFinanceAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceAccountResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceAccounts"
+        ]
+      }
+    },
+    "/api/v1/finance/accounts/defaults/{purpose}": {
+      "put": {
+        "operationId": "FinanceAccountsController_setDefault_v1",
+        "parameters": [
+          {
+            "name": "purpose",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "SOCIAL_RECEIPT",
+                "PAYOUT",
+                "REFUND"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFinanceAccountDefaultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "FinanceAccounts"
+        ]
+      }
+    },
+    "/api/v1/finance/journal/{eventId}/documents": {
+      "get": {
+        "operationId": "FinanceDocumentsController_list_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceDocumentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceDocuments"
+        ]
+      },
+      "post": {
+        "operationId": "FinanceDocumentsController_attach_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceDocumentsCreatedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceDocuments"
+        ]
+      }
+    },
+    "/api/v1/finance/journal/{eventId}/documents/{documentId}": {
+      "get": {
+        "operationId": "FinanceDocumentsController_download_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceDocuments"
+        ]
+      }
+    },
     "/api/v1/finance/supplier-payables": {
       "get": {
         "operationId": "SupplierPayablesController_list_v1",
@@ -13318,9 +13595,9 @@
               "type": "string",
               "enum": [
                 "irandargah",
-                "mellat",
                 "zarinpal",
-                "zibal"
+                "zibal",
+                "mellat"
               ]
             }
           },
@@ -17564,6 +17841,15 @@
                 "pricing.write",
                 "finance.read",
                 "finance.write",
+                "finance.accounts.select",
+                "finance.accounts.manage",
+                "finance.record",
+                "finance.correct",
+                "finance.void",
+                "finance.approve",
+                "finance.export",
+                "finance.documents.read",
+                "finance.documents.write",
                 "settings.read",
                 "settings.write",
                 "users.read",
@@ -29036,6 +29322,228 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "FinanceAccountResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "BANK",
+              "CASH",
+              "GATEWAY"
+            ],
+            "type": "string"
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SOCIAL_RECEIPT",
+                "PAYOUT",
+                "REFUND"
+              ]
+            }
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountLastFour": {
+            "type": "string",
+            "nullable": true
+          },
+          "cardLastFour": {
+            "type": "string",
+            "nullable": true
+          },
+          "gatewayCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "balanceToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isArchived": {
+            "type": "boolean"
+          },
+          "balanceComplete": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "defaults",
+          "bankName",
+          "accountLastFour",
+          "cardLastFour",
+          "gatewayCode",
+          "balanceToman",
+          "isActive",
+          "isArchived",
+          "balanceComplete",
+          "id",
+          "label"
+        ]
+      },
+      "FinanceAccountOptionDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "BANK",
+              "CASH",
+              "GATEWAY"
+            ],
+            "type": "string"
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "SOCIAL_RECEIPT",
+                "PAYOUT",
+                "REFUND"
+              ]
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "defaults",
+          "id",
+          "label"
+        ]
+      },
+      "CreateFinanceAccountDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "BANK",
+              "CASH",
+              "GATEWAY"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "bankName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "holderName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150
+          },
+          "cardNumber": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "accountNumber": {
+            "type": "string",
+            "maxLength": 50
+          },
+          "ibanNumber": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "gatewayCode": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "UpdateFinanceAccountDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetFinanceAccountDefaultDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "accountId"
+        ]
+      },
+      "FinanceDocumentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "mimeType",
+          "sizeBytes",
+          "createdAt"
+        ]
+      },
+      "FinanceDocumentsCreatedDto": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDocumentDto"
+            }
+          }
+        },
+        "required": [
+          "documents"
         ]
       },
       "MarkSupplierPayablePaidDto": {
@@ -45773,6 +46281,15 @@
                 "pricing.write",
                 "finance.read",
                 "finance.write",
+                "finance.accounts.select",
+                "finance.accounts.manage",
+                "finance.record",
+                "finance.correct",
+                "finance.void",
+                "finance.approve",
+                "finance.export",
+                "finance.documents.read",
+                "finance.documents.write",
                 "settings.read",
                 "settings.write",
                 "users.read",
@@ -45850,6 +46367,15 @@
                 "pricing.write",
                 "finance.read",
                 "finance.write",
+                "finance.accounts.select",
+                "finance.accounts.manage",
+                "finance.record",
+                "finance.correct",
+                "finance.void",
+                "finance.approve",
+                "finance.export",
+                "finance.documents.read",
+                "finance.documents.write",
                 "settings.read",
                 "settings.write",
                 "users.read",
@@ -45903,6 +46429,15 @@
               "pricing.write",
               "finance.read",
               "finance.write",
+              "finance.accounts.select",
+              "finance.accounts.manage",
+              "finance.record",
+              "finance.correct",
+              "finance.void",
+              "finance.approve",
+              "finance.export",
+              "finance.documents.read",
+              "finance.documents.write",
               "settings.read",
               "settings.write",
               "users.read",
@@ -46060,6 +46595,15 @@
                 "pricing.write",
                 "finance.read",
                 "finance.write",
+                "finance.accounts.select",
+                "finance.accounts.manage",
+                "finance.record",
+                "finance.correct",
+                "finance.void",
+                "finance.approve",
+                "finance.export",
+                "finance.documents.read",
+                "finance.documents.write",
                 "settings.read",
                 "settings.write",
                 "users.read",
@@ -46107,6 +46651,15 @@
               "pricing.write",
               "finance.read",
               "finance.write",
+              "finance.accounts.select",
+              "finance.accounts.manage",
+              "finance.record",
+              "finance.correct",
+              "finance.void",
+              "finance.approve",
+              "finance.export",
+              "finance.documents.read",
+              "finance.documents.write",
               "settings.read",
               "settings.write",
               "users.read",
@@ -46173,6 +46726,15 @@
                 "pricing.write",
                 "finance.read",
                 "finance.write",
+                "finance.accounts.select",
+                "finance.accounts.manage",
+                "finance.record",
+                "finance.correct",
+                "finance.void",
+                "finance.approve",
+                "finance.export",
+                "finance.documents.read",
+                "finance.documents.write",
                 "settings.read",
                 "settings.write",
                 "users.read",
@@ -46180,7 +46742,7 @@
                 "audit.read"
               ]
             },
-            "maxItems": 19
+            "maxItems": 28
           }
         },
         "required": [

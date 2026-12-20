@@ -3638,7 +3638,12 @@ model PaymentGatewaySetting {
 
 model CardToCardAccount {
   id              String   @id @default(uuid()) @db.Uuid
-  cardNumber      String   @unique @db.VarChar(16)
+  cardNumber      String?  @unique @db.VarChar(16)
+  accountNumber   String?  @db.VarChar(34)
+  accountBankKey  String?  @db.VarChar(100)
+  isCheckoutCard  Boolean   @default(true)
+  archivedAt      DateTime? @db.Timestamptz(3)
+  financeAccount  FinanceAccount?
   ibanNumber      String?  @unique @db.VarChar(24)
   holderName      String   @db.VarChar(150)
   bankName        String   @db.VarChar(100)
@@ -3648,6 +3653,7 @@ model CardToCardAccount {
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
   updatedBy       User?    @relation("CardToCardAccountUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
+  @@unique([accountBankKey, accountNumber])
   @@index([isActive])
   @@index([updatedByUserId])
   @@map("card_to_card_accounts")
@@ -4001,6 +4007,8 @@ model FinanceJournalEvent {
   reversal        FinanceJournalEvent?    @relation("FinanceJournalReversal")
   postings        FinanceJournalPosting[]
 
+  documents       FinanceDocument[]
+
   @@unique([sourceNamespace, sourceId, kind, occurrence], map: "finance_journal_events_source_key")
   @@index([effectiveAt])
   @@index([orderId])
@@ -4018,4 +4026,58 @@ model FinanceJournalPosting {
   @@id([eventId, position])
   @@index([accountRef])
   @@map("finance_journal_postings")
+}
+
+enum FinanceAccountKind {
+  BANK
+  CASH
+  GATEWAY
+}
+
+enum FinanceAccountPurpose {
+  SOCIAL_RECEIPT
+  PAYOUT
+  REFUND
+}
+
+model FinanceAccount {
+  id          String                  @id @default(uuid()) @db.Uuid
+  kind        FinanceAccountKind
+  label       String?                 @db.VarChar(150)
+  cashKey     String?                 @unique @db.VarChar(150)
+  gatewayCode String?                 @unique @db.VarChar(64)
+  isActive    Boolean                 @default(true)
+  bankId      String?                 @unique @db.Uuid
+  bank        CardToCardAccount?      @relation(fields: [bankId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  defaults    FinanceAccountDefault[]
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
+
+  @@index([isActive, kind])
+  @@map("finance_accounts")
+}
+
+model FinanceAccountDefault {
+  purpose   FinanceAccountPurpose @id
+  accountId String                @db.Uuid
+  account   FinanceAccount        @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([accountId])
+  @@map("finance_account_defaults")
+}
+
+model FinanceDocument {
+  id          String              @id @default(uuid()) @db.Uuid
+  eventId     String              @db.Uuid
+  event       FinanceJournalEvent @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actorId     String              @db.Uuid
+  mimeType    String              @db.VarChar(40)
+  sizeBytes   Int
+  contentHash String              @db.Char(64)
+  data        Bytes               @db.ByteA
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@unique([eventId, contentHash])
+  @@index([eventId, createdAt])
+  @@map("finance_documents")
 }

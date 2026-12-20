@@ -1,0 +1,135 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { detectReceiptImageMime } from '../../common/upload-image-mime';
+import type { Prisma } from '../../generated/prisma/client';
+import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { attachHumanAuditEvent } from '../audit/audit-event';
+
+export const FINANCE_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const FINANCE_DOCUMENT_BATCH_LIMIT = 5;
+const documentsPerEvent = 10;
+
+type FinanceDocumentUpload = {
+  buffer: Buffer;
+  size: number;
+  mimetype: string;
+};
+
+const documentSelect = {
+  id: true,
+  mimeType: true,
+  sizeBytes: true,
+  createdAt: true,
+} satisfies Prisma.FinanceDocumentSelect;
+
+@Injectable()
+export class FinanceDocumentsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(eventId: string) {
+    const event = await this.prisma.financeJournalEvent.findUnique({
+      where: { id: eventId },
+      select: {
+        documents: { select: documentSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    if (!event) throw new NotFoundException('Financial event was not found.');
+    return event.documents;
+  }
+
+  async attach(eventId: string, actorId: string, files: FinanceDocumentUpload[]) {
+    const documents = await this.prisma.$transaction((tx) =>
+      this.attachToEvent(tx, eventId, actorId, files),
+    );
+    return attachHumanAuditEvent(
+      { documents },
+      {
+        title: 'مستندات خصوصی مالی ثبت شدند.',
+        operationType: 'CREATE',
+        entityName: null,
+        changes: [],
+      },
+    );
+  }
+
+  async attachToEvent(
+    tx: Prisma.TransactionClient,
+    eventId: string,
+    actorId: string,
+    files: FinanceDocumentUpload[],
+  ) {
+    if (!files.length || files.length > FINANCE_DOCUMENT_BATCH_LIMIT) {
+      throw new BadRequestException('Upload between one and five documents.');
+    }
+    const uniqueFiles = new Map(
+      files.map((file) => {
+        const valid = validateFile(file);
+        return [valid.contentHash, valid];
+      }),
+    );
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "finance_journal_events" WHERE id = ${eventId}::uuid FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException('Financial event was not found.');
+    const data = [];
+    // The parent row lock protects both the quota and lookups on a concurrent retry.
+    const existing = await tx.financeDocument.findMany({
+      where: { eventId },
+      select: { ...documentSelect, contentHash: true },
+    });
+    const existingHashes = new Set(existing.map(({ contentHash }) => contentHash));
+    for (const [hash, file] of uniqueFiles) {
+      if (!existingHashes.has(hash)) data.push({ ...file, eventId, actorId });
+    }
+    if (existing.length + data.length > documentsPerEvent) {
+      throw new ConflictException(
+        'This event already has the maximum number of financial documents.',
+      );
+    }
+    const created = data.length
+      ? await tx.financeDocument.createManyAndReturn({ data, select: documentSelect })
+      : [];
+    const previous = existing
+      .filter(({ contentHash }) => uniqueFiles.has(contentHash))
+      .map(({ contentHash: _contentHash, ...document }) => document);
+    return [...previous, ...created];
+  }
+
+  async download(eventId: string, id: string) {
+    const file = await this.prisma.financeDocument.findFirst({
+      where: { id, eventId },
+      select: { id: true, mimeType: true, sizeBytes: true, data: true },
+    });
+    if (!file) throw new NotFoundException('Financial document was not found.');
+    return file;
+  }
+}
+
+function validateFile(file: FinanceDocumentUpload) {
+  if (
+    !file.buffer?.length ||
+    file.size !== file.buffer.length ||
+    file.size > FINANCE_DOCUMENT_MAX_BYTES
+  ) {
+    throw new BadRequestException('Each document must be smaller than or equal to 5 MiB.');
+  }
+
+  const isPdf =
+    /^%PDF-[12]\.\d(?:\r?\n|\r)/.test(file.buffer.subarray(0, 12).toString('ascii')) &&
+    /%%EOF[\r\n\t ]*$/.test(file.buffer.subarray(-1024).toString('ascii'));
+  const mimeType = isPdf ? 'application/pdf' : detectReceiptImageMime(file.buffer);
+  if (!mimeType || file.mimetype.toLowerCase() !== mimeType) {
+    throw new BadRequestException('Financial documents must be PDF, JPEG, PNG or WebP.');
+  }
+  return {
+    data: new Uint8Array(file.buffer),
+    sizeBytes: file.size,
+    mimeType,
+    contentHash: createHash('sha256').update(file.buffer).digest('hex'),
+  };
+}

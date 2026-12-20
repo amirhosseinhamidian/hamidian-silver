@@ -622,6 +622,16 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         permissions: ['settings.read'],
       },
       {
+        id: 'finance-accounts',
+        label: 'حساب‌های مالی',
+        shortLabel: 'حساب‌های مالی',
+        href: '/settings/finance-accounts',
+        icon: 'settings',
+        description: 'حساب‌ها و پیش‌فرض‌های گردش مالی',
+        roadmapStage: 32,
+        permissions: ['finance.read'],
+      },
+      {
         id: 'gift-finder',
         label: 'راهنمای انتخاب هدیه',
         shortLabel: 'انتخاب هدیه',

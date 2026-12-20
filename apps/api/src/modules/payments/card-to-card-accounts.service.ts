@@ -30,7 +30,13 @@ export class CardToCardAccountsService {
 
   async getPublicSettings() {
     const account = await this.prisma.cardToCardAccount.findFirst({
-      where: { isActive: true, ibanNumber: { not: null } },
+      where: {
+        isActive: true,
+        isCheckoutCard: true,
+        archivedAt: null,
+        cardNumber: { not: null },
+        ibanNumber: { not: null },
+      },
       orderBy: { updatedAt: 'desc' },
       select: {
         cardNumber: true,
@@ -53,6 +59,7 @@ export class CardToCardAccountsService {
 
   listAccounts() {
     return this.prisma.cardToCardAccount.findMany({
+      where: { isCheckoutCard: true, archivedAt: null, cardNumber: { not: null } },
       orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }],
       select: ACCOUNT_SELECT,
     });
@@ -102,8 +109,8 @@ export class CardToCardAccountsService {
   }
 
   async updateAccount(accountId: string, dto: UpdateCardToCardAccountDto, actorUserId: string) {
-    const current = await this.prisma.cardToCardAccount.findUnique({
-      where: { id: accountId },
+    const current = await this.prisma.cardToCardAccount.findFirst({
+      where: { id: accountId, isCheckoutCard: true, archivedAt: null, cardNumber: { not: null } },
       select: ACCOUNT_SELECT,
     });
     if (!current) throw new NotFoundException('Card-to-card account was not found.');
@@ -124,7 +131,7 @@ export class CardToCardAccountsService {
         }
 
         return transaction.cardToCardAccount.update({
-          where: { id: accountId },
+          where: { id: accountId, archivedAt: null },
           data: {
             ...normalized,
             ...(dto.isActive === undefined ? {} : { isActive: dto.isActive }),
@@ -177,19 +184,29 @@ export class CardToCardAccountsService {
   }
 
   async deleteAccount(accountId: string) {
-    const current = await this.prisma.cardToCardAccount.findUnique({
-      where: { id: accountId },
+    const current = await this.prisma.cardToCardAccount.findFirst({
+      where: { id: accountId, isCheckoutCard: true, archivedAt: null, cardNumber: { not: null } },
       select: ACCOUNT_SELECT,
     });
     if (!current) throw new NotFoundException('Card-to-card account was not found.');
 
-    await this.prisma.cardToCardAccount.delete({ where: { id: accountId } });
+    await this.prisma.$transaction(async (transaction) => {
+      await transaction.financeAccount.update({
+        where: { id: accountId },
+        data: { isActive: false },
+      });
+      await transaction.financeAccountDefault.deleteMany({ where: { accountId } });
+      await transaction.cardToCardAccount.update({
+        where: { id: accountId },
+        data: { isActive: false, archivedAt: new Date() },
+      });
+    });
 
     return attachHumanAuditEvent(
       { success: true, id: accountId },
       {
-        title: `حساب کارت‌به‌کارت بانک ${current.bankName} حذف شد.`,
-        operationType: 'DELETE',
+        title: `حساب کارت‌به‌کارت بانک ${current.bankName} بایگانی شد.`,
+        operationType: 'UPDATE',
         entityName: current.bankName,
         changes: [],
       },

@@ -1702,6 +1702,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceAccountsController_list_v1"];
+        put?: never;
+        post: operations["FinanceAccountsController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/accounts/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceAccountsController_options_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["FinanceAccountsController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/accounts/defaults/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["FinanceAccountsController_setDefault_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/journal/{eventId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceDocumentsController_list_v1"];
+        put?: never;
+        post: operations["FinanceDocumentsController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/journal/{eventId}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceDocumentsController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/supplier-payables": {
         parameters: {
             query?: never;
@@ -6280,7 +6376,7 @@ export interface components {
         };
         CurrentUserResponseDto: {
             roles: ("MANAGER" | "ADMIN" | "USER")[];
-            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             id: string;
             phone: string;
         };
@@ -8964,6 +9060,58 @@ export interface components {
         CampaignBatchPriceResultDto: {
             items: components["schemas"]["CampaignBatchPriceItemDto"][];
             specialPrices?: components["schemas"]["PromotionSpecialPriceDto"][];
+        };
+        FinanceAccountResponseDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY";
+            defaults: ("SOCIAL_RECEIPT" | "PAYOUT" | "REFUND")[];
+            bankName: string | null;
+            accountLastFour: string | null;
+            cardLastFour: string | null;
+            gatewayCode: string | null;
+            balanceToman: string | null;
+            isActive: boolean;
+            isArchived: boolean;
+            balanceComplete: boolean;
+            id: string;
+            label: string;
+        };
+        FinanceAccountOptionDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY";
+            defaults: ("SOCIAL_RECEIPT" | "PAYOUT" | "REFUND")[];
+            id: string;
+            label: string;
+        };
+        CreateFinanceAccountDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY";
+            label?: string;
+            bankName?: string;
+            holderName?: string;
+            cardNumber?: string;
+            accountNumber?: string;
+            ibanNumber?: string;
+            gatewayCode?: string;
+        };
+        UpdateFinanceAccountDto: {
+            label?: string | null;
+            isActive?: boolean;
+        };
+        SetFinanceAccountDefaultDto: {
+            /** Format: uuid */
+            accountId: string | null;
+        };
+        FinanceDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FinanceDocumentsCreatedDto: {
+            documents: components["schemas"]["FinanceDocumentDto"][];
         };
         MarkSupplierPayablePaidDto: {
             paymentReference?: string;
@@ -12949,7 +13097,7 @@ export interface components {
             code: "MANAGER" | "ADMIN" | "USER";
             /** Format: date-time */
             assignedAt: string;
-            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             name: string;
         };
         AdminManagedUserDto: {
@@ -12966,14 +13114,14 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             roles: components["schemas"]["AdminManagedUserRoleDto"][];
-            effectivePermissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            effectivePermissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             phone: string;
             isActive: boolean;
             activeSessionCount: number;
         };
         AdminPermissionCatalogDto: {
             /** @enum {string} */
-            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
+            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
             description: string | null;
             name: string;
         };
@@ -13003,14 +13151,14 @@ export interface components {
             /** @enum {string} */
             code: "MANAGER" | "ADMIN" | "USER";
             description: string | null;
-            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             name: string;
             isEditable: boolean;
             assignedUserCount: number;
         };
         AdminManagedPermissionDto: {
             /** @enum {string} */
-            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
+            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
             description: string | null;
             name: string;
         };
@@ -13019,7 +13167,7 @@ export interface components {
             permissions: components["schemas"]["AdminManagedPermissionDto"][];
         };
         UpdateAdminRolePermissionsDto: {
-            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
         };
     };
     responses: never;
@@ -16444,6 +16592,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignBatchPriceResultDto"];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountResponseDto"][];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFinanceAccountDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountResponseDto"];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_options_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountOptionDto"][];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFinanceAccountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountResponseDto"];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_setDefault_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: "SOCIAL_RECEIPT" | "PAYOUT" | "REFUND";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFinanceAccountDefaultDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceDocumentsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    FinanceDocumentsController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    FinanceDocumentsController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };
@@ -21168,7 +21495,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                provider?: "irandargah" | "mellat" | "zarinpal" | "zibal";
+                provider?: "irandargah" | "zarinpal" | "zibal" | "mellat";
                 status?: "FAILED" | "AWAITING_REVIEW" | "RECONCILIATION_REQUIRED" | "CREATED" | "REDIRECTED" | "VERIFIED" | "RECONCILED";
                 page?: number;
                 pageSize?: number;
