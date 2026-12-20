@@ -490,7 +490,7 @@ test.describe('server-rendered festival paging', () => {
     page,
     request,
   }) => {
-    await page.goto('/campaigns/festival-nowruz');
+    await page.goto('/campaigns/festival-nowruz', { waitUntil: 'domcontentloaded' });
     const collection = page.locator('#campaign-products');
     const next = collection.getByRole('link', { name: 'صفحهٔ بعد' });
     await expect(next).toHaveAttribute('href', '/campaigns/festival-nowruz?page=2');
