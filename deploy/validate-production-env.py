@@ -56,7 +56,7 @@ KAVENEGAR_TRANSACTIONAL_TEMPLATE_KEYS = (
 )
 
 
-def parse_env(contents: str) -> tuple[dict[str, str], list[str]]:
+def parse_env(contents: str, *, allowed_keys: frozenset[str] = ALLOWED_KEYS) -> tuple[dict[str, str], list[str]]:
     values: dict[str, str] = {}
     errors: list[str] = []
     for number, line in enumerate(contents.splitlines(), 1):
@@ -66,7 +66,7 @@ def parse_env(contents: str) -> tuple[dict[str, str], list[str]]:
             errors.append(f"Line {number}: expected KEY=VALUE")
             continue
         name, value = line.split("=", 1)
-        if not NAME_RE.fullmatch(name) or name not in ALLOWED_KEYS:
+        if not NAME_RE.fullmatch(name) or name not in allowed_keys:
             errors.append(f"Line {number}: unknown or malformed key")
         elif name in values:
             errors.append(f"Line {number}: duplicate key {name}")

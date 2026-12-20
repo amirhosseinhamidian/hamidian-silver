@@ -242,7 +242,7 @@
 | `MCR-T42` | محصولات به‌روز در صفحه پایان‌یافته   | `MCR-P12` | `MCR-T41`                                  | `DONE`        | [گزارش MCR-T42](reports/MCR-T42.md) |
 | `MCR-T43` | کش هدفمند و کارایی                   | `MCR-P12` | `MCR-T42`، `MCR-T40`                       | `DONE`        | [گزارش MCR-T43](reports/MCR-T43.md) |
 | `MCR-T44` | پذیرش یکپارچه و رگرسیون              | `MCR-P13` | `MCR-T43`، `MCR-T40`، `MCR-T13`، `MCR-T18` | `DONE`        | [گزارش MCR-T44](reports/MCR-T44.md) |
-| `MCR-T45` | تمرین مهاجرت، staging و بازگشت       | `MCR-P13` | `MCR-T44`                                  | `NOT_STARTED` | `reports/MCR-T45.md`                |
+| `MCR-T45` | تمرین مهاجرت، staging و بازگشت       | `MCR-P13` | `MCR-T44`                                  | `IN_REVIEW`   | [گزارش MCR-T45](reports/MCR-T45.md) |
 | `MCR-T46` | بستن رودمپ و گیت انتشار              | `MCR-P13` | `MCR-T45`                                  | `NOT_STARTED` | `reports/MCR-T46.md`                |
 
 ## پیگیری رودمپ نسخهٔ ۳

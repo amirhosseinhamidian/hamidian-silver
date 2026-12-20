@@ -20,6 +20,7 @@ import { PaymentsService } from '../src/modules/payments/payments.service';
 import { offerCommitmentUsage } from '../src/modules/promotions/promotion-budget';
 import { PromotionsService } from '../src/modules/promotions/promotions.service';
 import { parseQuoteToken } from '../src/modules/promotions/promotion-quote';
+import { startFestivalRestoreRehearsal } from './support/festival-restore-rehearsal';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 it('reserves and settles a signed mixed plan once, while preserving the original prices', async () => {
@@ -564,12 +565,14 @@ it('reserves and settles a signed mixed plan once, while preserving the original
 
 it('releases the last budget on definitive failure, preserves ambiguous payments and reconciles a late callback once', async () => {
   const { db, close } = await createIsolatedTestDatabase();
+  let checkpoint: Awaited<ReturnType<typeof startFestivalRestoreRehearsal>>;
   try {
-    const config = new ConfigService({
+    const checkoutConfig = {
       OTP_PEPPER: 'local-v2-payment-fixture',
       MANUAL_SHIPPING_COST_TOMAN: 10_000,
       CAMPAIGN_V2_CHECKOUT_ENABLED: true,
-    });
+    };
+    const config = new ConfigService(checkoutConfig);
     const promotions = new PromotionsService(db, config);
     const campaigns = new CampaignsService(
       db,
@@ -700,6 +703,7 @@ it('releases the last budget on definitive failure, preserves ambiguous payments
       });
     expect(await status()).toMatchObject({ shippingDiscountToman: 10_000, state: 'RESERVED' });
     expect(await db.campaignQuotaAllocation.count()).toBe(0);
+    checkpoint = await startFestivalRestoreRehearsal(db, product.id);
 
     await db.cardToCardAccount.create({
       data: {
@@ -763,8 +767,20 @@ it('releases the last budget on definitive failure, preserves ambiguous payments
       data: { createdAt: new Date(expiredAt.getTime() - 60_000), reservationExpiresAt: expiredAt },
     });
     await expect(expiration.expireOrder(orderId)).resolves.toBe(false);
+    const reconciliationPayments = new PaymentsService(
+      db,
+      new ConfigService({ ...checkoutConfig, CAMPAIGN_V2_CHECKOUT_ENABLED: false }),
+      {
+        providerCode: 'irandargah',
+        verify: verification,
+        async initiate() {
+          throw new Error('The rehearsal reuses the already initialized attempt.');
+        },
+      },
+      new NotificationOutboxService(),
+    );
     const callbacks = await Promise.all(
-      [0, 1].map(() => payments.verifyCallback(late.attemptId, late.attemptId)),
+      [0, 1].map(() => reconciliationPayments.verifyCallback(late.attemptId, late.attemptId)),
     );
     expect(
       callbacks.every(
@@ -846,7 +862,31 @@ it('releases the last budget on definitive failure, preserves ambiguous payments
         where: { warehouseId_variantId: { warehouseId: warehouse.id, variantId } },
       }),
     ).toMatchObject({ onHand: 4, reserved: 0 });
+    if (checkpoint) {
+      await checkpoint.restore(async (restored) => {
+        expect(await restored.orderPriceQuote.findUnique({ where: { orderId } })).not.toBeNull();
+        expect(
+          await restored.campaignOfferCommitment.findUnique({
+            where: { orderId_campaignId: { orderId, campaignId: offer.id } },
+          }),
+        ).toMatchObject({ state: 'RESERVED', shippingDiscountToman: 10_000 });
+        expect(await restored.order.findUnique({ where: { id: cardOrder.id } })).toBeNull();
+        expect(
+          await restored.inventory.findUnique({
+            where: { warehouseId_variantId: { warehouseId: warehouse.id, variantId } },
+          }),
+        ).toMatchObject({ onHand: 5, reserved: 1 });
+      });
+      expect(await status()).toMatchObject({ state: 'RELEASED' });
+      expect(await db.order.findUnique({ where: { id: cardOrder.id } })).toMatchObject({
+        status: 'PAID',
+      });
+    }
   } finally {
-    await close();
+    try {
+      await checkpoint?.close();
+    } finally {
+      await close();
+    }
   }
 });

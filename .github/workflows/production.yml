@@ -2,7 +2,7 @@ name: CI and production release
 
 on:
   push:
-    branches: [frontend-v2, main]
+    branches: [frontend-v2, main, feature/marketing-campaign-v2]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -81,6 +81,26 @@ jobs:
           pnpm exec prisma validate
           pnpm exec prisma migrate deploy
           pnpm exec prisma migrate status
+      - name: Rehearse MCR backup and restore on disposable PostgreSQL
+        if: github.ref == 'refs/heads/feature/marketing-campaign-v2'
+        env:
+          MCR_RELEASE_REHEARSAL: '1'
+        run: |
+          export TMPDIR="$(mktemp -d "$RUNNER_TEMP/mcr-restore.XXXXXXXX")"
+          trap 'rm -rf -- "$TMPDIR"' EXIT
+          mkdir "$TMPDIR/bin"
+          cat > "$TMPDIR/bin/pg_dump" <<'SCRIPT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          rehearsal_dir="$(cd "$(dirname "$0")/.." && pwd)"
+          exec docker run --rm --network host --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$rehearsal_dir,dst=$rehearsal_dir" \
+            -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGCONNECT_TIMEOUT \
+            --entrypoint "${0##*/}" postgres:18.6-alpine "$@"
+          SCRIPT
+          chmod +x "$TMPDIR/bin/pg_dump"
+          ln -s pg_dump "$TMPDIR/bin/pg_restore"
+          PATH="$TMPDIR/bin:$PATH" pnpm api:test:e2e --runInBand campaign-v2-quote
       - name: Format, lint, typecheck, unit tests and builds
         # Contract generation above already generates Prisma Client and builds the API.
         run: pnpm verify:workspace && pnpm verify:api:checks

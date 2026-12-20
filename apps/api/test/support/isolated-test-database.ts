@@ -7,7 +7,7 @@ import { PrismaService } from '../../src/infrastructure/database/prisma.service'
 
 const execFileAsync = promisify(execFile);
 
-export async function createIsolatedTestDatabase() {
+export async function createIsolatedTestDatabase(initialize?: (databaseUrl: URL) => Promise<void>) {
   const config = new ConfigService();
   const databaseUrl = new URL(config.getOrThrow<string>('DATABASE_URL'));
   const databaseName = `hamidian_wallet_test_${randomUUID().replaceAll('-', '')}`;
@@ -33,11 +33,15 @@ export async function createIsolatedTestDatabase() {
   };
 
   try {
-    await execFileAsync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
-      cwd: resolve(__dirname, '../../../..'),
-      env: { ...process.env, DATABASE_URL: databaseUrl.toString() },
-      timeout: 90_000,
-    });
+    if (initialize) {
+      await initialize(databaseUrl);
+    } else {
+      await execFileAsync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
+        cwd: resolve(__dirname, '../../../..'),
+        env: { ...process.env, DATABASE_URL: databaseUrl.toString() },
+        timeout: 90_000,
+      });
+    }
     return { db, close };
   } catch (error) {
     await close();

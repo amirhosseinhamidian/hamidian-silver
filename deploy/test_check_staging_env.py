@@ -46,6 +46,21 @@ class StagingEnvTests(unittest.TestCase):
     def test_safe_staging_is_accepted(self):
         self.assertEqual(checker.validate(fixture()), [])
 
+    def test_staging_template_and_campaign_enable_are_supported(self):
+        template = Path(__file__).with_name('staging.env.example').read_text(encoding='ascii')
+        parsed, errors = checker.shared.parse_env(
+            template, allowed_keys=checker.STAGING_ALLOWED_KEYS
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(parsed['CAMPAIGN_V2_CHECKOUT_ENABLED'], 'false')
+        self.assertEqual(checker.validate({**fixture(), 'CAMPAIGN_V2_CHECKOUT_ENABLED': 'true'}), [])
+        self.assertIn(
+            'CAMPAIGN_V2_CHECKOUT_ENABLED must be true or false',
+            checker.validate({**fixture(), 'CAMPAIGN_V2_CHECKOUT_ENABLED': 'yes'}),
+        )
+        _, production_errors = checker.shared.parse_env('CAMPAIGN_V2_CHECKOUT_ENABLED=true')
+        self.assertEqual(len(production_errors), 1)
+
     def test_production_credentials_and_database_url_are_rejected_without_leaks(self):
         values = fixture()
         values['DATABASE_URL'] = values['DATABASE_URL'].replace('@postgres:', '@127.0.0.1:')
