@@ -1,3 +1,4 @@
+import { GatewaySettlementForm } from '@/components/transactions/gateway-settlement-form';
 import { PaymentTransactionsView } from '@/components/transactions/payment-transactions-view';
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
@@ -7,7 +8,10 @@ import { loadPaymentTransactions } from '@/lib/transactions/payment-transactions
 export const dynamic = 'force-dynamic';
 
 export default async function TransactionsPage() {
-  await requireAdminSession({ permissions: ['finance.read'], returnTo: '/transactions' });
+  const user = await requireAdminSession({
+    permissions: ['finance.read'],
+    returnTo: '/transactions',
+  });
   const data = await loadPaymentTransactions();
 
   return (
@@ -21,6 +25,7 @@ export default async function TransactionsPage() {
         </p>
       </header>
 
+      {user.permissions.includes('finance.record') && <GatewaySettlementForm />}
       <PaymentTransactionsView initialPage={data.data} failed={data.failed} />
     </main>
   );

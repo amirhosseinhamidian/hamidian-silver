@@ -1,3 +1,4 @@
+import { forwardPaymentAccounting } from '@/lib/payments/payment-accounting-bff';
 import { cookies } from 'next/headers';
 
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
@@ -38,27 +39,13 @@ export async function GET(_request: Request, { params }: RouteContext) {
   }
 }
 
-export async function POST(_request: Request, { params }: RouteContext) {
-  const accessToken = await token();
-  if (!accessToken) {
-    return Response.json({ message: 'Authentication required.' }, { status: 401 });
-  }
-
+export async function POST(request: Request, { params }: RouteContext) {
   const { attemptId } = await params;
-
-  try {
-    const response = await requestAdminCatalog(
-      `/api/v1/payments/attempts/${encodeURIComponent(attemptId)}/receipt/confirm`,
-      accessToken,
-      { method: 'POST' },
-    );
-
-    return Response.json((await readJsonResponse(response)) ?? null, {
-      status: response.status,
-    });
-  } catch {
-    return Response.json({ message: 'Receipt service is unavailable.' }, { status: 502 });
-  }
+  return forwardPaymentAccounting(
+    request,
+    `/attempts/${encodeURIComponent(attemptId)}/receipt/confirm`,
+    ['orders.status.write'],
+  );
 }
 
 export async function PATCH(request: Request, { params }: RouteContext) {

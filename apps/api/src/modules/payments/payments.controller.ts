@@ -19,6 +19,7 @@ import { Public } from '../auth/public.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
+import { ConfirmCardToCardReceiptDto } from './dto/confirm-card-to-card-receipt.dto';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 import { PaymentCallbackQueryDto } from './dto/payment-callback-query.dto';
 import { PaymentInitiationResponseDto } from './dto/payment-initiation-response.dto';
@@ -112,8 +113,9 @@ export class PaymentsController {
   confirmCardToCardReceipt(
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Param('attemptId', new ParseUUIDPipe({ version: '4' })) attemptId: string,
+    @Body() dto: ConfirmCardToCardReceiptDto,
   ) {
-    return this.paymentsService.confirmCardToCardReceipt(attemptId, principal.userId);
+    return this.paymentsService.confirmCardToCardReceipt(attemptId, principal.userId, dto);
   }
 
   @Post('attempts/:attemptId/receipt/reject')

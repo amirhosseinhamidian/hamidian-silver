@@ -13032,6 +13032,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCardToCardReceiptDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "",
@@ -13768,6 +13778,93 @@
         },
         "tags": [
           "PaymentTransactions"
+        ]
+      }
+    },
+    "/api/v1/payments/receipt-bank-options": {
+      "get": {
+        "operationId": "PaymentAccountingController_receiptBankOptions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentReceiptBankOptionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PaymentAccounting"
+        ]
+      }
+    },
+    "/api/v1/payments/gateway-settlements/receipts": {
+      "get": {
+        "operationId": "PaymentAccountingController_unsettledReceipts_v1",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsettledPaymentReceiptsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PaymentAccounting"
+        ]
+      }
+    },
+    "/api/v1/payments/gateway-settlements": {
+      "post": {
+        "operationId": "PaymentAccountingController_recordSettlement_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPaymentGatewaySettlementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentGatewaySettlementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PaymentAccounting"
         ]
       }
     },
@@ -39022,6 +39119,35 @@
           "enabled"
         ]
       },
+      "ConfirmCardToCardReceiptDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bankReference": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 120
+          },
+          "amountToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "receivedAt": {
+            "type": "string",
+            "pattern": "T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d\\d:\\d\\d)$"
+          }
+        },
+        "required": [
+          "accountId",
+          "bankReference",
+          "amountToman",
+          "receivedAt"
+        ]
+      },
       "RejectCardToCardReceiptDto": {
         "type": "object",
         "properties": {
@@ -39316,6 +39442,187 @@
         "required": [
           "externalRefundReference",
           "resolutionNote"
+        ]
+      },
+      "PaymentReceiptBankOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "UnsettledPaymentReceiptDto": {
+        "type": "object",
+        "properties": {
+          "feeToman": {
+            "type": "number",
+            "nullable": true
+          },
+          "attemptId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "feeToman",
+          "attemptId",
+          "reference",
+          "orderNumber",
+          "effectiveAt",
+          "amountToman"
+        ]
+      },
+      "UnsettledPaymentReceiptsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnsettledPaymentReceiptDto"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "hasMore"
+        ]
+      },
+      "RecordPaymentGatewaySettlementDto": {
+        "type": "object",
+        "properties": {
+          "attemptIds": {
+            "minItems": 1,
+            "maxItems": 250,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bankReference": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 120
+          },
+          "grossToman": {
+            "type": "string"
+          },
+          "netToman": {
+            "type": "string"
+          },
+          "feeToman": {
+            "type": "string"
+          },
+          "settledAt": {
+            "type": "string",
+            "pattern": "T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d\\d:\\d\\d)$"
+          },
+          "evidenceRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "attemptIds",
+          "provider",
+          "reference",
+          "bankAccountId",
+          "bankReference",
+          "grossToman",
+          "netToman",
+          "feeToman",
+          "settledAt",
+          "evidenceRef"
+        ]
+      },
+      "PaymentGatewaySettlementDto": {
+        "type": "object",
+        "properties": {
+          "attemptIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "grossToman": {
+            "type": "string"
+          },
+          "netToman": {
+            "type": "string"
+          },
+          "feeToman": {
+            "type": "string"
+          },
+          "priorFeeToman": {
+            "type": "string"
+          },
+          "settledAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attemptIds",
+          "id",
+          "provider",
+          "reference",
+          "bankAccountId",
+          "grossToman",
+          "netToman",
+          "feeToman",
+          "priorFeeToman",
+          "settledAt"
         ]
       },
       "CustomerProfileDto": {

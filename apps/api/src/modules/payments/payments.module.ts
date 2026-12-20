@@ -19,6 +19,8 @@ import { PaymentOperationalObservabilityScheduler } from './payment-operational-
 import { PaymentOperationalObservabilityService } from './payment-operational-observability.service';
 import { PaymentReconciliationController } from './payment-reconciliation.controller';
 import { PaymentReconciliationService } from './payment-reconciliation.service';
+import { PaymentAccountingService } from './payment-accounting.service';
+import { PaymentAccountingController } from './payment-accounting.controller';
 import { PaymentTransactionsController } from './payment-transactions.controller';
 import { PaymentTransactionsService } from './payment-transactions.service';
 import { PaymentsController } from './payments.controller';
@@ -38,9 +40,11 @@ import { CardToCardAccountsService } from './card-to-card-accounts.service';
     PaymentOperationalObservabilityController,
     PaymentReconciliationController,
     PaymentTransactionsController,
+    PaymentAccountingController,
   ],
   providers: [
     PaymentsService,
+    PaymentAccountingService,
     PaymentGatewayInquiryWorker,
     ZarinpalPaymentGateway,
     ZibalPaymentGateway,

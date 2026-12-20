@@ -1,3 +1,8 @@
+import type { ConfirmCardToCardReceiptDto } from './dto/confirm-card-to-card-receipt.dto';
+import {
+  DuplicatePaymentReceiptException,
+  PaymentAccountingService,
+} from './payment-accounting.service';
 import {
   BadGatewayException,
   BadRequestException,
@@ -121,6 +126,7 @@ export class PaymentsService {
     @Inject(AdminOrderNotificationOutboxService)
     private readonly adminOrderOutbox: AdminOrderNotificationOutboxService | undefined = undefined,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
+    @Optional() private readonly paymentAccounting?: PaymentAccountingService,
   ) {
     this.callbackBaseUrl = this.config.get<string>(
       'PAYMENT_CALLBACK_URL',
@@ -575,6 +581,7 @@ export class PaymentsService {
         attempt.id,
         verification.referenceId,
         this.conflictMessage(error),
+        verification.actualFeeToman,
       );
     }
   }
@@ -608,7 +615,8 @@ export class PaymentsService {
       !attempt.authority ||
       !attempt.providerReference ||
       reconciliation.providerReference !== attempt.providerReference ||
-      !attempt.verifiedAt
+      !attempt.verifiedAt ||
+      reconciliation.duplicateReceipt
     ) {
       throw new ConflictException('شناسه یا شواهد پرداخت با سفارش مورد انتظار تطابق ندارد.');
     }
@@ -935,7 +943,14 @@ export class PaymentsService {
     };
   }
 
-  async confirmCardToCardReceipt(attemptId: string, actorUserId: string) {
+  async confirmCardToCardReceipt(
+    attemptId: string,
+    actorUserId: string,
+    bankEvidence?: ConfirmCardToCardReceiptDto,
+  ) {
+    if (this.paymentAccounting && !bankEvidence) {
+      throw new BadRequestException('برای تأیید رسید، شواهد گردش واقعی بانک لازم است.');
+    }
     const attempt = await this.prisma.paymentAttempt.findUnique({
       where: { id: attemptId },
       select: {
@@ -958,6 +973,7 @@ export class PaymentsService {
     }
 
     if (attempt.status === PaymentAttemptStatus.VERIFIED) {
+      if (bankEvidence) await this.paymentAccounting?.checkBankReplay(attemptId, bankEvidence);
       return { success: true, alreadyVerified: true };
     }
 
@@ -968,7 +984,15 @@ export class PaymentsService {
     const referenceId =
       `CARD-${attempt.payment.order.orderNumber}-` + attempt.id.slice(0, 8).toUpperCase();
 
-    return this.finalizeVerifiedPayment(attempt.id, null, referenceId, undefined, actorUserId);
+    return this.finalizeVerifiedPayment(
+      attempt.id,
+      null,
+      referenceId,
+      undefined,
+      actorUserId,
+      undefined,
+      bankEvidence,
+    );
   }
 
   async rejectCardToCardReceipt(attemptId: string, actorUserId: string, reason: string) {
@@ -1351,10 +1375,12 @@ export class PaymentsService {
     actualFeeToman?: number,
     actorUserId: string | null = null,
     recovery?: HistoricalRecovery,
+    bankEvidence?: ConfirmCardToCardReceiptDto,
   ) {
     const isManualReceipt = authority === null;
     return this.prisma.$transaction(async (transaction) => {
       if (recovery?.dryRun) await transaction.$executeRaw`SET TRANSACTION READ ONLY`;
+      if (this.paymentAccounting) await transaction.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
       const readAttempt = () =>
         transaction.paymentAttempt.findUnique({
           where: {
@@ -1376,7 +1402,9 @@ export class PaymentsService {
       let attempt = await readAttempt();
       if (
         !recovery?.dryRun &&
-        (attempt?.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH ||
+        attempt &&
+        (this.paymentAccounting ||
+          attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH ||
           attempt?.payment.order.campaignQuotaRestricted ||
           attempt?.payment.order.walletAppliedToman ||
           attempt?.payment.order.referralCheckoutAttributionId)
@@ -1404,6 +1432,7 @@ export class PaymentsService {
         });
         if (
           !reconciliation ||
+          reconciliation.duplicateReceipt ||
           reconciliation.paymentAttemptId !== attempt.id ||
           reconciliation.provider !== attempt.provider ||
           reconciliation.providerReference !== referenceId ||
@@ -1435,6 +1464,9 @@ export class PaymentsService {
 
       if (attempt.status === PaymentAttemptStatus.VERIFIED) {
         if (recovery) throw new ConflictException('این تلاش قبلاً تعیین تکلیف شده است.');
+        if (bankEvidence) {
+          await this.paymentAccounting?.checkBankReplay(attemptId, bankEvidence, transaction);
+        }
         return {
           success: true,
           alreadyVerified: true,
@@ -1476,6 +1508,7 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           `Gateway verification completed after payment attempt reached ${attempt.status}.`,
+          actualFeeToman,
         );
       }
 
@@ -1510,6 +1543,7 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           `Gateway verified payment after order reached ${order.status}.`,
+          actualFeeToman,
         );
       }
 
@@ -1530,6 +1564,7 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           `Gateway verified payment while payment aggregate was ${attempt.payment.status}.`,
+          actualFeeToman,
         );
       }
 
@@ -1548,6 +1583,7 @@ export class PaymentsService {
             attempt.id,
             referenceId,
             'Gateway verified payment after the offer reservation expired or was released.',
+            actualFeeToman,
           );
         }
       }
@@ -1564,6 +1600,7 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           'Verified payment amount snapshots do not match the Payment and Order totals.',
+          actualFeeToman,
         );
       }
 
@@ -1583,6 +1620,7 @@ export class PaymentsService {
             attempt.id,
             referenceId,
             'Gateway verified payment after expiration and a newer order requires review.',
+            actualFeeToman,
           );
         }
       }
@@ -1659,6 +1697,7 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           'Order status changed during payment verification.',
+          actualFeeToman,
         );
       }
 
@@ -1741,6 +1780,28 @@ export class PaymentsService {
           throw new ConflictException('مغایرت هم‌زمان تعیین تکلیف شده است.');
       }
 
+      const receipt = {
+        attemptId: attempt.id,
+        orderId: order.id,
+        amountToman: attempt.amountToman,
+        effectiveAt: paidAt,
+        actorId: actorUserId,
+      };
+      let verifiedFee = actualFeeToman;
+      if (isManualReceipt) {
+        if (bankEvidence)
+          await this.paymentAccounting?.confirmBank(transaction, receipt, bankEvidence);
+      } else {
+        const proof = await this.paymentAccounting?.confirmGateway(transaction, {
+          ...receipt,
+          provider: attempt.provider,
+          reference: referenceId,
+          feeToman: actualFeeToman,
+          unallocated: false,
+        });
+        verifiedFee = proof?.feeToman ?? actualFeeToman;
+      }
+
       await this.createSupplierPayables(transaction, order.id, order.items);
 
       await this.orderFinance?.createSnapshot(transaction, {
@@ -1756,11 +1817,11 @@ export class PaymentsService {
         items: order.items,
       });
 
-      if (actualFeeToman !== undefined) {
+      if (verifiedFee !== undefined) {
         await this.orderCosts?.recordActualCost(transaction, {
           orderId: order.id,
           type: OrderCostEntryType.PAYMENT_GATEWAY_FEE,
-          amountToman: actualFeeToman,
+          amountToman: verifiedFee,
           source: attempt.provider,
           externalReference: referenceId,
           idempotencyKey: `payment-attempt:${attempt.id}:gateway-fee`,
@@ -1826,10 +1887,29 @@ export class PaymentsService {
     };
   }
 
-  private recordPaymentReconciliation(attemptId: string, referenceId: string, reason: string) {
-    return this.prisma.$transaction((transaction) =>
-      this.recordPaymentReconciliationInTransaction(transaction, attemptId, referenceId, reason),
-    );
+  private recordPaymentReconciliation(
+    attemptId: string,
+    referenceId: string,
+    reason: string,
+    feeToman?: number,
+  ) {
+    return this.prisma.$transaction(async (transaction) => {
+      if (this.paymentAccounting) {
+        await transaction.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
+        const attempt = await transaction.paymentAttempt.findUnique({
+          where: { id: attemptId },
+          select: { payment: { select: { orderId: true } } },
+        });
+        if (attempt) await lockOrderRowForUpdate(transaction, attempt.payment.orderId);
+      }
+      return this.recordPaymentReconciliationInTransaction(
+        transaction,
+        attemptId,
+        referenceId,
+        reason,
+        feeToman,
+      );
+    });
   }
 
   private async recordPaymentReconciliationInTransaction(
@@ -1837,6 +1917,7 @@ export class PaymentsService {
     attemptId: string,
     referenceId: string,
     reason: string,
+    feeToman?: number,
   ) {
     const attempt = await transaction.paymentAttempt.findUnique({
       where: {
@@ -1975,7 +2056,25 @@ export class PaymentsService {
       );
     }
 
-    if (!preserveSettledPayment) {
+    let duplicateReceipt = false;
+    try {
+      await this.paymentAccounting?.confirmGateway(transaction, {
+        attemptId: attempt.id,
+        orderId: attempt.payment.orderId,
+        amountToman: attempt.amountToman,
+        provider: attempt.provider,
+        reference: referenceId,
+        feeToman,
+        effectiveAt: verifiedAt,
+        unallocated: true,
+      });
+    } catch (error) {
+      if (!(error instanceof DuplicatePaymentReceiptException)) throw error;
+      duplicateReceipt = true;
+      reason = error.message;
+    }
+
+    if (!preserveSettledPayment && !duplicateReceipt) {
       const paymentClaimed = await transaction.payment.updateMany({
         where: {
           id: attempt.paymentId,
@@ -2000,12 +2099,14 @@ export class PaymentsService {
       },
       update: {
         providerReference: referenceId,
+        ...(duplicateReceipt ? { duplicateReceipt: true } : {}),
         reason,
       },
       create: {
         paymentAttemptId: attempt.id,
         provider: attempt.provider,
         providerReference: referenceId,
+        ...(duplicateReceipt ? { duplicateReceipt: true } : {}),
         amountToman: attempt.amountToman,
         detectedOrderStatus: attempt.payment.order.status,
         reason,

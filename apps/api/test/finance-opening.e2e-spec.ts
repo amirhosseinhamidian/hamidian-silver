@@ -115,9 +115,7 @@ describe('finance opening and cutover', () => {
       db.financeAccount.create({
         data: { kind: 'CASH', label: 'Cash B', cashKey: 'sof012-cash-b' },
       }),
-      db.financeAccount.create({
-        data: { kind: 'GATEWAY', label: 'Unreconciled gateway', gatewayCode: 'zarinpal' },
-      }),
+      db.financeAccount.findUniqueOrThrow({ where: { gatewayCode: 'zarinpal' } }),
       new FinanceAccountsService(db).create(
         { kind: 'BANK', bankName: 'Test bank', holderName: 'Holder', accountNumber: '100001' },
         actorId,

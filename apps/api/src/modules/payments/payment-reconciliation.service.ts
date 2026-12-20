@@ -94,6 +94,13 @@ export class PaymentReconciliationService {
         );
       }
 
+      if (reconciliation.duplicateReceipt) {
+        throw new DomainException(
+          ErrorCode.PAYMENT_FAILED,
+          'این مرجع مربوط به دریافت دیگری است. استرداد از پروندهٔ اصلی پیگیری می‌شود.',
+        );
+      }
+
       if (
         reconciliation.provider !== reconciliation.paymentAttempt.provider ||
         reconciliation.providerReference !== reconciliation.paymentAttempt.providerReference ||

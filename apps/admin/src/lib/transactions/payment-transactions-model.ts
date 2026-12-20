@@ -40,6 +40,7 @@ export type AdminPaymentAttempt = Readonly<{
   initiationRecoveryResolvedBy: AdminPaymentActor | null;
   reconciliation: Readonly<{
     id: string;
+    duplicateReceipt?: boolean;
     status: string;
     reason: string;
     resolution: string | null;
@@ -183,6 +184,7 @@ function paymentAttempt(value: unknown): AdminPaymentAttempt | null {
   const parsedReconciliation = reconciliation
     ? {
         id: text(reconciliation.id),
+        ...(reconciliation.duplicateReceipt === true ? { duplicateReceipt: true } : {}),
         status: text(reconciliation.status),
         reason: text(reconciliation.reason),
         resolution: nullableText(reconciliation.resolution),

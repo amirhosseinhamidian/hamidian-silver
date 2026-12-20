@@ -3168,6 +3168,7 @@ model PaymentAttempt {
   payment                            Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   reconciliation                     PaymentReconciliation?
   gatewayInquiries                   PaymentGatewayInquiry[]
+  receiptProof                       PaymentReceiptProof?
   initiationRecoveryResolvedBy       User?                  @relation("PaymentInitiationRecoveryResolver", fields: [initiationRecoveryResolvedByUserId], references: [id], onDelete: Restrict)
   receiptVerifiedBy                  User?                  @relation("PaymentReceiptVerifier", fields: [receiptVerifiedByUserId], references: [id], onDelete: Restrict)
 
@@ -3218,6 +3219,7 @@ model PaymentReconciliation {
   provider            String                           @db.VarChar(64)
   providerReference   String                           @db.VarChar(255)
   amountToman         Int
+  duplicateReceipt    Boolean                          @default(false)
   detectedOrderStatus OrderStatus
   reason              String                           @db.VarChar(500)
   status              PaymentReconciliationStatus      @default(OPEN)
@@ -4050,6 +4052,8 @@ model FinanceAccount {
   bankId      String?                 @unique @db.Uuid
   bank        CardToCardAccount?      @relation(fields: [bankId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   defaults    FinanceAccountDefault[]
+  receiptProofs PaymentReceiptProof[]
+  gatewaySettlements PaymentGatewaySettlement[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4120,4 +4124,47 @@ model FinanceOpeningAdjustment {
 
   @@index([openingId, rowId, sequence])
   @@map("finance_opening_adjustments")
+}
+
+model PaymentReceiptProof {
+  attemptId       String                    @id @db.Uuid
+  attempt         PaymentAttempt            @relation(fields: [attemptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  issuer          String                    @db.VarChar(96)
+  reference       String                    @db.VarChar(255)
+  accountId       String?                   @db.Uuid
+  account         FinanceAccount?           @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  amountToman     Int
+  feeToman        Int?
+  effectiveAt     DateTime                  @db.Timestamptz(3)
+  journaled       Boolean                   @default(false)
+  unallocated     Boolean                   @default(false)
+  settlementId    String?                   @db.Uuid
+  settlement      PaymentGatewaySettlement? @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([issuer, reference])
+  @@index([settlementId])
+  @@index([accountId, journaled, effectiveAt])
+  @@map("payment_receipt_proofs")
+}
+
+model PaymentGatewaySettlement {
+  id              String                @id @default(uuid()) @db.Uuid
+  provider        String                @db.VarChar(64)
+  reference       String                @db.VarChar(160)
+  bankRef         String                @db.VarChar(120)
+  bankAccountId   String                @db.Uuid
+  bankAccount     FinanceAccount        @relation(fields: [bankAccountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  grossToman      BigInt
+  netToman        BigInt
+  feeToman        BigInt
+  priorFeeToman   BigInt
+  settledAt       DateTime              @db.Timestamptz(3)
+  recordedAt      DateTime              @default(now()) @db.Timestamptz(3)
+  actorId         String                @db.Uuid
+  evidenceRef     String                @db.VarChar(160)
+  receipts        PaymentReceiptProof[]
+
+  @@unique([provider, reference])
+  @@unique([bankAccountId, bankRef])
+  @@map("payment_gateway_settlements")
 }

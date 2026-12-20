@@ -144,11 +144,13 @@ function TransactionDetails({ attempt }: Readonly<{ attempt: AdminPaymentAttempt
         <Alert
           tone="warning"
           title={
-            duplicatePayment
-              ? 'پرداخت موفقِ اضافی برای سفارش'
-              : verifiedNeedsReview
-                ? 'پرداخت تأییدشده و سفارش نیازمند بررسی'
-                : 'نیازمند بررسی عملیاتی'
+            attempt.reconciliation?.duplicateReceipt
+              ? 'مرجع دریافت تکراری'
+              : duplicatePayment
+                ? 'پرداخت موفقِ اضافی برای سفارش'
+                : verifiedNeedsReview
+                  ? 'پرداخت تأییدشده و سفارش نیازمند بررسی'
+                  : 'نیازمند بررسی عملیاتی'
           }
           action={
             <ButtonLink

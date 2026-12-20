@@ -4854,6 +4854,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/receipt-bank-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentAccountingController_receiptBankOptions_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/gateway-settlements/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentAccountingController_unsettledReceipts_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/gateway-settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentAccountingController_recordSettlement_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profile": {
         parameters: {
             query?: never;
@@ -11437,6 +11485,13 @@ export interface components {
             bankName: string | null;
             enabled: boolean;
         };
+        ConfirmCardToCardReceiptDto: {
+            /** Format: uuid */
+            accountId: string;
+            bankReference: string;
+            amountToman: number;
+            receivedAt: string;
+        };
         RejectCardToCardReceiptDto: {
             reason: string;
         };
@@ -11512,6 +11567,49 @@ export interface components {
         ResolvePaymentReconciliationDto: {
             externalRefundReference: string;
             resolutionNote: string;
+        };
+        PaymentReceiptBankOptionDto: {
+            id: string;
+            label: string;
+        };
+        UnsettledPaymentReceiptDto: {
+            feeToman: number | null;
+            attemptId: string;
+            reference: string;
+            orderNumber: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            amountToman: number;
+        };
+        UnsettledPaymentReceiptsDto: {
+            items: components["schemas"]["UnsettledPaymentReceiptDto"][];
+            hasMore: boolean;
+        };
+        RecordPaymentGatewaySettlementDto: {
+            attemptIds: string[];
+            provider: string;
+            reference: string;
+            /** Format: uuid */
+            bankAccountId: string;
+            bankReference: string;
+            grossToman: string;
+            netToman: string;
+            feeToman: string;
+            settledAt: string;
+            evidenceRef: string;
+        };
+        PaymentGatewaySettlementDto: {
+            attemptIds: string[];
+            id: string;
+            provider: string;
+            reference: string;
+            bankAccountId: string;
+            grossToman: string;
+            netToman: string;
+            feeToman: string;
+            priorFeeToman: string;
+            /** Format: date-time */
+            settledAt: string;
         };
         CustomerProfileDto: {
             firstName: string | null;
@@ -21275,7 +21373,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmCardToCardReceiptDto"];
+            };
+        };
         responses: {
             201: {
                 headers: {
@@ -21742,6 +21844,69 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    PaymentAccountingController_receiptBankOptions_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentReceiptBankOptionDto"][];
+                };
+            };
+        };
+    };
+    PaymentAccountingController_unsettledReceipts_v1: {
+        parameters: {
+            query: {
+                provider: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsettledPaymentReceiptsDto"];
+                };
+            };
+        };
+    };
+    PaymentAccountingController_recordSettlement_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPaymentGatewaySettlementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentGatewaySettlementDto"];
+                };
             };
         };
     };
