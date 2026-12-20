@@ -6,6 +6,8 @@ import { FinanceAccountsService } from './finance-accounts.service';
 import { FinanceDocumentsController } from './finance-documents.controller';
 import { FinanceDocumentsService } from './finance-documents.service';
 import { FinanceJournalService } from './finance-journal.service';
+import { FinanceOpeningController } from './finance-opening.controller';
+import { FinanceOpeningService } from './finance-opening.service';
 import { FinancialReportingController } from './financial-reporting.controller';
 import { FinancialReportingService } from './financial-reporting.service';
 import { OrderCostsController } from './order-costs.controller';
@@ -26,6 +28,7 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
   imports: [DatabaseModule, WalletModule],
   controllers: [
     FinanceAccountsController,
+    FinanceOpeningController,
     FinanceDocumentsController,
     SupplierPayablesController,
     SupplierSettlementsController,
@@ -37,6 +40,7 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
   ],
   providers: [
     FinanceAccountsService,
+    FinanceOpeningService,
     FinanceDocumentsService,
     FinanceJournalService,
     SupplierPayablesService,

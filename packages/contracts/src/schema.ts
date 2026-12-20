@@ -1766,6 +1766,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceOpeningController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceOpeningController_preview_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceOpeningController_confirm_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceOpeningController_adjust_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/journal/{eventId}/documents": {
         parameters: {
             query?: never;
@@ -9101,6 +9165,83 @@ export interface components {
         SetFinanceAccountDefaultDto: {
             /** Format: uuid */
             accountId: string | null;
+        };
+        FinanceOpeningRowDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY" | "OWN_INVENTORY" | "FUND_ASSET" | "CUSTOMER_ADVANCE" | "CUSTOMER_REFUND_DUE" | "SUPPLIER_PAYABLE" | "OTHER_LIABILITY";
+            amountToman: string | null;
+            evidenceRef: string | null;
+            id: string;
+            label: string;
+            sourceRef: string;
+        };
+        FinanceOpeningAdjustmentDto: {
+            previousAmountToman: string | null;
+            id: string;
+            rowId: string;
+            amountToman: string;
+            evidenceRef: string;
+            reason: string;
+            actorId: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        FinanceOpeningRecordDto: {
+            rows: components["schemas"]["FinanceOpeningRowDto"][];
+            adjustments: components["schemas"]["FinanceOpeningAdjustmentDto"][];
+            actorId: string;
+            /** Format: date-time */
+            confirmedAt: string;
+            startDay: string;
+            /** Format: date-time */
+            startAt: string;
+        };
+        FinanceOpeningStatusDto: {
+            opening: components["schemas"]["FinanceOpeningRecordDto"] | null;
+            /** @enum {string|null} */
+            period: "UNCONFIGURED" | "HISTORICAL" | "ACCOUNTING" | null;
+        };
+        OpeningAccountInputDto: {
+            amountToman?: string | null;
+            /** Format: uuid */
+            accountId: string;
+            evidenceRef?: string;
+        };
+        OpeningPositionInputDto: {
+            amountToman?: string | null;
+            /** @enum {string} */
+            kind: "OWN_INVENTORY" | "FUND_ASSET" | "CUSTOMER_ADVANCE" | "CUSTOMER_REFUND_DUE" | "SUPPLIER_PAYABLE" | "OTHER_LIABILITY";
+            label: string;
+            sourceRef: string;
+            evidenceRef?: string;
+        };
+        PreviewFinanceOpeningDto: {
+            accounts: components["schemas"]["OpeningAccountInputDto"][];
+            positions: components["schemas"]["OpeningPositionInputDto"][];
+            startDay: string;
+        };
+        FinanceOpeningPreviewDto: {
+            rows: components["schemas"]["FinanceOpeningRowDto"][];
+            token: string;
+            startDay: string;
+            /** Format: date-time */
+            startAt: string;
+        };
+        ConfirmFinanceOpeningDto: {
+            /** @enum {boolean} */
+            confirmed: true;
+            /** Format: uuid */
+            token: string;
+        };
+        AdjustFinanceOpeningDto: {
+            /** Format: uuid */
+            requestId: string;
+            rowId: string;
+            amountToman: string;
+            evidenceRef: string;
+            reason: string;
         };
         FinanceDocumentDto: {
             /** Format: uuid */
@@ -16702,6 +16843,96 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    FinanceOpeningController_status_v1: {
+        parameters: {
+            query?: {
+                day?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningStatusDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_preview_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewFinanceOpeningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningPreviewDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_confirm_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmFinanceOpeningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningRecordDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_adjust_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustFinanceOpeningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningAdjustmentDto"];
+                };
             };
         };
     };

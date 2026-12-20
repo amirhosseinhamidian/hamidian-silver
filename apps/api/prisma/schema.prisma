@@ -4081,3 +4081,43 @@ model FinanceDocument {
   @@index([eventId, createdAt])
   @@map("finance_documents")
 }
+
+model FinanceOpeningPreview {
+  actorId  String   @id @db.Uuid
+  token    String   @unique @db.Uuid
+  startDay String   @db.VarChar(10)
+  startAt  DateTime @db.Timestamptz(3)
+  rows     Json
+
+  @@map("finance_opening_previews")
+}
+
+model FinanceOpening {
+  id          Int                        @id
+  startDay    String                     @db.VarChar(10)
+  startAt     DateTime                   @db.Timestamptz(3)
+  actorId     String                     @db.Uuid
+  confirmedAt DateTime                   @default(now()) @db.Timestamptz(3)
+  rows        Json
+  adjustments FinanceOpeningAdjustment[]
+
+  @@map("finance_openings")
+}
+
+model FinanceOpeningAdjustment {
+  id                  String         @id @db.Uuid
+  sequence            Int            @unique @default(autoincrement())
+  openingId           Int
+  opening             FinanceOpening @relation(fields: [openingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rowId               String         @db.VarChar(64)
+  previousAmountToman BigInt?
+  amountToman         BigInt
+  evidenceRef         String         @db.VarChar(160)
+  reason              String         @db.VarChar(500)
+  actorId             String         @db.Uuid
+  effectiveAt         DateTime       @db.Timestamptz(3)
+  recordedAt          DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([openingId, rowId, sequence])
+  @@map("finance_opening_adjustments")
+}

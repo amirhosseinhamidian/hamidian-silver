@@ -84,6 +84,7 @@ describe('admin navigation', () => {
       'shipping-settings',
       'settings',
       'finance-accounts',
+      'finance-opening',
       'gift-finder',
       'seo',
       'audit',

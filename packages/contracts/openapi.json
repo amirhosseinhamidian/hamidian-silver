@@ -5893,6 +5893,129 @@
         ]
       }
     },
+    "/api/v1/finance/opening": {
+      "get": {
+        "operationId": "FinanceOpeningController_status_v1",
+        "parameters": [
+          {
+            "name": "day",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceOpeningStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceOpening"
+        ]
+      }
+    },
+    "/api/v1/finance/opening/preview": {
+      "post": {
+        "operationId": "FinanceOpeningController_preview_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewFinanceOpeningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceOpeningPreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceOpening"
+        ]
+      }
+    },
+    "/api/v1/finance/opening/confirm": {
+      "post": {
+        "operationId": "FinanceOpeningController_confirm_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmFinanceOpeningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceOpeningRecordDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceOpening"
+        ]
+      }
+    },
+    "/api/v1/finance/opening/adjustments": {
+      "post": {
+        "operationId": "FinanceOpeningController_adjust_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustFinanceOpeningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceOpeningAdjustmentDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceOpening"
+        ]
+      }
+    },
     "/api/v1/finance/journal/{eventId}/documents": {
       "get": {
         "operationId": "FinanceDocumentsController_list_v1",
@@ -29505,6 +29628,323 @@
         },
         "required": [
           "accountId"
+        ]
+      },
+      "FinanceOpeningRowDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "BANK",
+              "CASH",
+              "GATEWAY",
+              "OWN_INVENTORY",
+              "FUND_ASSET",
+              "CUSTOMER_ADVANCE",
+              "CUSTOMER_REFUND_DUE",
+              "SUPPLIER_PAYABLE",
+              "OTHER_LIABILITY"
+            ],
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "evidenceRef": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "sourceRef": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "amountToman",
+          "evidenceRef",
+          "id",
+          "label",
+          "sourceRef"
+        ]
+      },
+      "FinanceOpeningAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "previousAmountToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "rowId": {
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "evidenceRef": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "previousAmountToman",
+          "id",
+          "rowId",
+          "amountToman",
+          "evidenceRef",
+          "reason",
+          "actorId",
+          "effectiveAt",
+          "recordedAt"
+        ]
+      },
+      "FinanceOpeningRecordDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceOpeningRowDto"
+            }
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceOpeningAdjustmentDto"
+            }
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startDay": {
+            "type": "string"
+          },
+          "startAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rows",
+          "adjustments",
+          "actorId",
+          "confirmedAt",
+          "startDay",
+          "startAt"
+        ]
+      },
+      "FinanceOpeningStatusDto": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FinanceOpeningRecordDto"
+              }
+            ]
+          },
+          "period": {
+            "nullable": true,
+            "enum": [
+              "UNCONFIGURED",
+              "HISTORICAL",
+              "ACCOUNTING"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "opening",
+          "period"
+        ]
+      },
+      "OpeningAccountInputDto": {
+        "type": "object",
+        "properties": {
+          "amountToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "evidenceRef": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "accountId"
+        ]
+      },
+      "OpeningPositionInputDto": {
+        "type": "object",
+        "properties": {
+          "amountToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "enum": [
+              "OWN_INVENTORY",
+              "FUND_ASSET",
+              "CUSTOMER_ADVANCE",
+              "CUSTOMER_REFUND_DUE",
+              "SUPPLIER_PAYABLE",
+              "OTHER_LIABILITY"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "sourceRef": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "evidenceRef": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "sourceRef"
+        ]
+      },
+      "PreviewFinanceOpeningDto": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningAccountInputDto"
+            }
+          },
+          "positions": {
+            "maxItems": 250,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningPositionInputDto"
+            }
+          },
+          "startDay": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts",
+          "positions",
+          "startDay"
+        ]
+      },
+      "FinanceOpeningPreviewDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceOpeningRowDto"
+            }
+          },
+          "token": {
+            "type": "string"
+          },
+          "startDay": {
+            "type": "string"
+          },
+          "startAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rows",
+          "token",
+          "startDay",
+          "startAt"
+        ]
+      },
+      "ConfirmFinanceOpeningDto": {
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "token": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "confirmed",
+          "token"
+        ]
+      },
+      "AdjustFinanceOpeningDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rowId": {
+            "type": "string",
+            "pattern": "^(account|position):[a-z0-9_-]{1,48}$"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "evidenceRef": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "requestId",
+          "rowId",
+          "amountToman",
+          "evidenceRef",
+          "reason"
         ]
       },
       "FinanceDocumentDto": {

@@ -26,9 +26,9 @@ type Account = Prisma.FinanceAccountGetPayload<{ include: typeof accountInclude 
 export class FinanceAccountsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list() {
+  async list(db: Prisma.TransactionClient = this.prisma) {
     return (
-      await this.prisma.financeAccount.findMany({
+      await db.financeAccount.findMany({
         include: accountInclude,
         orderBy: [{ isActive: 'desc' }, { kind: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       })

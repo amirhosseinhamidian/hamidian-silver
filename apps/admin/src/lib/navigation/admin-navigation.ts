@@ -632,6 +632,16 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         permissions: ['finance.read'],
       },
       {
+        id: 'finance-opening',
+        label: 'افتتاحیهٔ حسابداری',
+        shortLabel: 'افتتاحیهٔ حسابداری',
+        href: '/settings/accounting-opening',
+        icon: 'settings',
+        description: 'تاریخ شروع و مانده‌های اولیه',
+        roadmapStage: 32,
+        permissions: ['finance.read'],
+      },
+      {
         id: 'gift-finder',
         label: 'راهنمای انتخاب هدیه',
         shortLabel: 'انتخاب هدیه',
