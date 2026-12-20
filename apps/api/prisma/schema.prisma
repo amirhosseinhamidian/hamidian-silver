@@ -3953,3 +3953,69 @@ model SeoOpportunityEvent {
   @@index([actorId])
   @@map("seo_opportunity_events")
 }
+
+enum FinanceJournalKind {
+  CUSTOMER_RECEIPT
+  UNALLOCATED_CUSTOMER_RECEIPT
+  RECEIPT_ALLOCATION
+  SALE_RECOGNITION
+  WALLET_MOVEMENT
+  GATEWAY_SETTLEMENT
+  SALE_ADJUSTMENT
+  CUSTOMER_REFUND
+  SUPPLIER_PAYMENT
+  SUPPLIER_REFUND
+  OPERATING_EXPENSE
+  INVENTORY_MOVEMENT
+  COST_OF_SALES
+  INTERNAL_TRANSFER
+  OWNER_WITHDRAWAL
+  NON_OPERATING_RECEIPT
+  FUND_MOVEMENT
+  OPENING_BALANCE
+}
+
+enum FinanceJournalSide {
+  DEBIT
+  CREDIT
+}
+
+model FinanceJournalEvent {
+  id              String                  @id @default(uuid()) @db.Uuid
+  sourceNamespace String                  @db.VarChar(64)
+  sourceId        String                  @db.VarChar(160)
+  kind            FinanceJournalKind
+  occurrence      Int                     @default(1)
+  eventVersion    Int                     @default(1)
+  effectiveAt     DateTime                @db.Timestamptz(3)
+  recordedAt      DateTime                @default(now()) @db.Timestamptz(3)
+  paidAt          DateTime?               @db.Timestamptz(3)
+  actorId         String?                 @db.Uuid
+  orderId         String?                 @db.Uuid
+  evidenceRef     String?                 @db.VarChar(160)
+  reason          String?                 @db.VarChar(500)
+  totalToman      BigInt
+  postingCount    Int
+  reversalOfId    String?                 @unique @db.Uuid
+  reversalOf      FinanceJournalEvent?    @relation("FinanceJournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal        FinanceJournalEvent?    @relation("FinanceJournalReversal")
+  postings        FinanceJournalPosting[]
+
+  @@unique([sourceNamespace, sourceId, kind, occurrence], map: "finance_journal_events_source_key")
+  @@index([effectiveAt])
+  @@index([orderId])
+  @@map("finance_journal_events")
+}
+
+model FinanceJournalPosting {
+  eventId     String             @db.Uuid
+  position    Int
+  accountRef  String             @db.VarChar(160)
+  side        FinanceJournalSide
+  amountToman BigInt
+  event       FinanceJournalEvent @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([eventId, position])
+  @@index([accountRef])
+  @@map("finance_journal_postings")
+}
