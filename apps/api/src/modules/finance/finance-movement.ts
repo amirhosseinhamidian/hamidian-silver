@@ -35,7 +35,8 @@ export async function checkAccount(
 
 export function requiredReason(value: string) {
   const reason = value.trim();
-  if (!reason) throw new BadRequestException('A reason is required.');
+  if (!reason || reason.includes('\0'))
+    throw new BadRequestException('A valid reason is required.');
   return reason;
 }
 
@@ -51,9 +52,13 @@ export function isoDay(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+export function todayAccountingDay() {
+  return tehranToday.format(new Date());
+}
+
 export function actualDay(value: string) {
   const date = day(value);
-  if (value > tehranToday.format(new Date())) {
+  if (value > todayAccountingDay()) {
     throw new BadRequestException('An actual movement cannot be dated in the future.');
   }
   return date;

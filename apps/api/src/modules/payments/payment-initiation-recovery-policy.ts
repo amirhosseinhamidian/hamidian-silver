@@ -10,6 +10,22 @@ import {
   type PaymentGatewayCode,
 } from './payment-gateway.constants';
 
+export const RECOVERY_MIN_AGE_MS = 2 * 60 * 1000;
+
+export function paymentRecoveryCandidates(
+  now: Date,
+  includeWallet: boolean,
+): Prisma.PaymentAttemptWhereInput {
+  return {
+    createdAt: { lte: new Date(now.getTime() - RECOVERY_MIN_AGE_MS) },
+    OR: [
+      { status: 'CREATED' },
+      ...(includeWallet ? [expiredWalletRedirect(now)] : []),
+      expiredSaatYekIranDargahRedirect(now),
+    ],
+  };
+}
+
 export function expiredWalletRedirect(now: Date): Prisma.PaymentAttemptWhereInput {
   return {
     status: 'REDIRECTED',

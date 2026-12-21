@@ -3,6 +3,7 @@ import type { PaymentReceiptProof, Prisma } from '../../generated/prisma/client'
 import { PaymentAttemptStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { FinanceAccountsService } from '../finance/finance-accounts.service';
+import { bankReference, lockBankReference } from '../finance/finance-bank-reference';
 import {
   customerAdvancesAccount,
   FinanceJournalService,
@@ -208,7 +209,8 @@ export class PaymentAccountingService {
       where: { bankAccountId_bankRef: { bankAccountId: account.id, bankRef: reference } },
       select: { id: true },
     });
-    if (priorSettlement) throw new DuplicatePaymentReceiptException();
+    if (priorSettlement || (await hasManualReference(tx, account.id, reference)))
+      throw new DuplicatePaymentReceiptException();
     const effectiveAt = validPastTimestamp(input.receivedAt);
     const journaled = await this.inAccountingPeriod(tx, effectiveAt);
     await this.claim(tx, {
@@ -280,7 +282,8 @@ export class PaymentAccountingService {
           where: { issuer_reference: { issuer: `bank:${bankAccountId}`, reference: bankRef } },
           select: { attemptId: true },
         });
-        if (customerReceipt) throw new DuplicatePaymentReceiptException();
+        if (customerReceipt || (await hasManualReference(tx, bankAccountId, bankRef)))
+          throw new DuplicatePaymentReceiptException();
 
         const receipts = await tx.paymentReceiptProof.findMany({
           where: { attemptId: { in: attemptIds } },
@@ -419,21 +422,6 @@ export class PaymentAccountingService {
   }
 }
 
-async function lockBankReference(tx: Prisma.TransactionClient, bankId: string, reference: string) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payment-bank:${bankId}`}), hashtext(${reference}))`;
-}
-
-function bankReference(value: string) {
-  const clean = value
-    .trim()
-    .replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) - (digit >= '۰' ? 0x06f0 : 0x0660)))
-    .toUpperCase();
-  if (!/^[A-Z0-9][A-Z0-9-]{2,118}[A-Z0-9]$/.test(clean)) {
-    throw new BadRequestException('مرجع یکتای گردش بانک معتبر نیست.');
-  }
-  return clean;
-}
-
 function requiredRef(value: string) {
   const clean = value.trim();
   if (!clean || clean.includes('\0')) throw new BadRequestException('مرجع مستند معتبر نیست.');
@@ -484,4 +472,15 @@ function settlementResponse(
     settledAt: record.settledAt,
     attemptIds,
   };
+}
+
+async function hasManualReference(
+  tx: Prisma.TransactionClient,
+  accountId: string,
+  reference: string,
+) {
+  return tx.financeManualReference.findUnique({
+    where: { accountId_reference: { accountId, reference } },
+    select: { movementId: true },
+  });
 }

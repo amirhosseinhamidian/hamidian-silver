@@ -8672,6 +8672,416 @@
         ]
       }
     },
+    "/api/v1/finance/cash-flow": {
+      "get": {
+        "operationId": "FinanceCashFlowController_list_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^(unassigned|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GATEWAY",
+                "CARD",
+                "BANK",
+                "CASH",
+                "UNKNOWN"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CONFIRMED",
+                "REVIEW",
+                "VOID"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IN",
+                "OUT",
+                "INTERNAL"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceFlowListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow/report": {
+      "get": {
+        "operationId": "FinanceCashFlowController_report_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^(unassigned|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceFlowReportRowDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow/review-counts": {
+      "get": {
+        "operationId": "FinanceCashFlowController_counts_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceReviewCountsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow/manual/{id}": {
+      "get": {
+        "operationId": "FinanceCashFlowController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      },
+      "patch": {
+        "operationId": "FinanceCashFlowController_correct_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectManualMovementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow/manual": {
+      "post": {
+        "operationId": "FinanceCashFlowController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManualMovementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow/manual/{id}/void": {
+      "post": {
+        "operationId": "FinanceCashFlowController_voidMovement_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidManualMovementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow/documents/{source}/{id}": {
+      "get": {
+        "operationId": "FinanceCashFlowController_documents_v1",
+        "parameters": [
+          {
+            "name": "source",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceDocumentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow/documents/{source}/{id}/{documentId}": {
+      "get": {
+        "operationId": "FinanceCashFlowController_download_v1",
+        "parameters": [
+          {
+            "name": "source",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceCashFlow"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -34303,6 +34713,465 @@
           "description",
           "version",
           "reason"
+        ]
+      },
+      "FinanceFlowRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "recordedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "method": {
+            "enum": [
+              "GATEWAY",
+              "CARD",
+              "BANK",
+              "CASH",
+              "UNKNOWN"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "CONFIRMED",
+              "REVIEW",
+              "VOID"
+            ],
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "IN",
+              "OUT",
+              "INTERNAL"
+            ],
+            "type": "string"
+          },
+          "fromAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderId": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "journalId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "incomingToman": {
+            "type": "string"
+          },
+          "outgoingToman": {
+            "type": "string"
+          },
+          "feeToman": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "title",
+          "day",
+          "recordedAt",
+          "method",
+          "status",
+          "direction",
+          "fromAccount",
+          "toAccount",
+          "orderId",
+          "orderNumber",
+          "journalId",
+          "reference",
+          "amountToman",
+          "incomingToman",
+          "outgoingToman",
+          "feeToman"
+        ]
+      },
+      "FinanceFlowListDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceFlowRowDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "FinanceFlowReportRowDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "method": {
+            "enum": [
+              "GATEWAY",
+              "CARD",
+              "BANK",
+              "CASH",
+              "UNKNOWN"
+            ],
+            "type": "string"
+          },
+          "incomingToman": {
+            "type": "string"
+          },
+          "outgoingToman": {
+            "type": "string"
+          },
+          "reviewCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "method",
+          "incomingToman",
+          "outgoingToman",
+          "reviewCount"
+        ]
+      },
+      "FinanceReviewCountsDto": {
+        "type": "object",
+        "properties": {
+          "reconciliations": {
+            "type": "number"
+          },
+          "receipts": {
+            "type": "number"
+          },
+          "recovery": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "reconciliations",
+          "receipts",
+          "recovery"
+        ]
+      },
+      "ManualRevisionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "similarityReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "version",
+          "action",
+          "actorId",
+          "createdAt",
+          "reason",
+          "amountToman",
+          "paidDay",
+          "similarityReason"
+        ]
+      },
+      "ManualDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "TRANSFER",
+              "NON_OPERATING_RECEIPT",
+              "OWNER_WITHDRAWAL"
+            ],
+            "type": "string"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "voidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualRevisionDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "paidDay",
+          "amountToman",
+          "reason",
+          "version",
+          "reference",
+          "fromAccountId",
+          "toAccountId",
+          "voidedAt",
+          "revisions"
+        ]
+      },
+      "CreateManualMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "similarityReason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "kind": {
+            "enum": [
+              "TRANSFER",
+              "NON_OPERATING_RECEIPT",
+              "OWNER_WITHDRAWAL"
+            ],
+            "type": "string"
+          },
+          "fromAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "paidDay",
+          "amountToman",
+          "kind"
+        ]
+      },
+      "ManualMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "TRANSFER",
+              "NON_OPERATING_RECEIPT",
+              "OWNER_WITHDRAWAL"
+            ],
+            "type": "string"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "voidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "paidDay",
+          "amountToman",
+          "reason",
+          "version",
+          "reference",
+          "fromAccountId",
+          "toAccountId",
+          "voidedAt"
+        ]
+      },
+      "CorrectManualMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "similarityReason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "paidDay",
+          "amountToman",
+          "version"
+        ]
+      },
+      "VoidManualMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "version"
         ]
       },
       "IssuanceQueueEventDto": {

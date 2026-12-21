@@ -2694,6 +2694,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/review-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_counts_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/manual/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["FinanceCashFlowController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceCashFlowController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/manual/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceCashFlowController_voidMovement_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/documents/{source}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_documents_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/documents/{source}/{id}/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -10489,6 +10617,128 @@ export interface components {
             description: string;
             version: number;
             reason: string;
+        };
+        FinanceFlowRowDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            recordedAt: string | null;
+            /** @enum {string} */
+            method: "GATEWAY" | "CARD" | "BANK" | "CASH" | "UNKNOWN";
+            /** @enum {string} */
+            status: "CONFIRMED" | "REVIEW" | "VOID";
+            /** @enum {string} */
+            direction: "IN" | "OUT" | "INTERNAL";
+            fromAccount: string | null;
+            toAccount: string | null;
+            orderId: string | null;
+            orderNumber: string | null;
+            journalId: string | null;
+            reference: string | null;
+            amountToman: string;
+            incomingToman: string;
+            outgoingToman: string;
+            feeToman: string;
+        };
+        FinanceFlowListDto: {
+            rows: components["schemas"]["FinanceFlowRowDto"][];
+            total: number;
+            limit: number;
+        };
+        FinanceFlowReportRowDto: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            method: "GATEWAY" | "CARD" | "BANK" | "CASH" | "UNKNOWN";
+            incomingToman: string;
+            outgoingToman: string;
+            reviewCount: number;
+        };
+        FinanceReviewCountsDto: {
+            reconciliations: number;
+            receipts: number;
+            recovery: number;
+        };
+        ManualRevisionDto: {
+            version: number;
+            action: string;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            reason: string;
+            amountToman: string;
+            /** Format: date */
+            paidDay: string;
+            similarityReason: string | null;
+        };
+        ManualDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "TRANSFER" | "NON_OPERATING_RECEIPT" | "OWNER_WITHDRAWAL";
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            reason: string;
+            version: number;
+            reference: string | null;
+            fromAccountId: string | null;
+            toAccountId: string | null;
+            /** Format: date-time */
+            voidedAt: string | null;
+            revisions: components["schemas"]["ManualRevisionDto"][];
+        };
+        CreateManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            similarityReason?: string;
+            /** @enum {string} */
+            kind: "TRANSFER" | "NON_OPERATING_RECEIPT" | "OWNER_WITHDRAWAL";
+            /** Format: uuid */
+            fromAccountId?: string;
+            /** Format: uuid */
+            toAccountId?: string;
+            reference?: string;
+        };
+        ManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "TRANSFER" | "NON_OPERATING_RECEIPT" | "OWNER_WITHDRAWAL";
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            reason: string;
+            version: number;
+            reference: string | null;
+            fromAccountId: string | null;
+            toAccountId: string | null;
+            /** Format: date-time */
+            voidedAt: string | null;
+        };
+        CorrectManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            similarityReason?: string;
+            version: number;
+        };
+        VoidManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            version: number;
         };
         IssuanceQueueEventDto: {
             /** @enum {string} */
@@ -20066,6 +20316,215 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                account?: string;
+                method?: "GATEWAY" | "CARD" | "BANK" | "CASH" | "UNKNOWN";
+                status?: "CONFIRMED" | "REVIEW" | "VOID";
+                direction?: "IN" | "OUT" | "INTERNAL";
+                search?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFlowListDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                account?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFlowReportRowDto"][];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_counts_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReviewCountsDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualDetailDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectManualMovementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualMovementDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateManualMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualMovementDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_voidMovement_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidManualMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualMovementDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_documents_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
                 id: string;
                 documentId: string;
             };

@@ -1,3 +1,5 @@
+import { FinanceCashFlowView } from '@/components/transactions/finance-cash-flow-view';
+import { isSofAdminNavigationEnabled } from '@/lib/navigation/sof-admin-navigation';
 import { PaymentOperationTabs } from '@/components/transactions/payment-operation-tabs';
 import { GatewaySettlementForm } from '@/components/transactions/gateway-settlement-form';
 import { PaymentTransactionsView } from '@/components/transactions/payment-transactions-view';
@@ -8,11 +10,26 @@ import { loadPaymentTransactions } from '@/lib/transactions/payment-transactions
 
 export const dynamic = 'force-dynamic';
 
-export default async function TransactionsPage() {
+export default async function TransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   const user = await requireAdminSession({
     permissions: ['finance.read'],
     returnTo: '/transactions',
   });
+  const sof = isSofAdminNavigationEnabled();
+  const attempts = (await searchParams).view === 'attempts';
+  if (sof && !attempts) {
+    return (
+      <main className="admin-container py-6 sm:py-8 lg:py-10">
+        <h1 className="text-2xl font-black sm:text-3xl">تراکنش‌ها و پرداخت‌ها</h1>
+        <PaymentOperationTabs current="/transactions" />
+        <FinanceCashFlowView permissions={user.permissions} />
+      </main>
+    );
+  }
   const data = await loadPaymentTransactions();
 
   return (
@@ -25,7 +42,7 @@ export default async function TransactionsPage() {
           را بررسی کنید.
         </p>
       </header>
-      <PaymentOperationTabs current="/transactions" />
+      <PaymentOperationTabs current={sof ? '/transactions?view=attempts' : '/transactions'} />
 
       {user.permissions.includes('finance.record') && <GatewaySettlementForm />}
       <PaymentTransactionsView initialPage={data.data} failed={data.failed} />

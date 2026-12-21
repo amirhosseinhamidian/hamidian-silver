@@ -3288,6 +3288,7 @@ model PaymentAttempt {
   @@unique([provider, authority])
   @@index([paymentId, createdAt])
   @@index([status, createdAt])
+  @@index([verifiedAt])
   @@index([receiptUploadedAt])
   @@index([receiptRejectedAt])
   @@index([receiptVerifiedByUserId])
@@ -4174,6 +4175,9 @@ model FinanceAccount {
   supplierReturns    SupplierTransferReturn[]
   platingExpenses    PlatingExpense[]
   currentExpenses    CurrentExpense[]
+  manualMovementsFrom FinanceManualMovement[] @relation("FinanceManualFrom")
+  manualMovementsTo   FinanceManualMovement[] @relation("FinanceManualTo")
+  manualReferences    FinanceManualReference[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4273,6 +4277,7 @@ model PaymentReceiptProof {
 
   @@unique([issuer, reference])
   @@index([settlementId])
+  @@index([effectiveAt])
   @@index([accountId, journaled, effectiveAt])
   @@map("payment_receipt_proofs")
 }
@@ -4296,6 +4301,7 @@ model PaymentGatewaySettlement {
 
   @@unique([provider, reference])
   @@unique([bankAccountId, bankRef])
+  @@index([settledAt])
   @@map("payment_gateway_settlements")
 }
 
@@ -4464,4 +4470,58 @@ model CurrentExpenseRevision {
 
   @@unique([expenseId, version])
   @@map("current_expense_revisions")
+}
+
+enum FinanceManualKind {
+  TRANSFER
+  NON_OPERATING_RECEIPT
+  OWNER_WITHDRAWAL
+}
+
+model FinanceManualMovement {
+  id            String            @id @db.Uuid
+  kind          FinanceManualKind
+  fromAccountId String?           @db.Uuid
+  fromAccount   FinanceAccount?   @relation("FinanceManualFrom", fields: [fromAccountId], references: [id], onDelete: Restrict)
+  toAccountId   String?           @db.Uuid
+  toAccount     FinanceAccount?   @relation("FinanceManualTo", fields: [toAccountId], references: [id], onDelete: Restrict)
+  paidDay       DateTime          @db.Date
+  amountToman   BigInt
+  reason        String            @db.VarChar(500)
+  journalId     String            @db.Uuid
+  version       Int               @default(1)
+  voidedAt      DateTime?         @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  reference     FinanceManualReference?
+  revisions     FinanceManualRevision[]
+
+  @@index([paidDay, id])
+  @@index([fromAccountId, paidDay])
+  @@index([toAccountId, paidDay])
+  @@map("finance_manual_movements")
+}
+
+model FinanceManualReference {
+  movementId String                @id @db.Uuid
+  movement   FinanceManualMovement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  accountId  String                @db.Uuid
+  account    FinanceAccount        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  reference  String                @db.VarChar(120)
+
+  @@unique([accountId, reference])
+  @@map("finance_manual_references")
+}
+
+model FinanceManualRevision {
+  id         String                @id @db.Uuid
+  movementId String                @db.Uuid
+  movement   FinanceManualMovement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  version    Int
+  actorId    String                @db.Uuid
+  action     String                @db.VarChar(8)
+  values     Json
+  createdAt  DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@unique([movementId, version])
+  @@map("finance_manual_revisions")
 }

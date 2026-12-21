@@ -2,7 +2,8 @@ import { ButtonLink } from '@/components/ui/button';
 import { isSofAdminNavigationEnabled } from '@/lib/navigation/sof-admin-navigation';
 
 const tabs = [
-  ['/transactions', 'بررسی تراکنش‌ها'],
+  ['/transactions', 'گردش مالی'],
+  ['/transactions?view=attempts', 'تلاش‌های پرداخت و تسویه درگاه'],
   ['/reconciliations', 'مغایرت‌های پرداخت'],
   ['/payments', 'بازیابی پرداخت'],
   ['/reward-policies/maintenance', 'تطبیق کیف پول'],
