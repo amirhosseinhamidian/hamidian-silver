@@ -55,6 +55,8 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
   const posting = useRef(false);
   const balance = order.payment?.balanceToman ?? order.grandTotalToman;
 
+  const excess = balance === 0;
+
   async function load() {
     setError('');
     setAmount(String(balance));
@@ -105,7 +107,7 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
   }
 
   return (
-    <Card title="دریافت تکمیلی">
+    <Card title={excess ? 'اضافه‌دریافت' : 'دریافت تکمیلی'}>
       <p className="mb-3 text-sm">ماندهٔ قابل پرداخت {formatAdminToman(balance)}</p>
       {notice && <Alert tone="success">{notice}</Alert>}
       <BottomSheet
@@ -117,7 +119,9 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
         }}
       >
         <BottomSheetTrigger asChild>
-          <Button variant="outline">افزودن رسید دریافت</Button>
+          <Button variant="outline">
+            {excess ? 'ثبت رسید اضافه‌دریافت' : 'افزودن رسید دریافت'}
+          </Button>
         </BottomSheetTrigger>
         <BottomSheetContent title="رسید دریافت تکمیلی" description="ثبت گردش بانکی برای بررسی مدیر">
           <form onSubmit={(event) => void submit(event)} className="space-y-3">

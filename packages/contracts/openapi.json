@@ -12051,6 +12051,159 @@
         ]
       }
     },
+    "/api/v1/orders/overview": {
+      "get": {
+        "operationId": "OrdersController_orderOverview_v1",
+        "parameters": [
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "SOCIAL",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "payment",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "AWAITING_REVIEW",
+                "PAID",
+                "PARTIALLY_REFUNDED",
+                "CANCELLED",
+                "RECONCILIATION_REQUIRED",
+                "REFUNDED",
+                "NONE",
+                "RECEIPT_REVIEW"
+              ]
+            }
+          },
+          {
+            "name": "focus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "attention"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NORMAL",
+                "URGENT"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CANCELLED",
+                "PENDING_PAYMENT",
+                "PAID",
+                "PROCESSING",
+                "SHIPPED",
+                "DELIVERED",
+                "EXPIRED"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderOverviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/{orderId}/status": {
       "patch": {
         "operationId": "OrdersController_updateStatus_v1",
@@ -39429,6 +39582,106 @@
             "maxLength": 500
           }
         }
+      },
+      "AdminOrderOverviewStatsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "awaitingReview": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "processing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shipped": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "total",
+          "awaitingReview",
+          "processing",
+          "shipped"
+        ]
+      },
+      "AdminOrderOverviewDto": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "orderNumber",
+                "channel",
+                "status",
+                "createdAt"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "orderNumber": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "WEBSITE",
+                    "INSTAGRAM",
+                    "TELEGRAM",
+                    "WHATSAPP",
+                    "BALE"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING_PAYMENT",
+                    "PAID",
+                    "PROCESSING",
+                    "SHIPPED",
+                    "DELIVERED",
+                    "CANCELLED",
+                    "EXPIRED"
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": true
+            },
+            "description": "Admin order records. Finance and payment evidence are scoped to the caller permissions."
+          },
+          "stats": {
+            "$ref": "#/components/schemas/AdminOrderOverviewStatsDto"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "orders",
+          "stats",
+          "page",
+          "limit"
+        ]
       },
       "UpdateOrderStatusDto": {
         "type": "object",

@@ -90,8 +90,9 @@ export type AdminPaymentAttempt = Readonly<{
 export type AdminOrderPayment = Readonly<{
   id: string;
   status: AdminPaymentStatus;
-  amountToman: number;
-  refundedAmountToman: number;
+  amountToman: number | null;
+  refundedAmountToman: number | null;
+  receiptUnderReview?: boolean;
   receivedToman?: number | null;
   balanceToman?: number | null;
   paidAt: string | null;
@@ -106,7 +107,7 @@ export type AdminOrderShipment = Readonly<{
   serviceName: string | null;
   status: AdminShipmentStatus;
   providerCreationState: AdminShipmentProviderCreationState;
-  shippingCostToman: number;
+  shippingCostToman: number | null;
   totalWeightGrams: number;
   estimatedDeliveryDays: number | null;
   providerShipmentId: string | null;
@@ -178,6 +179,7 @@ export type AdminOrder = Readonly<{
   merchandiseTotalToman: number;
   platingTotalToman: number;
   discountTotalToman: number;
+  walletAppliedToman?: number;
   shippingTotalToman: number;
   taxTotalToman: number;
   grandTotalToman: number;
@@ -401,8 +403,8 @@ function parsePayment(value: unknown): AdminOrderPayment | null {
     !id ||
     !status ||
     !PAYMENT_STATUSES.has(status) ||
-    amountToman === null ||
-    refundedAmountToman === null ||
+    (payment.amountToman !== null && amountToman === null) ||
+    (payment.refundedAmountToman !== null && refundedAmountToman === null) ||
     !updatedAt ||
     (payment.paidAt != null && !paidAt) ||
     !Array.isArray(payment.attempts)
@@ -415,6 +417,7 @@ function parsePayment(value: unknown): AdminOrderPayment | null {
     status,
     amountToman,
     refundedAmountToman,
+    receiptUnderReview: payment.receiptUnderReview === true,
     receivedToman: number(payment.receivedToman),
     balanceToman: number(payment.balanceToman),
     paidAt,
@@ -448,7 +451,7 @@ function parseShipment(value: unknown): AdminOrderShipment | null {
     !SHIPMENT_STATUSES.has(status) ||
     !providerCreationState ||
     !SHIPMENT_PROVIDER_CREATION_STATES.has(providerCreationState) ||
-    shippingCostToman === null ||
+    (shipment.shippingCostToman !== null && shippingCostToman === null) ||
     totalWeightGrams === null ||
     !createdAt ||
     !updatedAt ||
@@ -625,6 +628,7 @@ function parseOrder(value: unknown): AdminOrder | null {
     merchandiseTotalToman,
     platingTotalToman,
     discountTotalToman,
+    walletAppliedToman: number(order.walletAppliedToman) ?? 0,
     shippingTotalToman,
     taxTotalToman,
     grandTotalToman,

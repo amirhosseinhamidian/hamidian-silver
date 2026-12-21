@@ -31,7 +31,12 @@ import {
   CustomerOrderDetailDto,
   CustomerOrderSummaryDto,
 } from './dto/customer-order-response.dto';
-import { AdminListOrdersQueryDto, ListOrdersQueryDto } from './dto/list-orders-query.dto';
+import {
+  AdminListOrdersQueryDto,
+  AdminOrderOverviewDto,
+  AdminOrderOverviewQueryDto,
+  ListOrdersQueryDto,
+} from './dto/list-orders-query.dto';
 import {
   CreateSocialOrderDto,
   SocialCustomerLookupDto,
@@ -178,8 +183,33 @@ export class OrdersController {
 
   @Get()
   @RequirePermissions(PERMISSION_CODES.ORDERS_READ)
-  listOrders(@Query() query: AdminListOrdersQueryDto) {
-    return this.ordersService.listOrders(query);
+  listOrders(
+    @Query() query: AdminListOrdersQueryDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.ordersService.listOrders(query, this.orderReadAccess(principal));
+  }
+
+  @Get('overview')
+  @RequirePermissions(PERMISSION_CODES.ORDERS_READ)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: AdminOrderOverviewDto })
+  orderOverview(
+    @Query() query: AdminOrderOverviewQueryDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.ordersService.orderOverview(query, this.orderReadAccess(principal));
+  }
+
+  private orderReadAccess(principal: AuthenticatedPrincipal) {
+    const has = (permission: (typeof principal.permissionCodes)[number]) =>
+      principal.permissionCodes.includes(permission);
+    return {
+      finance: has(PERMISSION_CODES.FINANCE_READ),
+      receiptReview: has(PERMISSION_CODES.ORDERS_STATUS_WRITE),
+      recordReceipt:
+        has(PERMISSION_CODES.ORDERS_SOCIAL_WRITE) && has(PERMISSION_CODES.FINANCE_ACCOUNTS_SELECT),
+    };
   }
 
   @Patch(':orderId/status')

@@ -268,9 +268,7 @@ export function SocialOrderForm({
           <p>دریافتی تأییدشده {formatAdminToman(result.receivedToman)}</p>
           <p>مانده {formatAdminToman(result.balanceToman)}</p>
           {result.receiptStatus === 'AWAITING_REVIEW' && <p>رسید در انتظار بررسی است.</p>}
-          <ButtonLink href={`/orders?orderId=${encodeURIComponent(result.id)}`}>
-            مشاهدهٔ سفارش
-          </ButtonLink>
+          <ButtonLink href={`/orders/${encodeURIComponent(result.id)}`}>مشاهدهٔ سفارش</ButtonLink>
         </div>
       </Card>
     );

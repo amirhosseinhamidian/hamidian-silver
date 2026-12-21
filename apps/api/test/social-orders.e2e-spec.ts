@@ -207,14 +207,16 @@ describe('shared social and site orders', () => {
                 ]
               : fixture === 'approver'
                 ? ['orders.status.write']
-                : fixture === 'reader'
-                  ? ['orders.read']
-                  : [];
+                : fixture === 'finance'
+                  ? ['orders.read', 'finance.read']
+                  : fixture === 'reader'
+                    ? ['orders.read']
+                    : [];
         return {
           userId:
             fixture === 'outsider'
               ? outsiderId
-              : ['operator', 'reader', 'approver', 'intake-manager'].includes(fixture)
+              : ['operator', 'reader', 'approver', 'intake-manager', 'finance'].includes(fixture)
                 ? actorId
                 : fixture,
           sessionId: randomUUID(),
@@ -362,6 +364,38 @@ describe('shared social and site orders', () => {
       .set('x-test-actor', 'reader')
       .expect(200);
     expect(gotAll.body).toHaveLength(4);
+
+    const query = { channel: 'SOCIAL', q: '۰۹۱۲۲۰۰۱۴۰۰', limit: 2 };
+    const overview = () =>
+      api()
+        .get(base + '/orders/overview')
+        .set('x-test-actor', 'reader');
+    const firstPage = (await overview().query(query).expect(200)).body;
+    const secondPage = (
+      await overview()
+        .query({ ...query, page: 2 })
+        .expect(200)
+    ).body;
+    expect(firstPage).toMatchObject({
+      page: 1,
+      limit: 2,
+      stats: { total: 4, processing: 0, shipped: 0, awaitingReview: 0 },
+    });
+    expect(secondPage).toMatchObject({ page: 2, stats: firstPage.stats });
+    expect(new Set([...firstPage.orders, ...secondPage.orders].map(({ id }) => id)).size).toBe(4);
+    const day = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Tehran',
+      dateStyle: 'short',
+    }).format(new Date());
+    const onDay = await overview().query({ from: day, to: day, channel: 'BALE' }).expect(200);
+    expect(onDay.body).toMatchObject({ stats: { total: 1 }, orders: [{ id: bale.body.id }] });
+    expect((await overview().query({ to: '2020-01-01' }).expect(200)).body.stats.total).toBe(0);
+    expect((await overview().query({ q: '%' }).expect(200)).body.stats.total).toBe(0);
+    await overview().query({ from: '2026-12-21', to: '2026-12-20' }).expect(400);
+    await api()
+      .get(base + '/orders/overview')
+      .set('x-test-actor', 'outsider')
+      .expect(403);
   });
 
   it('keeps order detail, receipts and cancellation behind ownership and mobile verification', async () => {
@@ -520,6 +554,9 @@ describe('shared social and site orders', () => {
     ).expect(409);
     const key = randomUUID();
     const receipt = await attach(receiptUrl, 'operator', key).expect(201);
+    const receiptPath = `${base}/payments/attempts/${receipt.body.attemptId}/receipt`;
+    await api().get(receiptPath).set('x-test-actor', 'reader').expect(403);
+    await api().get(receiptPath).set('x-test-actor', 'intake-manager').expect(200);
     const replay = await attach(receiptUrl, 'operator', key).expect(201);
     expect(replay.body.attemptId).toBe(receipt.body.attemptId);
     const approvalUrl = `${base}/payments/attempts/${receipt.body.attemptId}/receipt/confirm`;
@@ -538,6 +575,29 @@ describe('shared social and site orders', () => {
       { status: 201, error: undefined },
       { status: 201, error: undefined },
     ]);
+    const read = (role: string) =>
+      api()
+        .get(base + '/orders')
+        .set('x-test-actor', role)
+        .query({ orderId });
+    expect((await read('reader').expect(200)).body).toMatchObject([
+      {
+        payment: {
+          amountToman: null,
+          refundedAmountToman: null,
+          verifiedReceivedToman: null,
+          attempts: [],
+        },
+        items: [{ unitSupplierPriceToman: null }, { unitSupplierPriceToman: null }],
+      },
+    ]);
+    expect((await read('finance').expect(200)).body).toMatchObject([
+      {
+        payment: { amountToman: 170_000, attempts: [{ provider: 'card_to_card' }] },
+      },
+    ]);
+    await api().get(receiptPath).set('x-test-actor', 'intake-manager').expect(404);
+    await api().get(receiptPath).set('x-test-actor', 'finance').expect(200);
     expect(await db.order.findUniqueOrThrow({ where: { id: orderId } })).toMatchObject({
       status: 'PAID',
       channel: 'TELEGRAM',

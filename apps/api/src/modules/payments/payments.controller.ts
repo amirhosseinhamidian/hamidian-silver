@@ -3,6 +3,7 @@ import {
   Body,
   BadRequestException,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseUUIDPipe,
@@ -141,9 +142,19 @@ export class PaymentsController {
   @RequirePermissions(PERMISSION_CODES.ORDERS_READ)
   async getCardToCardReceipt(
     @Param('attemptId', new ParseUUIDPipe({ version: '4' })) attemptId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const receipt = await this.paymentsService.getCardToCardReceipt(attemptId);
+    const canReadFinance = principal.permissionCodes.includes(PERMISSION_CODES.FINANCE_READ);
+    if (
+      !canReadFinance &&
+      !principal.permissionCodes.includes(PERMISSION_CODES.ORDERS_STATUS_WRITE)
+    ) {
+      throw new ForbiddenException('مجوز مشاهدهٔ رسید پرداخت را ندارید.');
+    }
+    const receipt = await this.paymentsService.getCardToCardReceipt(attemptId, {
+      pendingOnly: !canReadFinance,
+    });
     response.set({
       'Cache-Control': 'private, no-store, max-age=0',
       'Content-Type': receipt.mimeType,

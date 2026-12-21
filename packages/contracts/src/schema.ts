@@ -4102,6 +4102,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrdersController_orderOverview_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{orderId}/status": {
         parameters: {
             query?: never;
@@ -11632,6 +11648,31 @@ export interface components {
         };
         CancelOrderDto: {
             reason?: string;
+        };
+        AdminOrderOverviewStatsDto: {
+            total: number;
+            awaitingReview: number;
+            processing: number;
+            shipped: number;
+        };
+        AdminOrderOverviewDto: {
+            /** @description Admin order records. Finance and payment evidence are scoped to the caller permissions. */
+            orders: ({
+                /** Format: uuid */
+                id: string;
+                orderNumber: string;
+                /** @enum {string} */
+                channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                /** @enum {string} */
+                status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
+                /** Format: date-time */
+                createdAt: string;
+            } & {
+                [key: string]: unknown;
+            })[];
+            stats: components["schemas"]["AdminOrderOverviewStatsDto"];
+            page: number;
+            limit: number;
         };
         UpdateOrderStatusDto: {
             /** @enum {string} */
@@ -21000,6 +21041,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOrderDetailDto"];
+                };
+            };
+        };
+    };
+    OrdersController_orderOverview_v1: {
+        parameters: {
+            query?: {
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                orderId?: string;
+                payment?: "PENDING" | "AWAITING_REVIEW" | "PAID" | "PARTIALLY_REFUNDED" | "CANCELLED" | "RECONCILIATION_REQUIRED" | "REFUNDED" | "NONE" | "RECEIPT_REVIEW";
+                focus?: "attention";
+                q?: string;
+                from?: string;
+                to?: string;
+                priority?: "NORMAL" | "URGENT";
+                page?: number;
+                status?: "CANCELLED" | "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "EXPIRED";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderOverviewDto"];
                 };
             };
         };

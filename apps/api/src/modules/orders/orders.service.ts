@@ -33,7 +33,7 @@ import {
   ShipmentStatus,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import { normalizeIranianMobile } from '../auth/phone-normalizer';
+import { normalizeIranianMobile, toAsciiDigits } from '../auth/phone-normalizer';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import {
   hasOpenCampaignFundingAttempt,
@@ -87,7 +87,11 @@ import type { PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
 import type { CustomerPurchaseRewardDto } from './dto/customer-order-response.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CreateOrderAddressDto, CreateOrderDto, CreateOrderItemDto } from './dto/create-order.dto';
-import { AdminListOrdersQueryDto, ListOrdersQueryDto } from './dto/list-orders-query.dto';
+import {
+  AdminListOrdersQueryDto,
+  AdminOrderOverviewQueryDto,
+  ListOrdersQueryDto,
+} from './dto/list-orders-query.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import {
   FUNDED_ORDER_RESERVATION_MS,
@@ -534,6 +538,27 @@ const ADMIN_ORDER_LIST_INCLUDE = {
     },
   },
 } satisfies Prisma.OrderInclude;
+
+type AdminOrderReadAccess = { finance: boolean; receiptReview: boolean; recordReceipt: boolean };
+
+const orderReceiptReview: Prisma.OrderWhereInput = {
+  payment: {
+    is: {
+      OR: [{ status: 'AWAITING_REVIEW' }, { attempts: { some: { status: 'AWAITING_REVIEW' } } }],
+    },
+  },
+};
+
+const orderAttention: Prisma.OrderWhereInput = {
+  OR: [
+    { payment: { is: { status: 'RECONCILIATION_REQUIRED' } } },
+    { shipment: { is: { status: 'FAILED' } } },
+    {
+      status: 'PAID',
+      OR: [{ payment: { is: null } }, { payment: { is: { status: { not: 'PAID' } } } }],
+    },
+  ],
+};
 
 type CustomerOrderListRecord = Prisma.OrderGetPayload<{
   select: typeof CUSTOMER_ORDER_LIST_SELECT;
@@ -2114,22 +2139,120 @@ export class OrdersService {
     }
   }
 
-  async listOrders(query: AdminListOrdersQueryDto) {
-    const orders: AdminOrderListRecord[] = await this.prisma.order.findMany({
-      where: {
-        status: query.status,
-        ...(query.channel
-          ? {
-              channel:
-                query.channel === 'SOCIAL' ? { in: [...socialOrderChannels] } : query.channel,
-            }
-          : {}),
-        ...(query.orderId ? { id: query.orderId } : {}),
+  listOrders(
+    query: AdminListOrdersQueryDto,
+    access: AdminOrderReadAccess = { finance: false, receiptReview: false, recordReceipt: false },
+  ) {
+    return this.readAdminOrders(
+      this.prisma,
+      this.adminOrderScope(query),
+      access,
+      query.limit ?? 50,
+    );
+  }
+
+  async orderOverview(query: AdminOrderOverviewQueryDto, access: AdminOrderReadAccess) {
+    if (query.from && query.to && query.from > query.to) {
+      throw new BadRequestException('پایان بازه باید پس از شروع بازه باشد.');
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const where = this.adminOrderScope(query);
+        const filters: Prisma.OrderWhereInput[] = [];
+        if (query.from || query.to) {
+          const [limits] = await tx.$queryRaw<{ start: number | null; end: number | null }[]>`
+          SELECT (extract(epoch FROM (${query.from ?? null}::date::timestamp AT TIME ZONE 'Asia/Tehran')) * 1000)::float8 AS start,
+                 (extract(epoch FROM ((${query.to ?? null}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran')) * 1000)::float8 AS end
+        `;
+          filters.push({
+            createdAt: {
+              gte: limits.start === null ? undefined : new Date(limits.start),
+              lt: limits.end === null ? undefined : new Date(limits.end),
+            },
+          });
+        }
+        if (query.priority) filters.push({ shippingPriority: query.priority });
+        if (query.focus === 'attention') filters.push(orderAttention);
+        if (query.payment === 'NONE') filters.push({ payment: { is: null } });
+        else if (query.payment === 'RECEIPT_REVIEW') filters.push(orderReceiptReview);
+        else if (query.payment) filters.push({ payment: { is: { status: query.payment } } });
+
+        const search = toAsciiDigits(query.q?.trim() ?? '').replace(/^[#＃]/, '');
+        for (const part of search.split(/\s+/).filter(Boolean)) {
+          const literal = part.replace(/[\\%_]/g, '\\$&');
+          const contains = { contains: literal, mode: 'insensitive' as const };
+          const phone = /^0\d{5,}$/.test(literal) ? literal.slice(1) : literal;
+          filters.push({
+            OR: [
+              { orderNumber: contains },
+              { socialCustomerName: contains },
+              {
+                user: {
+                  is: {
+                    OR: [
+                      { firstName: contains },
+                      { lastName: contains },
+                      { phone: { contains: phone } },
+                    ],
+                  },
+                },
+              },
+              {
+                shippingAddress: {
+                  is: { OR: [{ recipientName: contains }, { phone: { contains: phone } }] },
+                },
+              },
+              {
+                items: {
+                  some: { OR: [{ productNameSnapshot: contains }, { skuSnapshot: contains }] },
+                },
+              },
+              { shipment: { is: { trackingCode: contains } } },
+            ],
+          });
+        }
+        const scope = { AND: [where, ...filters] };
+        const total = await tx.order.count({ where: scope });
+        const awaitingReview = await tx.order.count({
+          where: { AND: [scope, orderReceiptReview] },
+        });
+        const processing = await tx.order.count({
+          where: { AND: [scope, { status: { in: ['PAID', 'PROCESSING'] } }] },
+        });
+        const shipped = await tx.order.count({ where: { AND: [scope, { status: 'SHIPPED' }] } });
+        const limit = query.limit ?? 20;
+        const page = Math.min(query.page ?? 1, Math.max(1, Math.ceil(total / limit)));
+        const orders = await this.readAdminOrders(tx, scope, access, limit, (page - 1) * limit);
+        return { orders, stats: { total, awaitingReview, processing, shipped }, page, limit };
       },
-      take: query.limit ?? 50,
-      orderBy: {
-        createdAt: 'desc',
-      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
+  private adminOrderScope(query: AdminListOrdersQueryDto): Prisma.OrderWhereInput {
+    return {
+      ...(query.orderId ? { id: query.orderId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.channel
+        ? {
+            channel: query.channel === 'SOCIAL' ? { in: [...socialOrderChannels] } : query.channel,
+          }
+        : {}),
+    };
+  }
+
+  private async readAdminOrders(
+    tx: Prisma.TransactionClient,
+    where: Prisma.OrderWhereInput,
+    access: AdminOrderReadAccess,
+    limit: number,
+    skip = 0,
+  ) {
+    const orders: AdminOrderListRecord[] = await tx.order.findMany({
+      where,
+      take: limit,
+      skip,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: ADMIN_ORDER_LIST_INCLUDE,
     });
 
@@ -2139,7 +2262,7 @@ export class OrdersService {
         : [],
     );
     const verifiedTotals = socialPendingPayments.length
-      ? await this.prisma.paymentAttempt.groupBy({
+      ? await tx.paymentAttempt.groupBy({
           by: ['paymentId'],
           where: {
             paymentId: { in: socialPendingPayments },
@@ -2153,34 +2276,56 @@ export class OrdersService {
       verifiedTotals.map((row) => [row.paymentId, row._sum.amountToman ?? 0]),
     );
 
-    return orders.map(({ socialRequestId: _requestId, socialRequestHash: _hash, ...order }) => {
-      const receivedToman =
-        order.payment && isSocialOrderChannel(order.channel)
-          ? (order.payment.verifiedReceivedToman ??
-            (order.payment.paidAt
-              ? order.payment.amountToman
-              : (amounts.get(order.payment.id) ?? 0)))
-          : undefined;
-      return {
-        ...order,
-        ...(order.payment && receivedToman !== undefined
-          ? {
-              payment: {
-                ...order.payment,
+    return orders.map(
+      ({ socialRequestId: _requestId, socialRequestHash: _hash, payment, shipment, ...order }) => {
+        const receivedToman =
+          payment && (access.finance || access.recordReceipt) && isSocialOrderChannel(order.channel)
+            ? (payment.verifiedReceivedToman ??
+              (payment.paidAt ? payment.amountToman : (amounts.get(payment.id) ?? 0)))
+            : undefined;
+        return {
+          ...order,
+          payment: payment
+            ? {
+                id: payment.id,
+                status: payment.status,
+                paidAt: payment.paidAt,
+                createdAt: payment.createdAt,
+                updatedAt: payment.updatedAt,
+                amountToman: access.finance ? payment.amountToman : null,
+                refundedAmountToman: access.finance ? payment.refundedAmountToman : null,
+                verifiedReceivedToman: access.finance ? payment.verifiedReceivedToman : null,
                 receivedToman,
                 balanceToman:
-                  order.status === OrderStatus.CANCELLED
-                    ? 0
-                    : Math.max(0, order.grandTotalToman - receivedToman),
-              },
-            }
-          : {}),
-        items: order.items.map(({ variant, imageMedia, ...item }) => ({
-          ...item,
-          ...this.orderItemProductPresentation(variant?.product, imageMedia),
-        })),
-      };
-    });
+                  receivedToman === undefined
+                    ? undefined
+                    : order.status === OrderStatus.CANCELLED
+                      ? 0
+                      : Math.max(0, order.grandTotalToman - receivedToman),
+                receiptUnderReview: payment.attempts.some(
+                  ({ status }) => status === 'AWAITING_REVIEW',
+                ),
+                attempts: access.finance
+                  ? payment.attempts
+                  : access.receiptReview
+                    ? payment.attempts.filter(
+                        ({ status, provider }) =>
+                          status === 'AWAITING_REVIEW' && provider === 'card_to_card',
+                      )
+                    : [],
+              }
+            : null,
+          shipment: shipment
+            ? { ...shipment, shippingCostToman: access.finance ? shipment.shippingCostToman : null }
+            : null,
+          items: order.items.map(({ variant, imageMedia, ...item }) => ({
+            ...item,
+            unitSupplierPriceToman: access.finance ? item.unitSupplierPriceToman : null,
+            ...this.orderItemProductPresentation(variant?.product, imageMedia),
+          })),
+        };
+      },
+    );
   }
 
   async updateStatus(orderId: string, dto: UpdateOrderStatusDto, actorUserId: string) {

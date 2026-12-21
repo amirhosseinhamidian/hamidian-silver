@@ -1014,9 +1014,9 @@ export class PaymentsService {
     return intake?.tx ? store(intake.tx) : this.prisma.$transaction(store);
   }
 
-  async getCardToCardReceipt(attemptId: string) {
+  async getCardToCardReceipt(attemptId: string, { pendingOnly }: { pendingOnly: boolean }) {
     const attempt = await this.prisma.paymentAttempt.findUnique({
-      where: { id: attemptId },
+      where: { id: attemptId, ...(pendingOnly ? { status: 'AWAITING_REVIEW' } : {}) },
       select: {
         provider: true,
         receiptData: true,
