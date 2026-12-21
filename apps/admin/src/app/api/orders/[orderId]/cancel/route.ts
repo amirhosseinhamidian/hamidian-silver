@@ -8,5 +8,6 @@ export async function POST(request: Request, { params }: OrderCancellationRouteC
     request,
     `/api/v1/orders/${encodeURIComponent(orderId)}/cancel`,
     'POST',
+    'orders.cancel',
   );
 }

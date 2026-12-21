@@ -2890,6 +2890,7 @@ model OrderItem {
   order                   Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant                 ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: Restrict)
   imageMedia              Media?            @relation("OrderItemImage", fields: [imageMediaId], references: [id], onDelete: Restrict)
+  replacements            OrderItemReplacement[]
   supplierPayable         SupplierPayable?
   returnItems             OrderReturnItem[]
   supplierCredits         SupplierCredit[]
@@ -2897,6 +2898,23 @@ model OrderItem {
   @@index([orderId])
   @@index([variantId])
   @@map("order_items")
+}
+
+model OrderItemReplacement {
+  id             String    @id @db.Uuid
+  orderItemId    String    @db.Uuid
+  actorUserId    String    @db.Uuid
+  reason         String    @db.VarChar(500)
+  request        Json
+  before         Json
+  after          Json
+  totalBefore    Int
+  totalAfter     Int
+  occurredAt     DateTime  @default(now()) @db.Timestamptz(3)
+  item           OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@index([orderItemId, occurredAt])
+  @@map("order_item_replacements")
 }
 
 model OrderStatusHistory {
@@ -2925,6 +2943,7 @@ enum OrderReturnStatus {
 enum OrderReturnDisposition {
   RESTOCK
   RETURN_TO_SUPPLIER
+  RECEIVED_NO_RESTOCK
 }
 
 enum SupplierCreditStatus {
@@ -3133,6 +3152,7 @@ model Payment {
   orderId              String           @unique @db.Uuid
   status               PaymentStatus    @default(PENDING)
   amountToman          Int
+  verifiedReceivedToman Int?
   refundedAmountToman  Int              @default(0)
   refundAllocatedToman Int              @default(0)
   paidAt               DateTime?        @db.Timestamptz(3)

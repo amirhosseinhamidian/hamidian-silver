@@ -52,6 +52,8 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
         failed={data.failed}
         canUpdateStatus={canUpdateStatus}
         canWriteSocialOrders={user.permissions.includes('orders.social.write')}
+        canSelectAccounts={user.permissions.includes('finance.accounts.select')}
+        canCreateSupplier={user.permissions.includes('pricing.write')}
         canCancel={user.permissions.includes('orders.cancel')}
         canReadReconciliations={user.permissions.includes('finance.read')}
         canRecoverPayment={canUpdateStatus && user.permissions.includes('finance.write')}

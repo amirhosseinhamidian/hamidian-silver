@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useMemo, useState } from 'react';
 
+import { OrderItemReplacement, SupplementalReceipt } from '@/components/orders/order-adjustments';
 import { OrderOperations } from '@/components/orders/order-operations';
 import { OrderPaymentReconciliations } from '@/components/orders/order-payment-reconciliations';
 import { SocialOrderPreference } from '@/components/orders/social-order-preference';
@@ -44,6 +45,8 @@ type OrderManagementViewProps = Readonly<{
   failed: boolean;
   canUpdateStatus?: boolean;
   canWriteSocialOrders?: boolean;
+  canSelectAccounts?: boolean;
+  canCreateSupplier?: boolean;
   canCancel?: boolean;
   canReadReconciliations?: boolean;
   canRecoverPayment?: boolean;
@@ -53,6 +56,8 @@ type OrderManagementViewProps = Readonly<{
 type OrderDetailsAccess = Readonly<{
   canUpdateStatus: boolean;
   canWriteSocialOrders: boolean;
+  canSelectAccounts: boolean;
+  canCreateSupplier: boolean;
   canCancel: boolean;
   canReadReconciliations: boolean;
   canRecoverPayment: boolean;
@@ -265,6 +270,8 @@ function OrderDetails({
   order,
   canUpdateStatus,
   canWriteSocialOrders,
+  canSelectAccounts,
+  canCreateSupplier,
   canCancel,
   canReadReconciliations,
   canRecoverPayment,
@@ -272,8 +279,8 @@ function OrderDetails({
   const latestAttempt = order.payment?.attempts[0];
   const isSocial = order.channel && order.channel !== 'WEBSITE';
   const isAwaitingCardToCardReview =
-    order.payment?.status === 'AWAITING_REVIEW' &&
-    latestAttempt?.provider.toLowerCase() === 'card_to_card';
+    latestAttempt?.status === 'AWAITING_REVIEW' &&
+    latestAttempt.provider.toLowerCase() === 'card_to_card';
   return (
     <div className="space-y-4">
       {orderRequiresAttention(order) ? (
@@ -307,6 +314,26 @@ function OrderDetails({
       ) : null}
 
       <OrderOperations order={order} canUpdateStatus={canUpdateStatus} canCancel={canCancel} />
+      {isSocial &&
+        canWriteSocialOrders &&
+        canSelectAccounts &&
+        ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status) &&
+        ['PENDING', 'PAID', 'PARTIALLY_REFUNDED'].includes(order.payment?.status ?? '') &&
+        !isAwaitingCardToCardReview && (
+          <SupplementalReceipt key={`receipt:${order.id}`} order={order} />
+        )}
+      {canUpdateStatus &&
+        canWriteSocialOrders &&
+        order.items.length > 0 &&
+        ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'CANCELLED'].includes(order.status) &&
+        (!order.shipment || order.shipment.status === 'CANCELLED') &&
+        !isAwaitingCardToCardReview && (
+          <OrderItemReplacement
+            key={`replacement:${order.id}`}
+            order={order}
+            canCreateSupplier={canCreateSupplier}
+          />
+        )}
 
       <Card title="خلاصه مالی" description="مبالغ ثبت‌شده در زمان سفارش">
         <DetailRows
@@ -555,6 +582,8 @@ export function OrderManagementView({
   failed,
   canUpdateStatus = false,
   canWriteSocialOrders = false,
+  canSelectAccounts = false,
+  canCreateSupplier = false,
   canCancel = false,
   canReadReconciliations = false,
   canRecoverPayment = false,
@@ -567,6 +596,8 @@ export function OrderManagementView({
   const detailsAccess = {
     canUpdateStatus,
     canWriteSocialOrders,
+    canSelectAccounts,
+    canCreateSupplier,
     canCancel,
     canReadReconciliations,
     canRecoverPayment,

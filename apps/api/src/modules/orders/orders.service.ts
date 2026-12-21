@@ -1,3 +1,7 @@
+import { createSupplierPayables } from '../finance/create-supplier-payables';
+import type { ReplaceOrderItemDto } from './dto/replace-order-item.dto';
+import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
+import { restoreCommittedOrderStock, settleOrderReservations } from './committed-order-stock';
 import {
   BadRequestException,
   ConflictException,
@@ -14,7 +18,7 @@ import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { createHash, randomUUID } from 'node:crypto';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
 import { isNonNegativeTomanInt } from '../../common/toman';
-import type { Prisma } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import {
   NotificationOutboxEventType,
   NotificationOutboxStatus,
@@ -92,7 +96,7 @@ import {
 
 import type { CreateSocialOrderDto } from './dto/social-order.dto';
 import { customerOrderOwnership, isSocialOrderChannel, socialOrderChannels } from './order-channel';
-import { normalizeSocialOrder } from './social-order-input';
+import { normalizeSocialOrder, normalizeSocialOrderItem } from './social-order-input';
 
 const SOCIAL_ORDER_SELECT = {
   id: true,
@@ -446,6 +450,7 @@ const ADMIN_ORDER_LIST_INCLUDE = {
       id: true,
       status: true,
       amountToman: true,
+      verifiedReceivedToman: true,
       refundedAmountToman: true,
       paidAt: true,
       createdAt: true,
@@ -1152,7 +1157,11 @@ export class OrdersService {
       _sum: { amountToman: true },
     });
     const receivedToman = amounts._sum.amountToman ?? 0;
-    return { ...order, receivedToman, balanceToman: order.grandTotalToman - receivedToman };
+    return {
+      ...order,
+      receivedToman,
+      balanceToman: Math.max(0, order.grandTotalToman - receivedToman),
+    };
   }
 
   private async prepareSocialOrderItems(
@@ -2145,9 +2154,10 @@ export class OrdersService {
     return orders.map(({ socialRequestId: _requestId, socialRequestHash: _hash, ...order }) => {
       const receivedToman =
         order.payment && isSocialOrderChannel(order.channel)
-          ? order.payment.paidAt
-            ? order.payment.amountToman
-            : (amounts.get(order.payment.id) ?? 0)
+          ? (order.payment.verifiedReceivedToman ??
+            (order.payment.paidAt
+              ? order.payment.amountToman
+              : (amounts.get(order.payment.id) ?? 0)))
           : undefined;
       return {
         ...order,
@@ -2156,7 +2166,10 @@ export class OrdersService {
               payment: {
                 ...order.payment,
                 receivedToman,
-                balanceToman: order.grandTotalToman - receivedToman,
+                balanceToman:
+                  order.status === OrderStatus.CANCELLED
+                    ? 0
+                    : Math.max(0, order.grandTotalToman - receivedToman),
               },
             }
           : {}),
@@ -2342,31 +2355,44 @@ export class OrdersService {
     actorUserId: string,
     ownerUserId?: string,
   ) {
-    const cancellationReason = ownerUserId
-      ? 'لغو سفارش توسط مشتری'
-      : dto.reason?.trim() || 'لغو سفارش توسط مدیریت';
+    const cancellationReason = ownerUserId ? 'لغو سفارش توسط مشتری' : dto.reason?.trim();
+    if (!cancellationReason) throw new BadRequestException('دلیل لغو سفارش الزامی است.');
 
     return this.prisma.$transaction(async (transaction) => {
-      const order = await transaction.order.findUnique({
-        where: {
-          id: orderId,
-          ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
-        },
-        include: {
-          items: true,
-          payment: {
-            select: {
-              status: true,
-              attempts: {
-                where: { status: 'VERIFIED', receiptProof: { isNot: null } },
-                take: 1,
-                select: { id: true },
+      const readOrder = () =>
+        transaction.order.findUnique({
+          where: {
+            id: orderId,
+            ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
+          },
+          include: {
+            items: true,
+            shipment: { select: { status: true } },
+            platingFulfillment: { select: { status: true } },
+            supplierPayables: { take: 1, select: { id: true } },
+            returns: { take: 1, select: { id: true } },
+            payment: {
+              select: {
+                status: true,
+                attempts: {
+                  where: {
+                    OR: [
+                      { status: 'VERIFIED', receiptProof: { isNot: null } },
+                      { status: 'AWAITING_REVIEW' },
+                    ],
+                  },
+                  select: { id: true, status: true },
+                },
               },
             },
           },
-        },
-      });
+        });
 
+      let order = await readOrder();
+      if (order && !ownerUserId && (order.paidAt || isSocialOrderChannel(order.channel))) {
+        await lockOrderRowForUpdate(transaction, orderId);
+        order = await readOrder();
+      }
       if (!order) {
         throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
       }
@@ -2375,18 +2401,34 @@ export class OrdersService {
         throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
       }
 
-      if (order.status !== OrderStatus.PENDING_PAYMENT) {
+      if (!ownerUserId && order.status === OrderStatus.CANCELLED) return order;
+      const paidBeforeShipment =
+        !ownerUserId &&
+        (order.status === OrderStatus.PAID || order.status === OrderStatus.PROCESSING) &&
+        (!order.shipment || order.shipment.status === ShipmentStatus.CANCELLED);
+      if (order.status !== OrderStatus.PENDING_PAYMENT && !paidBeforeShipment) {
         throw new DomainException(
           ErrorCode.ORDER_CANNOT_CANCEL,
           'Order cannot be cancelled in current state.',
         );
       }
+      if (
+        paidBeforeShipment &&
+        ((order.platingFulfillment && order.platingFulfillment.status !== 'CANCELLED') ||
+          order.supplierPayables?.length ||
+          order.returns?.length)
+      ) {
+        throw new ConflictException('پیش از لغو، وضعیت تأمین، آبکاری یا مرجوعی را بررسی کنید.');
+      }
 
-      if (isSocialOrderChannel(order.channel) && order.payment?.attempts?.length) {
+      if (ownerUserId && isSocialOrderChannel(order.channel) && order.payment?.attempts?.length) {
         throw new ConflictException('سفارش دارای وجه تأییدشده باید در مسیر مالی تعیین تکلیف شود.');
       }
 
-      if (order.payment?.status === PaymentStatus.AWAITING_REVIEW) {
+      if (
+        order.payment?.status === PaymentStatus.AWAITING_REVIEW ||
+        order.payment?.attempts?.some((attempt) => attempt.status === 'AWAITING_REVIEW')
+      ) {
         throw new DomainException(
           ErrorCode.ORDER_CANNOT_CANCEL,
           'Order cannot be cancelled while its payment receipt is under review.',
@@ -2394,6 +2436,7 @@ export class OrdersService {
       }
 
       if (
+        !paidBeforeShipment &&
         (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
         this.walletCheckout
       ) {
@@ -2405,7 +2448,11 @@ export class OrdersService {
           );
         }
       }
-      if (order.campaignQuotaRestricted && (await hasV2OfferCommitment(transaction, order.id))) {
+      if (
+        !paidBeforeShipment &&
+        order.campaignQuotaRestricted &&
+        (await hasV2OfferCommitment(transaction, order.id))
+      ) {
         await lockOrderRowForUpdate(transaction, order.id);
         if (await hasOpenCampaignFundingAttempt(transaction, order.id)) {
           throw new DomainException(
@@ -2419,7 +2466,7 @@ export class OrdersService {
       const claimed = await transaction.order.updateMany({
         where: {
           id: order.id,
-          status: OrderStatus.PENDING_PAYMENT,
+          status: order.status,
           ...(ownerUserId ? { userId: ownerUserId } : {}),
           OR: [
             { payment: { is: null } },
@@ -2427,7 +2474,7 @@ export class OrdersService {
               payment: {
                 is: {
                   status: { not: PaymentStatus.AWAITING_REVIEW },
-                  ...(isSocialOrderChannel(order.channel)
+                  ...(ownerUserId && isSocialOrderChannel(order.channel)
                     ? { attempts: { none: { status: 'VERIFIED', receiptProof: { isNot: null } } } }
                     : {}),
                 },
@@ -2450,54 +2497,98 @@ export class OrdersService {
 
       if (order.campaignQuotaRestricted) await releaseCampaignQuota(transaction, order.id);
       await this.walletCheckout?.release(transaction, order);
-      const quantitiesByVariant = await resolveVariantInventoryRequirements(
-        transaction,
-        order.items,
-      );
+      if (paidBeforeShipment) {
+        await restoreCommittedOrderStock(
+          transaction,
+          order.id,
+          actorUserId,
+          cancellationReason,
+          order.items.some((item) => item.variantId !== null),
+        );
+        const correction = { actorUserId, reason: cancellationReason };
+        const cancellationKey = `checkout:cancel:${order.id}:${cancelledAt.toISOString()}`;
+        if (order.walletAppliedToman) {
+          await this.walletCheckout?.restore(
+            transaction,
+            order,
+            order.walletAppliedToman,
+            `${cancellationKey}:restore`,
+            correction,
+          );
+        }
+        await this.walletCheckout?.adjustPurchaseReward(
+          transaction,
+          order,
+          `${cancellationKey}:reward`,
+          true,
+          correction,
+        );
+      } else {
+        const quantitiesByVariant = await resolveVariantInventoryRequirements(
+          transaction,
+          order.items,
+        );
 
-      for (const [variantId, quantity] of quantitiesByVariant) {
-        const inventory = await transaction.inventory.findUnique({
-          where: {
-            warehouseId_variantId: {
-              warehouseId: order.warehouseId,
-              variantId,
+        for (const [variantId, quantity] of quantitiesByVariant) {
+          const inventory = await transaction.inventory.findUnique({
+            where: {
+              warehouseId_variantId: {
+                warehouseId: order.warehouseId,
+                variantId,
+              },
             },
-          },
-        });
+          });
 
-        if (!inventory || inventory.reserved < quantity) {
-          throw new DomainException(ErrorCode.INVENTORY_STATE_CHANGED, 'Inventory state changed.');
+          if (!inventory || inventory.reserved < quantity) {
+            throw new DomainException(
+              ErrorCode.INVENTORY_STATE_CHANGED,
+              'Inventory state changed.',
+            );
+          }
+
+          const nextReserved = inventory.reserved - quantity;
+          const updated = await transaction.inventory.updateMany({
+            where: {
+              id: inventory.id,
+              onHand: inventory.onHand,
+              reserved: inventory.reserved,
+            },
+            data: {
+              reserved: nextReserved,
+            },
+          });
+
+          if (updated.count !== 1) {
+            throw new DomainException(
+              ErrorCode.INVENTORY_STATE_CHANGED,
+              'Inventory state changed.',
+            );
+          }
+
+          await transaction.inventoryMovement.create({
+            data: {
+              inventoryId: inventory.id,
+              actorUserId,
+              type: 'RELEASE',
+              onHandDelta: 0,
+              reservedDelta: -quantity,
+              onHandAfter: inventory.onHand,
+              reservedAfter: nextReserved,
+              reason: cancellationReason,
+              referenceType: 'ORDER',
+              referenceId: order.id,
+            },
+          });
         }
+      }
 
-        const nextReserved = inventory.reserved - quantity;
-        const updated = await transaction.inventory.updateMany({
-          where: {
-            id: inventory.id,
-            onHand: inventory.onHand,
-            reserved: inventory.reserved,
-          },
-          data: {
-            reserved: nextReserved,
-          },
-        });
-
-        if (updated.count !== 1) {
-          throw new DomainException(ErrorCode.INVENTORY_STATE_CHANGED, 'Inventory state changed.');
-        }
-
-        await transaction.inventoryMovement.create({
-          data: {
-            inventoryId: inventory.id,
-            actorUserId,
-            type: 'RELEASE',
-            onHandDelta: 0,
-            reservedDelta: -quantity,
-            onHandAfter: inventory.onHand,
-            reservedAfter: nextReserved,
-            reason: cancellationReason,
-            referenceType: 'ORDER',
-            referenceId: order.id,
-          },
+      if (!ownerUserId && (paidBeforeShipment || order.payment?.attempts?.length)) {
+        await enqueueOrderRefund(transaction, {
+          orderId: order.id,
+          actorUserId,
+          key: `order-cancelled:${order.id}:${cancelledAt.toISOString()}`,
+          retainedToman: 0,
+          note: cancellationReason,
         });
       }
 
@@ -2524,6 +2615,231 @@ export class OrdersService {
       });
 
       return cancelled;
+    });
+  }
+
+  async replaceOrderItem(
+    orderId: string,
+    itemId: string,
+    actorUserId: string,
+    dto: ReplaceOrderItemDto,
+  ) {
+    const reason = dto.reason.trim();
+    if (reason.length < 3)
+      throw new BadRequestException('دلیل جایگزینی باید دست‌کم سه نویسه باشد.');
+    const input = normalizeSocialOrderItem(dto.item);
+    const request = JSON.stringify({ reason, item: input });
+
+    return this.prisma.$transaction(async (tx) => {
+      await lockOrderRowForUpdate(tx, orderId);
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: {
+          items: { include: { supplierPayable: { select: { id: true } } } },
+          shipment: { select: { status: true } },
+          payment: true,
+          platingFulfillment: { select: { status: true } },
+        },
+      });
+      const old = order?.items.find((item) => item.id === itemId);
+      if (!order || !old) throw new NotFoundException('قلم سفارش پیدا نشد.');
+      const previous = await tx.orderItemReplacement.findUnique({ where: { id: dto.requestId } });
+      if (previous) {
+        if (previous.orderItemId !== itemId || previous.request !== request) {
+          throw new ConflictException('شناسهٔ درخواست با جایگزینی دیگری ثبت شده است.');
+        }
+        return previous;
+      }
+
+      const paid = order.status === 'PAID' || order.status === 'PROCESSING';
+      if (
+        (!paid && order.status !== 'PENDING_PAYMENT' && order.status !== 'CANCELLED') ||
+        (order.shipment && order.shipment.status !== 'CANCELLED') ||
+        (order.platingFulfillment && order.platingFulfillment.status !== 'CANCELLED') ||
+        order.payment?.status === 'AWAITING_REVIEW' ||
+        order.payment?.status === 'RECONCILIATION_REQUIRED' ||
+        old.returnAllocatedQuantity ||
+        old.supplierPayable
+      ) {
+        throw new ConflictException(
+          'وضعیت ارسال، آبکاری، رسید، تأمین یا مرجوعی نیازمند تعیین تکلیف است.',
+        );
+      }
+      if (
+        order.campaignQuotaRestricted ||
+        order.discountTotalToman ||
+        order.walletAppliedToman ||
+        order.referralCheckoutAttributionId ||
+        order.taxTotalToman ||
+        old.campaignIdSnapshot
+      ) {
+        throw new ConflictException(
+          'جایگزینی این سفارشِ مشمول مزایا یا مالیات به بررسی مالی نیاز دارد.',
+        );
+      }
+
+      if (
+        order.payment &&
+        (await tx.paymentAttempt.findFirst({
+          where: {
+            paymentId: order.payment.id,
+            status: { in: ['CREATED', 'REDIRECTED', 'AWAITING_REVIEW', 'RECONCILIATION_REQUIRED'] },
+          },
+          select: { id: true },
+        }))
+      )
+        throw new ConflictException('نتیجهٔ تلاش پرداخت باز را تعیین کنید.');
+      const received = order.payment ? await orderCashReceived(tx, order.payment.id) : 0;
+      const refunded = order.payment?.refundedAmountToman ?? 0;
+      const allocated = order.payment?.refundAllocatedToman ?? 0;
+      if (refunded || (allocated && order.status !== 'CANCELLED')) {
+        throw new ConflictException('ابتدا بازپرداخت موجود را تعیین تکلیف کنید.');
+      }
+
+      const [replacement] = await this.prepareSocialOrderItems(tx, [input]);
+      const updatedTotal = order.grandTotalToman - old.lineTotalToman + replacement.lineTotalToman;
+      const merchandise =
+        order.merchandiseTotalToman -
+        old.quantity * old.unitSalePriceToman +
+        replacement.lineTotalToman;
+      const plating = order.platingTotalToman - old.quantity * old.unitPlatingPriceToman;
+      this.assertSafeTomanAmount(updatedTotal);
+      this.assertSafeTomanAmount(merchandise);
+      this.assertSafeTomanAmount(plating);
+      if (!replacement.lineTotalToman || !updatedTotal)
+        throw new BadRequestException('مبلغ نهایی جایگزین باید مثبت باشد.');
+      if (paid && !received) throw new ConflictException('دریافت تأییدشدهٔ سفارش پیدا نشد.');
+      const fullyFunded = received >= updatedTotal;
+      if (!isSocialOrderChannel(order.channel) && !fullyFunded && (paid || received)) {
+        throw new ConflictException('دریافت مابه‌التفاوت این سفارش سایت به بررسی مالی نیاز دارد.');
+      }
+
+      if (order.status === 'CANCELLED' && allocated && order.payment) {
+        const cancelled = await tx.paymentRefund.updateMany({
+          where: {
+            paymentId: order.payment.id,
+            status: 'PENDING',
+            idempotencyKey: `order-cancelled:${order.id}:${order.cancelledAt?.toISOString()}`,
+            amountToman: allocated,
+          },
+          data: {
+            status: 'CANCELLED',
+            cancelledAt: new Date(),
+            cancelledByUserId: actorUserId,
+            resolutionNote: 'سفارش با کالای جایگزین باز شد.',
+          },
+        });
+        if (!cancelled.count)
+          throw new ConflictException('صف بازپرداخت این سفارش نیازمند بررسی است.');
+        await tx.payment.update({
+          where: { id: order.payment.id },
+          data: { refundAllocatedToman: 0 },
+        });
+      }
+
+      if (paid) {
+        await restoreCommittedOrderStock(
+          tx,
+          orderId,
+          actorUserId,
+          reason,
+          order.items.some((item) => item.variantId !== null),
+        );
+      } else if (order.status === 'PENDING_PAYMENT') {
+        await settleOrderReservations(tx, orderId, actorUserId, reason, 'RELEASE');
+      }
+
+      const nextItem = {
+        ...replacement,
+        variantNameSnapshot:
+          ('variantNameSnapshot' in replacement ? replacement.variantNameSnapshot : null) ?? null,
+        sizeLabelSnapshot: replacement.sizeLabelSnapshot ?? null,
+        supplierIdSnapshot: replacement.supplierIdSnapshot ?? null,
+        supplierNameSnapshot: replacement.supplierNameSnapshot ?? null,
+        supplierPreparationDaysSnapshot: replacement.supplierPreparationDaysSnapshot ?? null,
+        unitSupplierPriceToman: replacement.unitSupplierPriceToman ?? null,
+        unitWeightGrams: replacement.unitWeightGrams ?? null,
+        imageMediaId: ('imageMediaId' in replacement ? replacement.imageMediaId : null) ?? null,
+        platingType: replacement.platingType ?? null,
+        platingRateToman: null,
+        platingWeightGrams:
+          ('platingWeightGrams' in replacement ? replacement.platingWeightGrams : null) ?? null,
+        platingLeadTimeDays:
+          ('platingLeadTimeDays' in replacement ? replacement.platingLeadTimeDays : null) ?? null,
+        unitPlatingPriceToman: 0,
+      };
+      const { supplierPayable: _payable, ...snapshot } = old;
+      const revision = await tx.orderItemReplacement.create({
+        data: {
+          id: dto.requestId,
+          orderItemId: itemId,
+          actorUserId,
+          reason,
+          request,
+          before: JSON.parse(JSON.stringify({ ...snapshot, orderPaidAt: order.paidAt })),
+          after: JSON.parse(JSON.stringify(nextItem)),
+          totalBefore: order.grandTotalToman,
+          totalAfter: updatedTotal,
+        },
+      });
+      await tx.orderItem.update({ where: { id: itemId }, data: nextItem });
+      const newItems = order.items.map((line) => (line.id === itemId ? nextItem : line));
+      await this.reserveInventory(tx, order.warehouseId, order.id, newItems, actorUserId);
+      if (fullyFunded) {
+        await settleOrderReservations(tx, orderId, actorUserId, reason, 'SALE');
+        await createSupplierPayables(tx, orderId, [{ ...nextItem, id: itemId }]);
+      }
+
+      const status = fullyFunded ? OrderStatus.PAID : OrderStatus.PENDING_PAYMENT;
+      const paidAt = fullyFunded ? (order.paidAt ?? new Date()) : null;
+      await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status,
+          cancelledAt: null,
+          paidAt,
+          grandTotalToman: updatedTotal,
+          merchandiseTotalToman: merchandise,
+          platingTotalToman: plating,
+          reservationExpiresAt: new Date(Date.now() + STANDARD_ORDER_RESERVATION_MS),
+          purchaseRewardBasis: order.channel === OrderChannel.WEBSITE ? Prisma.DbNull : undefined,
+        },
+      });
+      if (order.payment) {
+        await tx.payment.update({
+          where: { id: order.payment.id },
+          data: {
+            amountToman: updatedTotal,
+            verifiedReceivedToman: received,
+            paidAt,
+            status: fullyFunded ? PaymentStatus.PAID : PaymentStatus.PENDING,
+          },
+        });
+      }
+      if (status !== order.status)
+        await tx.orderStatusHistory.create({
+          data: { orderId, actorUserId, fromStatus: order.status, toStatus: status, reason },
+        });
+      await enqueueOrderRefund(tx, {
+        orderId,
+        actorUserId,
+        key: `replacement:${dto.requestId}`,
+        retainedToman: updatedTotal,
+        note: reason,
+      });
+      return attachHumanAuditEvent(revision, {
+        title: `جایگزینی قلم سفارش ${order.orderNumber}`,
+        operationType: 'UPDATE',
+        entityName: order.orderNumber,
+        changes: [
+          {
+            field: 'grandTotalToman',
+            label: 'مبلغ نهایی سفارش',
+            before: order.grandTotalToman,
+            after: updatedTotal,
+          },
+        ],
+      });
     });
   }
 

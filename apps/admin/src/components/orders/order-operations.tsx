@@ -83,11 +83,15 @@ export function OrderOperations({ order, canUpdateStatus, canCancel }: OrderOper
   const nextStatus = nextOrderStatuses[order.status];
   const transitionBlocker = nextStatus ? statusTransitionBlocker(order, nextStatus) : null;
   const returnEligible = order.status === 'SHIPPED' || order.status === 'DELIVERED';
-  const canCancelPendingOrder =
-    canCancel && order.status === 'PENDING_PAYMENT' && order.payment?.status !== 'AWAITING_REVIEW';
+  const canCancelOrder =
+    canCancel &&
+    order.payment?.status !== 'AWAITING_REVIEW' &&
+    (order.status === 'PENDING_PAYMENT' ||
+      ((order.status === 'PAID' || order.status === 'PROCESSING') &&
+        (!order.shipment || order.shipment.status === 'CANCELLED')));
   const hasAvailableAction =
     (canUpdateStatus && Boolean(nextStatus)) ||
-    canCancelPendingOrder ||
+    canCancelOrder ||
     (canUpdateStatus && returnEligible && !order.returnAuthorization);
 
   if (!hasAvailableAction && !order.returnAuthorization) return null;
@@ -203,13 +207,13 @@ export function OrderOperations({ order, canUpdateStatus, canCancel }: OrderOper
             </div>
           ) : null}
 
-          {canCancelPendingOrder ? (
+          {canCancelOrder ? (
             <div className="rounded-[var(--admin-radius-md)] border border-red-200 bg-red-50/50 p-3">
               <p className="text-sm font-bold text-[var(--admin-color-danger)]">
                 لغو مدیریتی سفارش
               </p>
               <p className="mt-1 text-xs leading-6 text-[var(--admin-color-muted)]">
-                موجودی رزروشده آزاد می‌شود و دلیل لغو در تاریخچه ثبت خواهد شد.
+                موجودی سفارش اصلاح می‌شود و وجه قابل بازگشت وارد صف استرداد خواهد شد.
               </p>
               <Button
                 className="mt-3"

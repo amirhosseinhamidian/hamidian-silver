@@ -307,7 +307,7 @@ it('reserves and settles only allowed units and corrects rewards and credit on l
       quoteToken: quote.quoteToken,
     });
     await expect(ledger.balance(buyer.id)).resolves.toMatchObject({ reservedToman: 45_000 });
-    await orders.cancelOrder(cancelled.id, {}, buyer.id);
+    await orders.cancelOrder(cancelled.id, { reason: 'لغو آزمایشی' }, buyer.id);
     await expect(ledger.balance(buyer.id)).resolves.toMatchObject({
       reservedToman: 0,
       availableToman: 100_000,

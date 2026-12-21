@@ -1,3 +1,4 @@
+import { ReplaceOrderItemDto } from './dto/replace-order-item.dto';
 import {
   Body,
   Controller,
@@ -189,6 +190,17 @@ export class OrdersController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
     return this.ordersService.updateStatus(orderId, dto, principal.userId);
+  }
+
+  @Post(':orderId/items/:itemId/replacement')
+  @RequirePermissions(PERMISSION_CODES.ORDERS_STATUS_WRITE)
+  replaceOrderItem(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @Param('itemId', new ParseUUIDPipe({ version: '4' })) itemId: string,
+    @Body() dto: ReplaceOrderItemDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.ordersService.replaceOrderItem(orderId, itemId, principal.userId, dto);
   }
 
   @Post(':orderId/cancel')

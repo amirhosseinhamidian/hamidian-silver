@@ -1,5 +1,9 @@
 export const ORDER_RETURN_STATUSES = ['REQUESTED', 'RECEIVED', 'CANCELLED'] as const;
-export const ORDER_RETURN_DISPOSITIONS = ['RESTOCK', 'RETURN_TO_SUPPLIER'] as const;
+export const ORDER_RETURN_DISPOSITIONS = [
+  'RESTOCK',
+  'RETURN_TO_SUPPLIER',
+  'RECEIVED_NO_RESTOCK',
+] as const;
 
 export type AdminOrderReturnStatus = (typeof ORDER_RETURN_STATUSES)[number];
 export type AdminOrderReturnDisposition = (typeof ORDER_RETURN_DISPOSITIONS)[number];

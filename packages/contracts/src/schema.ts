@@ -4118,6 +4118,22 @@ export interface paths {
         patch: operations["OrdersController_updateStatus_v1"];
         trace?: never;
     };
+    "/api/v1/orders/{orderId}/items/{itemId}/replacement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_replaceOrderItem_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{orderId}/cancel": {
         parameters: {
             query?: never;
@@ -4592,6 +4608,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["PaymentsController_submitSocialCardToCardReceipt_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/orders/{orderId}/social-receipt/supplemental": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_submitSupplementalReceipt_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11607,6 +11639,12 @@ export interface components {
             reason?: string;
             sendCustomerSms?: boolean;
         };
+        ReplaceOrderItemDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            item: components["schemas"]["SocialOrderItemDto"];
+        };
         SavedCartVersionDto: {
             /** Format: uuid */
             cartId: string;
@@ -11686,7 +11724,7 @@ export interface components {
         };
         CustomerOrderReturnItemDto: {
             /** @enum {string|null} */
-            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER" | null;
+            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER" | "RECEIVED_NO_RESTOCK" | null;
             id: string;
             orderItemId: string;
             quantity: number;
@@ -11718,7 +11756,7 @@ export interface components {
             /** Format: uuid */
             returnItemId: string;
             /** @enum {string} */
-            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER";
+            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER" | "RECEIVED_NO_RESTOCK";
         };
         ReceiveOrderReturnDto: {
             items: components["schemas"]["ReceiveOrderReturnItemDto"][];
@@ -20989,6 +21027,30 @@ export interface operations {
             };
         };
     };
+    OrdersController_replaceOrderItem_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceOrderItemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     OrdersController_cancelOrder_v1: {
         parameters: {
             query?: never;
@@ -21720,6 +21782,36 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     idempotencyKey: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_submitSupplementalReceipt_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    idempotencyKey: string;
+                    /** Format: uuid */
+                    accountId: string;
+                    amountToman: string;
                     /** Format: binary */
                     file: string;
                 };

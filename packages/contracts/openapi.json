@@ -12084,6 +12084,47 @@
         ]
       }
     },
+    "/api/v1/orders/{orderId}/items/{itemId}/replacement": {
+      "post": {
+        "operationId": "OrdersController_replaceOrderItem_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceOrderItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/{orderId}/cancel": {
       "post": {
         "operationId": "OrdersController_cancelOrder_v1",
@@ -13163,6 +13204,61 @@
                 ],
                 "properties": {
                   "idempotencyKey": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/orders/{orderId}/social-receipt/supplemental": {
+      "post": {
+        "operationId": "PaymentsController_submitSupplementalReceipt_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "idempotencyKey",
+                  "accountId",
+                  "amountToman",
+                  "file"
+                ],
+                "properties": {
+                  "idempotencyKey": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amountToman": {
                     "type": "string"
                   },
                   "file": {
@@ -39362,6 +39458,28 @@
           "status"
         ]
       },
+      "ReplaceOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "item": {
+            "$ref": "#/components/schemas/SocialOrderItemDto"
+          }
+        },
+        "required": [
+          "requestId",
+          "reason",
+          "item"
+        ]
+      },
       "SavedCartVersionDto": {
         "type": "object",
         "properties": {
@@ -39688,7 +39806,8 @@
             "nullable": true,
             "enum": [
               "RESTOCK",
-              "RETURN_TO_SUPPLIER"
+              "RETURN_TO_SUPPLIER",
+              "RECEIVED_NO_RESTOCK"
             ],
             "type": "string"
           },
@@ -39798,7 +39917,8 @@
             "type": "string",
             "enum": [
               "RESTOCK",
-              "RETURN_TO_SUPPLIER"
+              "RETURN_TO_SUPPLIER",
+              "RECEIVED_NO_RESTOCK"
             ]
           }
         },

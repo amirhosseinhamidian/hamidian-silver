@@ -54,6 +54,7 @@ const STATUS: Record<AdminOrderReturnStatus, Readonly<{ label: string; tone: Bad
 const DISPOSITION: Record<AdminOrderReturnDisposition, string> = {
   RESTOCK: 'بازگشت به موجودی',
   RETURN_TO_SUPPLIER: 'بازگشت به تأمین‌کننده',
+  RECEIVED_NO_RESTOCK: 'دریافت بدون افزایش موجودی',
 };
 
 const STATUS_OPTIONS = [
@@ -68,6 +69,7 @@ const DISPOSITION_OPTIONS = [
   { value: 'UNDECIDED', label: 'تعیین‌تکلیف‌نشده' },
   { value: 'RESTOCK', label: 'بازگشت به موجودی' },
   { value: 'RETURN_TO_SUPPLIER', label: 'بازگشت به تأمین‌کننده' },
+  { value: 'RECEIVED_NO_RESTOCK', label: 'دریافت بدون افزایش موجودی' },
 ];
 
 function actorLabel(actor: AdminOrderReturnActor | null): string {
@@ -672,7 +674,7 @@ export function ReturnManagementView({ returns, failed, canReject, canReceive }:
                     hint={
                       supplierReady
                         ? `تأمین‌کننده: ${item.orderItem.supplierName}`
-                        : 'اطلاعات تأمین‌کننده کامل نیست؛ فقط بازگشت به موجودی مجاز است.'
+                        : 'اطلاعات تأمین‌کننده کامل نیست.'
                     }
                   >
                     {(controlProps) => (
@@ -681,7 +683,12 @@ export function ReturnManagementView({ returns, failed, canReject, canReceive }:
                         value={dispositions[item.id] ?? ''}
                         placeholder="مسیر تعیین تکلیف را انتخاب کنید"
                         options={[
-                          { value: 'RESTOCK', label: 'بازگشت به موجودی' },
+                          {
+                            value: 'RESTOCK',
+                            label: 'بازگشت به موجودی',
+                            disabled: !item.orderItem.sku,
+                          },
+                          { value: 'RECEIVED_NO_RESTOCK', label: 'دریافت بدون افزایش موجودی' },
                           {
                             value: 'RETURN_TO_SUPPLIER',
                             label: 'بازگشت به تأمین‌کننده',

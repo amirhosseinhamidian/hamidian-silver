@@ -1,3 +1,4 @@
+import { queueReceivedReturn } from './queue-received-return';
 import {
   BadRequestException,
   ConflictException,
@@ -284,13 +285,12 @@ export class OrderReturnsService {
     );
 
     return this.prisma.$transaction(async (transaction) => {
-      if (this.walletCheckout) {
-        const target = await transaction.orderReturn.findUnique({
-          where: { id: returnId },
-          select: { orderId: true },
-        });
-        if (target) await lockOrderRowForUpdate(transaction, target.orderId);
-      }
+      const target = await transaction.orderReturn.findUnique({
+        where: { id: returnId },
+        select: { orderId: true },
+      });
+      if (!target) throw new NotFoundException('Order return was not found.');
+      await lockOrderRowForUpdate(transaction, target.orderId);
       const orderReturn = await transaction.orderReturn.findUnique({
         where: {
           id: returnId,
@@ -321,8 +321,6 @@ export class OrderReturnsService {
       if (orderReturn.status !== OrderReturnStatus.REQUESTED) {
         throw new ConflictException('Only requested returns can be received.');
       }
-      if (orderReturn.order.campaignQuotaRestricted && !this.walletCheckout)
-        await lockOrderRowForUpdate(transaction, orderReturn.orderId);
 
       if (dto.items.length !== orderReturn.items.length) {
         throw new BadRequestException(
@@ -428,6 +426,8 @@ export class OrderReturnsService {
           continue;
         }
 
+        if (disposition === OrderReturnDisposition.RECEIVED_NO_RESTOCK) continue;
+
         await this.createSupplierCredit(
           transaction,
           orderReturn.order.id,
@@ -476,6 +476,8 @@ export class OrderReturnsService {
           { actorUserId, reason: 'بازمحاسبهٔ پاداش خرید پس از دریافت مرجوعی' },
         );
       }
+
+      await queueReceivedReturn(transaction, orderReturn.orderId, orderReturn.id, actorUserId);
 
       return transaction.orderReturn.findUniqueOrThrow({
         where: {

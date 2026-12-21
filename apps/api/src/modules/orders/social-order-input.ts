@@ -5,7 +5,7 @@ import type { CreateSocialOrderDto, SocialOrderItemDto } from './dto/social-orde
 
 export function normalizeSocialOrder(dto: CreateSocialOrderDto) {
   const { customer, shippingAddress } = dto;
-  const items = dto.items.map(normalizeItem);
+  const items = dto.items.map(normalizeSocialOrderItem);
   return {
     requestId: dto.requestId.toLowerCase(),
     channel: dto.channel,
@@ -31,7 +31,7 @@ export function normalizeSocialOrder(dto: CreateSocialOrderDto) {
   };
 }
 
-function normalizeItem(item: SocialOrderItemDto) {
+export function normalizeSocialOrderItem(item: SocialOrderItemDto) {
   const input = {
     quantity: item.quantity,
     supplierId: item.supplierId?.toLowerCase(),

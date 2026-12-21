@@ -135,7 +135,8 @@ export class PaymentRefundsService {
           throw new ConflictException('Payment is not refundable from its current status.');
         }
 
-        const remainingAllocatable = payment.amountToman - payment.refundAllocatedToman;
+        const capacity = payment.verifiedReceivedToman ?? payment.amountToman;
+        const remainingAllocatable = capacity - payment.refundAllocatedToman;
 
         if (dto.amountToman > remainingAllocatable) {
           throw new ConflictException(
@@ -184,7 +185,7 @@ export class PaymentRefundsService {
               in: [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED],
             },
             refundAllocatedToman: {
-              lte: payment.amountToman - dto.amountToman,
+              lte: capacity - dto.amountToman,
             },
           },
           data: {
@@ -261,6 +262,8 @@ export class PaymentRefundsService {
               id: true,
               status: true,
               amountToman: true,
+              verifiedReceivedToman: true,
+              order: { select: { status: true, grandTotalToman: true } },
               refundedAmountToman: true,
               refundAllocatedToman: true,
               orderId: true,
@@ -290,26 +293,42 @@ export class PaymentRefundsService {
 
       if (
         refund.payment.status !== PaymentStatus.PAID &&
-        refund.payment.status !== PaymentStatus.PARTIALLY_REFUNDED
+        refund.payment.status !== PaymentStatus.PARTIALLY_REFUNDED &&
+        !(
+          refund.payment.status === PaymentStatus.PENDING &&
+          refund.payment.order?.status === OrderStatus.CANCELLED &&
+          refund.payment.verifiedReceivedToman
+        )
       ) {
         throw new ConflictException('Payment is not refundable from its current status.');
       }
 
+      const capacity = refund.payment.verifiedReceivedToman ?? refund.payment.amountToman;
       const nextRefundedAmountToman = refund.payment.refundedAmountToman + refund.amountToman;
 
       if (
         nextRefundedAmountToman > refund.payment.refundAllocatedToman ||
-        nextRefundedAmountToman > refund.payment.amountToman
+        nextRefundedAmountToman > capacity
       ) {
         throw new ConflictException('Payment refund totals are inconsistent.');
       }
 
       const nextPaymentStatus =
-        nextRefundedAmountToman === refund.payment.amountToman
+        nextRefundedAmountToman === capacity
           ? PaymentStatus.REFUNDED
-          : PaymentStatus.PARTIALLY_REFUNDED;
+          : refund.payment.status === PaymentStatus.PENDING
+            ? PaymentStatus.PENDING
+            : refund.payment.verifiedReceivedToman != null &&
+                refund.payment.order?.status !== OrderStatus.CANCELLED &&
+                capacity - nextRefundedAmountToman >= refund.payment.order?.grandTotalToman
+              ? PaymentStatus.PAID
+              : PaymentStatus.PARTIALLY_REFUNDED;
       const confirmedAt = new Date();
-      if (this.walletCheckout || refund.orderReturnId) {
+      if (
+        this.walletCheckout ||
+        refund.orderReturnId ||
+        refund.payment.verifiedReceivedToman != null
+      ) {
         await lockOrderRowForUpdate(transaction, refund.payment.orderId);
       }
       let claimed: { count: number };
@@ -379,7 +398,7 @@ export class PaymentRefundsService {
         throw new ConflictException('Payment refund totals changed; reload and retry.');
       }
 
-      if (refund.orderReturnId)
+      if (refund.orderReturnId && (await hasV2OfferCommitment(transaction, refund.payment.orderId)))
         await adjustCampaignCapacityForReturn(
           transaction,
           refund.payment.orderId,
@@ -436,6 +455,7 @@ export class PaymentRefundsService {
               id: true,
               status: true,
               amountToman: true,
+              verifiedReceivedToman: true,
               refundedAmountToman: true,
               refundAllocatedToman: true,
             },
@@ -465,7 +485,8 @@ export class PaymentRefundsService {
       if (
         nextRefundAllocatedToman < 0 ||
         nextRefundAllocatedToman < refund.payment.refundedAmountToman ||
-        nextRefundAllocatedToman > refund.payment.amountToman
+        nextRefundAllocatedToman >
+          (refund.payment.verifiedReceivedToman ?? refund.payment.amountToman)
       ) {
         throw new ConflictException('Payment refund allocation is inconsistent.');
       }

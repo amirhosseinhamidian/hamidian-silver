@@ -20,15 +20,14 @@ import {
   requestSocialIntake,
   socialChannels,
   SocialIntakeError,
+  socialOrderLineInput,
+  socialOrderWholeToman,
   type SalesChannel,
   type SocialOrderInput,
   type SocialOrderLine,
   type SocialOrderOptions,
 } from '@/lib/orders/social-order-intake';
-import {
-  exactPaymentAmount,
-  paymentTehranTimestamp,
-} from '@/lib/payments/payment-accounting-client';
+import { paymentTehranTimestamp } from '@/lib/payments/payment-accounting-client';
 import { formatAdminToman, toAsciiDigits } from '@/lib/presentation/formatters';
 import { SocialOrderLineFields } from './social-order-line-fields';
 
@@ -44,46 +43,6 @@ type IntakeResult = {
   balanceToman: number;
   receiptStatus: string | null;
 };
-
-function whole(value: string) {
-  const digits = exactPaymentAmount(value);
-  return digits === null || Number(digits) > maxToman ? 0 : Number(digits);
-}
-
-function lineInput(line: SocialOrderLine): SocialOrderInput['items'][number] {
-  const quantity = whole(line.quantity);
-  const unitSalePriceToman = whole(line.unitPrice);
-  if (!quantity || quantity > 99 || !unitSalePriceToman) {
-    throw new Error('تعداد و مبلغ نهایی هر قلم را بررسی کنید.');
-  }
-  const terms = {
-    quantity,
-    unitSalePriceToman,
-    supplierId: line.supplierId || undefined,
-    platingType: line.platingType || undefined,
-  };
-  if (line.source === 'CATALOG') {
-    if (!line.catalog) throw new Error('تنوع محصول را از کاتالوگ انتخاب کنید.');
-    return { ...terms, source: 'CATALOG', variantId: line.catalog.id };
-  }
-  const unitWeightGrams = toAsciiDigits(line.weight.trim()).replace(/[٫،,]/g, '.');
-  if (
-    !line.name.trim() ||
-    !line.supplierId ||
-    !/^(?:0|[1-9]\d{0,6})(?:\.\d{1,3})?$/.test(unitWeightGrams) ||
-    Number(unitWeightGrams) <= 0
-  ) {
-    throw new Error('نام، وزن مثبت و تأمین‌کننده برای قلم دستی الزامی‌اند.');
-  }
-  return {
-    ...terms,
-    source: 'MANUAL',
-    name: line.name.trim(),
-    unitWeightGrams,
-    sizeLabel: line.size.trim() || undefined,
-    imageMediaId: line.imageMediaId,
-  };
-}
 
 function readText(form: FormData, key: string) {
   return String(form.get(key) ?? '').trim();
@@ -159,10 +118,11 @@ export function SocialOrderForm({
   }, [canSelectAccount, revision]);
 
   const total = lines.reduce(
-    (amount, line) => amount + whole(line.unitPrice) * whole(line.quantity),
+    (amount, line) =>
+      amount + socialOrderWholeToman(line.unitPrice) * socialOrderWholeToman(line.quantity),
     0,
   );
-  const requestedReceipt = whole(receiptAmount);
+  const requestedReceipt = socialOrderWholeToman(receiptAmount);
 
   async function findCustomer() {
     const number = normalizedPhone(phone);
@@ -206,7 +166,7 @@ export function SocialOrderForm({
   }
 
   function buildRequest(form: FormData) {
-    const items = lines.map(lineInput);
+    const items = lines.map(socialOrderLineInput);
     if (!total || total > maxToman)
       throw new Error('جمع سفارش خارج از محدودهٔ تومان قابل ثبت است.');
     if (!carrier) throw new Error('روش ارسال را انتخاب کنید.');

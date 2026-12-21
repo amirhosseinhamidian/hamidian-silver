@@ -1,3 +1,5 @@
+import { createSupplierPayables } from '../finance/create-supplier-payables';
+import { enqueueOrderRefund } from '../finance/order-refund-queue';
 import {
   customerOrderOwnership,
   isSocialOrderChannel,
@@ -719,10 +721,11 @@ export class PaymentsService {
     idempotencyKey: string,
     file?: PaymentReceiptUpload,
     intake?: {
-      tx: Prisma.TransactionClient;
+      tx?: Prisma.TransactionClient;
       amountToman: number;
       accountId: string;
-      silent: boolean;
+      silent?: boolean;
+      allowExcess?: boolean;
     },
   ) {
     return this.storeCardToCardReceipt(orderId, idempotencyKey, null, file, intake);
@@ -734,10 +737,11 @@ export class PaymentsService {
     websiteCustomer: { userId: string } | null,
     file?: PaymentReceiptUpload,
     intake?: {
-      tx: Prisma.TransactionClient;
+      tx?: Prisma.TransactionClient;
       amountToman: number;
       accountId: string;
-      silent: boolean;
+      silent?: boolean;
+      allowExcess?: boolean;
     },
   ) {
     const receipt = this.validatePaymentReceipt(file);
@@ -815,10 +819,11 @@ export class PaymentsService {
         });
         if (!bank) throw new BadRequestException('حساب بانکی مقصد فعال نیست.');
       }
-      if (order.status !== OrderStatus.PENDING_PAYMENT) {
+      const settledExtra = intake?.allowExcess === true && this.isSettledOrder(order.status);
+      if (order.status !== OrderStatus.PENDING_PAYMENT && !settledExtra) {
         throw new ConflictException('Order is not awaiting payment.');
       }
-      if (order.reservationExpiresAt <= new Date()) {
+      if (order.reservationExpiresAt <= new Date() && !intake?.allowExcess) {
         throw new ConflictException('Order inventory reservation has expired.');
       }
 
@@ -876,7 +881,14 @@ export class PaymentsService {
         }
       }
 
-      if (payment.status !== PaymentStatus.PENDING) {
+      if (
+        payment.status !== PaymentStatus.PENDING &&
+        !(
+          settledExtra &&
+          (payment.status === PaymentStatus.PAID ||
+            payment.status === PaymentStatus.PARTIALLY_REFUNDED)
+        )
+      ) {
         throw new ConflictException('Payment is not awaiting a new receipt.');
       }
 
@@ -905,11 +917,23 @@ export class PaymentsService {
       const remaining = websiteCustomer
         ? payment.amountToman
         : payment.amountToman - (await this.confirmedSocialReceipts(transaction, payment.id));
+      if (
+        !settledExtra &&
+        order.reservationExpiresAt <= new Date() &&
+        remaining === payment.amountToman
+      ) {
+        throw new ConflictException('Order inventory reservation has expired.');
+      }
       const amountToman = intake?.amountToman ?? remaining;
-      if (!websiteCustomer && (amountToman <= 0 || amountToman > remaining)) {
+      if (
+        !websiteCustomer &&
+        (amountToman <= 0 ||
+          (!intake?.allowExcess && amountToman > remaining) ||
+          !isNonNegativeTomanInt(payment.amountToman - remaining + amountToman))
+      ) {
         throw new BadRequestException('مبلغ رسید باید مثبت و در محدودهٔ ماندهٔ سفارش باشد.');
       }
-      await this.prepareOrderFunding(transaction, order);
+      if (!settledExtra) await this.prepareOrderFunding(transaction, order);
       await transaction.paymentAttempt.updateMany({
         where: {
           paymentId: payment.id,
@@ -942,26 +966,28 @@ export class PaymentsService {
         },
       });
 
-      const paymentAwaitingReview = await transaction.payment.updateMany({
-        where: {
-          id: payment.id,
-          status: PaymentStatus.PENDING,
-        },
-        data: {
-          status: PaymentStatus.AWAITING_REVIEW,
-        },
-      });
+      if (!settledExtra) {
+        const paymentAwaitingReview = await transaction.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: PaymentStatus.PENDING,
+          },
+          data: {
+            status: PaymentStatus.AWAITING_REVIEW,
+          },
+        });
 
-      if (paymentAwaitingReview.count !== 1) {
-        throw new ConflictException('Payment state changed during receipt submission.');
+        if (paymentAwaitingReview.count !== 1) {
+          throw new ConflictException('Payment state changed during receipt submission.');
+        }
+
+        await transaction.order.update({
+          where: { id: order.id },
+          data: {
+            reservationExpiresAt: new Date(uploadedAt.getTime() + RECEIPT_REVIEW_HOLD_MS),
+          },
+        });
       }
-
-      await transaction.order.update({
-        where: { id: order.id },
-        data: {
-          reservationExpiresAt: new Date(uploadedAt.getTime() + RECEIPT_REVIEW_HOLD_MS),
-        },
-      });
 
       if (!intake?.silent)
         await this.outbox?.enqueueOrderEvent(transaction, {
@@ -985,7 +1011,7 @@ export class PaymentsService {
         alreadySubmitted: false,
       };
     };
-    return intake ? store(intake.tx) : this.prisma.$transaction(store);
+    return intake?.tx ? store(intake.tx) : this.prisma.$transaction(store);
   }
 
   async getCardToCardReceipt(attemptId: string) {
@@ -1159,10 +1185,16 @@ export class PaymentsService {
       ) {
         return { success: true, alreadyRejected: true };
       }
+      const settledExtra =
+        isSocialOrderChannel(attempt.payment.order.channel) &&
+        this.isSettledOrder(attempt.payment.order.status) &&
+        (attempt.payment.status === PaymentStatus.PAID ||
+          attempt.payment.status === PaymentStatus.PARTIALLY_REFUNDED);
       if (
         attempt.status !== PaymentAttemptStatus.AWAITING_REVIEW ||
-        attempt.payment.status !== PaymentStatus.AWAITING_REVIEW ||
-        attempt.payment.order.status !== OrderStatus.PENDING_PAYMENT
+        (!settledExtra &&
+          (attempt.payment.status !== PaymentStatus.AWAITING_REVIEW ||
+            attempt.payment.order.status !== OrderStatus.PENDING_PAYMENT))
       ) {
         throw new ConflictException('Payment receipt is not awaiting review.');
       }
@@ -1183,23 +1215,25 @@ export class PaymentsService {
         throw new ConflictException('Payment receipt state changed during rejection.');
       }
 
-      const reopenedPayment = await transaction.payment.updateMany({
-        where: {
-          id: attempt.paymentId,
-          status: PaymentStatus.AWAITING_REVIEW,
-        },
-        data: {
-          status: PaymentStatus.PENDING,
-        },
-      });
-      if (reopenedPayment.count !== 1) {
-        throw new ConflictException('Payment state changed during receipt rejection.');
-      }
+      if (!settledExtra) {
+        const reopenedPayment = await transaction.payment.updateMany({
+          where: {
+            id: attempt.paymentId,
+            status: PaymentStatus.AWAITING_REVIEW,
+          },
+          data: {
+            status: PaymentStatus.PENDING,
+          },
+        });
+        if (reopenedPayment.count !== 1) {
+          throw new ConflictException('Payment state changed during receipt rejection.');
+        }
 
-      if (attempt.payment.order.campaignQuotaRestricted)
-        await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
-      await this.walletCheckout?.releaseAfterFailure(transaction, attempt.payment.order);
-      await releaseReferralCheckoutAfterFailure(transaction, attempt.payment.order);
+        if (attempt.payment.order.campaignQuotaRestricted)
+          await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
+        await this.walletCheckout?.releaseAfterFailure(transaction, attempt.payment.order);
+        await releaseReferralCheckoutAfterFailure(transaction, attempt.payment.order);
+      }
 
       await this.outbox?.enqueueOrderEvent(transaction, {
         type: NotificationOutboxEventType.PAYMENT_RECEIPT_REJECTED,
@@ -1626,6 +1660,65 @@ export class PaymentsService {
         );
       }
 
+      if (
+        isSocial &&
+        isManualReceipt &&
+        this.isSettledOrder(order.status) &&
+        attempt.receiptAccountId &&
+        (attempt.payment.status === PaymentStatus.PAID ||
+          attempt.payment.status === PaymentStatus.PARTIALLY_REFUNDED)
+      ) {
+        if (
+          !this.paymentAccounting ||
+          !actorUserId ||
+          !bankEvidence ||
+          attempt.receiptAccountId !== bankEvidence.accountId.toLowerCase()
+        ) {
+          throw new ConflictException(
+            'تأیید دریافت اضافه به مرجع بانکی مطابق حساب مقصد نیاز دارد.',
+          );
+        }
+        const current = await this.confirmedSocialReceipts(transaction, attempt.paymentId);
+        if (!isNonNegativeTomanInt(current + attempt.amountToman) || attempt.amountToman <= 0) {
+          throw new ConflictException('مبلغ دریافتی از سقف قابل ثبت خارج است.');
+        }
+        const verifiedAt = new Date();
+        await this.paymentAccounting.confirmBank(
+          transaction,
+          {
+            attemptId,
+            orderId: order.id,
+            amountToman: attempt.amountToman,
+            effectiveAt: verifiedAt,
+            actorId: actorUserId,
+          },
+          bankEvidence,
+        );
+        await transaction.paymentAttempt.update({
+          where: { id: attemptId, status: PaymentAttemptStatus.AWAITING_REVIEW },
+          data: {
+            status: PaymentAttemptStatus.VERIFIED,
+            verifiedAt,
+            providerReference: referenceId,
+            receiptVerifiedAt: verifiedAt,
+            receiptVerifiedByUserId: actorUserId,
+          },
+        });
+        await enqueueOrderRefund(transaction, {
+          orderId: order.id,
+          key: `receipt-excess:${attemptId}`,
+          retainedToman: Math.max(0, current - attempt.payment.refundAllocatedToman),
+          actorUserId,
+          note: 'اضافه‌دریافت تأییدشده',
+        });
+        await this.outbox?.enqueueOrderEvent(transaction, {
+          type: NotificationOutboxEventType.PAYMENT_VERIFIED,
+          orderId: order.id,
+          deduplicationKey: `payment-attempt:${attemptId}:excess-verified`,
+        });
+        return { success: true, alreadyVerified: false, orderId: order.id, referenceId };
+      }
+
       const restoreExpiredOrder =
         !isManualReceipt &&
         order.status === OrderStatus.EXPIRED &&
@@ -1707,10 +1800,14 @@ export class PaymentsService {
           ? attempt.payment.amountToman -
             (await this.confirmedSocialReceipts(transaction, attempt.paymentId))
           : attempt.payment.amountToman;
+      const socialReceived =
+        isSocial && isManualReceipt
+          ? attempt.payment.amountToman - remaining + attempt.amountToman
+          : undefined;
       const isDeposit = isSocial && isManualReceipt && attempt.amountToman < remaining;
       if (
         (isSocial && isManualReceipt
-          ? attempt.amountToman <= 0 || attempt.amountToman > remaining
+          ? attempt.amountToman <= 0 || !isNonNegativeTomanInt(socialReceived!)
           : attempt.amountToman !== remaining) ||
         attempt.payment.amountToman !== order.grandTotalToman
       ) {
@@ -1835,7 +1932,7 @@ export class PaymentsService {
         });
         await transaction.payment.update({
           where: { id: attempt.paymentId, status: PaymentStatus.AWAITING_REVIEW },
-          data: { status: PaymentStatus.PENDING },
+          data: { status: PaymentStatus.PENDING, verifiedReceivedToman: socialReceived },
         });
         if (!intakeTx)
           await this.outbox?.enqueueOrderEvent(transaction, {
@@ -1930,6 +2027,7 @@ export class PaymentsService {
         data: {
           status: PaymentStatus.PAID,
           paidAt,
+          verifiedReceivedToman: socialReceived,
         },
       });
 
@@ -1978,7 +2076,20 @@ export class PaymentsService {
         verifiedFee = proof?.feeToman ?? actualFeeToman;
       }
 
-      await this.createSupplierPayables(transaction, order.id, order.items);
+      if (socialReceived !== undefined && socialReceived > order.grandTotalToman) {
+        if (!actorUserId || !bankEvidence || !this.paymentAccounting) {
+          throw new ConflictException('ثبت اضافه‌دریافت به شاهد بانکی و تأییدکننده نیاز دارد.');
+        }
+        await enqueueOrderRefund(transaction, {
+          orderId: order.id,
+          key: `receipt-excess:${attemptId}`,
+          retainedToman: order.grandTotalToman,
+          actorUserId,
+          note: 'اضافه‌دریافت تأییدشده',
+        });
+      }
+
+      await createSupplierPayables(transaction, order.id, order.items);
 
       if (
         order.items.every(
@@ -2038,6 +2149,15 @@ export class PaymentsService {
       };
     };
     return intakeTx ? finalize(intakeTx) : this.prisma.$transaction(finalize);
+  }
+
+  private isSettledOrder(status: OrderStatus) {
+    return (
+      status === OrderStatus.PAID ||
+      status === OrderStatus.PROCESSING ||
+      status === OrderStatus.SHIPPED ||
+      status === OrderStatus.DELIVERED
+    );
   }
 
   private async confirmedSocialReceipts(tx: Prisma.TransactionClient, paymentId: string) {
@@ -2352,72 +2472,6 @@ export class PaymentsService {
     }
 
     return 'Payment was verified by the gateway but could not be finalized.';
-  }
-
-  private async createSupplierPayables(
-    transaction: Prisma.TransactionClient,
-    orderId: string,
-    items: Array<{
-      id: string;
-      quantity: number;
-      unitSupplierPriceToman: number | null;
-      supplierIdSnapshot: string | null;
-      supplierNameSnapshot: string | null;
-    }>,
-  ): Promise<void> {
-    const rows = items.flatMap((item) => {
-      const unitSupplierPriceToman = item.unitSupplierPriceToman ?? null;
-      const supplierIdSnapshot = item.supplierIdSnapshot ?? null;
-      const supplierNameSnapshot = item.supplierNameSnapshot ?? null;
-      const hasAnySupplierSnapshot =
-        unitSupplierPriceToman !== null ||
-        supplierIdSnapshot !== null ||
-        supplierNameSnapshot !== null;
-
-      if (
-        !hasAnySupplierSnapshot ||
-        (unitSupplierPriceToman === null &&
-          supplierIdSnapshot !== null &&
-          supplierNameSnapshot !== null)
-      ) {
-        return [];
-      }
-
-      if (
-        unitSupplierPriceToman === null ||
-        supplierIdSnapshot === null ||
-        supplierNameSnapshot === null
-      ) {
-        throw new ConflictException('Supplier snapshot is incomplete for a paid order item.');
-      }
-
-      const amountToman = unitSupplierPriceToman * item.quantity;
-
-      if (!isNonNegativeTomanInt(amountToman)) {
-        throw new ConflictException('Supplier payable amount exceeds the supported range.');
-      }
-
-      return [
-        {
-          orderId,
-          orderItemId: item.id,
-          supplierIdSnapshot,
-          supplierNameSnapshot,
-          quantity: item.quantity,
-          unitSupplierPriceToman,
-          amountToman,
-        },
-      ];
-    });
-
-    if (rows.length === 0) {
-      return;
-    }
-
-    await transaction.supplierPayable.createMany({
-      data: rows,
-      skipDuplicates: true,
-    });
   }
 
   private async planInventory(

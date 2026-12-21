@@ -14,9 +14,11 @@ describe('OrderReturnsService PostgreSQL ranges', () => {
     const variantId = '60000000-0000-4000-8000-000000000001';
     const actorUserId = '10000000-0000-4000-8000-000000000001';
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: orderId }]),
       orderReturn: {
         findUnique: jest.fn().mockResolvedValue({
           id: returnId,
+          orderId,
           status: OrderReturnStatus.REQUESTED,
           order: {
             id: orderId,

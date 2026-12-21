@@ -1,5 +1,7 @@
+import { isNonNegativeTomanInt } from '../../common/toman';
 import {
   Body,
+  BadRequestException,
   Controller,
   Get,
   Param,
@@ -24,7 +26,10 @@ import { InitiatePaymentDto } from './dto/initiate-payment.dto';
 import { PaymentCallbackQueryDto } from './dto/payment-callback-query.dto';
 import { PaymentInitiationResponseDto } from './dto/payment-initiation-response.dto';
 import { RejectCardToCardReceiptDto } from './dto/reject-card-to-card-receipt.dto';
-import { SubmitCardToCardReceiptDto } from './dto/submit-card-to-card-receipt.dto';
+import {
+  SubmitCardToCardReceiptDto,
+  SubmitSupplementalReceiptDto,
+} from './dto/submit-card-to-card-receipt.dto';
 import { PaymentsService, type PaymentReceiptUpload } from './payments.service';
 import { CardToCardAccountsService } from './card-to-card-accounts.service';
 import { PublicCardToCardSettingsDto } from './dto/card-to-card-account.dto';
@@ -93,6 +98,43 @@ export class PaymentsController {
     @UploadedFile() file?: PaymentReceiptUpload,
   ) {
     return this.paymentsService.submitSocialCardToCardReceipt(orderId, dto.idempotencyKey, file);
+  }
+
+  @Post('orders/:orderId/social-receipt/supplemental')
+  @RequirePermissions(
+    PERMISSION_CODES.ORDERS_SOCIAL_WRITE,
+    PERMISSION_CODES.FINANCE_ACCOUNTS_SELECT,
+  )
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 3 } }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['idempotencyKey', 'accountId', 'amountToman', 'file'],
+      properties: {
+        idempotencyKey: { type: 'string' },
+        accountId: { type: 'string', format: 'uuid' },
+        amountToman: { type: 'string' },
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  submitSupplementalReceipt(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @Body() dto: SubmitSupplementalReceiptDto,
+    @UploadedFile() file?: PaymentReceiptUpload,
+  ) {
+    const amountToman = Number(dto.amountToman);
+    if (!isNonNegativeTomanInt(amountToman) || !amountToman) {
+      throw new BadRequestException('مبلغ دریافتی از محدودهٔ قابل ثبت خارج است.');
+    }
+    return this.paymentsService.submitSocialCardToCardReceipt(orderId, dto.idempotencyKey, file, {
+      amountToman,
+      accountId: dto.accountId.toLowerCase(),
+      allowExcess: true,
+    });
   }
 
   @Get('attempts/:attemptId/receipt')

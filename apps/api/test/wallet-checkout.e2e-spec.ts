@@ -493,6 +493,28 @@ it('reserves once, restores credit on returns and reconciles a late payment with
     await expect(
       db.orderFinanceSnapshot.findUnique({ where: { orderId: lateOrder.id } }),
     ).resolves.toBeNull();
+
+    const cancelledOrder = await create((await freshQuote()).quoteToken);
+    const checkout = await initiate(cancelledOrder.id);
+    await payments.verifyCallback(checkout.attemptId, checkout.authority!);
+    const beforeCancellation = await db.inventory.findFirstOrThrow({ where: { variantId } });
+    const reason = { reason: 'لغو پیش از ارسال' };
+    await orders.cancelOrder(cancelledOrder.id, reason, user.id);
+    await orders.cancelOrder(cancelledOrder.id, reason, user.id);
+    const queued = await db.paymentRefund.findFirstOrThrow({
+      where: { payment: { orderId: cancelledOrder.id } },
+    });
+    expect(queued).toMatchObject({ amountToman: 10_000, status: 'PENDING' });
+    await expect(ledger.balance(user.id)).resolves.toMatchObject({
+      availableToman: 50_000,
+      reservedToman: 0,
+    });
+    await expect(db.inventory.findFirst({ where: { variantId } })).resolves.toMatchObject({
+      onHand: beforeCancellation.onHand + 2,
+      reserved: beforeCancellation.reserved,
+    });
+    await refunds.confirm(queued.id, user.id, { externalReference: randomUUID() });
+    await expect(ledger.balance(user.id)).resolves.toMatchObject({ availableToman: 50_000 });
   } finally {
     await close();
   }

@@ -213,9 +213,11 @@ it('returns only the funded units once, and publishes only purchasable V2 prices
       campaignOffer: null,
       salePriceToman: 100_000,
     });
-    await orders.cancelOrder(cancelled.id, {}, buyer.id);
-    await expect(orders.cancelOrder(cancelled.id, {}, buyer.id)).rejects.toMatchObject({
-      code: 'ORDER_CANNOT_CANCEL',
+    await orders.cancelOrder(cancelled.id, { reason: 'لغو آزمایشی' }, buyer.id);
+    await expect(
+      orders.cancelOrder(cancelled.id, { reason: 'لغو آزمایشی' }, buyer.id),
+    ).resolves.toMatchObject({
+      status: 'CANCELLED',
     });
     await expect(readPublic()).resolves.toMatchObject(offer);
     expect(await db.campaignReturnAdjustment.count()).toBe(0);
