@@ -18,13 +18,10 @@ import {
   type PlanningOrder,
   type SaveOrderPlans,
 } from '@/lib/orders/order-planning-model';
+import { submitOrderOperation } from '@/lib/orders/order-operation-request';
 import { orderChannelLabels } from '@/lib/orders/orders-model';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
-import {
-  OrderPlanningCalendar,
-  planningFieldClass,
-  submitPlanning,
-} from './order-planning-calendar';
+import { OrderPlanningCalendar, planningFieldClass } from './order-planning-calendar';
 
 export function OrderPlanningView({
   data,
@@ -418,7 +415,7 @@ function PlanEditor({
         entries,
         reason: String(form.get('reason') ?? '').trim(),
       };
-      const result = await submitPlanning('/api/order-planning', body);
+      const result = await submitOrderOperation('/api/order-planning', body);
       if (result.error) setError(result.error);
       else
         onSaved(

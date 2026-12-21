@@ -7,33 +7,11 @@ import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/component
 import { Button } from '@/components/ui/button';
 import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
 import { formatPlanningDay, type PlanningCalendar } from '@/lib/orders/order-planning-model';
+import { submitOrderOperation } from '@/lib/orders/order-operation-request';
 import { toAsciiDigits } from '@/lib/presentation/formatters';
 
 export const planningFieldClass =
   'min-h-10 w-full min-w-0 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] px-3 text-sm outline-none focus-visible:shadow-[var(--admin-focus-ring)]';
-
-export async function submitPlanning(
-  path: string,
-  data: unknown,
-): Promise<{ error?: string; changed?: number }> {
-  try {
-    const response = await fetch(path, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    const body = await response.json().catch(() => null);
-    if (response.ok) return { changed: body?.changed };
-    const message = body?.error?.message ?? body?.message;
-    if (typeof message === 'string' && /[\u0600-\u06FF]/.test(message)) return { error: message };
-    if (response.status === 403) return { error: 'دسترسی لازم را ندارید.' };
-    if (response.status === 409)
-      return { error: 'داده‌ها تغییر کرده‌اند. صفحه را تازه‌سازی کنید.' };
-    return { error: 'ذخیره ناموفق بود. ورودی‌ها را بررسی و دوباره تلاش کنید.' };
-  } catch {
-    return { error: 'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.' };
-  }
-}
 
 export function OrderPlanningCalendar({
   calendar,
@@ -101,7 +79,7 @@ function CalendarEditor({
     }
     setLoading(true);
     try {
-      const result = await submitPlanning('/api/order-planning/calendar', {
+      const result = await submitOrderOperation('/api/order-planning/calendar', {
         workingDays: days,
         holidays,
         defaultSupplyDays: offsets[0],

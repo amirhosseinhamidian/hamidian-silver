@@ -4198,6 +4198,54 @@ export interface paths {
         patch: operations["OrderPlanningController_saveCalendar_v1"];
         trace?: never;
     };
+    "/api/v1/operations/orders/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrderCompletionController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/orders/completion/supply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderCompletionController_confirm_v1"];
+        trace?: never;
+    };
+    "/api/v1/operations/orders/completion/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderCompletionController_issue_v1"];
+        trace?: never;
+    };
     "/api/v1/cart-recovery": {
         parameters: {
             query?: never;
@@ -5616,6 +5664,22 @@ export interface paths {
         get: operations["ShippingController_getShipment_v1"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shipping/orders/{orderId}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ShippingController_recordOrderDispatch_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11805,6 +11869,86 @@ export interface components {
         SaveOrderPlansResultDto: {
             changed: number;
         };
+        CompletionStatsDto: {
+            supplyToday: number;
+            late: number;
+            urgent: number;
+            ready: number;
+        };
+        CompletionRowDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            customer: string | null;
+            itemCount: number;
+            status: string;
+            /** @enum {string} */
+            funding: "settled" | "deposit" | "blocked";
+            urgent: boolean;
+            late: boolean;
+            /** Format: date */
+            dueDay: string | null;
+            ownerId: string | null;
+            /** Format: date-time */
+            suppliedAt: string | null;
+            suppliedBy: string | null;
+            issueReason: string | null;
+            /** Format: date */
+            followUpDay: string | null;
+            /** @enum {string} */
+            dispatch: "manual" | "ready" | "existing" | "plating" | "blocked";
+            carrierName: string | null;
+            /** Format: date-time */
+            shippedAt: string | null;
+        };
+        CompletionStaffDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        CompletionHistoryDto: {
+            action: string;
+            actorLabel: string;
+            /** Format: date-time */
+            createdAt: string;
+            reason: string | null;
+            /** Format: date */
+            followUpDay: string | null;
+        };
+        OrderCompletionQueueDto: {
+            /** Format: date */
+            today: string;
+            total: number;
+            page: number;
+            pageSize: number;
+            stats: components["schemas"]["CompletionStatsDto"];
+            orders: components["schemas"]["CompletionRowDto"][];
+            staff: components["schemas"]["CompletionStaffDto"][];
+            history: components["schemas"]["CompletionHistoryDto"][];
+        };
+        OrderSupplyReferenceDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+        };
+        ConfirmOrderSupplyDto: {
+            entries: components["schemas"]["OrderSupplyReferenceDto"][];
+            approveDeposit?: boolean;
+        };
+        OrderSupplyResultDto: {
+            changed: number;
+        };
+        ReportOrderSupplyIssueDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+            reason: string;
+            /** Format: date */
+            followUpDay: string;
+        };
         SavedCartVersionDto: {
             /** Format: uuid */
             cartId: string;
@@ -12594,6 +12738,14 @@ export interface components {
         };
         SelectShippingRateDto: {
             serviceCode: string;
+        };
+        RecordOrderDispatchDto: {
+            revision: number;
+            /** Format: uuid */
+            carrierId?: string;
+            serviceName?: string;
+            trackingCode?: string;
+            sendCustomerSms?: boolean;
         };
         CreateManualShipmentDto: {
             /** Format: uuid */
@@ -21337,6 +21489,79 @@ export interface operations {
             };
         };
     };
+    OrderCompletionController_list_v1: {
+        parameters: {
+            query?: {
+                view?: "all" | "supply" | "dispatch";
+                state?: "active" | "today" | "late" | "urgent" | "future" | "unplanned" | "ready" | "history";
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                owner?: string;
+                orderId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCompletionQueueDto"];
+                };
+            };
+        };
+    };
+    OrderCompletionController_confirm_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmOrderSupplyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSupplyResultDto"];
+                };
+            };
+        };
+    };
+    OrderCompletionController_issue_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportOrderSupplyIssueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSupplyResultDto"];
+                };
+            };
+        };
+    };
     CartRecoveryController_status_v1: {
         parameters: {
             query?: never;
@@ -23549,6 +23774,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    ShippingController_recordOrderDispatch_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordOrderDispatchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSupplyResultDto"];
                 };
             };
         };

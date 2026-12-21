@@ -8,8 +8,12 @@ import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { toAsciiDigits } from '../auth/phone-normalizer';
-import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { socialOrderChannels } from './order-channel';
+import {
+  orderOperationsStaff,
+  socialOrderWithDeposit,
+  verifiedOrderDeposit,
+} from './order-supply-evidence';
 import type {
   OrderPlanEntryDto,
   OrderPlanningCalendarDto,
@@ -34,21 +38,8 @@ const calendarSelect = {
   orderPlanningCalendarRevision: true,
 } satisfies Prisma.SiteSettingsSelect;
 
-const verifiedDeposit = {
-  status: 'VERIFIED',
-  receiptProof: { is: { unallocated: false } },
-} satisfies Prisma.PaymentAttemptWhereInput;
 const activeOrder: Prisma.OrderWhereInput = {
-  OR: [
-    { status: { in: ['PAID', 'PROCESSING'] } },
-    {
-      status: 'PENDING_PAYMENT',
-      channel: { in: [...socialOrderChannels] },
-      payment: {
-        is: { status: { in: ['PENDING', 'AWAITING_REVIEW'] }, attempts: { some: verifiedDeposit } },
-      },
-    },
-  ],
+  OR: [{ status: { in: ['PAID', 'PROCESSING'] } }, socialOrderWithDeposit],
 };
 const orderSelect = {
   id: true,
@@ -63,7 +54,7 @@ const orderSelect = {
   payment: {
     select: {
       attempts: {
-        where: verifiedDeposit,
+        where: verifiedOrderDeposit,
         orderBy: { verifiedAt: 'asc' },
         take: 1,
         select: { verifiedAt: true },
@@ -75,19 +66,6 @@ const orderSelect = {
 type PlanningOrder = Prisma.OrderGetPayload<{ select: typeof orderSelect }>;
 type SavedPlan = NonNullable<PlanningOrder['fulfillmentPlan']>;
 
-const staff: Prisma.UserWhereInput = {
-  isActive: true,
-  deletedAt: null,
-  roles: {
-    some: {
-      role: {
-        isActive: true,
-        deletedAt: null,
-        permissions: { some: { permission: { code: PERMISSION_CODES.ORDERS_STATUS_WRITE } } },
-      },
-    },
-  },
-};
 const pageSize = 20;
 const changeSelect = {
   revision: true,
@@ -203,7 +181,7 @@ export class OrderPlanningService {
         const calendar = await this.calendar(tx);
         const suppliers = await this.suppliers(tx, orders);
         const people = await tx.user.findMany({
-          where: staff,
+          where: orderOperationsStaff,
           orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
           select: { id: true, firstName: true, lastName: true, phone: true },
         });
@@ -296,7 +274,8 @@ export class OrderPlanningService {
       ];
       if (
         owners.length &&
-        (await tx.user.count({ where: { ...staff, id: { in: owners } } })) !== owners.length
+        (await tx.user.count({ where: { ...orderOperationsStaff, id: { in: owners } } })) !==
+          owners.length
       ) {
         throw new BadRequestException('مسئول انتخاب‌شده فعال یا دارای مجوز عملیات نیست.');
       }

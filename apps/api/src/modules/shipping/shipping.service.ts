@@ -23,6 +23,7 @@ import { buildFulfillmentReadiness } from '../orders/fulfillment-readiness';
 import { PROVIDER_CREATION_STALE_MS } from '../orders/fulfillment-sla.constants';
 import { SelectShippingRateDto } from './dto/select-shipping-rate.dto';
 import { CreateManualShipmentDto } from './dto/create-manual-shipment.dto';
+import { RecordOrderDispatchDto } from './dto/record-order-dispatch.dto';
 import { ResetShipmentProviderCreationDto } from './dto/reset-shipment-provider-creation.dto';
 import { UpdateShipmentStatusDto } from './dto/update-shipment-status.dto';
 import {
@@ -528,8 +529,13 @@ export class ShippingService {
     }
   }
 
-  async createManualShipment(orderId: string, dto: CreateManualShipmentDto, actorUserId: string) {
-    return this.prisma.$transaction(async (transaction) => {
+  async createManualShipment(
+    orderId: string,
+    dto: CreateManualShipmentDto,
+    actorUserId: string,
+    within?: Prisma.TransactionClient,
+  ) {
+    const create = async (transaction: Prisma.TransactionClient) => {
       await lockOrderRowForUpdate(transaction, orderId);
       const order = await transaction.order.findUnique({
         where: { id: orderId },
@@ -636,6 +642,78 @@ export class ShippingService {
           statusHistory: { orderBy: { createdAt: 'asc' } },
         },
       });
+    };
+    return within ? create(within) : this.prisma.$transaction(create);
+  }
+
+  async recordOrderDispatch(orderId: string, dto: RecordOrderDispatchDto, actorUserId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockOrderRowForUpdate(tx, orderId);
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        select: {
+          status: true,
+          supplyCompletedAt: true,
+          supplyRevision: true,
+          payment: { select: { status: true } },
+          shipment: { select: { status: true, trackingCode: true, providerShipmentId: true } },
+        },
+      });
+      if (!order) throw new DomainException(ErrorCode.NOT_FOUND, 'سفارش یافت نشد.');
+      const shipment = order.shipment;
+      const trackingCode = dto.trackingCode?.trim() || undefined;
+      if (
+        (order.status === OrderStatus.SHIPPED || order.status === OrderStatus.DELIVERED) &&
+        shipment &&
+        (shipment.status === ShipmentStatus.HANDED_OVER ||
+          shipment.status === ShipmentStatus.IN_TRANSIT ||
+          shipment.status === ShipmentStatus.DELIVERED)
+      ) {
+        if (!trackingCode || trackingCode === shipment.trackingCode) return { changed: 0 };
+        throw new DomainException(
+          ErrorCode.SHIPMENT_INVALID_STATUS,
+          'ارسال این سفارش قبلاً ثبت شده است.',
+        );
+      }
+      if (
+        !order.supplyCompletedAt ||
+        order.supplyRevision !== dto.revision ||
+        (order.status !== OrderStatus.PAID && order.status !== OrderStatus.PROCESSING) ||
+        order.payment?.status !== PaymentStatus.PAID
+      ) {
+        throw new DomainException(
+          ErrorCode.SHIPMENT_NOT_READY,
+          'ثبت ارسال به تأمین کامل و تسویهٔ سفارش نیاز دارد.',
+        );
+      }
+      if (shipment && (shipment.status !== ShipmentStatus.READY || !shipment.providerShipmentId)) {
+        throw new DomainException(
+          ErrorCode.SHIPMENT_NOT_READY,
+          'مرسوله را از مسیر موجود مدیریت ارسال آماده کنید.',
+        );
+      }
+      if (!shipment) {
+        await this.createManualShipment(
+          orderId,
+          {
+            carrierId: dto.carrierId,
+            serviceName: dto.serviceName,
+          },
+          actorUserId,
+          tx,
+        );
+      }
+      await this.updateStatus(
+        orderId,
+        {
+          status: ShipmentStatus.HANDED_OVER,
+          trackingCode,
+          sendCustomerSms: dto.sendCustomerSms,
+        },
+        actorUserId,
+        tx,
+      );
+      return { changed: 1 };
     });
   }
 
@@ -964,8 +1042,13 @@ export class ShippingService {
     return shipment;
   }
 
-  async updateStatus(orderId: string, dto: UpdateShipmentStatusDto, actorUserId: string) {
-    return this.prisma.$transaction(async (transaction) => {
+  async updateStatus(
+    orderId: string,
+    dto: UpdateShipmentStatusDto,
+    actorUserId: string,
+    within?: Prisma.TransactionClient,
+  ) {
+    const update = async (transaction: Prisma.TransactionClient) => {
       const shipment = await transaction.shipment.findUnique({
         where: {
           orderId,
@@ -1138,7 +1221,8 @@ export class ShippingService {
       );
 
       return updated;
-    });
+    };
+    return within ? update(within) : this.prisma.$transaction(update);
   }
 
   private async syncOrderStatusForShipment(

@@ -1935,6 +1935,11 @@ model Order {
   shippingAddress       OrderAddress?
   items                 OrderItem[]
   statusHistory         OrderStatusHistory[]
+  supplyCompletedAt      DateTime?                     @db.Timestamptz(3)
+  supplyCompletedById    String?                       @db.Uuid
+  supplyIssueReason      String?                       @db.VarChar(500)
+  supplyIssueFollowUpDay DateTime?                     @db.Date
+  supplyRevision         Int                           @default(0)
   fulfillmentPlan       OrderFulfillmentPlan?
   payment               Payment?
   shipment              Shipment?
@@ -1970,6 +1975,7 @@ model Order {
 
   @@index([userId, createdAt])
   @@index([channel, createdAt])
+  @@index([status, supplyCompletedAt])
   @@index([status, createdAt])
   @@index([createdAt])
   @@index([paidAt])

@@ -7,9 +7,19 @@ import { loadActiveShippingCarriers } from '@/lib/shipping/shipping-pricing-data
 
 export const dynamic = 'force-dynamic';
 
-export default async function ShippingPage() {
+export default async function ShippingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ orderId?: string }>;
+}) {
   const user = await requireAdminSession({ permissions: ['orders.read'], returnTo: '/shipping' });
-  const data = await loadOrderManagement();
+  const { orderId } = await searchParams;
+  const selected =
+    typeof orderId === 'string' &&
+    /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(orderId)
+      ? orderId
+      : undefined;
+  const data = await loadOrderManagement(selected);
   const carriers = user.permissions.includes('orders.tracking.write')
     ? await loadActiveShippingCarriers()
     : [];

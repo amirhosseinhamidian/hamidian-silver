@@ -30,6 +30,10 @@ import { NotificationOutboxService } from '../src/modules/notifications/notifica
 import { NotificationOutboxWorker } from '../src/modules/notifications/notification-outbox.worker';
 import { OrdersController } from '../src/modules/orders/orders.controller';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { OrderCompletionController } from '../src/modules/orders/order-completion.controller';
+import { OrderCompletionService } from '../src/modules/orders/order-completion.service';
+import { ShippingController } from '../src/modules/shipping/shipping.controller';
+import { ShippingPricingService } from '../src/modules/shipping/shipping-pricing.service';
 import { OrderPlanningController } from '../src/modules/orders/order-planning.controller';
 import { OrderPlanningService } from '../src/modules/orders/order-planning.service';
 import { asTehranDay, civilDay, dateForDay } from '../src/modules/orders/order-planning-calendar';
@@ -185,10 +189,15 @@ describe('shared social and site orders', () => {
         PaymentsController,
         SocialOrderIntakeController,
         OrderPlanningController,
+        OrderCompletionController,
+        ShippingController,
       ],
       providers: [
         SocialOrderIntakeService,
         OrderPlanningService,
+        OrderCompletionService,
+        { provide: ShippingService, useValue: shipping },
+        { provide: ShippingPricingService, useValue: {} },
         { provide: OrdersService, useValue: orders },
         { provide: PrismaService, useValue: db },
         { provide: ShippingCarriersService, useValue: new ShippingCarriersService(db) },
@@ -214,19 +223,29 @@ describe('shared social and site orders', () => {
                   'orders.status.write',
                   'finance.accounts.select',
                   'settings.write',
+                  'orders.tracking.write',
                 ]
-              : fixture === 'approver'
-                ? ['orders.status.write']
-                : fixture === 'finance'
-                  ? ['orders.read', 'finance.read']
-                  : fixture === 'reader'
-                    ? ['orders.read']
-                    : [];
+              : fixture === 'supply-staff'
+                ? ['orders.read', 'orders.status.write']
+                : fixture === 'approver'
+                  ? ['orders.status.write']
+                  : fixture === 'finance'
+                    ? ['orders.read', 'finance.read']
+                    : fixture === 'reader'
+                      ? ['orders.read']
+                      : [];
         return {
           userId:
             fixture === 'outsider'
               ? outsiderId
-              : ['operator', 'reader', 'approver', 'intake-manager', 'finance'].includes(fixture)
+              : [
+                    'operator',
+                    'reader',
+                    'approver',
+                    'intake-manager',
+                    'finance',
+                    'supply-staff',
+                  ].includes(fixture)
                 ? actorId
                 : fixture,
           sessionId: randomUUID(),
@@ -820,6 +839,170 @@ describe('shared social and site orders', () => {
       : call;
   }
 
+  it('moves completely supplied orders to dispatch and keeps partial payment, cancellations and retries independent', async () => {
+    const work = base + '/operations/orders/completion';
+    const list = (query: object) => api().get(work).set('x-test-actor', 'reader').query(query);
+    const supply = (body: object, actor = 'intake-manager') =>
+      api()
+        .patch(work + '/supply')
+        .set('x-test-actor', actor)
+        .send(body);
+    const issue = (body: object) =>
+      api()
+        .patch(work + '/issue')
+        .set('x-test-actor', 'intake-manager')
+        .send(body);
+    const dispatch = (id: string, body: object, actor = 'intake-manager') =>
+      api()
+        .post(base + '/shipping/orders/' + id + '/dispatch')
+        .set('x-test-actor', actor)
+        .send(body);
+    const day = asTehranDay(new Date());
+    const yesterday = civilDay(new Date(+dateForDay(day) - 86_400_000));
+    const customer = (phone: string) => ({ firstName: 'عملیات', lastName: 'صف تکمیل', phone });
+    const create = async (
+      channel: CreateSocialOrderDto['channel'],
+      phone: string,
+      amountToman: number,
+    ) => {
+      const order = payload(channel, {
+        customer: customer(phone),
+        shippingPriority: channel === 'BALE' ? 'URGENT' : 'NORMAL',
+      });
+      const { body } = await intake(order, 'intake-manager', {
+        requestId: randomUUID(),
+        accountId: bankId,
+        amountToman,
+        bankReference: 'SOF022-' + phone,
+        receivedAt: new Date(Date.now() - 1500).toISOString(),
+      }).expect(201);
+      return body.id as string;
+    };
+    const paid = await create('WHATSAPP', '09122002201', 70_000);
+    const second = await create('TELEGRAM', '09122002202', 70_000);
+    const partial = await create('BALE', '09122002203', 20_000);
+    const toCancel = await create('INSTAGRAM', '09122002204', 70_000);
+    const { body: unpaid } = await register(
+      payload('INSTAGRAM', { customer: customer('09122002205') }),
+    ).expect(201);
+    await db.orderFulfillmentPlan.create({
+      data: { orderId: paid, supplyDay: dateForDay(yesterday), revision: 1 },
+    });
+    await db.orderFulfillmentPlan.create({
+      data: { orderId: second, supplyDay: dateForDay(day), revision: 1 },
+    });
+
+    const queue = (await list({ view: 'supply', q: 'صف تکمیل' }).expect(200)).body;
+    expect(queue.orders.map((row: { orderId: string }) => row.orderId)).toEqual([
+      paid,
+      partial,
+      second,
+      toCancel,
+    ]);
+    expect(queue.stats).toEqual({ supplyToday: 1, late: 1, urgent: 1, ready: 0 });
+    expect(
+      (await list({ view: 'supply', state: 'unplanned', q: 'صف تکمیل' }).expect(200)).body.total,
+    ).toBe(2);
+    expect((await list({ orderId: unpaid.id }).expect(200)).body.orders).toHaveLength(0);
+    const entry = (orderId: string, revision = 0) => ({ orderId, revision });
+    const one = { entries: [entry(paid)] };
+    await supply(one, 'reader').expect(403);
+    await supply({ entries: [entry(paid), entry(unpaid.id)] }).expect(409);
+    expect(
+      (await db.order.findUniqueOrThrow({ where: { id: paid } })).supplyCompletedAt,
+    ).toBeNull();
+    await dispatch(paid, { revision: 0 }).expect(409);
+    await issue({ ...entry(paid), reason: ' کم ', followUpDay: day }).expect(400);
+    const disruption = { ...entry(paid), reason: 'تأخیر تأمین‌کننده', followUpDay: day };
+    await issue(disruption).expect(200, { changed: 1 });
+    await issue(disruption).expect(200, { changed: 0 });
+    expect((await list({ orderId: paid }).expect(200)).body.history).toMatchObject([
+      { action: 'ORDER_SUPPLY_ISSUE', reason: disruption.reason, followUpDay: day },
+    ]);
+    await supply(one).expect(409);
+    const batch = { entries: [entry(paid, 1), entry(second)] };
+    const retried = await Promise.all([supply(batch).expect(200), supply(batch).expect(200)]);
+    expect(retried.map(({ body }) => body.changed).sort()).toEqual([0, 2]);
+    const supplied = (await list({ view: 'dispatch', orderId: paid }).expect(200)).body;
+    expect(supplied.orders).toMatchObject([
+      { orderId: paid, status: 'PAID', funding: 'settled', issueReason: null, dispatch: 'manual' },
+    ]);
+    expect(supplied.history).toMatchObject([
+      { action: 'ORDER_SUPPLIED' },
+      { action: 'ORDER_SUPPLY_ISSUE' },
+    ]);
+
+    await supply({ entries: [entry(partial)] }).expect(400);
+    const deposit = { entries: [entry(partial)], approveDeposit: true };
+    await supply(deposit, 'supply-staff').expect(403);
+    await supply(deposit).expect(200, { changed: 1 });
+    expect(
+      (await list({ view: 'dispatch', orderId: partial }).expect(200)).body.orders,
+    ).toMatchObject([{ status: 'PENDING_PAYMENT', funding: 'deposit', dispatch: 'blocked' }]);
+    await dispatch(partial, { revision: 1 }).expect(409);
+
+    const request = { revision: 2, trackingCode: 'SOF022-DIRECT' };
+    await dispatch(paid, request, 'supply-staff').expect(403);
+    const [left, right] = await Promise.all([
+      dispatch(paid, request).expect(200),
+      dispatch(paid, request).expect(200),
+    ]);
+    expect([left.body.changed, right.body.changed].sort()).toEqual([0, 1]);
+    const shipment = await db.shipment.findUniqueOrThrow({
+      where: { orderId: paid },
+      include: {
+        statusHistory: { orderBy: { createdAt: 'asc' } },
+        order: { include: { payment: true } },
+      },
+    });
+    expect(shipment).toMatchObject({
+      status: 'HANDED_OVER',
+      trackingCode: request.trackingCode,
+      order: { status: 'SHIPPED', payment: { status: 'PAID' } },
+    });
+    expect(shipment.statusHistory).toHaveLength(2);
+    expect(shipment.statusHistory.at(-1)).toMatchObject({
+      toStatus: 'HANDED_OVER',
+      actorUserId: actorId,
+    });
+    expect(
+      await db.notificationOutboxEvent.count({
+        where: { aggregateId: paid, type: 'ORDER_SHIPPED' },
+      }),
+    ).toBe(1);
+    expect((await list({ orderId: paid, view: 'dispatch' }).expect(200)).body.orders).toHaveLength(
+      0,
+    );
+    expect((await list({ orderId: paid, state: 'history' }).expect(200)).body.orders).toMatchObject(
+      [{ status: 'SHIPPED' }],
+    );
+
+    const ready = await shipping.createManualShipment(
+      second,
+      { serviceName: 'ارسال نمونه' },
+      actorId,
+    );
+    expect((await list({ orderId: second, state: 'ready' }).expect(200)).body.orders).toMatchObject(
+      [{ dispatch: 'ready' }],
+    );
+    await dispatch(second, { revision: 1, sendCustomerSms: false }).expect(200, { changed: 1 });
+    expect(await db.shipment.findUniqueOrThrow({ where: { orderId: second } })).toMatchObject({
+      id: ready.id,
+      status: 'HANDED_OVER',
+    });
+    expect(
+      await db.notificationOutboxEvent.count({
+        where: { aggregateId: second, type: 'ORDER_SHIPPED' },
+      }),
+    ).toBe(0);
+
+    await orders.cancelOrder(toCancel, { reason: 'لغو آزمایشی سفارش' }, actorId);
+    await supply({ entries: [entry(toCancel)] }).expect(409);
+    expect(
+      (await list({ orderId: toCancel, state: 'history' }).expect(200)).body.orders,
+    ).toMatchObject([{ status: 'CANCELLED' }]);
+  });
+
   it('plans funded orders atomically and retains the original dates across edits and retries', async () => {
     const planning = base + '/operations/orders/planning';
     const read = (orderId: string, state?: string) =>
@@ -1264,6 +1447,11 @@ describe('shared social and site orders', () => {
       receivedAt: new Date(Date.now() - 1_500).toISOString(),
       bankReference: 'SOF017-BEFORE-HIGH',
     }).expect(201);
+    await api()
+      .patch(base + '/operations/orders/completion/supply')
+      .set('x-test-actor', 'intake-manager')
+      .send({ entries: [{ orderId: body.id, revision: 0 }] })
+      .expect(200, { changed: 1 });
     const line = await db.orderItem.findFirstOrThrow({ where: { orderId: body.id } });
     await orders.replaceOrderItem(body.id, line.id, actorId, {
       requestId: randomUUID(),
@@ -1281,6 +1469,9 @@ describe('shared social and site orders', () => {
     expect(await db.order.findUniqueOrThrow({ where: { id: body.id } })).toMatchObject({
       status: 'PENDING_PAYMENT',
       grandTotalToman: 120_000,
+      supplyCompletedAt: null,
+      supplyCompletedById: null,
+      supplyRevision: 2,
     });
     const receipt = await api()
       .post(base + '/payments/orders/' + body.id + '/social-receipt/supplemental')

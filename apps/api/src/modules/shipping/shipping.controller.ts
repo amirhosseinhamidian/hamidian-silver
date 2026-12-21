@@ -1,10 +1,22 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+} from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import { Public } from '../auth/public.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
+import { OrderSupplyResultDto } from '../orders/dto/order-completion.dto';
+import { RecordOrderDispatchDto } from './dto/record-order-dispatch.dto';
 import { CreateManualShipmentDto } from './dto/create-manual-shipment.dto';
 import { SelectShippingRateDto } from './dto/select-shipping-rate.dto';
 import { ResetShipmentProviderCreationDto } from './dto/reset-shipment-provider-creation.dto';
@@ -127,6 +139,22 @@ export class ShippingController {
   @RequirePermissions(PERMISSION_CODES.ORDERS_READ)
   getShipment(@Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string) {
     return this.shippingService.getShipment(orderId);
+  }
+
+  @Post('orders/:orderId/dispatch')
+  @HttpCode(200)
+  @RequirePermissions(
+    PERMISSION_CODES.ORDERS_READ,
+    PERMISSION_CODES.ORDERS_TRACKING_WRITE,
+    PERMISSION_CODES.ORDERS_STATUS_WRITE,
+  )
+  @ApiOkResponse({ type: OrderSupplyResultDto })
+  recordOrderDispatch(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @Body() dto: RecordOrderDispatchDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.shippingService.recordOrderDispatch(orderId, dto, principal.userId);
   }
 
   @Post('orders/:orderId/manual')

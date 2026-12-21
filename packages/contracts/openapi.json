@@ -12463,6 +12463,174 @@
         ]
       }
     },
+    "/api/v1/operations/orders/completion": {
+      "get": {
+        "operationId": "OrderCompletionController_list_v1",
+        "parameters": [
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "supply",
+                "dispatch"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "today",
+                "late",
+                "urgent",
+                "future",
+                "unplanned",
+                "ready",
+                "history"
+              ]
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "SOCIAL",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "owner",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCompletionQueueDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OrderCompletion"
+        ]
+      }
+    },
+    "/api/v1/operations/orders/completion/supply": {
+      "patch": {
+        "operationId": "OrderCompletionController_confirm_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmOrderSupplyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSupplyResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OrderCompletion"
+        ]
+      }
+    },
+    "/api/v1/operations/orders/completion/issue": {
+      "patch": {
+        "operationId": "OrderCompletionController_issue_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportOrderSupplyIssueDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSupplyResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OrderCompletion"
+        ]
+      }
+    },
     "/api/v1/cart-recovery": {
       "get": {
         "operationId": "CartRecoveryController_status_v1",
@@ -15714,6 +15882,46 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Shipping"
+        ]
+      }
+    },
+    "/api/v1/shipping/orders/{orderId}/dispatch": {
+      "post": {
+        "operationId": "ShippingController_recordOrderDispatch_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordOrderDispatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSupplyResultDto"
                 }
               }
             }
@@ -40242,6 +40450,317 @@
           "changed"
         ]
       },
+      "CompletionStatsDto": {
+        "type": "object",
+        "properties": {
+          "supplyToday": {
+            "type": "number"
+          },
+          "late": {
+            "type": "number"
+          },
+          "urgent": {
+            "type": "number"
+          },
+          "ready": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "supplyToday",
+          "late",
+          "urgent",
+          "ready"
+        ]
+      },
+      "CompletionRowDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "WEBSITE",
+              "INSTAGRAM",
+              "TELEGRAM",
+              "WHATSAPP",
+              "BALE"
+            ]
+          },
+          "customer": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemCount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "funding": {
+            "enum": [
+              "settled",
+              "deposit",
+              "blocked"
+            ],
+            "type": "string"
+          },
+          "urgent": {
+            "type": "boolean"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "dueDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "ownerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "suppliedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "suppliedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "issueReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "followUpDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "dispatch": {
+            "enum": [
+              "manual",
+              "ready",
+              "existing",
+              "plating",
+              "blocked"
+            ],
+            "type": "string"
+          },
+          "carrierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "shippedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "orderId",
+          "revision",
+          "orderNumber",
+          "channel",
+          "customer",
+          "itemCount",
+          "status",
+          "funding",
+          "urgent",
+          "late",
+          "dueDay",
+          "ownerId",
+          "suppliedAt",
+          "suppliedBy",
+          "issueReason",
+          "followUpDay",
+          "dispatch",
+          "carrierName",
+          "shippedAt"
+        ]
+      },
+      "CompletionStaffDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "CompletionHistoryDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actorLabel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "followUpDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": [
+          "action",
+          "actorLabel",
+          "createdAt",
+          "reason",
+          "followUpDay"
+        ]
+      },
+      "OrderCompletionQueueDto": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/CompletionStatsDto"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompletionRowDto"
+            }
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompletionStaffDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompletionHistoryDto"
+            }
+          }
+        },
+        "required": [
+          "today",
+          "total",
+          "page",
+          "pageSize",
+          "stats",
+          "orders",
+          "staff",
+          "history"
+        ]
+      },
+      "OrderSupplyReferenceDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "orderId",
+          "revision"
+        ]
+      },
+      "ConfirmOrderSupplyDto": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderSupplyReferenceDto"
+            }
+          },
+          "approveDeposit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries"
+        ]
+      },
+      "OrderSupplyResultDto": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "ReportOrderSupplyIssueDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "followUpDay": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date"
+          }
+        },
+        "required": [
+          "orderId",
+          "revision",
+          "reason",
+          "followUpDay"
+        ]
+      },
       "SavedCartVersionDto": {
         "type": "object",
         "properties": {
@@ -43333,6 +43852,35 @@
         },
         "required": [
           "serviceCode"
+        ]
+      },
+      "RecordOrderDispatchDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "carrierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "trackingCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "sendCustomerSms": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision"
         ]
       },
       "CreateManualShipmentDto": {

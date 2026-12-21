@@ -20,6 +20,8 @@ import { OrderReturnsController } from './order-returns.controller';
 import { OrderReturnsService } from './order-returns.service';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
+import { OrderCompletionController } from './order-completion.controller';
+import { OrderCompletionService } from './order-completion.service';
 import { OrderPlanningController } from './order-planning.controller';
 import { OrderPlanningService } from './order-planning.service';
 import { CartRecoveryController } from './cart-recovery.controller';
@@ -38,6 +40,7 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
   controllers: [
     OrdersController,
     OrderPlanningController,
+    OrderCompletionController,
     CartRecoveryController,
     OrderReturnsController,
     FulfillmentReadinessController,
@@ -48,6 +51,7 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
   providers: [
     OrdersService,
     OrderPlanningService,
+    OrderCompletionService,
     CartRecoveryService,
     CartRecoveryScheduler,
     OrderReturnsService,
