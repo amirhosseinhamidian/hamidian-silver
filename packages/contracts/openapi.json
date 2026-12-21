@@ -12631,6 +12631,69 @@
         ]
       }
     },
+    "/api/v1/operations/orders/purchase-list": {
+      "get": {
+        "operationId": "DailyPurchaseListController_list_v1",
+        "parameters": [
+          {
+            "name": "day",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "before",
+                "unplanned"
+              ]
+            }
+          },
+          {
+            "name": "supplier",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^(unassigned|[\\da-f]{8}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{4}-[\\da-f]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPurchaseListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DailyPurchaseList"
+        ]
+      }
+    },
     "/api/v1/cart-recovery": {
       "get": {
         "operationId": "CartRecoveryController_status_v1",
@@ -16088,6 +16151,120 @@
         },
         "tags": [
           "Shipping"
+        ]
+      }
+    },
+    "/api/v1/shipping/tracking": {
+      "get": {
+        "operationId": "ShipmentTrackingViewController_list_v1",
+        "parameters": [
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "in-transit",
+                "follow-up",
+                "late",
+                "history",
+                "delivered"
+              ]
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "SOCIAL",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "POST",
+                "COURIER"
+              ]
+            }
+          },
+          {
+            "name": "owner",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentTrackingViewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ShipmentTrackingView"
         ]
       }
     },
@@ -40761,6 +40938,162 @@
           "followUpDay"
         ]
       },
+      "PurchaseSupplierDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ]
+      },
+      "PurchaseOrderRefDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "dueDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "urgent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "quantity",
+          "dueDay",
+          "urgent"
+        ]
+      },
+      "PurchaseItemDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string",
+            "nullable": true
+          },
+          "size": {
+            "type": "string",
+            "nullable": true
+          },
+          "plating": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderRefDto"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "variant",
+          "size",
+          "plating",
+          "imageUrl",
+          "quantity",
+          "orders"
+        ]
+      },
+      "PurchaseSupplierGroupDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseItemDto"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "items"
+        ]
+      },
+      "DailyPurchaseListDto": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "supplierCount": {
+            "type": "number"
+          },
+          "itemCount": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseSupplierDto"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseSupplierGroupDto"
+            }
+          }
+        },
+        "required": [
+          "today",
+          "day",
+          "supplierCount",
+          "itemCount",
+          "quantity",
+          "suppliers",
+          "groups"
+        ]
+      },
       "SavedCartVersionDto": {
         "type": "object",
         "properties": {
@@ -43960,6 +44293,168 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "ShipmentTrackingStatsDto": {
+        "type": "object",
+        "properties": {
+          "inTransit": {
+            "type": "number"
+          },
+          "followUp": {
+            "type": "number"
+          },
+          "late": {
+            "type": "number"
+          },
+          "delivered": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "inTransit",
+          "followUp",
+          "late",
+          "delivered"
+        ]
+      },
+      "ShipmentTrackingStaffDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "ShipmentTrackingRowDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "WEBSITE",
+              "INSTAGRAM",
+              "TELEGRAM",
+              "WHATSAPP",
+              "BALE"
+            ]
+          },
+          "customer": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "READY",
+              "HANDED_OVER",
+              "IN_TRANSIT",
+              "FAILED",
+              "DELIVERED",
+              "CANCELLED"
+            ]
+          },
+          "method": {
+            "type": "string"
+          },
+          "trackingCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "shippedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "expectedDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "lastTrackingSyncAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "needsFollowUp": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "channel",
+          "customer",
+          "status",
+          "method",
+          "trackingCode",
+          "shippedAt",
+          "deliveredAt",
+          "expectedDay",
+          "lastTrackingSyncAt",
+          "late",
+          "needsFollowUp"
+        ]
+      },
+      "ShipmentTrackingViewDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ShipmentTrackingStatsDto"
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipmentTrackingStaffDto"
+            }
+          },
+          "shipments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipmentTrackingRowDto"
+            }
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "stats",
+          "staff",
+          "shipments"
         ]
       },
       "PublicSiteSettingsHeaderCategoryDto": {

@@ -69,6 +69,12 @@ export default async function FulfillmentPage({
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--admin-color-border)] pb-5">
         <h1 className="text-2xl font-black sm:text-3xl">تکمیل سفارش‌ها</h1>
         <div className="flex flex-wrap gap-2">
+          <ButtonLink href="/fulfillment/purchase-list" variant="secondary">
+            فهرست خرید روزانه
+          </ButtonLink>
+          <ButtonLink href="/fulfillment/tracking" variant="outline">
+            پیگیری مرسولات
+          </ButtonLink>
           <ButtonLink href="/fulfillment/planning" variant="secondary">
             برنامه‌ریزی سفارش‌ها
           </ButtonLink>

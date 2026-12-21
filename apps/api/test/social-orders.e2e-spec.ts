@@ -32,6 +32,11 @@ import { OrdersController } from '../src/modules/orders/orders.controller';
 import { OrdersService } from '../src/modules/orders/orders.service';
 import { OrderCompletionController } from '../src/modules/orders/order-completion.controller';
 import { OrderCompletionService } from '../src/modules/orders/order-completion.service';
+import { DailyPurchaseListController } from '../src/modules/orders/daily-purchase-list.controller';
+import { DailyPurchaseListService } from '../src/modules/orders/daily-purchase-list.service';
+import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { ShipmentTrackingViewController } from '../src/modules/shipping/shipment-tracking-view.controller';
+import { ShipmentTrackingViewService } from '../src/modules/shipping/shipment-tracking-view.service';
 import { ShippingController } from '../src/modules/shipping/shipping.controller';
 import { ShippingPricingService } from '../src/modules/shipping/shipping-pricing.service';
 import { OrderPlanningController } from '../src/modules/orders/order-planning.controller';
@@ -191,11 +196,21 @@ describe('shared social and site orders', () => {
         OrderPlanningController,
         OrderCompletionController,
         ShippingController,
+        DailyPurchaseListController,
+        ShipmentTrackingViewController,
       ],
       providers: [
         SocialOrderIntakeService,
         OrderPlanningService,
         OrderCompletionService,
+        DailyPurchaseListService,
+        ShipmentTrackingViewService,
+        {
+          provide: PublicMediaUrlService,
+          useValue: new PublicMediaUrlService(
+            new ConfigService({ MEDIA_PUBLIC_BASE_URL: 'https://media.test' }),
+          ),
+        },
         { provide: ShippingService, useValue: shipping },
         { provide: ShippingPricingService, useValue: {} },
         { provide: OrdersService, useValue: orders },
@@ -838,6 +853,255 @@ describe('shared social and site orders', () => {
         })
       : call;
   }
+
+  it('builds a read-only daily purchase list and follows actual website and social shipments', async () => {
+    const purchase = base + '/operations/orders/purchase-list';
+    const tracking = base + '/shipping/tracking';
+    const read = (path: string, query: object = {}, actor = 'reader') =>
+      api().get(path).set('x-test-actor', actor).query(query);
+    const today = asTehranDay(new Date());
+    const day = (offset: number) => civilDay(new Date(+dateForDay(today) + offset * 86_400_000));
+    const from = day(-5);
+    const source = await db.supplier.create({
+      data: { code: 'SOF023-A', name: 'تأمین‌کننده فهرست خرید' },
+    });
+    const image = await db.media.create({
+      data: { storageKey: 'test/sof023.jpg', sizeBytes: 128, mimeType: 'image/jpeg' },
+    });
+    const product = await db.product.create({
+      data: {
+        slug: 'sof023-purchase',
+        name: 'انگشتر نمونه خرید۲۳',
+        status: 'ACTIVE',
+        salePriceToman: 32_000,
+        variants: { create: { sku: 'SOF023-CAT', weightGrams: '3' } },
+        media: { create: { mediaId: image.id, isPrimary: true } },
+        suppliers: { create: { supplierId: source.id, isPreferred: true } },
+      },
+      include: { variants: true },
+    });
+    const variantId = product.variants[0].id;
+    const warehouse = await db.warehouse.findFirstOrThrow({ where: { isDefault: true } });
+    await db.inventory.create({ data: { warehouseId: warehouse.id, variantId, onHand: 20 } });
+    const buyer = await db.user.create({
+      data: { phone: '+989122002301', phoneVerifiedAt: new Date() },
+    });
+    const website = await orders.createOrder(buyer.id, {
+      items: [{ variantId, quantity: 1 }],
+      shippingAddress: address,
+      shippingCarrierId: carrierId,
+    });
+    const { attemptId } = await payments.initiateOrderPayment(buyer.id, website.id, {
+      idempotencyKey: randomUUID(),
+    });
+    await payments.verifyCallback(attemptId, attemptId);
+    const create = async (
+      phone: string,
+      items: CreateSocialOrderDto['items'],
+      amountToman: number,
+    ) => {
+      const { body } = await intake(
+        payload('BALE', {
+          customer: { firstName: 'مشتری', lastName: 'خصوصی', phone },
+          items,
+        }),
+        'intake-manager',
+        {
+          requestId: randomUUID(),
+          accountId: bankId,
+          amountToman,
+          bankReference: 'SOF023-' + phone,
+          receivedAt: new Date(Date.now() - 1500).toISOString(),
+        },
+      ).expect(201);
+      return body;
+    };
+    const social = await create(
+      '09122002302',
+      [{ source: 'CATALOG', variantId, quantity: 2 }],
+      64_000,
+    );
+    const legacyProduct = await db.product.create({
+      data: {
+        slug: 'sof023-unassigned',
+        name: 'نمونه خرید۲۳ بدون تأمین‌کننده',
+        status: 'ACTIVE',
+        salePriceToman: 25_000,
+        variants: { create: { sku: 'SOF023-UNASSIGNED', weightGrams: '2' } },
+      },
+      include: { variants: true },
+    });
+    const legacyVariantId = legacyProduct.variants[0].id;
+    await db.inventory.create({
+      data: { warehouseId: warehouse.id, variantId: legacyVariantId, onHand: 3 },
+    });
+    const manual = await create(
+      '09122002303',
+      [
+        {
+          source: 'MANUAL',
+          name: 'نمونه خرید۲۳ دست‌ساز',
+          sizeLabel: '۶۲',
+          supplierId: source.id,
+          unitWeightGrams: '2',
+          unitSalePriceToman: 20_000,
+          quantity: 1,
+        },
+        {
+          source: 'MANUAL',
+          name: 'نمونه خرید۲۳ دست‌ساز',
+          sizeLabel: '۶۲',
+          supplierId: source.id,
+          unitWeightGrams: '2',
+          unitSalePriceToman: 20_000,
+          quantity: 1,
+        },
+        { source: 'CATALOG', variantId: legacyVariantId, quantity: 1 },
+      ],
+      65_000,
+    );
+    const deposit = await create(
+      '09122002304',
+      [{ source: 'CATALOG', variantId, quantity: 1 }],
+      9_000,
+    );
+    await db.orderFulfillmentPlan.createMany({
+      data: [website.id, social.id, manual.id, deposit.id].map((orderId) => ({
+        orderId,
+        revision: 1,
+        supplyDay: dateForDay(today),
+        dispatchOwnerId: actorId,
+      })),
+    });
+    await read(purchase, { day: today }, 'outsider').expect(403);
+    await read(purchase, { day: '2026-02-29' }).expect(400);
+    const result = (await read(purchase, { day: today, q: 'نمونه' }).expect(200)).body;
+    expect(result).toMatchObject({ supplierCount: 1, itemCount: 4, quantity: 6 });
+    expect(result.groups[0].key).toBe(source.id);
+    expect(result.groups[0].items).toHaveLength(3);
+    expect(result.groups[0].items).toMatchObject(
+      expect.arrayContaining([
+        expect.objectContaining({
+          quantity: 3,
+          imageUrl: 'https://media.test/test/sof023.jpg',
+          orders: expect.arrayContaining([
+            {
+              orderId: website.id,
+              orderNumber: website.orderNumber,
+              quantity: 1,
+              dueDay: today,
+              urgent: false,
+            },
+            {
+              orderId: social.id,
+              orderNumber: social.orderNumber,
+              quantity: 2,
+              dueDay: today,
+              urgent: false,
+            },
+          ]),
+        }),
+        expect.objectContaining({ size: '۶۲', quantity: 1 }),
+      ]),
+    );
+    expect(result.groups[1]).toMatchObject({ key: 'unassigned', items: [{ quantity: 1 }] });
+    expect((await read(purchase, { day: today, q: 'دست‌ساز 62' }).expect(200)).body.quantity).toBe(
+      2,
+    );
+    expect(JSON.stringify(result)).not.toContain('خصوصی');
+    expect(JSON.stringify(result)).not.toContain('unitSalePriceToman');
+    expect(
+      (await read(purchase, { day: today, q: 'SOF023-CAT', supplier: source.id }).expect(200)).body
+        .quantity,
+    ).toBe(3);
+    expect(
+      (await read(purchase, { day: day(1), window: 'before', q: 'SOF023-CAT' }).expect(200)).body
+        .quantity,
+    ).toBe(3);
+    expect((await read(purchase, { day: day(1), q: 'SOF023-CAT' }).expect(200)).body.quantity).toBe(
+      0,
+    );
+
+    await api()
+      .patch(base + '/operations/orders/completion/supply')
+      .set('x-test-actor', 'intake-manager')
+      .send({ entries: [website.id, social.id].map((orderId) => ({ orderId, revision: 0 })) })
+      .expect(200, { changed: 2 });
+    expect((await read(purchase, { day: today, q: 'SOF023-CAT' }).expect(200)).body.quantity).toBe(
+      0,
+    );
+    await shipping.createManualShipment(
+      website.id,
+      { serviceName: 'پست آزمایشی', estimatedDeliveryDays: 2 },
+      actorId,
+    );
+    await shipping.recordOrderDispatch(
+      website.id,
+      { revision: 1, trackingCode: 'SOF023-1234' },
+      actorId,
+    );
+    await db.shipment.update({
+      where: { orderId: website.id },
+      data: { shippedAt: new Date(day(-6) + 'T21:00:00Z'), deliveryTypeSnapshot: 'POST' },
+    });
+    await shipping.recordOrderDispatch(social.id, { revision: 1 }, actorId);
+    await db.shipment.update({
+      where: { orderId: social.id },
+      data: { shippedAt: new Date(day(-4) + 'T21:00:00Z'), deliveryTypeSnapshot: 'COURIER' },
+    });
+    const code = 'SOF023-۱۲۳۴';
+    await read(tracking, { q: code }, 'outsider').expect(403);
+    await read(tracking, { from: today, to: from }).expect(400);
+    const late = (
+      await read(tracking, {
+        q: code,
+        state: 'late',
+        from,
+        to: from,
+        owner: actorId,
+        method: 'POST',
+      }).expect(200)
+    ).body;
+    expect(late).toMatchObject({
+      total: 1,
+      stats: { inTransit: 1, followUp: 1, late: 1, delivered: 0 },
+      shipments: [
+        {
+          orderId: website.id,
+          channel: 'WEBSITE',
+          expectedDay: day(-3),
+          late: true,
+          trackingCode: 'SOF023-1234',
+        },
+      ],
+    });
+    expect(late.shipments[0]).not.toHaveProperty('providerShipmentId');
+    expect(late.shipments[0]).not.toHaveProperty('shippingAddress');
+    expect(
+      (await read(tracking, { q: code, from: day(-6), to: day(-6) }).expect(200)).body.total,
+    ).toBe(0);
+    const direct = (
+      await read(tracking, {
+        q: social.orderNumber,
+        state: 'active',
+        channel: 'BALE',
+        method: 'COURIER',
+      }).expect(200)
+    ).body;
+    expect(direct.shipments).toMatchObject([
+      { trackingCode: null, expectedDay: null, needsFollowUp: false },
+    ]);
+    await shipping.updateStatus(website.id, { status: 'DELIVERED' }, actorId);
+    expect((await read(tracking, { q: code }).expect(200)).body.total).toBe(0);
+    expect((await read(tracking, { q: code, state: 'history' }).expect(200)).body).toMatchObject({
+      total: 1,
+      stats: { inTransit: 0, followUp: 0, late: 0, delivered: 1 },
+      shipments: [{ orderId: website.id, late: false, status: 'DELIVERED' }],
+    });
+    expect(
+      await db.shipmentStatusHistory.count({ where: { shipment: { orderId: website.id } } }),
+    ).toBe(3);
+  });
 
   it('moves completely supplied orders to dispatch and keeps partial payment, cancellations and retries independent', async () => {
     const work = base + '/operations/orders/completion';

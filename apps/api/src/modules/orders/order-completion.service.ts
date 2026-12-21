@@ -22,16 +22,13 @@ import { isSocialOrderChannel, socialOrderChannels } from './order-channel';
 import { asTehranDay, civilDay, dateForDay, isValidDay } from './order-planning-calendar';
 import {
   orderOperationsStaff,
+  settledOrdersAwaitingFulfillment as paid,
   socialOrderWithDeposit,
   verifiedOrderDeposit,
 } from './order-supply-evidence';
 
 const pageSize = 20;
 const auditResource = 'order_supply';
-const paid: Prisma.OrderWhereInput = {
-  status: { in: ['PAID', 'PROCESSING'] },
-  payment: { is: { status: 'PAID' } },
-};
 const active: Prisma.OrderWhereInput = { OR: [paid, socialOrderWithDeposit] };
 const closed: Prisma.OrderWhereInput = {
   status: { in: ['SHIPPED', 'DELIVERED', 'CANCELLED', 'EXPIRED'] },

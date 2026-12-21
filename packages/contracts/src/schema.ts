@@ -4246,6 +4246,22 @@ export interface paths {
         patch: operations["OrderCompletionController_issue_v1"];
         trace?: never;
     };
+    "/api/v1/operations/orders/purchase-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DailyPurchaseListController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cart-recovery": {
         parameters: {
             query?: never;
@@ -5764,6 +5780,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["ShippingController_updateStatus_v1"];
+        trace?: never;
+    };
+    "/api/v1/shipping/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ShipmentTrackingViewController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/site-settings/media": {
@@ -11949,6 +11981,45 @@ export interface components {
             /** Format: date */
             followUpDay: string;
         };
+        PurchaseSupplierDto: {
+            key: string;
+            name: string;
+        };
+        PurchaseOrderRefDto: {
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            quantity: number;
+            /** Format: date */
+            dueDay: string | null;
+            urgent: boolean;
+        };
+        PurchaseItemDto: {
+            key: string;
+            name: string;
+            variant: string | null;
+            size: string | null;
+            plating: string | null;
+            imageUrl: string | null;
+            quantity: number;
+            orders: components["schemas"]["PurchaseOrderRefDto"][];
+        };
+        PurchaseSupplierGroupDto: {
+            key: string;
+            name: string;
+            items: components["schemas"]["PurchaseItemDto"][];
+        };
+        DailyPurchaseListDto: {
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            day: string;
+            supplierCount: number;
+            itemCount: number;
+            quantity: number;
+            suppliers: components["schemas"]["PurchaseSupplierDto"][];
+            groups: components["schemas"]["PurchaseSupplierGroupDto"][];
+        };
         SavedCartVersionDto: {
             /** Format: uuid */
             cartId: string;
@@ -12765,6 +12836,47 @@ export interface components {
             providerShipmentId?: string;
             reason?: string;
             sendCustomerSms?: boolean;
+        };
+        ShipmentTrackingStatsDto: {
+            inTransit: number;
+            followUp: number;
+            late: number;
+            delivered: number;
+        };
+        ShipmentTrackingStaffDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        ShipmentTrackingRowDto: {
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            customer: string | null;
+            /** @enum {string} */
+            status: "PENDING" | "READY" | "HANDED_OVER" | "IN_TRANSIT" | "FAILED" | "DELIVERED" | "CANCELLED";
+            method: string;
+            trackingCode: string | null;
+            /** Format: date-time */
+            shippedAt: string | null;
+            /** Format: date-time */
+            deliveredAt: string | null;
+            /** Format: date */
+            expectedDay: string | null;
+            /** Format: date-time */
+            lastTrackingSyncAt: string | null;
+            late: boolean;
+            needsFollowUp: boolean;
+        };
+        ShipmentTrackingViewDto: {
+            page: number;
+            pageSize: number;
+            total: number;
+            stats: components["schemas"]["ShipmentTrackingStatsDto"];
+            staff: components["schemas"]["ShipmentTrackingStaffDto"][];
+            shipments: components["schemas"]["ShipmentTrackingRowDto"][];
         };
         PublicSiteSettingsHeaderCategoryDto: {
             /** Format: uuid */
@@ -21562,6 +21674,30 @@ export interface operations {
             };
         };
     };
+    DailyPurchaseListController_list_v1: {
+        parameters: {
+            query?: {
+                day?: string;
+                window?: "day" | "before" | "unplanned";
+                supplier?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyPurchaseListDto"];
+                };
+            };
+        };
+    };
     CartRecoveryController_status_v1: {
         parameters: {
             query?: never;
@@ -23911,6 +24047,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ShipmentTrackingViewController_list_v1: {
+        parameters: {
+            query?: {
+                state?: "active" | "in-transit" | "follow-up" | "late" | "history" | "delivered";
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                method?: "POST" | "COURIER";
+                owner?: string;
+                from?: string;
+                to?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentTrackingViewDto"];
+                };
             };
         };
     };
