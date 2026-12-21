@@ -226,3 +226,22 @@ describe('admin orders model', () => {
     expect(parseAdminOrders([{ id: 'order-1', status: 'UNKNOWN' }])).toBeNull();
   });
 });
+
+it('projects a manual social line and the channel even when there is no catalog SKU', () => {
+  const [base] = payload;
+  const rows = parseAdminOrders([
+    {
+      ...base,
+      channel: 'BALE',
+      customerSmsEnabled: false,
+      socialCustomerName: 'نام ثبت‌شدهٔ سفارش',
+      items: [{ ...base.items[0], source: 'MANUAL', skuSnapshot: '', productSlug: '' }],
+    },
+  ]);
+  expect(rows?.[0]).toMatchObject({
+    channel: 'BALE',
+    customerSmsEnabled: false,
+    customer: { name: 'نام ثبت‌شدهٔ سفارش' },
+    items: [{ sku: '', productSlug: null }],
+  });
+});

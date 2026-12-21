@@ -1,3 +1,4 @@
+import { OrderChannel, OrderItemSource } from '../../../generated/prisma/enums';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OrderStatus, PaymentStatus, PlatingType } from '../../../generated/prisma/enums';
 
@@ -46,7 +47,11 @@ export class CustomerOrderMediaDto {
 
 export class CustomerOrderItemDto {
   id!: string;
-  variantId!: string;
+  @ApiProperty({ type: String, nullable: true })
+  variantId!: string | null;
+
+  @ApiProperty({ enum: OrderItemSource })
+  source!: OrderItemSource;
   quantity!: number;
   productNameSnapshot!: string;
 
@@ -93,6 +98,9 @@ export class CustomerOrderItemDto {
 }
 
 export class CustomerOrderSummaryDto {
+  @ApiProperty({ enum: OrderChannel })
+  channel!: OrderChannel;
+
   id!: string;
   orderNumber!: string;
 

@@ -53,7 +53,7 @@ export function scopedCampaignOrders(
           p.id IS NULL OR p.status IN ('PENDING', 'CANCELLED')
         ) AS "waitingForPayment"
       FROM campaign_orders
-      JOIN "orders" o ON o.id = campaign_orders.id
+      JOIN "orders" o ON o.id = campaign_orders.id AND o.channel = 'WEBSITE'
       LEFT JOIN "payments" p ON p."orderId" = o.id
       LEFT JOIN confirmed_orders confirmed ON confirmed.id = o.id
       LEFT JOIN LATERAL (

@@ -344,6 +344,7 @@ export class WalletCheckoutService {
     const previousCompletedPurchases = await tx.order.count({
       where: {
         userId: order.userId,
+        channel: 'WEBSITE',
         OR: [
           { paidAt: { lt: recordedOrder.paidAt } },
           { paidAt: recordedOrder.paidAt, id: { lt: order.id } },

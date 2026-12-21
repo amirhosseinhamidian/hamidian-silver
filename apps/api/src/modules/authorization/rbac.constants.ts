@@ -12,6 +12,7 @@ export const PERMISSION_CODES = {
   INVENTORY_READ: 'inventory.read',
   INVENTORY_WRITE: 'inventory.write',
   ORDERS_READ: 'orders.read',
+  ORDERS_SOCIAL_WRITE: 'orders.social.write',
   ORDERS_STATUS_WRITE: 'orders.status.write',
   ORDERS_TRACKING_WRITE: 'orders.tracking.write',
   ORDERS_CANCEL: 'orders.cancel',
@@ -87,6 +88,11 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     code: PERMISSION_CODES.ORDERS_READ,
     name: 'Read orders',
     description: 'View orders and their operational details.',
+  },
+  {
+    code: PERMISSION_CODES.ORDERS_SOCIAL_WRITE,
+    name: 'Register social orders',
+    description: 'Register social orders and set their customer notification preferences.',
   },
   {
     code: PERMISSION_CODES.ORDERS_STATUS_WRITE,

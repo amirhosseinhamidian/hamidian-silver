@@ -19,7 +19,8 @@ export function growthReviewPeriods(values: readonly string[]) {
 
 // Align the retained-purchase population with the reward worker, not cash event counts.
 const retainedPurchase = Prisma.sql`
-  orders.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
+  orders.channel = 'WEBSITE'
+  AND orders.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
   AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED')
   AND orders."paidAt" IS NOT NULL
   AND EXISTS (SELECT 1 FROM "order_items" item

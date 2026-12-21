@@ -14,6 +14,7 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { BackfillFinanceSnapshotsDto } from './dto/backfill-finance-snapshots.dto';
 import { FinancePeriodQueryDto } from './dto/finance-period-query.dto';
+import { isSocialOrderChannel } from '../orders/order-channel';
 import { ListFinanceOrdersQueryDto } from './dto/list-finance-orders-query.dto';
 
 type FinanceSnapshotOrderInput = {
@@ -252,6 +253,12 @@ export class OrderFinanceService {
         }
 
         try {
+          if (
+            isSocialOrderChannel(order.channel) &&
+            order.items.some(({ unitSupplierPriceToman }) => unitSupplierPriceToman == null)
+          ) {
+            throw new ConflictException('بهای تأمین بعضی اقلام سفارش سوشال نامعلوم است.');
+          }
           const result = await this.createSnapshot(transaction, {
             orderId: order.id,
             paidAt: order.paidAt,

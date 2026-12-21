@@ -1,3 +1,8 @@
+import {
+  customerOrderOwnership,
+  isSocialOrderChannel,
+  socialOrderChannels,
+} from '../orders/order-channel';
 import type { ConfirmCardToCardReceiptDto } from './dto/confirm-card-to-card-receipt.dto';
 import {
   DuplicatePaymentReceiptException,
@@ -24,6 +29,7 @@ import {
   InventoryMovementType,
   NotificationOutboxEventType,
   OrderCostEntryType,
+  OrderChannel,
   OrderStatus,
   PaymentAttemptStatus,
   PaymentReconciliationResolution,
@@ -705,13 +711,35 @@ export class PaymentsService {
     idempotencyKey: string,
     file?: PaymentReceiptUpload,
   ) {
+    return this.storeCardToCardReceipt(orderId, idempotencyKey, { userId }, file);
+  }
+
+  async submitSocialCardToCardReceipt(
+    orderId: string,
+    idempotencyKey: string,
+    file?: PaymentReceiptUpload,
+  ) {
+    return this.storeCardToCardReceipt(orderId, idempotencyKey, null, file);
+  }
+
+  private async storeCardToCardReceipt(
+    orderId: string,
+    idempotencyKey: string,
+    websiteCustomer: { userId: string } | null,
+    file?: PaymentReceiptUpload,
+  ) {
     const receipt = this.validatePaymentReceipt(file);
 
     return this.prisma.$transaction(async (transaction) => {
       await lockOrderRowForUpdate(transaction, orderId);
 
       const order = await transaction.order.findFirst({
-        where: { id: orderId, userId },
+        where: {
+          id: orderId,
+          ...(websiteCustomer
+            ? { ...websiteCustomer, channel: OrderChannel.WEBSITE }
+            : { channel: { in: [...socialOrderChannels] } }),
+        },
         select: {
           id: true,
           orderNumber: true,
@@ -771,18 +799,20 @@ export class PaymentsService {
         };
       }
 
-      const activeAccount = await transaction.cardToCardAccount.findFirst({
-        where: {
-          isActive: true,
-          isCheckoutCard: true,
-          archivedAt: null,
-          cardNumber: { not: null },
-          ibanNumber: { not: null },
-        },
-        select: { id: true },
-      });
-      if (!activeAccount) {
-        throw new ConflictException('Card-to-card payment is not available.');
+      if (websiteCustomer) {
+        const activeAccount = await transaction.cardToCardAccount.findFirst({
+          where: {
+            isActive: true,
+            isCheckoutCard: true,
+            archivedAt: null,
+            cardNumber: { not: null },
+            ibanNumber: { not: null },
+          },
+          select: { id: true },
+        });
+        if (!activeAccount) {
+          throw new ConflictException('Card-to-card payment is not available.');
+        }
       }
 
       if (payment.status !== PaymentStatus.PENDING) {
@@ -921,7 +951,7 @@ export class PaymentsService {
         provider: CARD_TO_CARD_PROVIDER,
         receiptData: { not: null },
         payment: {
-          order: { id: orderId, userId },
+          order: { id: orderId, ...customerOrderOwnership(userId) },
         },
       },
       orderBy: { receiptUploadedAt: 'desc' },
@@ -1113,9 +1143,7 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findFirst({
       where: {
         orderId,
-        order: {
-          userId,
-        },
+        order: customerOrderOwnership(userId),
       },
       select: {
         id: true,
@@ -1176,6 +1204,7 @@ export class PaymentsService {
         where: {
           id: orderId,
           userId,
+          channel: OrderChannel.WEBSITE,
         },
         select: {
           id: true,
@@ -1425,6 +1454,13 @@ export class PaymentsService {
       }
 
       const order = attempt.payment.order;
+      const isSocial = isSocialOrderChannel(order.channel);
+      if (!isManualReceipt && isSocial) {
+        throw new DomainException(
+          ErrorCode.PAYMENT_CALLBACK_INVALID,
+          'Social orders use bank receipts.',
+        );
+      }
 
       if (recovery) {
         const reconciliation = await transaction.paymentReconciliation.findUnique({
@@ -1802,20 +1838,25 @@ export class PaymentsService {
         verifiedFee = proof?.feeToman ?? actualFeeToman;
       }
 
-      await this.createSupplierPayables(transaction, order.id, order.items);
+      await this.createSupplierPayables(transaction, order.id, order.items, isSocial);
 
-      await this.orderFinance?.createSnapshot(transaction, {
-        orderId: order.id,
-        paidAt,
-        merchandiseTotalToman: order.merchandiseTotalToman,
-        platingTotalToman: order.platingTotalToman,
-        discountTotalToman: order.discountTotalToman,
-        shippingTotalToman: order.shippingTotalToman,
-        taxTotalToman: order.taxTotalToman,
-        grandTotalToman: order.grandTotalToman,
-        ...(order.walletAppliedToman ? { walletAppliedToman: order.walletAppliedToman } : {}),
-        items: order.items,
-      });
+      if (
+        !isSocial ||
+        order.items.every(({ unitSupplierPriceToman }) => unitSupplierPriceToman != null)
+      ) {
+        await this.orderFinance?.createSnapshot(transaction, {
+          orderId: order.id,
+          paidAt,
+          merchandiseTotalToman: order.merchandiseTotalToman,
+          platingTotalToman: order.platingTotalToman,
+          discountTotalToman: order.discountTotalToman,
+          shippingTotalToman: order.shippingTotalToman,
+          taxTotalToman: order.taxTotalToman,
+          grandTotalToman: order.grandTotalToman,
+          ...(order.walletAppliedToman ? { walletAppliedToman: order.walletAppliedToman } : {}),
+          items: order.items,
+        });
+      }
 
       if (verifiedFee !== undefined) {
         await this.orderCosts?.recordActualCost(transaction, {
@@ -2170,6 +2211,7 @@ export class PaymentsService {
       supplierIdSnapshot: string | null;
       supplierNameSnapshot: string | null;
     }>,
+    allowUnknownCost: boolean,
   ): Promise<void> {
     const rows = items.flatMap((item) => {
       const unitSupplierPriceToman = item.unitSupplierPriceToman ?? null;
@@ -2180,7 +2222,7 @@ export class PaymentsService {
         supplierIdSnapshot !== null ||
         supplierNameSnapshot !== null;
 
-      if (!hasAnySupplierSnapshot) {
+      if (!hasAnySupplierSnapshot || (allowUnknownCost && unitSupplierPriceToman === null)) {
         return [];
       }
 
@@ -2225,7 +2267,7 @@ export class PaymentsService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string; quantity: number }>,
+    items: Array<{ variantId: string | null; quantity: number }>,
     restoreExpiredOrder: boolean,
     dryRun = false,
   ) {
@@ -2303,7 +2345,7 @@ export class PaymentsService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string; quantity: number }>,
+    items: Array<{ variantId: string | null; quantity: number }>,
     restoreExpiredOrder: boolean,
     actorUserId: string | null,
   ): Promise<void> {

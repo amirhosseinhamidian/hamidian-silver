@@ -4,6 +4,7 @@ export function findPriorReferralPurchase(db: Prisma.TransactionClient, userId: 
   return db.order.findFirst({
     where: {
       userId,
+      channel: 'WEBSITE',
       paidAt: { not: null },
       payment: { status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
     },

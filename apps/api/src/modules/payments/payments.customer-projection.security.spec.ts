@@ -46,6 +46,10 @@ describe('PaymentsService customer projection security', () => {
       orderId,
       order: {
         userId,
+        OR: [
+          { channel: 'WEBSITE' },
+          { user: { isActive: true, deletedAt: null, phoneVerifiedAt: { not: null } } },
+        ],
       },
     });
     expect(query.select).not.toHaveProperty('refundAllocatedToman');
@@ -68,7 +72,14 @@ describe('PaymentsService customer projection security', () => {
       provider: 'card_to_card',
       receiptData: { not: null },
       payment: {
-        order: { id: orderId, userId },
+        order: {
+          id: orderId,
+          userId,
+          OR: [
+            { channel: 'WEBSITE' },
+            { user: { isActive: true, deletedAt: null, phoneVerifiedAt: { not: null } } },
+          ],
+        },
       },
     });
     expect(query.select).toEqual({

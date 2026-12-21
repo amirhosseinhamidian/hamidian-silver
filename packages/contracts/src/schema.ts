@@ -3878,6 +3878,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/social": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_createSocialOrder_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/customer-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_lookupSocialCustomer_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/{orderId}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrdersController_updateSocialOrderPreferences_v1"];
+        trace?: never;
+    };
     "/api/v1/orders/promotion-estimate": {
         parameters: {
             query?: never;
@@ -4512,6 +4560,22 @@ export interface paths {
         get: operations["PaymentsController_getMyCardToCardReceipt_v1"];
         put?: never;
         post: operations["PaymentsController_submitCardToCardReceipt_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/orders/{orderId}/social-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_submitSocialCardToCardReceipt_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6488,7 +6552,7 @@ export interface components {
         };
         CurrentUserResponseDto: {
             roles: ("MANAGER" | "ADMIN" | "USER")[];
-            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             id: string;
             phone: string;
         };
@@ -11100,6 +11164,9 @@ export interface components {
             mimeType: string;
         };
         CustomerOrderItemDto: {
+            variantId: string | null;
+            /** @enum {string} */
+            source: "CATALOG" | "MANUAL";
             /** Format: uuid */
             campaignIdSnapshot?: string | null;
             campaignNameSnapshot?: string | null;
@@ -11113,7 +11180,6 @@ export interface components {
             platingLeadTimeDays: number | null;
             unitWeightGrams: string | null;
             id: string;
-            variantId: string;
             quantity: number;
             productNameSnapshot: string;
             productSlug: string;
@@ -11154,6 +11220,8 @@ export interface components {
             confirmedAt: string;
         };
         CustomerOrderDetailDto: {
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
             /** @enum {string} */
             status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
             /** @description Wallet credit included in the order snapshot. */
@@ -11198,6 +11266,70 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        SocialOrderItemDto: {
+            /** @enum {string} */
+            source: "MANUAL" | "CATALOG";
+            /** Format: uuid */
+            variantId?: string;
+            name?: string;
+            unitWeightGrams?: string;
+            sizeLabel?: string;
+            /** Format: uuid */
+            imageMediaId?: string;
+            /** Format: uuid */
+            supplierId?: string;
+            unitSupplierPriceToman?: number;
+            unitSalePriceToman?: number;
+            quantity: number;
+            /** @enum {string} */
+            platingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM";
+        };
+        SocialOrderCustomerDto: {
+            firstName: string;
+            lastName: string;
+            phone: string;
+        };
+        CreateSocialOrderDto: {
+            /** @enum {string} */
+            channel: "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            items: components["schemas"]["SocialOrderItemDto"][];
+            /** Format: uuid */
+            requestId: string;
+            customer: components["schemas"]["SocialOrderCustomerDto"];
+            shippingAddress: components["schemas"]["CreateOrderAddressDto"];
+            /** Format: uuid */
+            shippingCarrierId: string;
+            /** @enum {string} */
+            shippingPriority?: "NORMAL" | "URGENT";
+            customerSmsEnabled?: boolean;
+            socialContact?: string;
+            customerNote?: string;
+        };
+        SocialOrderResultDto: {
+            /** @enum {string} */
+            status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            id: string;
+            orderNumber: string;
+            grandTotalToman: number;
+            customerSmsEnabled: boolean;
+        };
+        SocialCustomerLookupInputDto: {
+            phone: string;
+        };
+        SocialOrderCustomerResultDto: {
+            firstName: string | null;
+            lastName: string | null;
+            id: string;
+        };
+        SocialCustomerLookupDto: {
+            customer: components["schemas"]["SocialOrderCustomerResultDto"] | null;
+            phone: string;
+        };
+        SocialOrderPreferencesDto: {
+            customerSmsEnabled: boolean;
         };
         PromotionEstimateRequestDto: {
             items: components["schemas"]["CreateOrderItemDto"][];
@@ -11303,6 +11435,8 @@ export interface components {
             estimatedRewardToman: number;
         };
         CustomerOrderSummaryDto: {
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
             /** @enum {string} */
             status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
             /** @description Wallet credit included in the order snapshot. */
@@ -13336,7 +13470,7 @@ export interface components {
             code: "MANAGER" | "ADMIN" | "USER";
             /** Format: date-time */
             assignedAt: string;
-            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             name: string;
         };
         AdminManagedUserDto: {
@@ -13353,14 +13487,14 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             roles: components["schemas"]["AdminManagedUserRoleDto"][];
-            effectivePermissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            effectivePermissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             phone: string;
             isActive: boolean;
             activeSessionCount: number;
         };
         AdminPermissionCatalogDto: {
             /** @enum {string} */
-            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
+            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
             description: string | null;
             name: string;
         };
@@ -13390,14 +13524,14 @@ export interface components {
             /** @enum {string} */
             code: "MANAGER" | "ADMIN" | "USER";
             description: string | null;
-            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             name: string;
             isEditable: boolean;
             assignedUserCount: number;
         };
         AdminManagedPermissionDto: {
             /** @enum {string} */
-            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
+            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
             description: string | null;
             name: string;
         };
@@ -13406,7 +13540,7 @@ export interface components {
             permissions: components["schemas"]["AdminManagedPermissionDto"][];
         };
         UpdateAdminRolePermissionsDto: {
-            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
         };
     };
     responses: never;
@@ -20338,6 +20472,7 @@ export interface operations {
     OrdersController_listOrders_v1: {
         parameters: {
             query?: {
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
                 orderId?: string;
                 status?: "CANCELLED" | "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "EXPIRED";
                 limit?: number;
@@ -20375,6 +20510,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOrderDetailDto"];
+                };
+            };
+        };
+    };
+    OrdersController_createSocialOrder_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSocialOrderDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOrderResultDto"];
+                };
+            };
+        };
+    };
+    OrdersController_lookupSocialCustomer_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialCustomerLookupInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialCustomerLookupDto"];
+                };
+            };
+        };
+    };
+    OrdersController_updateSocialOrderPreferences_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialOrderPreferencesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOrderResultDto"];
                 };
             };
         };
@@ -21319,6 +21525,33 @@ export interface operations {
         };
     };
     PaymentsController_submitCardToCardReceipt_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    idempotencyKey: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_submitSocialCardToCardReceipt_v1: {
         parameters: {
             query?: never;
             header?: never;

@@ -87,6 +87,10 @@ describe('OrdersService customer projection security', () => {
     expect(query.where).toEqual({
       id: orderId,
       userId,
+      OR: [
+        { channel: 'WEBSITE' },
+        { user: { isActive: true, deletedAt: null, phoneVerifiedAt: { not: null } } },
+      ],
     });
     expect(query.select).not.toHaveProperty('userId');
     expect(query.select).not.toHaveProperty('warehouseId');
@@ -261,6 +265,14 @@ describe('OrdersService customer projection security', () => {
     prisma.order.count.mockResolvedValue(72);
 
     await expect(service.countMyOrders(userId)).resolves.toEqual({ count: 72 });
-    expect(prisma.order.count).toHaveBeenCalledWith({ where: { userId } });
+    expect(prisma.order.count).toHaveBeenCalledWith({
+      where: {
+        userId,
+        OR: [
+          { channel: 'WEBSITE' },
+          { user: { isActive: true, deletedAt: null, phoneVerifiedAt: { not: null } } },
+        ],
+      },
+    });
   });
 });

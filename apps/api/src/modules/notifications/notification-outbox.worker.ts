@@ -571,6 +571,11 @@ export class NotificationOutboxWorker {
     }
 
     switch (type) {
+      case NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED:
+        return {
+          phone: order.user.phone,
+          text: `سفارش ${order.orderNumber} در گالری حمیدیان ثبت شد.`,
+        };
       case NotificationOutboxEventType.PAYMENT_VERIFIED:
         return this.templateMessage(
           order.user.phone,

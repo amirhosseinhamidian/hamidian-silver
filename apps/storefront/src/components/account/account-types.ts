@@ -28,7 +28,8 @@ export type CustomerAddress = Readonly<{
 
 export type CustomerOrderItem = Readonly<{
   id: string;
-  variantId: string;
+  variantId: string | null;
+  source?: components['schemas']['CustomerOrderItemDto']['source'];
   quantity: number;
   productNameSnapshot: string;
   campaignIdSnapshot?: string | null;
@@ -64,6 +65,7 @@ export type CustomerOrderPayment = Readonly<{
 }>;
 
 export type CustomerOrder = Readonly<{
+  channel?: components['schemas']['CustomerOrderSummaryDto']['channel'];
   id: string;
   orderNumber: string;
   status: string;

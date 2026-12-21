@@ -73,6 +73,28 @@ export class PaymentsController {
     );
   }
 
+  @Post('orders/:orderId/social-receipt')
+  @RequirePermissions(PERMISSION_CODES.ORDERS_SOCIAL_WRITE)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['idempotencyKey', 'file'],
+      properties: {
+        idempotencyKey: { type: 'string' },
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  submitSocialCardToCardReceipt(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @Body() dto: SubmitCardToCardReceiptDto,
+    @UploadedFile() file?: PaymentReceiptUpload,
+  ) {
+    return this.paymentsService.submitSocialCardToCardReceipt(orderId, dto.idempotencyKey, file);
+  }
+
   @Get('attempts/:attemptId/receipt')
   @RequirePermissions(PERMISSION_CODES.ORDERS_READ)
   async getCardToCardReceipt(

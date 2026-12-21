@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { customerOrderOwnership } from './order-channel';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { isNonNegativeInt32 } from '../../common/int32';
 import { isNonNegativeTomanInt } from '../../common/toman';
@@ -111,7 +112,7 @@ export class OrderReturnsService {
     const order = await this.prisma.order.findFirst({
       where: {
         id: orderId,
-        userId,
+        ...customerOrderOwnership(userId),
       },
       select: {
         id: true,
@@ -203,6 +204,7 @@ export class OrderReturnsService {
       const order = await transaction.order.findUnique({
         where: {
           id: orderId,
+          ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
         },
         include: {
           items: true,
@@ -412,6 +414,9 @@ export class OrderReturnsService {
         });
 
         if (disposition === OrderReturnDisposition.RESTOCK) {
+          if (!item.orderItem.variantId) {
+            throw new ConflictException('بازگشت به موجودی برای قلم دستی سفارش مجاز نیست.');
+          }
           await this.restockItem(
             transaction,
             orderReturn.order.warehouseId,
@@ -499,6 +504,7 @@ export class OrderReturnsService {
       const orderReturn = await transaction.orderReturn.findUnique({
         where: {
           id: returnId,
+          ...(ownerUserId ? { order: customerOrderOwnership(ownerUserId) } : {}),
         },
         include: {
           items: true,

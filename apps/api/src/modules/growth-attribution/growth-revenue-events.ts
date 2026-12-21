@@ -7,7 +7,7 @@ export const confirmedGrowthOrders = Prisma.sql`
     payment.id AS "paymentId", payment."amountToman"
   FROM "orders" AS orders
   JOIN "payments" AS payment ON payment."orderId" = orders.id
-  WHERE orders."paidAt" IS NOT NULL AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')
+  WHERE orders.channel = 'WEBSITE' AND orders."paidAt" IS NOT NULL AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')
 `;
 
 export const confirmedGrowthRefunds = Prisma.sql`
@@ -180,7 +180,7 @@ export function growthRevenueEvents(
       LEFT JOIN "order_finance_snapshots" AS finance ON finance."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_price_quotes" AS price_quote ON price_quote."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_attributions" AS attribution ON attribution."orderId" = orders.id
-      WHERE TRUE ${source} ${medium} ${campaign} ${catalog} ${device}
+      WHERE orders.channel = 'WEBSITE' ${source} ${medium} ${campaign} ${catalog} ${device}
     )
   `;
 }

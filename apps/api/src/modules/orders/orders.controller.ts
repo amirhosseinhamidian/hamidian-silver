@@ -31,6 +31,13 @@ import {
   CustomerOrderSummaryDto,
 } from './dto/customer-order-response.dto';
 import { AdminListOrdersQueryDto, ListOrdersQueryDto } from './dto/list-orders-query.dto';
+import {
+  CreateSocialOrderDto,
+  SocialCustomerLookupDto,
+  SocialCustomerLookupInputDto,
+  SocialOrderPreferencesDto,
+  SocialOrderResultDto,
+} from './dto/social-order.dto';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrdersService } from './orders.service';
 
@@ -42,6 +49,35 @@ export class OrdersController {
   @ApiCreatedResponse({ type: CustomerOrderDetailDto })
   createOrder(@CurrentPrincipal() principal: AuthenticatedPrincipal, @Body() dto: CreateOrderDto) {
     return this.ordersService.createOrder(principal.userId, dto);
+  }
+
+  @Post('social')
+  @RequirePermissions(PERMISSION_CODES.ORDERS_SOCIAL_WRITE)
+  @ApiCreatedResponse({ type: SocialOrderResultDto })
+  createSocialOrder(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() dto: CreateSocialOrderDto,
+  ) {
+    return this.ordersService.createSocialOrder(principal.userId, dto);
+  }
+
+  @Post('social/customer-lookup')
+  @HttpCode(200)
+  @RequirePermissions(PERMISSION_CODES.ORDERS_SOCIAL_WRITE)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SocialCustomerLookupDto })
+  lookupSocialCustomer(@Body() dto: SocialCustomerLookupInputDto) {
+    return this.ordersService.lookupSocialCustomer(dto.phone);
+  }
+
+  @Patch('social/:orderId/preferences')
+  @RequirePermissions(PERMISSION_CODES.ORDERS_SOCIAL_WRITE)
+  @ApiOkResponse({ type: SocialOrderResultDto })
+  updateSocialOrderPreferences(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @Body() dto: SocialOrderPreferencesDto,
+  ) {
+    return this.ordersService.updateSocialOrderSms(orderId, dto.customerSmsEnabled);
   }
 
   @Post('promotion-estimate')

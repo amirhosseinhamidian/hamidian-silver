@@ -26,6 +26,7 @@ const PERMISSION_CODES = new Set<AdminPermission>([
   'inventory.read',
   'inventory.write',
   'orders.read',
+  'orders.social.write',
   'orders.status.write',
   'orders.tracking.write',
   'orders.cancel',

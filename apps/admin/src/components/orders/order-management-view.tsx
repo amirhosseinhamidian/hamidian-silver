@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 
 import { OrderOperations } from '@/components/orders/order-operations';
 import { OrderPaymentReconciliations } from '@/components/orders/order-payment-reconciliations';
+import { SocialOrderPreference } from '@/components/orders/social-order-preference';
 import { PaymentReceiptReview } from '@/components/orders/payment-receipt-review';
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
@@ -18,6 +19,7 @@ import { MobileDataCard } from '@/components/ui/mobile-data-card';
 import { ResponsiveDataView } from '@/components/ui/responsive-data-view';
 import { Select } from '@/components/ui/select';
 import {
+  orderChannelLabels,
   orderItemCount,
   orderRequiresAttention,
   type AdminOrder,
@@ -41,6 +43,7 @@ type OrderManagementViewProps = Readonly<{
   orders: readonly AdminOrder[];
   failed: boolean;
   canUpdateStatus?: boolean;
+  canWriteSocialOrders?: boolean;
   canCancel?: boolean;
   canReadReconciliations?: boolean;
   canRecoverPayment?: boolean;
@@ -49,6 +52,7 @@ type OrderManagementViewProps = Readonly<{
 
 type OrderDetailsAccess = Readonly<{
   canUpdateStatus: boolean;
+  canWriteSocialOrders: boolean;
   canCancel: boolean;
   canReadReconciliations: boolean;
   canRecoverPayment: boolean;
@@ -175,6 +179,13 @@ function DetailRows({ rows }: Readonly<{ rows: readonly (readonly [string, strin
 }
 
 function OrderItemCard({ item }: Readonly<{ item: AdminOrderItem }>) {
+  const itemIdentification = [
+    item.variantName,
+    item.sku && `کد ${item.sku}`,
+    item.sizeLabel && `سایز ${item.sizeLabel}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <article className="rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] p-3">
       <div className="flex items-start gap-3">
@@ -198,11 +209,11 @@ function OrderItemCard({ item }: Readonly<{ item: AdminOrderItem }>) {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <h4 className="font-bold">{toPersianDigits(item.productName)}</h4>
-              <p className="mt-1 text-xs leading-5 text-[var(--admin-color-muted)]">
-                {item.variantName ? `${toPersianDigits(item.variantName)} · ` : ''}
-                کد {toPersianDigits(item.sku)}
-                {item.sizeLabel ? ` · سایز ${toPersianDigits(item.sizeLabel)}` : ''}
-              </p>
+              {itemIdentification && (
+                <p className="mt-1 text-xs leading-5 text-[var(--admin-color-muted)]">
+                  {toPersianDigits(itemIdentification)}
+                </p>
+              )}
             </div>
             <Badge tone="neutral">{formatAdminInteger(item.quantity)} عدد</Badge>
           </div>
@@ -253,11 +264,13 @@ function OrderItemCard({ item }: Readonly<{ item: AdminOrderItem }>) {
 function OrderDetails({
   order,
   canUpdateStatus,
+  canWriteSocialOrders,
   canCancel,
   canReadReconciliations,
   canRecoverPayment,
 }: Readonly<{ order: AdminOrder }> & OrderDetailsAccess) {
   const latestAttempt = order.payment?.attempts[0];
+  const isSocial = order.channel && order.channel !== 'WEBSITE';
   const isAwaitingCardToCardReview =
     order.payment?.status === 'AWAITING_REVIEW' &&
     latestAttempt?.provider.toLowerCase() === 'card_to_card';
@@ -312,6 +325,8 @@ function OrderDetails({
         <DetailRows
           rows={[
             ['نام مشتری', order.customer.name ?? 'ثبت نشده'],
+            ...(order.channel ? [['کانال سفارش', orderChannelLabels[order.channel]] as const] : []),
+            ...(order.socialContact ? [['شناسهٔ سوشال', order.socialContact] as const] : []),
             ['شماره همراه', formatAdminPhone(order.customer.phone)],
             ['تحویل‌گیرنده', order.address?.recipientName ?? 'ثبت نشده'],
             ['تلفن تحویل', order.address ? formatAdminPhone(order.address.phone) : 'ثبت نشده'],
@@ -324,6 +339,15 @@ function OrderDetails({
           ]}
         />
       </Card>
+
+      {isSocial && (
+        <SocialOrderPreference
+          key={order.id}
+          orderId={order.id}
+          smsEnabled={order.customerSmsEnabled ?? true}
+          canEdit={canWriteSocialOrders}
+        />
+      )}
 
       {order.customerNote ? (
         <Card title="توضیحات مشتری" description="یادداشت ثبت‌شده هنگام نهایی‌کردن سفارش">
@@ -403,6 +427,11 @@ function OrderDetails({
       </Card>
 
       <Card title="ارسال" description="سرویس، رهگیری و وضعیت مرسوله">
+        {isSocial && (
+          <p className="mb-2 text-sm">
+            ارسال پس‌کرایه · {order.shippingPriority === 'URGENT' ? 'فوری' : 'عادی'}
+          </p>
+        )}
         {order.shipment ? (
           <DetailRows
             rows={[
@@ -501,6 +530,7 @@ function OrderMobileCard({
       className={orderRequiresAttention(order) ? 'border-red-200' : undefined}
       items={[
         { label: 'مبلغ', value: formatAdminToman(order.grandTotalToman) },
+        ...(order.channel ? [{ label: 'کانال', value: orderChannelLabels[order.channel] }] : []),
         {
           label: 'پرداخت',
           value: order.payment ? paymentStatusPresentation[order.payment.status].label : 'ثبت نشده',
@@ -519,6 +549,7 @@ export function OrderManagementView({
   orders,
   failed,
   canUpdateStatus = false,
+  canWriteSocialOrders = false,
   canCancel = false,
   canReadReconciliations = false,
   canRecoverPayment = false,
@@ -528,7 +559,13 @@ export function OrderManagementView({
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [attentionFilter, setAttentionFilter] = useState('all');
-  const detailsAccess = { canUpdateStatus, canCancel, canReadReconciliations, canRecoverPayment };
+  const detailsAccess = {
+    canUpdateStatus,
+    canWriteSocialOrders,
+    canCancel,
+    canReadReconciliations,
+    canRecoverPayment,
+  };
 
   const activeCount = orders.filter((order) =>
     ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED'].includes(order.status),
@@ -579,6 +616,7 @@ export function OrderManagementView({
         <div>
           <p className="font-black">{toPersianDigits(order.orderNumber)}</p>
           <p className="mt-1 text-xs text-[var(--admin-color-muted)]">
+            {order.channel ? `${orderChannelLabels[order.channel]} · ` : ''}
             {formatAdminDateTime(order.createdAt)}
           </p>
         </div>

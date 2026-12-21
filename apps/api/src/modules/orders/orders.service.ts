@@ -1,15 +1,24 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DomainException } from '../../common/errors/domain-exception';
 
 import { ErrorCode } from '../../common/errors/error-codes';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Prisma } from '../../generated/prisma/client';
 import {
   NotificationOutboxEventType,
+  NotificationOutboxStatus,
+  OrderChannel,
+  OrderItemSource,
   OrderStatus,
   PaymentRefundStatus,
   PaymentStatus,
@@ -79,6 +88,23 @@ import {
   hasRestrictedOrderFunding,
   STANDARD_ORDER_RESERVATION_MS,
 } from './order-reservation-policy';
+
+import type { CreateSocialOrderDto } from './dto/social-order.dto';
+import { customerOrderOwnership, socialOrderChannels } from './order-channel';
+import { normalizeSocialOrder } from './social-order-input';
+
+const SOCIAL_ORDER_SELECT = {
+  id: true,
+  orderNumber: true,
+  channel: true,
+  status: true,
+  grandTotalToman: true,
+  customerSmsEnabled: true,
+} satisfies Prisma.OrderSelect;
+
+function orderNumberForId(id: string) {
+  return `HS-${id.replaceAll('-', '').slice(0, 16).toUpperCase()}`;
+}
 
 const LEGACY_CANCELLATION_REASON_TRANSLATIONS = new Map<string, string>([
   ['cancelled by customer', 'لغو سفارش توسط مشتری'],
@@ -217,7 +243,11 @@ const ORDER_ITEM_PRODUCT_PRESENTATION_SELECT = {
 const CUSTOMER_ORDER_ITEM_SELECT = {
   id: true,
   variantId: true,
+  source: true,
   quantity: true,
+  imageMedia: {
+    select: { storageKey: true, mimeType: true, altText: true, width: true, height: true },
+  },
   productNameSnapshot: true,
   campaignIdSnapshot: true,
   campaignNameSnapshot: true,
@@ -245,6 +275,7 @@ const CUSTOMER_ORDER_ITEM_SELECT = {
 
 const CUSTOMER_ORDER_LIST_SELECT = {
   id: true,
+  channel: true,
   orderNumber: true,
   status: true,
   merchandiseTotalToman: true,
@@ -373,6 +404,9 @@ const ADMIN_ORDER_LIST_INCLUDE = {
   },
   items: {
     include: {
+      imageMedia: {
+        select: { storageKey: true, mimeType: true, altText: true, width: true, height: true },
+      },
       variant: {
         select: {
           product: {
@@ -609,7 +643,7 @@ export class OrdersService {
         payableToman: grandTotalToman,
       } = totals;
       const orderId = quote?.orderId ?? randomUUID();
-      const orderNumber = `HS-${orderId.replaceAll('-', '').slice(0, 16).toUpperCase()}`;
+      const orderNumber = orderNumberForId(orderId);
       const appliedOffers = offerPlan?.offers ?? [];
       const quotaAllocations = appliedOffers.length
         ? orderOfferQuotaAllocations(appliedOffers)
@@ -853,6 +887,267 @@ export class OrdersService {
     });
 
     return this.toCustomerOrder(order, null);
+  }
+
+  async lookupSocialCustomer(rawPhone: string) {
+    const phone = normalizeIranianMobile(rawPhone);
+    const customer = await this.prisma.user.findUnique({
+      where: { phone },
+      select: { id: true, firstName: true, lastName: true, isActive: true, deletedAt: true },
+    });
+    if (!customer) return { phone, customer: null };
+    if (!customer.isActive || customer.deletedAt) {
+      throw new ConflictException('پروفایل این شماره برای ثبت سفارش در دسترس نیست.');
+    }
+    const { id, firstName, lastName } = customer;
+    return { phone, customer: { id, firstName, lastName } };
+  }
+
+  createSocialOrder(actorUserId: string, dto: CreateSocialOrderDto) {
+    const input = normalizeSocialOrder(dto);
+    const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`social-order:${input.requestId}`}, 0))`;
+      const existing = await tx.order.findUnique({
+        where: { socialRequestId: input.requestId },
+        select: { ...SOCIAL_ORDER_SELECT, socialRequestHash: true },
+      });
+      if (existing) {
+        if (existing.socialRequestHash !== requestHash) {
+          throw new ConflictException('این شناسهٔ ثبت با اطلاعات دیگری استفاده شده است.');
+        }
+        const { socialRequestHash: _hash, ...order } = existing;
+        return order;
+      }
+
+      const warehouse = await tx.warehouse.findFirst({
+        where: { isDefault: true, isActive: true, deletedAt: null },
+        select: { id: true },
+      });
+      if (!warehouse) throw new BadRequestException('انبار پیش‌فرض فعال تعریف نشده است.');
+      if (!this.shippingCarriers) throw new BadRequestException('سرویس روش ارسال در دسترس نیست.');
+      const items = await this.prepareSocialOrderItems(tx, input.items);
+      const carrier = await this.shippingCarriers.quoteForCheckout(
+        input.shippingCarrierId,
+        0,
+        input.shippingAddress,
+        tx,
+      );
+      const total = items.reduce((sum, item) => sum + item.lineTotalToman, 0);
+      this.assertSafeTomanAmount(total);
+
+      // OTP and admin intake share the database's canonical phone identity.
+      await tx.user.createMany({ data: input.customer, skipDuplicates: true });
+      const customer = await tx.user.findUniqueOrThrow({
+        where: { phone: input.customer.phone },
+        select: { id: true, isActive: true, deletedAt: true },
+      });
+      if (!customer.isActive || customer.deletedAt) {
+        throw new ConflictException('پروفایل این شماره برای ثبت سفارش در دسترس نیست.');
+      }
+
+      const id = randomUUID();
+      const order = await tx.order.create({
+        data: {
+          id,
+          orderNumber: orderNumberForId(id),
+          channel: input.channel,
+          socialRequestId: input.requestId,
+          socialRequestHash: requestHash,
+          socialContact: input.socialContact,
+          socialCustomerName: `${input.customer.firstName} ${input.customer.lastName}`,
+          shippingPriority: input.shippingPriority,
+          customerSmsEnabled: input.customerSmsEnabled,
+          customerNote: input.customerNote,
+          userId: customer.id,
+          warehouseId: warehouse.id,
+          merchandiseTotalToman: total,
+          grandTotalToman: total,
+          ...carrier.snapshot,
+          shippingPricingModeSnapshot: 'COLLECT',
+          reservationExpiresAt: new Date(Date.now() + STANDARD_ORDER_RESERVATION_MS),
+          shippingAddress: { create: input.shippingAddress },
+          items: { create: items },
+          payment: { create: { amountToman: total } },
+          statusHistory: {
+            create: {
+              actorUserId,
+              toStatus: OrderStatus.PENDING_PAYMENT,
+              reason: 'ثبت سفارش سوشال توسط اپراتور',
+            },
+          },
+        },
+        select: SOCIAL_ORDER_SELECT,
+      });
+      await this.reserveInventory(tx, warehouse.id, order.id, items, actorUserId);
+      await this.outbox?.enqueueOrderEvent(tx, {
+        type: NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED,
+        orderId: order.id,
+        deduplicationKey: `order:${order.id}:social-registered`,
+      });
+      return attachHumanAuditEvent(order, {
+        title: `سفارش سوشال ${order.orderNumber} ثبت شد.`,
+        operationType: 'CREATE',
+        entityName: order.orderNumber,
+        changes: [],
+      });
+    });
+  }
+
+  updateSocialOrderSms(orderId: string, customerSmsEnabled: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockOrderRowForUpdate(tx, orderId);
+      const current = await tx.order.findUnique({
+        where: { id: orderId },
+        select: SOCIAL_ORDER_SELECT,
+      });
+      if (!current || current.channel === OrderChannel.WEBSITE) {
+        throw new NotFoundException('سفارش سوشال پیدا نشد.');
+      }
+      if (current.customerSmsEnabled === customerSmsEnabled) return current;
+
+      const order = await tx.order.update({
+        where: { id: orderId },
+        data: { customerSmsEnabled },
+        select: SOCIAL_ORDER_SELECT,
+      });
+      if (!customerSmsEnabled) {
+        await tx.notificationOutboxEvent.updateMany({
+          where: {
+            aggregateType: 'ORDER',
+            aggregateId: orderId,
+            status: {
+              in: [
+                NotificationOutboxStatus.PENDING,
+                NotificationOutboxStatus.PROCESSING,
+                NotificationOutboxStatus.FAILED,
+              ],
+            },
+          },
+          data: {
+            status: NotificationOutboxStatus.SKIPPED,
+            processedAt: new Date(),
+            claimedAt: null,
+            lastError: null,
+          },
+        });
+      }
+      return attachHumanAuditEvent(order, {
+        title: `تنظیم پیامک سفارش ${order.orderNumber} تغییر کرد.`,
+        operationType: 'UPDATE',
+        entityName: order.orderNumber,
+        changes: [
+          {
+            field: 'customerSmsEnabled',
+            label: 'پیامک مشتری',
+            before: current.customerSmsEnabled,
+            after: customerSmsEnabled,
+          },
+        ],
+      });
+    });
+  }
+
+  private async prepareSocialOrderItems(
+    tx: Prisma.TransactionClient,
+    items: ReturnType<typeof normalizeSocialOrder>['items'],
+  ) {
+    const catalog = items.filter((item) => item.source === OrderItemSource.CATALOG);
+    const catalogItems = catalog.length
+      ? (await this.preparePricingItems(tx, catalog)).preparedItems
+      : [];
+    const supplierIds = [
+      ...new Set(items.flatMap(({ supplierId }) => (supplierId ? [supplierId] : []))),
+    ];
+    const images = [
+      ...new Set(
+        items.flatMap((item) =>
+          item.source === 'MANUAL' && item.imageMediaId ? [item.imageMediaId] : [],
+        ),
+      ),
+    ];
+    const suppliers = supplierIds.length
+      ? await tx.supplier.findMany({
+          where: { id: { in: supplierIds }, isActive: true, deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            products: {
+              where: {
+                isActive: true,
+                productId: { in: catalogItems.map(({ productId }) => productId) },
+              },
+              select: { productId: true, supplierPriceToman: true },
+            },
+          },
+        })
+      : [];
+    const supplierById = new Map(suppliers.map((supplier) => [supplier.id, supplier]));
+    if (suppliers.length !== supplierIds.length)
+      throw new BadRequestException('تأمین‌کنندهٔ انتخاب‌شده فعال نیست.');
+    if (
+      images.length &&
+      (await tx.media.count({
+        where: { id: { in: images }, mimeType: { startsWith: 'image/' }, deletedAt: null },
+      })) !== images.length
+    ) {
+      throw new BadRequestException('تصویر قلم سفارش معتبر نیست.');
+    }
+
+    let catalogIndex = 0;
+    return items.map((item) => {
+      const prepared = item.source === 'CATALOG' ? catalogItems[catalogIndex++] : null;
+      const supplier = item.supplierId ? supplierById.get(item.supplierId) : undefined;
+      const supplierIdSnapshot = supplier?.id ?? prepared?.supplierIdSnapshot;
+      if (item.unitSupplierPriceToman !== undefined && !supplierIdSnapshot) {
+        throw new BadRequestException('برای ثبت بهای تأمین، تأمین‌کننده را مشخص کنید.');
+      }
+      const supplierCost = supplier
+        ? supplier.products.find(({ productId }) => productId === prepared?.productId)
+            ?.supplierPriceToman
+        : prepared?.unitSupplierPriceToman;
+      const unitSalePriceToman =
+        item.unitSalePriceToman ??
+        (prepared ? prepared.unitSalePriceToman + prepared.unitPlatingPriceToman : 0);
+      const lineTotalToman = unitSalePriceToman * item.quantity;
+      const unitSupplierPriceToman = item.unitSupplierPriceToman ?? supplierCost;
+      this.assertSafeTomanAmount(lineTotalToman);
+      if (unitSupplierPriceToman !== undefined) {
+        this.assertSafeTomanAmount(unitSupplierPriceToman * item.quantity);
+      }
+      const row = {
+        source: item.source,
+        quantity: item.quantity,
+        unitSalePriceToman,
+        lineTotalToman,
+        platingType: item.platingType,
+        supplierIdSnapshot,
+        supplierNameSnapshot: supplier?.name ?? prepared?.supplierNameSnapshot,
+        unitSupplierPriceToman,
+      };
+      if (item.source === 'MANUAL') {
+        return {
+          ...row,
+          variantId: null,
+          productNameSnapshot: item.name,
+          skuSnapshot: '',
+          sizeLabelSnapshot: item.sizeLabel,
+          unitWeightGrams: item.unitWeightGrams,
+          imageMediaId: item.imageMediaId,
+        };
+      }
+      return {
+        ...row,
+        variantId: prepared!.variantId,
+        productNameSnapshot: prepared!.productNameSnapshot,
+        skuSnapshot: prepared!.skuSnapshot,
+        variantNameSnapshot: prepared!.variantNameSnapshot,
+        sizeLabelSnapshot: prepared!.sizeLabelSnapshot,
+        unitWeightGrams: prepared!.unitWeightGrams,
+        platingWeightGrams: prepared!.platingWeightGrams,
+        platingLeadTimeDays: prepared!.platingLeadTimeDays,
+      };
+    });
   }
 
   async estimatePromotions(items: CreateOrderItemDto[]) {
@@ -1512,7 +1807,7 @@ export class OrdersService {
   async listMyOrders(userId: string, query: ListOrdersQueryDto) {
     const orders = await this.prisma.order.findMany({
       where: {
-        userId,
+        ...customerOrderOwnership(userId),
         status: query.status,
       },
       take: query.limit ?? 50,
@@ -1527,7 +1822,7 @@ export class OrdersService {
   }
 
   async countMyOrders(userId: string) {
-    const count = await this.prisma.order.count({ where: { userId } });
+    const count = await this.prisma.order.count({ where: customerOrderOwnership(userId) });
     return { count };
   }
 
@@ -1535,7 +1830,7 @@ export class OrdersService {
     const order = await this.prisma.order.findFirst({
       where: {
         id: orderId,
-        userId,
+        ...customerOrderOwnership(userId),
       },
       select: CUSTOMER_ORDER_DETAIL_SELECT,
     });
@@ -1636,10 +1931,10 @@ export class OrdersService {
                 : null,
           }
         : null,
-      items: items.map(({ variant, returnAllocatedQuantity, ...item }) => ({
+      items: items.map(({ variant, imageMedia, returnAllocatedQuantity, ...item }) => ({
         ...item,
         returnableQuantity: Math.max(0, item.quantity - returnAllocatedQuantity),
-        ...this.orderItemProductPresentation(variant?.product),
+        ...this.orderItemProductPresentation(variant?.product, imageMedia),
       })),
       ...(statusHistory
         ? {
@@ -1651,18 +1946,22 @@ export class OrdersService {
     };
   }
 
-  private orderItemProductPresentation(product: OrderItemProductPresentation | undefined) {
-    const primaryMedia = product?.media[0];
+  private orderItemProductPresentation(
+    product: OrderItemProductPresentation | undefined,
+    image?: CustomerOrderListRecord['items'][number]['imageMedia'],
+  ) {
+    const catalogMedia = product?.media[0];
+    const primaryMedia = image ?? catalogMedia?.media;
     return {
       productSlug:
         product?.status === ProductStatus.ACTIVE && product.deletedAt === null ? product.slug : '',
       primaryMedia: primaryMedia
         ? {
-            url: this.publicMediaUrl?.resolve(primaryMedia.media.storageKey) ?? null,
-            mimeType: primaryMedia.media.mimeType,
-            altText: primaryMedia.altText ?? primaryMedia.media.altText,
-            width: primaryMedia.media.width,
-            height: primaryMedia.media.height,
+            url: this.publicMediaUrl?.resolve(primaryMedia.storageKey) ?? null,
+            mimeType: primaryMedia.mimeType,
+            altText: catalogMedia?.altText ?? primaryMedia.altText,
+            width: primaryMedia.width,
+            height: primaryMedia.height,
           }
         : null,
     };
@@ -1693,6 +1992,12 @@ export class OrdersService {
     const orders: AdminOrderListRecord[] = await this.prisma.order.findMany({
       where: {
         status: query.status,
+        ...(query.channel
+          ? {
+              channel:
+                query.channel === 'SOCIAL' ? { in: [...socialOrderChannels] } : query.channel,
+            }
+          : {}),
         ...(query.orderId ? { id: query.orderId } : {}),
       },
       take: query.limit ?? 50,
@@ -1702,11 +2007,11 @@ export class OrdersService {
       include: ADMIN_ORDER_LIST_INCLUDE,
     });
 
-    return orders.map((order) => ({
+    return orders.map(({ socialRequestId: _requestId, socialRequestHash: _hash, ...order }) => ({
       ...order,
-      items: order.items.map(({ variant, ...item }) => ({
+      items: order.items.map(({ variant, imageMedia, ...item }) => ({
         ...item,
-        ...this.orderItemProductPresentation(variant.product),
+        ...this.orderItemProductPresentation(variant?.product, imageMedia),
       })),
     }));
   }
@@ -1893,6 +2198,7 @@ export class OrdersService {
       const order = await transaction.order.findUnique({
         where: {
           id: orderId,
+          ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
         },
         include: {
           items: true,
@@ -2197,7 +2503,7 @@ export class OrdersService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: PreparedOrderItem[],
+    items: readonly { variantId: string | null; quantity: number }[],
     actorUserId: string,
   ): Promise<void> {
     const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items, {

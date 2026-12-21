@@ -248,6 +248,7 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
   }
 
   const { order } = state;
+  const fromSocial = Boolean(order.channel && order.channel !== 'WEBSITE');
   const address = order.shippingAddress;
   const trackingCode = order.status !== 'DELIVERED' ? order.trackingCode : null;
   const courierInTransit = order.status === 'SHIPPED' && order.shippingDeliveryType === 'COURIER';
@@ -421,12 +422,16 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
                 پرداخت سفارش
               </h2>
               <p className="mb-4 mt-2 text-sm leading-7 text-[var(--sf-color-muted)]">
-                این سفارش هنوز پرداخت نشده است و تا پایان مهلت رزرو امکان پرداخت دارد.
+                {fromSocial
+                  ? 'پرداخت این سفارش از طریق همان کانال ثبت سفارش پیگیری می‌شود.'
+                  : 'این سفارش هنوز پرداخت نشده است و تا پایان مهلت رزرو امکان پرداخت دارد.'}
               </p>
-              <RetryOrderPaymentButton
-                orderId={order.id}
-                reservationExpiresAt={order.reservationExpiresAt}
-              />
+              {!fromSocial && (
+                <RetryOrderPaymentButton
+                  orderId={order.id}
+                  reservationExpiresAt={order.reservationExpiresAt}
+                />
+              )}
               <div className="mt-3 border-t border-[var(--sf-color-border)] pt-3">
                 <CancelPendingOrder
                   orderId={order.id}

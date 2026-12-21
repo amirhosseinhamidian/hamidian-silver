@@ -54,6 +54,7 @@ const LABELS: Partial<Record<AdminPermission, string>> = {
   'orders.read': 'مشاهده سفارش‌ها',
   'orders.status.write': 'تغییر وضعیت سفارش',
   'orders.tracking.write': 'مدیریت رهگیری',
+  'orders.social.write': 'ثبت و تنظیم سفارش سوشال',
   'orders.cancel': 'لغو سفارش',
   'cms.read': 'مشاهده محتوا',
   'cms.write': 'مدیریت محتوا',
@@ -82,6 +83,7 @@ const DEPENDENCIES: Partial<Record<AdminPermission, AdminPermission>> = {
   'inventory.write': 'inventory.read',
   'orders.status.write': 'orders.read',
   'orders.tracking.write': 'orders.read',
+  'orders.social.write': 'orders.read',
   'orders.cancel': 'orders.read',
   'cms.write': 'cms.read',
   'pricing.write': 'pricing.read',
@@ -101,6 +103,7 @@ const DEFAULT_ADMIN: readonly AdminPermission[] = [
   'orders.read',
   'orders.status.write',
   'orders.tracking.write',
+  'orders.social.write',
   'cms.read',
   'cms.write',
 ];

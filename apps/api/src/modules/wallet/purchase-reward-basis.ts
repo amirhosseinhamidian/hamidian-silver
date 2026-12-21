@@ -31,6 +31,7 @@ type Merchandise = Pick<
 export const purchaseRewardOrderSelect = {
   id: true,
   userId: true,
+  channel: true,
   status: true,
   paidAt: true,
   deliveredAt: true,
@@ -87,6 +88,7 @@ function returnedUnits(item: PurchaseRewardOrder['items'][number]) {
 
 export function isRewardablePurchase(order: PurchaseRewardOrder) {
   return (
+    (order.channel ?? 'WEBSITE') === 'WEBSITE' &&
     order.paidAt !== null &&
     (order.payment?.status === 'PAID' || order.payment?.status === 'PARTIALLY_REFUNDED') &&
     order.status !== 'CANCELLED' &&
@@ -110,7 +112,12 @@ export function resolvePurchaseRewardBasis(order: PurchaseRewardOrder): Purchase
   };
   const quote = order.priceQuote?.snapshot as Quote | null | undefined;
   const snapshotItems = new Map(quote?.items?.map((item) => [itemKey(item), item]));
-  const weights = order.items.map(({ variant, unitSalePriceToman, quantity }) => {
+  const catalogItems = order.items.flatMap((item) =>
+    item.variantId && item.variant
+      ? [{ ...item, variantId: item.variantId, variant: item.variant }]
+      : [],
+  );
+  const weights = catalogItems.map(({ variant, unitSalePriceToman, quantity }) => {
     const rule = quote?.rule;
     const eligible =
       (!rule?.eligibleProductIds || rule.eligibleProductIds.includes(variant.productId)) &&
@@ -121,7 +128,7 @@ export function resolvePurchaseRewardBasis(order: PurchaseRewardOrder): Purchase
   return {
     couponApplied: quote?.rule?.coupon ?? false,
     shippingDiscountToman: order.priceQuote?.shippingDiscountToman ?? 0,
-    items: order.items.map((item, index) => {
+    items: catalogItems.map((item, index) => {
       const snapshot = snapshotItems.get(itemKey(item));
       return {
         variantId: item.variantId,
@@ -137,13 +144,14 @@ export function resolvePurchaseRewardBasis(order: PurchaseRewardOrder): Purchase
   };
 }
 
-function itemKey(item: { variantId: string; platingType: string | null }) {
+function itemKey(item: { variantId: string | null; platingType: string | null }) {
   return `${item.variantId}:${item.platingType}`;
 }
 
 export function rewardLinesForOrder(order: PurchaseRewardOrder, basis: PurchaseRewardBasis) {
   const snapshot = new Map(basis.items.map((line) => [itemKey(line), line]));
   const lines = order.items.flatMap((item) => {
+    if (!item.variantId) return [];
     const line = snapshot.get(itemKey(item));
     if (!line) throw new Error('Purchase reward basis is missing an order item.');
     const returnedQuantity = returnedUnits(item);

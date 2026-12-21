@@ -148,7 +148,26 @@ export type AdminOrderShippingSelection = Readonly<{
   deliveryType: 'POST' | 'COURIER';
 }>;
 
+export const orderChannelLabels = {
+  WEBSITE: 'سایت',
+  INSTAGRAM: 'اینستاگرام',
+  TELEGRAM: 'تلگرام',
+  WHATSAPP: 'واتساپ',
+  BALE: 'بله',
+} as const;
+
+export type AdminOrderChannel = keyof typeof orderChannelLabels;
+export type AdminOrderChannelFilter = AdminOrderChannel | 'SOCIAL';
+
+export function isAdminOrderChannel(value: unknown): value is AdminOrderChannel {
+  return typeof value === 'string' && Object.hasOwn(orderChannelLabels, value);
+}
+
 export type AdminOrder = Readonly<{
+  channel?: AdminOrderChannel;
+  customerSmsEnabled?: boolean;
+  shippingPriority?: 'NORMAL' | 'URGENT';
+  socialContact?: string | null;
   id: string;
   orderNumber: string;
   customerNote: string | null;
@@ -275,7 +294,7 @@ function parseItem(value: unknown): AdminOrderItem | null {
   if (!item) return null;
   const id = text(item.id);
   const productName = text(item.productNameSnapshot);
-  const sku = text(item.skuSnapshot);
+  const sku = item.source === 'MANUAL' ? '' : text(item.skuSnapshot);
   const quantity = number(item.quantity);
   const unitSalePriceToman = number(item.unitSalePriceToman);
   const unitPlatingPriceToman = number(item.unitPlatingPriceToman);
@@ -284,7 +303,7 @@ function parseItem(value: unknown): AdminOrderItem | null {
   if (
     !id ||
     !productName ||
-    !sku ||
+    sku === null ||
     quantity === null ||
     unitSalePriceToman === null ||
     unitPlatingPriceToman === null ||
@@ -582,10 +601,19 @@ function parseOrder(value: unknown): AdminOrder | null {
   )
     return null;
   const customerName =
-    [text(user.firstName), text(user.lastName)].filter(Boolean).join(' ') || null;
+    text(order.socialCustomerName) ??
+    ([text(user.firstName), text(user.lastName)].filter(Boolean).join(' ') || null);
   return {
     id,
     orderNumber,
+    ...(isAdminOrderChannel(order.channel) ? { channel: order.channel } : {}),
+    ...(typeof order.customerSmsEnabled === 'boolean'
+      ? { customerSmsEnabled: order.customerSmsEnabled }
+      : {}),
+    ...(order.shippingPriority === 'NORMAL' || order.shippingPriority === 'URGENT'
+      ? { shippingPriority: order.shippingPriority }
+      : {}),
+    ...(order.socialContact ? { socialContact: text(order.socialContact) } : {}),
     customerNote: text(order.customerNote),
     status,
     merchandiseTotalToman,

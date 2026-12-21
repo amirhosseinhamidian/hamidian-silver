@@ -1,15 +1,16 @@
+import { OrderChannelFilter } from '@/components/orders/order-channel-filter';
 import { ButtonLink } from '@/components/ui/button';
 import { OrderManagementView } from '@/components/orders/order-management-view';
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
 import { loadOrderManagement } from '@/lib/orders/orders-data';
-import { adminOrderIdPattern } from '@/lib/orders/orders-model';
+import { adminOrderIdPattern, isAdminOrderChannel } from '@/lib/orders/orders-model';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 export const dynamic = 'force-dynamic';
 
 type OrdersPageProps = Readonly<{
-  searchParams: Promise<{ orderId?: string }>;
+  searchParams: Promise<{ orderId?: string; channel?: string }>;
 }>;
 
 export default async function OrdersPage({ searchParams }: OrdersPageProps) {
@@ -19,7 +20,9 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
     typeof query.orderId === 'string' && adminOrderIdPattern.test(query.orderId)
       ? query.orderId
       : undefined;
-  const data = await loadOrderManagement(orderId);
+  const channel =
+    query.channel === 'SOCIAL' || isAdminOrderChannel(query.channel) ? query.channel : undefined;
+  const data = await loadOrderManagement(orderId, channel);
   const canUpdateStatus = user.permissions.includes('orders.status.write');
 
   return (
@@ -38,10 +41,12 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
         </p>
       </header>
 
+      {!orderId && <OrderChannelFilter channel={channel} />}
       <OrderManagementView
         orders={data.orders}
         failed={data.failed}
         canUpdateStatus={canUpdateStatus}
+        canWriteSocialOrders={user.permissions.includes('orders.social.write')}
         canCancel={user.permissions.includes('orders.cancel')}
         canReadReconciliations={user.permissions.includes('finance.read')}
         canRecoverPayment={canUpdateStatus && user.permissions.includes('finance.write')}

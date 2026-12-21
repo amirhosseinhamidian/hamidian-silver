@@ -246,7 +246,7 @@ export class OrderExpirationService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string; quantity: number }>,
+    items: Array<{ variantId: string | null; quantity: number }>,
   ): Promise<void> {
     const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items);
 
