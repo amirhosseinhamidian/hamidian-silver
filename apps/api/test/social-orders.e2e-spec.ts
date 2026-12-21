@@ -574,4 +574,62 @@ describe('shared social and site orders', () => {
     );
     await expect(rewardablePurchasesAt(db, active.id, new Date())).resolves.toBe(1);
   });
+
+  it('confirms a site payment with unknown supplier cost and preserves the purchase snapshot', async () => {
+    const product = await db.product.findFirstOrThrow({
+      where: { variants: { some: { id: variantId } } },
+    });
+    const source = await db.supplier.create({
+      data: { name: 'Unpriced source', code: 'SOF015-UNPRICED', preparationDays: 4 },
+    });
+    await db.productSupplier.create({
+      data: {
+        productId: product.id,
+        supplierId: source.id,
+        isPreferred: true,
+        priceMode: 'ESTIMATED',
+        supplierPriceToman: 555,
+      },
+    });
+    const buyer = await db.user.create({
+      data: { phone: '+989122001509', phoneVerifiedAt: new Date() },
+    });
+    const order = await orders.createOrder(buyer.id, {
+      items: [{ variantId, quantity: 1 }],
+      shippingAddress: address,
+      shippingCarrierId: carrierId,
+    });
+    await db.supplier.update({
+      where: { id: source.id },
+      data: { name: 'Renamed', preparationDays: 8 },
+    });
+    const { attemptId } = await payments.initiateOrderPayment(buyer.id, order.id, {
+      idempotencyKey: randomUUID(),
+    });
+    await payments.verifyCallback(attemptId, attemptId);
+    expect(await db.payment.findUniqueOrThrow({ where: { orderId: order.id } })).toMatchObject({
+      status: 'PAID',
+    });
+    expect(await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } })).toMatchObject({
+      supplierIdSnapshot: source.id,
+      supplierNameSnapshot: 'Unpriced source',
+      supplierPreparationDaysSnapshot: 4,
+      unitSupplierPriceToman: null,
+    });
+    expect(await db.supplierPayable.count({ where: { orderId: order.id } })).toBe(0);
+    expect(await db.orderFinanceSnapshot.findUnique({ where: { orderId: order.id } })).toBeNull();
+
+    const social = await register(
+      payload('BALE', {
+        items: [{ source: 'CATALOG', variantId, quantity: 1, supplierPreparationDays: 0 }],
+      }),
+    ).expect(201);
+    expect(
+      await db.orderItem.findFirstOrThrow({ where: { orderId: social.body.id } }),
+    ).toMatchObject({
+      supplierIdSnapshot: source.id,
+      supplierPreparationDaysSnapshot: 0,
+      unitSupplierPriceToman: null,
+    });
+  });
 });

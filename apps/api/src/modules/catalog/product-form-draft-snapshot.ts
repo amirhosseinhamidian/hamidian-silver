@@ -109,7 +109,7 @@ export function assertProductFormDraftSnapshot(
     !shape(
       payload.settings,
       [...settingsFields, ...settingsLists, ...settingsFlags],
-      ['complementIds'],
+      ['complementIds', 'sourcing'],
     ) ||
     !strings(payload.settings, settingsFields) ||
     !settingsFlags.every(
@@ -118,6 +118,16 @@ export function assertProductFormDraftSnapshot(
     !settingsLists.every((key) =>
       list((payload.settings as Record<string, unknown>)[key], (value) => text(value, 120)),
     ) ||
+    (payload.settings.sourcing !== undefined &&
+      (!shape(payload.settings.sourcing, [
+        'supplierIds',
+        'preferredSupplierId',
+        'preparationDays',
+      ]) ||
+        !list(payload.settings.sourcing.supplierIds, (value) => text(value, 36)) ||
+        (payload.settings.sourcing.preferredSupplierId !== null &&
+          !text(payload.settings.sourcing.preferredSupplierId, 36)) ||
+        !text(payload.settings.sourcing.preparationDays, 32))) ||
     (payload.settings.complementIds !== undefined &&
       !list(payload.settings.complementIds, (value) => text(value, 120), 24)) ||
     !list(

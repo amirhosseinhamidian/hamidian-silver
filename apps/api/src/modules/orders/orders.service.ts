@@ -532,6 +532,8 @@ type PreparedOrderItem = {
   unitSupplierPriceToman?: number;
   supplierIdSnapshot?: string;
   supplierNameSnapshot?: string;
+  supplierPreparationDaysSnapshot?: number;
+  productPreparationDays?: number;
   platingType?: PlatingType;
   platingWeightGrams?: string;
   platingRateToman?: number;
@@ -832,6 +834,7 @@ export class OrdersService {
               unitSupplierPriceToman: item.unitSupplierPriceToman,
               supplierIdSnapshot: item.supplierIdSnapshot,
               supplierNameSnapshot: item.supplierNameSnapshot,
+              supplierPreparationDaysSnapshot: item.supplierPreparationDaysSnapshot,
               platingType: item.platingType,
               platingWeightGrams: item.platingWeightGrams,
               platingRateToman: item.platingRateToman,
@@ -1072,9 +1075,11 @@ export class OrdersService {
           select: {
             id: true,
             name: true,
+            preparationDays: true,
             products: {
               where: {
                 isActive: true,
+                priceMode: 'FIXED',
                 productId: { in: catalogItems.map(({ productId }) => productId) },
               },
               select: { productId: true, supplierPriceToman: true },
@@ -1110,7 +1115,7 @@ export class OrdersService {
         item.unitSalePriceToman ??
         (prepared ? prepared.unitSalePriceToman + prepared.unitPlatingPriceToman : 0);
       const lineTotalToman = unitSalePriceToman * item.quantity;
-      const unitSupplierPriceToman = item.unitSupplierPriceToman ?? supplierCost;
+      const unitSupplierPriceToman = item.unitSupplierPriceToman ?? supplierCost ?? undefined;
       this.assertSafeTomanAmount(lineTotalToman);
       if (unitSupplierPriceToman !== undefined) {
         this.assertSafeTomanAmount(unitSupplierPriceToman * item.quantity);
@@ -1123,6 +1128,12 @@ export class OrdersService {
         platingType: item.platingType,
         supplierIdSnapshot,
         supplierNameSnapshot: supplier?.name ?? prepared?.supplierNameSnapshot,
+        supplierPreparationDaysSnapshot:
+          item.supplierPreparationDays ??
+          prepared?.productPreparationDays ??
+          (supplier
+            ? (supplier.preparationDays ?? undefined)
+            : prepared?.supplierPreparationDaysSnapshot),
         unitSupplierPriceToman,
       };
       if (item.source === 'MANUAL') {
@@ -1448,7 +1459,7 @@ export class OrdersService {
                   deletedAt: null,
                 },
               },
-              orderBy: [{ isPreferred: 'desc' }, { updatedAt: 'desc' }],
+              orderBy: [{ isPreferred: 'desc' }, { updatedAt: 'desc' }, { supplierId: 'asc' }],
               take: 1,
               include: {
                 supplier: true,
@@ -2421,10 +2432,12 @@ export class OrdersService {
       product: {
         name: string;
         salePriceToman: number | null;
+        supplierPreparationDays?: number | null;
         suppliers: Array<{
           supplierId: string;
-          supplierPriceToman: number;
-          supplier: { name: string };
+          supplierPriceToman: number | null;
+          priceMode?: 'FIXED' | 'WEIGHTED' | 'ESTIMATED';
+          supplier: { name: string; preparationDays?: number | null };
         }>;
       };
       platingOptions: Array<{
@@ -2486,9 +2499,15 @@ export class OrdersService {
       skuSnapshot: variant.sku,
       sizeLabelSnapshot: variant.size?.label,
       unitSalePriceToman,
-      unitSupplierPriceToman: supplier?.supplierPriceToman,
+      unitSupplierPriceToman:
+        supplier?.priceMode === 'WEIGHTED' || supplier?.priceMode === 'ESTIMATED'
+          ? undefined
+          : (supplier?.supplierPriceToman ?? undefined),
       supplierIdSnapshot: supplier?.supplierId,
       supplierNameSnapshot: supplier?.supplier.name,
+      supplierPreparationDaysSnapshot:
+        variant.product.supplierPreparationDays ?? supplier?.supplier.preparationDays ?? undefined,
+      productPreparationDays: variant.product.supplierPreparationDays ?? undefined,
       platingType: item.platingType,
       platingWeightGrams,
       platingRateToman,

@@ -36,6 +36,7 @@ function normalizeItem(item: SocialOrderItemDto) {
     quantity: item.quantity,
     supplierId: item.supplierId?.toLowerCase(),
     unitSupplierPriceToman: item.unitSupplierPriceToman ?? undefined,
+    supplierPreparationDays: item.supplierPreparationDays ?? undefined,
     unitSalePriceToman: item.unitSalePriceToman ?? undefined,
     platingType: item.platingType ?? undefined,
   };

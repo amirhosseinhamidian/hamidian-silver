@@ -68,12 +68,11 @@ describe('PricingService', () => {
 
   it('updates supplier cost without changing the product sale price', async () => {
     const transaction = {
-      product: {
-        findFirst: jest.fn().mockResolvedValue({ id: productId }),
-      },
-      supplier: {
-        findFirst: jest.fn().mockResolvedValue({ id: supplierId }),
-      },
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ id: supplierId }])
+        .mockResolvedValueOnce([{ id: productId }]),
+      product: {},
       productSupplier: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         upsert: jest.fn().mockResolvedValue({
@@ -102,12 +101,10 @@ describe('PricingService', () => {
 
   it('rejects supplier pricing for a missing product', async () => {
     const transaction = {
-      product: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
-      supplier: {
-        findFirst: jest.fn().mockResolvedValue({ id: supplierId }),
-      },
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ id: supplierId }])
+        .mockResolvedValueOnce([]),
       productSupplier: {
         updateMany: jest.fn(),
         upsert: jest.fn(),

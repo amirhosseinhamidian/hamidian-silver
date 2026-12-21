@@ -9,6 +9,7 @@ import {
   ProductCampaignBasePricesDto,
   SetCampaignBasePriceDto,
 } from './dto/campaign-base-price.dto';
+import { BulkProductSupplierDto } from './dto/product-sourcing.dto';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { CreateSupplierSourceDto } from './dto/create-supplier-source.dto';
 import { SetProductSupplierDto } from './dto/set-product-supplier.dto';
@@ -79,6 +80,12 @@ export class PricingController {
     @Body() dto: UpdateSupplierSourceDto,
   ) {
     return this.pricingService.updateSupplierSource(supplierId, sourceId, dto);
+  }
+
+  @Post('product-suppliers/bulk')
+  @RequirePermissions(PERMISSION_CODES.PRICING_WRITE)
+  bulkAssignProductSupplier(@Body() dto: BulkProductSupplierDto) {
+    return this.pricingService.bulkAssignProductSupplier(dto);
   }
 
   @Put('products/:productId/suppliers/:supplierId')

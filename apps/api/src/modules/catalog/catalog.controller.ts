@@ -1,7 +1,9 @@
+import type { ProductSourcingDto } from '../pricing/dto/product-sourcing.dto';
 import {
   Body,
   BadRequestException,
   Controller,
+  ForbiddenException,
   Delete,
   Get,
   Header,
@@ -96,6 +98,20 @@ import { UpdateSizeDto } from './dto/update-size.dto';
 import { UpdateSizeGroupDto } from './dto/update-size-group.dto';
 import type { CatalogUploadFile } from './local-media-storage.service';
 import { PublicMediaUrlService } from './public-media-url.service';
+
+function requireProductSourcingPermission(
+  dto: ProductSourcingDto,
+  principal: AuthenticatedPrincipal,
+) {
+  if (
+    (dto.supplierIds !== undefined ||
+      dto.preferredSupplierId !== undefined ||
+      dto.supplierPreparationDays !== undefined) &&
+    !principal.permissionCodes.includes(PERMISSION_CODES.PRICING_WRITE)
+  ) {
+    throw new ForbiddenException('ویرایش تأمین محصول به مجوز مدیریت قیمت‌گذاری نیاز دارد.');
+  }
+}
 
 @Controller('catalog')
 export class CatalogController {
@@ -602,6 +618,7 @@ export class CatalogController {
     @Body() dto: CreateProductDto,
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
+    requireProductSourcingPermission(dto, principal);
     return this.catalogService.createProduct(
       dto,
       principal.userId,
@@ -639,6 +656,7 @@ export class CatalogController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
     @Body() dto: DuplicateProductDto,
   ) {
+    requireProductSourcingPermission(dto, principal);
     return this.catalogService.createProduct(dto, principal.userId, false, productId.toLowerCase());
   }
 
@@ -779,6 +797,7 @@ export class CatalogController {
     @Body() dto: UpdateProductDto,
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
+    requireProductSourcingPermission(dto, principal);
     return this.catalogService.updateProduct(productId, dto, principal.userId);
   }
 

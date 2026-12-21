@@ -93,7 +93,10 @@ function parseProduct(value: unknown): AdminPricingProduct | null {
     status,
     salePriceToman: number(item?.salePriceToman),
     compareAtPriceToman: number(item?.compareAtPriceToman),
-    supplierCostToman: number(link?.supplierPriceToman),
+    supplierCostToman:
+      link?.priceMode === 'WEIGHTED' || link?.priceMode === 'ESTIMATED'
+        ? null
+        : number(link?.supplierPriceToman),
     supplierName: text(supplier?.name),
   };
 }

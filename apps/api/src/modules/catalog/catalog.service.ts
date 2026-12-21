@@ -1,3 +1,4 @@
+import { syncProductSourcing } from '../pricing/product-sourcing';
 import {
   BadRequestException,
   ConflictException,
@@ -390,6 +391,7 @@ export class CatalogService {
         );
       }
       let sourceAttributes: ProductTextAttribute[] = [];
+      let importedSupplierId: string | undefined;
       if (duplicateSourceId) {
         const source = await transaction.product.findFirst({
           where: { id: duplicateSourceId, deletedAt: null },
@@ -418,7 +420,7 @@ export class CatalogService {
             status: true,
             productId: true,
             attributes: true,
-            supplierSource: { select: supplierSourceLifecycleSelect },
+            supplierSource: { select: { supplierId: true, ...supplierSourceLifecycleSelect } },
             sourceCategoryRecord: { select: { catalogCategory: { select: { slug: true } } } },
           },
         });
@@ -439,6 +441,7 @@ export class CatalogService {
         if (!isActiveSupplierSource(importDraft.supplierSource)) {
           throw new BadRequestException('منبع این پیش‌نویس برای ورود کالا فعال نیست.');
         }
+        importedSupplierId = importDraft.supplierSource.supplierId;
       }
       if (dto.brandId) {
         const brand = await transaction.brand.findFirst({
@@ -598,6 +601,7 @@ export class CatalogService {
           status: publish ? ProductStatus.DRAFT : (dto.status ?? ProductStatus.DRAFT),
           kind: dto.kind,
           purchaseMode: dto.purchaseMode ?? ProductPurchaseMode.SIMPLE,
+          supplierPreparationDays: dto.supplierPreparationDays,
           sizeMode: dto.sizeMode,
           defaultPlatingType: dto.defaultPlatingType,
           brandId: dto.brandId,
@@ -720,6 +724,14 @@ export class CatalogService {
           newProductTextKeys(attributes, sourceAttributes),
         );
       }
+
+      await syncProductSourcing(
+        transaction,
+        product.id,
+        dto.supplierIds === undefined && dto.preferredSupplierId === undefined && importedSupplierId
+          ? { supplierIds: [importedSupplierId], preferredSupplierId: importedSupplierId }
+          : dto,
+      );
 
       if (dto.supplierImportDraftId) {
         const linked = await transaction.supplierProductImportDraft.updateMany({
@@ -1135,6 +1147,7 @@ export class CatalogService {
         }
       }
 
+      await syncProductSourcing(transaction, productId, dto);
       await transaction.product.update({
         where: { id: productId },
         data: {
@@ -1156,6 +1169,7 @@ export class CatalogService {
           compareAtPriceToman: dto.compareAtPriceToman,
           defaultPlatingType: dto.defaultPlatingType,
           purchaseMode: dto.purchaseMode,
+          supplierPreparationDays: dto.supplierPreparationDays,
         },
       });
 

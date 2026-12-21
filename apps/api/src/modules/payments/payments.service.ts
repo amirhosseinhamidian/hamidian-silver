@@ -1838,11 +1838,14 @@ export class PaymentsService {
         verifiedFee = proof?.feeToman ?? actualFeeToman;
       }
 
-      await this.createSupplierPayables(transaction, order.id, order.items, isSocial);
+      await this.createSupplierPayables(transaction, order.id, order.items);
 
       if (
-        !isSocial ||
-        order.items.every(({ unitSupplierPriceToman }) => unitSupplierPriceToman != null)
+        order.items.every(
+          (item) =>
+            item.unitSupplierPriceToman != null ||
+            (!isSocial && item.supplierIdSnapshot == null && item.supplierNameSnapshot == null),
+        )
       ) {
         await this.orderFinance?.createSnapshot(transaction, {
           orderId: order.id,
@@ -2211,7 +2214,6 @@ export class PaymentsService {
       supplierIdSnapshot: string | null;
       supplierNameSnapshot: string | null;
     }>,
-    allowUnknownCost: boolean,
   ): Promise<void> {
     const rows = items.flatMap((item) => {
       const unitSupplierPriceToman = item.unitSupplierPriceToman ?? null;
@@ -2222,7 +2224,12 @@ export class PaymentsService {
         supplierIdSnapshot !== null ||
         supplierNameSnapshot !== null;
 
-      if (!hasAnySupplierSnapshot || (allowUnknownCost && unitSupplierPriceToman === null)) {
+      if (
+        !hasAnySupplierSnapshot ||
+        (unitSupplierPriceToman === null &&
+          supplierIdSnapshot !== null &&
+          supplierNameSnapshot !== null)
+      ) {
         return [];
       }
 

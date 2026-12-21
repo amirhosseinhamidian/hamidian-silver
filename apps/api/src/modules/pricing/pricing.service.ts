@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -29,19 +30,38 @@ import { SetProductSupplierDto } from './dto/set-product-supplier.dto';
 import { SetSalePriceDto } from './dto/set-sale-price.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { UpdateSupplierSourceDto } from './dto/update-supplier-source.dto';
+import type { BulkProductSupplierDto } from './dto/product-sourcing.dto';
+import type { SupplierProfileDto } from './dto/supplier-profile.dto';
+import {
+  lockActiveSuppliers,
+  lockSourcingProducts,
+  writeProductSupplier,
+} from './product-sourcing';
 import { recordProductPriceHistory } from './product-price-history';
+
+function supplierProfile(dto: SupplierProfileDto) {
+  return {
+    city: dto.city === undefined ? undefined : dto.city?.trim() || null,
+    address: dto.address === undefined ? undefined : dto.address?.trim() || null,
+    website: dto.website,
+    preparationDays: dto.preparationDays,
+    workingDays: dto.workingDays ?? undefined,
+    pausedUntil: dto.pausedUntil ? new Date(dto.pausedUntil) : dto.pausedUntil,
+  };
+}
 
 @Injectable()
 export class PricingService {
   constructor(private readonly prisma: PrismaService) {}
 
   async createSupplier(dto: CreateSupplierDto) {
-    const code = dto.code.trim().toUpperCase();
+    const code = dto.code?.trim().toUpperCase() ?? `SUP-${randomUUID().toUpperCase()}`;
     const name = dto.name.trim();
     if (!code || !name) throw new BadRequestException('Supplier code and name are required.');
     try {
       return await this.prisma.supplier.create({
         data: {
+          ...supplierProfile(dto),
           code,
           name,
           contactName: dto.contactName?.trim() || undefined,
@@ -125,6 +145,7 @@ export class PricingService {
             take: 1,
             select: {
               supplierPriceToman: true,
+              priceMode: true,
               isPreferred: true,
               supplier: { select: { id: true, code: true, name: true } },
             },
@@ -173,23 +194,11 @@ export class PricingService {
       });
       if (!supplier) throw new NotFoundException('Supplier was not found.');
 
-      if (dto.isActive === false) {
-        await Promise.all([
-          transaction.productSupplier.updateMany({
-            where: { supplierId, OR: [{ isActive: true }, { isPreferred: true }] },
-            data: { isActive: false, isPreferred: false },
-          }),
-          transaction.supplierSource.updateMany({
-            where: { supplierId, isActive: true, deletedAt: null },
-            data: { isActive: false },
-          }),
-        ]);
-      }
-
       try {
-        return await transaction.supplier.update({
+        const updated = await transaction.supplier.update({
           where: { id: supplierId },
           data: {
+            ...supplierProfile(dto),
             ...(code !== undefined ? { code } : {}),
             ...(name !== undefined ? { name } : {}),
             ...(contactName !== undefined ? { contactName } : {}),
@@ -197,6 +206,19 @@ export class PricingService {
             ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
           },
         });
+        if (dto.isActive === false) {
+          await Promise.all([
+            transaction.productSupplier.updateMany({
+              where: { supplierId, OR: [{ isActive: true }, { isPreferred: true }] },
+              data: { isActive: false, isPreferred: false },
+            }),
+            transaction.supplierSource.updateMany({
+              where: { supplierId, isActive: true, deletedAt: null },
+              data: { isActive: false },
+            }),
+          ]);
+        }
+        return updated;
       } catch (error) {
         if (this.isUniqueConstraintError(error)) {
           throw new ConflictException('Another supplier already uses this code.');
@@ -330,77 +352,43 @@ export class PricingService {
 
   async setProductSupplier(productId: string, supplierId: string, dto: SetProductSupplierDto) {
     return this.prisma.$transaction(async (transaction) => {
-      const preferred = dto.isActive === false ? false : (dto.isPreferred ?? false);
-      const [product, supplier] = await Promise.all([
-        transaction.product.findFirst({
-          where: {
-            id: productId,
-            deletedAt: null,
-          },
-          select: {
-            id: true,
-          },
-        }),
-        transaction.supplier.findFirst({
-          where: {
-            id: supplierId,
-            isActive: true,
-            deletedAt: null,
-          },
-          select: {
-            id: true,
-          },
-        }),
-      ]);
+      await lockActiveSuppliers(transaction, [supplierId]);
+      await lockSourcingProducts(transaction, [productId]);
+      return writeProductSupplier(transaction, productId, supplierId, dto);
+    });
+  }
 
-      if (!product) {
-        throw new NotFoundException('Product was not found.');
-      }
-
-      if (!supplier) {
-        throw new NotFoundException('Supplier was not found.');
-      }
-
-      if (preferred) {
+  async bulkAssignProductSupplier(dto: BulkProductSupplierDto) {
+    const productIds = dto.productIds.map((id) => id.toLowerCase()).sort();
+    const supplierId = dto.supplierId.toLowerCase();
+    return this.prisma.$transaction(async (transaction) => {
+      await lockActiveSuppliers(transaction, [supplierId]);
+      await lockSourcingProducts(transaction, productIds);
+      await transaction.productSupplier.createMany({
+        data: productIds.map((productId) => ({ productId, supplierId })),
+        skipDuplicates: true,
+      });
+      if (dto.isPreferred) {
         await transaction.productSupplier.updateMany({
           where: {
-            productId,
+            productId: { in: productIds },
+            supplierId: { not: supplierId },
             isPreferred: true,
-            supplierId: {
-              not: supplierId,
-            },
           },
-          data: {
-            isPreferred: false,
-          },
+          data: { isPreferred: false },
         });
       }
-
-      return transaction.productSupplier.upsert({
+      await transaction.productSupplier.updateMany({
         where: {
-          productId_supplierId: {
-            productId,
-            supplierId,
-          },
-        },
-        update: {
-          supplierPriceToman: dto.supplierPriceToman,
-          markupPercent: dto.markupPercent,
-          isPreferred: preferred,
-          isActive: dto.isActive ?? true,
-        },
-        create: {
-          productId,
+          productId: { in: productIds },
           supplierId,
-          supplierPriceToman: dto.supplierPriceToman,
-          markupPercent: dto.markupPercent,
-          isPreferred: preferred,
-          isActive: dto.isActive ?? true,
+          ...(dto.isPreferred
+            ? { OR: [{ isActive: false }, { isPreferred: false }] }
+            : { isActive: false }),
         },
-        include: {
-          supplier: true,
-        },
+        data: { isActive: true, isPreferred: dto.isPreferred || undefined },
       });
+      return { count: productIds.length };
     });
   }
 
@@ -416,6 +404,7 @@ export class PricingService {
         slug: true,
         salePriceToman: true,
         compareAtPriceToman: true,
+        supplierPreparationDays: true,
         suppliers: {
           where: {
             isActive: true,

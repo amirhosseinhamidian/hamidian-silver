@@ -1,3 +1,4 @@
+import type { ProductSourcingInput } from '@/lib/suppliers/suppliers-model';
 import type { components } from '@hamidian/contracts';
 import type { TypedFieldInput } from '@/components/catalog-attributes/product-attribute-fields';
 import type {
@@ -32,6 +33,7 @@ export type DraftPayload = {
     relatedIds: readonly string[];
     complementIds?: readonly string[];
     platingTypes: readonly string[];
+    sourcing?: ProductSourcingInput;
   };
   attributes: EditableProductAttribute[];
   typed: Record<string, TypedFieldInput>;

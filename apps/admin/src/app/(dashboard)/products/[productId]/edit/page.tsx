@@ -1,3 +1,4 @@
+import { loadProductSourcing } from '@/lib/suppliers/suppliers-data';
 import { notFound } from 'next/navigation';
 
 import { ProductForm } from '@/components/products/product-form';
@@ -31,16 +32,25 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
     permissions: ['catalog.write'],
     returnTo: `/products/${productId}/edit`,
   });
-  const [data, attributes, definitions, merchandising, gift, inventory, publication] =
-    await Promise.all([
-      loadProductForm(productId),
-      loadProductTypedAttributes(productId, true),
-      loadAttributeDefinitions(),
-      loadProductMerchandising(productId),
-      loadProductGiftOptions(),
-      loadProductInventoryAccess(user.permissions),
-      loadProductPublicationQuality(productId),
-    ]);
+  const [
+    data,
+    attributes,
+    definitions,
+    merchandising,
+    gift,
+    inventory,
+    publication,
+    productSourcing,
+  ] = await Promise.all([
+    loadProductForm(productId),
+    loadProductTypedAttributes(productId, true),
+    loadAttributeDefinitions(),
+    loadProductMerchandising(productId),
+    loadProductGiftOptions(),
+    loadProductInventoryAccess(user.permissions),
+    loadProductPublicationQuality(productId),
+    user.permissions.includes('pricing.read') ? loadProductSourcing(productId) : undefined,
+  ]);
   if (!data?.product) notFound();
 
   return (
@@ -100,6 +110,8 @@ export default async function EditProductPage({ params }: EditProductPageProps) 
         data={data}
         mode="edit"
         allowStorefrontPreview={user.permissions.includes('catalog.read')}
+        productSourcing={productSourcing}
+        canEditSourcing={user.permissions.includes('pricing.write')}
         attributeDefinitions={definitions.data ?? []}
         initialTypedAttributes={attributes.data ?? []}
         giftOptions={gift.data}

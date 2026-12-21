@@ -83,6 +83,12 @@ export class SocialOrderItemDto {
   unitSupplierPriceToman?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  supplierPreparationDays?: number;
+
+  @IsOptional()
   @Type(() => Object)
   @IsInt()
   @Min(1)

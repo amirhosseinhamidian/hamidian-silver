@@ -10864,6 +10864,30 @@
         ]
       }
     },
+    "/api/v1/pricing/product-suppliers/bulk": {
+      "post": {
+        "operationId": "PricingController_bulkAssignProductSupplier_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkProductSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Pricing"
+        ]
+      }
+    },
     "/api/v1/pricing/products/{productId}/suppliers/{supplierId}": {
       "put": {
         "operationId": "PricingController_setProductSupplier_v1",
@@ -26782,6 +26806,26 @@
       "CreateProductDto": {
         "type": "object",
         "properties": {
+          "supplierIds": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "preferredSupplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierPreparationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
           "idempotencyKey": {
             "type": "string",
             "format": "uuid",
@@ -27372,6 +27416,26 @@
       "DuplicateProductDto": {
         "type": "object",
         "properties": {
+          "supplierIds": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "preferredSupplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierPreparationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
           "formDraftId": {
             "type": "string",
             "format": "uuid"
@@ -27811,6 +27875,26 @@
       "UpdateProductDto": {
         "type": "object",
         "properties": {
+          "supplierIds": {
+            "uniqueItems": true,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "preferredSupplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "supplierPreparationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
           "complementProductIds": {
             "uniqueItems": true,
             "maxItems": 24,
@@ -37047,6 +37131,45 @@
       "CreateSupplierDto": {
         "type": "object",
         "properties": {
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "website": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "preparationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "workingDays": {
+            "uniqueItems": true,
+            "maxItems": 7,
+            "description": "ISO weekdays from Monday (1) to Sunday (7)",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          "pausedUntil": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date"
+          },
           "code": {
             "type": "string",
             "minLength": 1,
@@ -37073,13 +37196,51 @@
           }
         },
         "required": [
-          "code",
           "name"
         ]
       },
       "UpdateSupplierDto": {
         "type": "object",
         "properties": {
+          "city": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "website": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2048,
+            "format": "uri"
+          },
+          "preparationDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "workingDays": {
+            "uniqueItems": true,
+            "maxItems": 7,
+            "description": "ISO weekdays from Monday (1) to Sunday (7)",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          "pausedUntil": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date"
+          },
           "code": {
             "type": "string",
             "minLength": 1,
@@ -37206,13 +37367,48 @@
           }
         }
       },
+      "BulkProductSupplierDto": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isPreferred": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "productIds",
+          "supplierId"
+        ]
+      },
       "SetProductSupplierDto": {
         "type": "object",
         "properties": {
           "supplierPriceToman": {
             "type": "number",
+            "nullable": true,
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "priceMode": {
+            "type": "string",
+            "enum": [
+              "FIXED",
+              "WEIGHTED",
+              "ESTIMATED"
+            ]
           },
           "markupPercent": {
             "type": "number",
@@ -37226,10 +37422,7 @@
           "isActive": {
             "type": "boolean"
           }
-        },
-        "required": [
-          "supplierPriceToman"
-        ]
+        }
       },
       "SetSalePriceDto": {
         "type": "object",
@@ -38171,6 +38364,11 @@
             "type": "number",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "supplierPreparationDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365
           },
           "unitSalePriceToman": {
             "type": "number",

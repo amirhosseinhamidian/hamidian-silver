@@ -254,10 +254,15 @@ export class OrderFinanceService {
 
         try {
           if (
-            isSocialOrderChannel(order.channel) &&
-            order.items.some(({ unitSupplierPriceToman }) => unitSupplierPriceToman == null)
+            order.items.some(
+              (item) =>
+                item.unitSupplierPriceToman == null &&
+                (isSocialOrderChannel(order.channel) ||
+                  item.supplierIdSnapshot != null ||
+                  item.supplierNameSnapshot != null),
+            )
           ) {
-            throw new ConflictException('بهای تأمین بعضی اقلام سفارش سوشال نامعلوم است.');
+            throw new ConflictException('بهای تأمین بعضی اقلام سفارش نامعلوم است.');
           }
           const result = await this.createSnapshot(transaction, {
             orderId: order.id,

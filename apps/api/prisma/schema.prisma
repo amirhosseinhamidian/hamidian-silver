@@ -848,6 +848,7 @@ model Product {
   status           ProductStatus         @default(DRAFT)
   kind             ProductKind?
   purchaseMode     ProductPurchaseMode    @default(SIMPLE)
+  supplierPreparationDays Int?
   sizeMode         SizeMode              @default(NONE)
   defaultPlatingType PlatingType?
   brandId          String?               @db.Uuid
@@ -1486,12 +1487,24 @@ enum SupplierProductSourceChangeType {
   AVAILABILITY
 }
 
+enum SupplierPurchasePriceMode {
+  FIXED
+  WEIGHTED
+  ESTIMATED
+}
+
 model Supplier {
   id          String            @id @default(uuid()) @db.Uuid
   code        String            @unique @db.VarChar(64)
   name        String            @db.VarChar(150)
   contactName String?           @db.VarChar(150)
   phone       String?           @db.VarChar(20)
+  city        String?           @db.VarChar(100)
+  address     String?           @db.VarChar(500)
+  website     String?           @db.VarChar(2048)
+  preparationDays Int?
+  workingDays Int[]             @default([])
+  pausedUntil DateTime?         @db.Date
   isActive    Boolean           @default(true)
   createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
@@ -1703,7 +1716,8 @@ model SupplierCrawlIssue {
 model ProductSupplier {
   productId          String   @db.Uuid
   supplierId         String   @db.Uuid
-  supplierPriceToman Int
+  supplierPriceToman Int?
+  priceMode          SupplierPurchasePriceMode @default(FIXED)
   markupPercent      Decimal? @db.Decimal(7, 3)
   isPreferred        Boolean  @default(false)
   isActive           Boolean  @default(true)
@@ -2861,6 +2875,7 @@ model OrderItem {
   unitSupplierPriceToman  Int?
   supplierIdSnapshot      String?           @db.Uuid
   supplierNameSnapshot    String?           @db.VarChar(150)
+  supplierPreparationDaysSnapshot Int?
   platingType             PlatingType?
   platingWeightGrams      Decimal?          @db.Decimal(10, 3)
   platingRateToman        Int?

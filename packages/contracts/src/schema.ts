@@ -3574,6 +3574,22 @@ export interface paths {
         patch: operations["PricingController_updateSupplierSource_v1"];
         trace?: never;
     };
+    "/api/v1/pricing/product-suppliers/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PricingController_bulkAssignProductSupplier_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pricing/products/{productId}/suppliers/{supplierId}": {
         parameters: {
             query?: never;
@@ -8549,6 +8565,10 @@ export interface components {
             clear?: boolean;
         };
         CreateProductDto: {
+            supplierIds?: string[];
+            /** Format: uuid */
+            preferredSupplierId?: string | null;
+            supplierPreparationDays?: number | null;
             /**
              * Format: uuid
              * @description برای ثبت موجودی اولیه الزامی است.
@@ -8695,6 +8715,10 @@ export interface components {
             components?: components["schemas"]["CreateProductFormComponentDto"][];
         };
         DuplicateProductDto: {
+            supplierIds?: string[];
+            /** Format: uuid */
+            preferredSupplierId?: string | null;
+            supplierPreparationDays?: number | null;
             /** Format: uuid */
             formDraftId?: string;
             formDraftVersion?: number;
@@ -8797,6 +8821,10 @@ export interface components {
             synchronizeSale?: boolean;
         };
         UpdateProductDto: {
+            supplierIds?: string[];
+            /** Format: uuid */
+            preferredSupplierId?: string | null;
+            supplierPreparationDays?: number | null;
             complementProductIds?: string[];
             /** @enum {string} */
             kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
@@ -10998,13 +11026,31 @@ export interface components {
             expiryInAppEnabled: boolean;
         };
         CreateSupplierDto: {
-            code: string;
+            city?: string | null;
+            address?: string | null;
+            /** Format: uri */
+            website?: string | null;
+            preparationDays?: number | null;
+            /** @description ISO weekdays from Monday (1) to Sunday (7) */
+            workingDays?: number[];
+            /** Format: date */
+            pausedUntil?: string | null;
+            code?: string;
             name: string;
             contactName?: string;
             phone?: string;
             isActive?: boolean;
         };
         UpdateSupplierDto: {
+            city?: string | null;
+            address?: string | null;
+            /** Format: uri */
+            website?: string | null;
+            preparationDays?: number | null;
+            /** @description ISO weekdays from Monday (1) to Sunday (7) */
+            workingDays?: number[];
+            /** Format: date */
+            pausedUntil?: string | null;
             code?: string;
             name?: string;
             contactName?: string | null;
@@ -11033,8 +11079,16 @@ export interface components {
             maxConcurrency?: number;
             isActive?: boolean;
         };
+        BulkProductSupplierDto: {
+            productIds: string[];
+            /** Format: uuid */
+            supplierId: string;
+            isPreferred?: boolean;
+        };
         SetProductSupplierDto: {
-            supplierPriceToman: number;
+            supplierPriceToman?: number | null;
+            /** @enum {string} */
+            priceMode?: "FIXED" | "WEIGHTED" | "ESTIMATED";
             markupPercent?: number | null;
             isPreferred?: boolean;
             isActive?: boolean;
@@ -11280,6 +11334,7 @@ export interface components {
             /** Format: uuid */
             supplierId?: string;
             unitSupplierPriceToman?: number;
+            supplierPreparationDays?: number;
             unitSalePriceToman?: number;
             quantity: number;
             /** @enum {string} */
@@ -20051,6 +20106,27 @@ export interface operations {
                 content: {
                     "application/json": Record<string, never>;
                 };
+            };
+        };
+    };
+    PricingController_bulkAssignProductSupplier_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkProductSupplierDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
