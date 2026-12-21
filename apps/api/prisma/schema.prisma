@@ -4094,6 +4094,7 @@ enum FinanceJournalKind {
   NON_OPERATING_RECEIPT
   FUND_MOVEMENT
   OPENING_BALANCE
+  PLATING_EXPENSE
 }
 
 enum FinanceJournalSide {
@@ -4170,6 +4171,7 @@ model FinanceAccount {
   gatewaySettlements PaymentGatewaySettlement[]
   supplierTransfers  SupplierTransfer[]
   supplierReturns    SupplierTransferReturn[]
+  platingExpenses    PlatingExpense[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4193,6 +4195,8 @@ model FinanceDocument {
   supplierTransferId String?      @db.Uuid
   supplierTransfer   SupplierTransfer? @relation(fields: [supplierTransferId], references: [id], onDelete: Restrict)
   category    SupplierDocumentCategory?
+  platingExpenseId String? @db.Uuid
+  platingExpense PlatingExpense? @relation(fields: [platingExpenseId], references: [id], onDelete: Restrict)
   actorId     String              @db.Uuid
   mimeType    String              @db.VarChar(40)
   sizeBytes   Int
@@ -4203,6 +4207,7 @@ model FinanceDocument {
   @@unique([eventId, contentHash])
   @@index([eventId, createdAt])
   @@unique([supplierTransferId, category, contentHash], map: "finance_docs_supplier_category_hash_key")
+  @@unique([platingExpenseId, contentHash], map: "finance_docs_plating_hash_key")
   @@map("finance_documents")
 }
 
@@ -4355,4 +4360,46 @@ model SupplierTransferReturn {
   @@index([returnedDay, transferId])
   @@index([transferId, returnedDay])
   @@map("supplier_transfer_returns")
+}
+
+enum PlatingExpensePurpose {
+  SUPPLY
+  OPERATING
+}
+
+model PlatingExpense {
+  id           String                @id @db.Uuid
+  accountId    String?               @db.Uuid
+  account      FinanceAccount?       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  paidDay      DateTime              @db.Date
+  serviceDay   DateTime?             @db.Date
+  amountToman  BigInt
+  productCount Int?
+  purpose      PlatingExpensePurpose @default(SUPPLY)
+  note         String?               @db.VarChar(500)
+  journalId    String?               @db.Uuid
+  version      Int                   @default(1)
+  voidedAt     DateTime?             @db.Timestamptz(3)
+  createdAt    DateTime              @default(now()) @db.Timestamptz(3)
+  revisions    PlatingExpenseRevision[]
+  documents    FinanceDocument[]
+
+  @@index([paidDay, id])
+  @@index([accountId, paidDay])
+  @@map("plating_expenses")
+}
+
+model PlatingExpenseRevision {
+  id        String         @id @db.Uuid
+  expenseId String         @db.Uuid
+  expense   PlatingExpense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  version   Int
+  actorId   String         @db.Uuid
+  action    String         @db.VarChar(8)
+  reason    String?        @db.VarChar(500)
+  values    Json
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([expenseId, version])
+  @@map("plating_expense_revisions")
 }

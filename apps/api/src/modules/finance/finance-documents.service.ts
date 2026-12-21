@@ -113,9 +113,50 @@ export class FinanceDocumentsService {
     return this.downloadOwned(id, { supplierTransferId });
   }
 
+  async listPlatingDocuments(platingExpenseId: string) {
+    const expense = await this.prisma.platingExpense.findUnique({
+      where: { id: platingExpenseId },
+      select: {
+        documents: { select: documentSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    if (!expense) throw new NotFoundException('Plating expense was not found.');
+    return expense.documents;
+  }
+
+  async attachToPlatingExpense(
+    platingExpenseId: string,
+    actorId: string,
+    files: FinanceDocumentUpload[],
+  ) {
+    const documents = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "plating_expenses" WHERE id = ${platingExpenseId}::uuid FOR UPDATE
+      `;
+      if (!rows.length) throw new NotFoundException('Plating expense was not found.');
+      return this.store(tx, { platingExpenseId }, actorId, files);
+    });
+    return attachHumanAuditEvent(
+      { documents },
+      {
+        title: 'مستندات هزینهٔ آبکاری ثبت شدند.',
+        operationType: 'CREATE',
+        entityName: null,
+        changes: [],
+      },
+    );
+  }
+
+  downloadPlatingDocument(platingExpenseId: string, id: string) {
+    return this.downloadOwned(id, { platingExpenseId });
+  }
+
   private async store(
     tx: Prisma.TransactionClient,
-    owner: { eventId: string } | { supplierTransferId: string; category: SupplierDocumentCategory },
+    owner:
+      | { eventId: string }
+      | { platingExpenseId: string }
+      | { supplierTransferId: string; category: SupplierDocumentCategory },
     actorId: string,
     files: FinanceDocumentUpload[],
   ) {

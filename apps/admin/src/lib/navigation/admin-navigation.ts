@@ -821,6 +821,16 @@ const SOF_NAVIGATION = [
         roadmapStage: 30,
         permissions: ['finance.read'],
       },
+      {
+        id: 'plating-expenses',
+        label: 'هزینه‌های آبکاری',
+        shortLabel: 'هزینهٔ آبکاری',
+        href: '/plating-expenses',
+        icon: 'plating',
+        description: 'ثبت و گزارش هزینه‌های تجمیعی آبکاری',
+        roadmapStage: 31,
+        permissions: ['finance.read'],
+      },
     ],
   },
   {

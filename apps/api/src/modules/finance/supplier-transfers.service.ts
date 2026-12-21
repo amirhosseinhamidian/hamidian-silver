@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,7 +8,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
-import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import type {
   CorrectSupplierTransferDto,
@@ -23,6 +21,16 @@ import type {
   SupplierTransferValuesDto,
 } from './dto/supplier-transfer.dto';
 import { FinanceJournalService } from './finance-journal.service';
+import {
+  actualDay,
+  checkAccount,
+  day,
+  isoDay,
+  ledgerDay,
+  range,
+  requiredReason,
+  validUuid,
+} from './finance-movement';
 
 const supplierTransferSource = 'supplier.transfer';
 const supplierReturnSource = 'supplier.return';
@@ -37,7 +45,6 @@ const transferInclude = {
   account: { select: accountSelect },
 } satisfies Prisma.SupplierTransferInclude;
 const limit = 25;
-const tehranToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tehran' });
 
 @Injectable()
 export class SupplierTransfersService {
@@ -374,38 +381,11 @@ async function lockTransfer(tx: Prisma.TransactionClient, id: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(1163087687, hashtext(${id}::uuid::text))`;
 }
 
-async function ledgerDay(tx: Prisma.TransactionClient, value: string) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1163087686, 12)`;
-  const [result] = await tx.$queryRaw<{ effectiveAt: Date }[]>`
-    SELECT (${value}::date::timestamp AT TIME ZONE 'Asia/Tehran') AS "effectiveAt"
-    FROM finance_openings WHERE id = 1
-      AND "startAt" <= (${value}::date::timestamp AT TIME ZONE 'Asia/Tehran')
-  `;
-  return result?.effectiveAt ?? null;
-}
-
 async function checkSupplier(tx: Prisma.TransactionClient, id: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM suppliers WHERE id = ${id}::uuid AND "deletedAt" IS NULL AND "isActive" FOR SHARE
   `;
   if (!rows.length) throw new BadRequestException('Select an active external supplier.');
-}
-
-async function checkAccount(
-  tx: Prisma.TransactionClient,
-  id: string | null,
-  principal: AuthenticatedPrincipal,
-) {
-  if (!id) return;
-  if (!principal.permissionCodes.includes(PERMISSION_CODES.FINANCE_ACCOUNTS_SELECT)) {
-    throw new ForbiddenException('Account selection permission is required.');
-  }
-  await tx.$queryRaw`SELECT id FROM finance_accounts WHERE id = ${id}::uuid FOR SHARE`;
-  const account = await tx.financeAccount.findFirst({
-    where: { id, isActive: true, OR: [{ bankId: null }, { bank: { archivedAt: null } }] },
-    select: { id: true },
-  });
-  if (!account) throw new BadRequestException('Select an active financial account.');
 }
 
 function checkReplay(
@@ -476,43 +456,4 @@ function label(account: { label: string | null; bank: { bankName: string | null 
 
 function audit<T extends object>(result: T, operationType: 'CREATE' | 'UPDATE', title: string) {
   return attachHumanAuditEvent(result, { title, operationType, entityName: null, changes: [] });
-}
-
-function requiredReason(value: string) {
-  const reason = value.trim();
-  if (!reason) throw new BadRequestException('A reason is required.');
-  return reason;
-}
-
-function day(value: string) {
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (!Number.isFinite(date.getTime()) || isoDay(date) !== value) {
-    throw new BadRequestException('The date is invalid.');
-  }
-  return date;
-}
-
-function isoDay(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function actualDay(value: string) {
-  const date = day(value);
-  if (value > tehranToday.format(new Date())) {
-    throw new BadRequestException('An actual movement cannot be dated in the future.');
-  }
-  return date;
-}
-
-function range(query: SupplierTransferRangeDto) {
-  const from = day(query.from);
-  const to = day(query.to);
-  if (from > to || to.getTime() - from.getTime() > 366 * 86400000) {
-    throw new BadRequestException('Select a valid date range of at most 367 days.');
-  }
-  return { from, to };
-}
-
-function validUuid(value: string) {
-  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 }

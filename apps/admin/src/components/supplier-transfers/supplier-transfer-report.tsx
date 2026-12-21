@@ -2,54 +2,16 @@
 
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
+import { FinanceBars } from '@/components/finance/finance-report-controls';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
-import {
-  persianDay,
-  summarize,
-  type DateRange,
-  type ReportTotal,
-} from '@/lib/supplier-transfers/report';
+import { summarize, type ReportTotal } from '@/lib/supplier-transfers/report';
 
-const exact = new Intl.NumberFormat('fa-IR');
-const compact = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
+import { rangeLabel, type DateRange } from '@/lib/finance/report-period';
+import { millions, toman } from '@/lib/finance/report-money';
+export { rangeLabel } from '@/lib/finance/report-period';
+export { toman } from '@/lib/finance/report-money';
 
-export const toman = (value: string | bigint) => `${exact.format(BigInt(value))} تومان`;
-const millions = (value: bigint) => `${compact.format(Number(value) / 1e6)} میلیون تومان`;
-export const rangeLabel = (range: DateRange) =>
-  range.from === range.to
-    ? persianDay(range.from)
-    : `${persianDay(range.from)} تا ${persianDay(range.to)}`;
-
-export function TransferRangeFields({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: DateRange;
-  onChange: (value: DateRange) => void;
-}) {
-  return (
-    <fieldset className="min-w-0">
-      <legend className="mb-2 text-sm font-semibold">{label}</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <DualCalendarPicker
-          label={`${label} از`}
-          kind="date"
-          value={value.from}
-          onChange={(from) => onChange({ ...value, from })}
-        />
-        <DualCalendarPicker
-          label={`${label} تا`}
-          kind="date"
-          value={value.to}
-          onChange={(to) => onChange({ ...value, to })}
-        />
-      </div>
-    </fieldset>
-  );
-}
+export { FinanceRangeFields as TransferRangeFields } from '@/components/finance/finance-report-controls';
 
 type Report = ReturnType<typeof summarize>;
 type Period = Report['periods'][number];
@@ -75,7 +37,8 @@ export function SupplierTransferSummary({ report }: { report: Report }) {
         </span>
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
-        <Bars
+        <FinanceBars
+          format={toman}
           title="روند واریزی‌ها"
           entries={periods.map((period) => ({
             key: period.range.from,
@@ -83,7 +46,8 @@ export function SupplierTransferSummary({ report }: { report: Report }) {
             amount: period.total.paid,
           }))}
         />
-        <Bars
+        <FinanceBars
+          format={toman}
           title="واریزی به تفکیک تأمین‌کننده"
           entries={suppliers.map((supplier, index) => ({
             key: String(index),
@@ -161,45 +125,5 @@ function Metric({ label, value, title }: { label: string; value: string; title?:
         {value}
       </p>
     </div>
-  );
-}
-
-function Bars({
-  title,
-  entries,
-}: {
-  title: string;
-  entries: { key: string; label: string; amount: bigint }[];
-}) {
-  const maximum = entries.reduce(
-    (highest, { amount }) => (amount > highest ? amount : highest),
-    BigInt(0),
-  );
-  return (
-    <section className="min-w-0 rounded-xl border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-4">
-      <h2 className="text-sm font-bold">{title}</h2>
-      {!entries.length ? (
-        <p className="mt-3 text-sm text-[var(--admin-color-muted)]">داده‌ای در این بازه نیست.</p>
-      ) : (
-        <ol className="mt-3 max-h-72 space-y-3 overflow-auto pe-2">
-          {entries.map(({ key, label, amount }) => (
-            <li className="min-w-0 space-y-1 text-xs" key={key}>
-              <div className="flex flex-wrap justify-between gap-2">
-                <span className="break-words">{label}</span>
-                <strong>{toman(amount)}</strong>
-              </div>
-              <div className="h-2 rounded bg-[var(--admin-color-surface-muted)]" aria-hidden="true">
-                <div
-                  className="h-2 rounded bg-[var(--admin-color-primary)]"
-                  style={{
-                    width: `${maximum ? Number((amount * BigInt(1000)) / maximum) / 10 : 0}%`,
-                  }}
-                />
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   );
 }

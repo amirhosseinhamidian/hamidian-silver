@@ -2470,6 +2470,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/plating-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_list_v1"];
+        put?: never;
+        post: operations["PlatingExpensesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PlatingExpensesController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlatingExpensesController_voidExpense_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_listDocuments_v1"];
+        put?: never;
+        post: operations["PlatingExpensesController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -9992,6 +10088,123 @@ export interface components {
             createdAt: string;
             /** @enum {string} */
             category: "RECEIPT" | "INVOICE";
+        };
+        PlatingExpenseDto: {
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay: string | null;
+            amountToman: string;
+            productCount: number | null;
+            /** @enum {string} */
+            purpose: "SUPPLY" | "OPERATING";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            /** Format: date-time */
+            voidedAt: string | null;
+        };
+        PlatingExpenseListDto: {
+            rows: components["schemas"]["PlatingExpenseDto"][];
+            total: number;
+            limit: number;
+        };
+        PlatingExpenseReportRowDto: {
+            /** Format: date */
+            day: string;
+            amountToman: string;
+            productCount: string | null;
+            missingCount: number;
+            entries: number;
+        };
+        PlatingExpenseValuesDto: {
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay: string | null;
+            amountToman: string;
+            productCount: number | null;
+            /** @enum {string} */
+            purpose: "SUPPLY" | "OPERATING";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+        };
+        PlatingExpenseRevisionDto: {
+            version: number;
+            action: string;
+            /** Format: uuid */
+            actorId: string;
+            reason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            values: components["schemas"]["PlatingExpenseValuesDto"];
+        };
+        PlatingExpenseDetailDto: {
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay: string | null;
+            amountToman: string;
+            productCount: number | null;
+            /** @enum {string} */
+            purpose: "SUPPLY" | "OPERATING";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            /** Format: date-time */
+            voidedAt: string | null;
+            revisions: components["schemas"]["PlatingExpenseRevisionDto"][];
+        };
+        CreatePlatingExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            productCount?: number | null;
+            /** @enum {string} */
+            purpose?: "SUPPLY" | "OPERATING";
+            note?: string | null;
+        };
+        CorrectPlatingExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            productCount?: number | null;
+            /** @enum {string} */
+            purpose?: "SUPPLY" | "OPERATING";
+            note?: string | null;
+            version: number;
+            reason: string;
+        };
+        VoidPlatingExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
         };
         IssuanceQueueEventDto: {
             /** @enum {string} */
@@ -19075,6 +19288,218 @@ export interface operations {
         };
     };
     SupplierTransfersController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    PlatingExpensesController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                search?: string;
+                /** @description Account UUID or unassigned */
+                account?: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseListDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlatingExpenseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseReportRowDto"][];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDetailDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPlatingExpenseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_voidExpense_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidPlatingExpenseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_listDocuments_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_download_v1: {
         parameters: {
             query?: never;
             header?: never;

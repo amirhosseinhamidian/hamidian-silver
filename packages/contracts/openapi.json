@@ -7799,6 +7799,382 @@
         ]
       }
     },
+    "/api/v1/finance/plating-expenses": {
+      "get": {
+        "operationId": "PlatingExpensesController_list_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 150,
+              "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "required": false,
+            "in": "query",
+            "description": "Account UUID or unassigned",
+            "schema": {
+              "pattern": "^(unassigned|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatingExpenseListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      },
+      "post": {
+        "operationId": "PlatingExpensesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlatingExpenseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatingExpenseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/plating-expenses/report": {
+      "get": {
+        "operationId": "PlatingExpensesController_report_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatingExpenseReportRowDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/plating-expenses/{id}": {
+      "get": {
+        "operationId": "PlatingExpensesController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatingExpenseDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      },
+      "patch": {
+        "operationId": "PlatingExpensesController_correct_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectPlatingExpenseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatingExpenseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/plating-expenses/{id}/void": {
+      "post": {
+        "operationId": "PlatingExpensesController_voidExpense_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidPlatingExpenseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatingExpenseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/plating-expenses/{id}/documents": {
+      "get": {
+        "operationId": "PlatingExpensesController_listDocuments_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceDocumentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      },
+      "post": {
+        "operationId": "PlatingExpensesController_attach_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceDocumentsCreatedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/plating-expenses/{id}/documents/{documentId}": {
+      "get": {
+        "operationId": "PlatingExpensesController_download_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PlatingExpenses"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -32486,6 +32862,420 @@
           "sizeBytes",
           "createdAt",
           "category"
+        ]
+      },
+      "PlatingExpenseDto": {
+        "type": "object",
+        "properties": {
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "serviceDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "productCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "purpose": {
+            "enum": [
+              "SUPPLY",
+              "OPERATING"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "posted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          },
+          "voidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "paidDay",
+          "serviceDay",
+          "amountToman",
+          "productCount",
+          "purpose",
+          "note",
+          "accountId",
+          "id",
+          "accountLabel",
+          "posted",
+          "version",
+          "voidedAt"
+        ]
+      },
+      "PlatingExpenseListDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatingExpenseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "PlatingExpenseReportRowDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "productCount": {
+            "type": "string",
+            "nullable": true
+          },
+          "missingCount": {
+            "type": "number"
+          },
+          "entries": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "amountToman",
+          "productCount",
+          "missingCount",
+          "entries"
+        ]
+      },
+      "PlatingExpenseValuesDto": {
+        "type": "object",
+        "properties": {
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "serviceDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "productCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "purpose": {
+            "enum": [
+              "SUPPLY",
+              "OPERATING"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "paidDay",
+          "serviceDay",
+          "amountToman",
+          "productCount",
+          "purpose",
+          "note",
+          "accountId"
+        ]
+      },
+      "PlatingExpenseRevisionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "values": {
+            "$ref": "#/components/schemas/PlatingExpenseValuesDto"
+          }
+        },
+        "required": [
+          "version",
+          "action",
+          "actorId",
+          "reason",
+          "createdAt",
+          "values"
+        ]
+      },
+      "PlatingExpenseDetailDto": {
+        "type": "object",
+        "properties": {
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "serviceDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "productCount": {
+            "type": "number",
+            "nullable": true
+          },
+          "purpose": {
+            "enum": [
+              "SUPPLY",
+              "OPERATING"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "posted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          },
+          "voidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatingExpenseRevisionDto"
+            }
+          }
+        },
+        "required": [
+          "paidDay",
+          "serviceDay",
+          "amountToman",
+          "productCount",
+          "purpose",
+          "note",
+          "accountId",
+          "id",
+          "accountLabel",
+          "posted",
+          "version",
+          "voidedAt",
+          "revisions"
+        ]
+      },
+      "CreatePlatingExpenseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "serviceDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,14}$",
+            "example": "120000"
+          },
+          "productCount": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "purpose": {
+            "enum": [
+              "SUPPLY",
+              "OPERATING"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "paidDay",
+          "amountToman"
+        ]
+      },
+      "CorrectPlatingExpenseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "serviceDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,14}$",
+            "example": "120000"
+          },
+          "productCount": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "purpose": {
+            "enum": [
+              "SUPPLY",
+              "OPERATING"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "paidDay",
+          "amountToman",
+          "version",
+          "reason"
+        ]
+      },
+      "VoidPlatingExpenseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "reason"
         ]
       },
       "IssuanceQueueEventDto": {

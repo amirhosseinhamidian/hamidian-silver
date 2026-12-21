@@ -1,3 +1,5 @@
+import { requestFinanceResource } from '@/lib/finance/resource-client';
+export { FinanceRequestError as TransferRequestError } from '@/lib/finance/resource-client';
 import type { components } from '@hamidian/contracts';
 
 export type Transfer = components['schemas']['SupplierTransferDto'];
@@ -7,32 +9,8 @@ export type TransferDocument = components['schemas']['SupplierTransferDocumentDt
 export type TransferList = components['schemas']['SupplierTransferListDto'];
 export const transferEndpoint = '/api/finance/supplier-transfers';
 
-export class TransferRequestError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-export async function transferRequest<T>(path = '', init?: RequestInit): Promise<T> {
-  const response = await fetch(`${transferEndpoint}${path}`, { cache: 'no-store', ...init });
-  if (!response.ok) {
-    const status = response.status;
-    const message =
-      status === 403
-        ? 'مجوز لازم برای این عملیات را ندارید.'
-        : status === 404
-          ? 'رکورد یا مستند پیدا نشد.'
-          : status === 409
-            ? 'درخواست با سوابق واریزی سازگار نیست. مبلغ، تاریخ و نسخهٔ رکورد را بررسی کنید.'
-            : status === 400 || status === 413
-              ? 'مبلغ، تاریخ، حساب و اندازه یا نوع مستندات را بررسی کنید.'
-              : 'ارتباط با بخش واریزی تأمین‌کنندگان برقرار نشد.';
-    throw new TransferRequestError(status, message);
-  }
-  return response.json() as Promise<T>;
+export function transferRequest<T>(path = '', init?: RequestInit) {
+  return requestFinanceResource<T>(`${transferEndpoint}${path}`, init);
 }
 
 export function transferMutation<T>(path: string, method: 'POST' | 'PATCH', values: object) {
