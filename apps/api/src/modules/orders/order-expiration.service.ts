@@ -44,6 +44,12 @@ export class OrderExpirationService {
         },
         NOT: [
           {
+            channel: { not: 'WEBSITE' },
+            payment: {
+              is: { attempts: { some: { status: 'VERIFIED', receiptProof: { isNot: null } } } },
+            },
+          },
+          {
             priceQuote: { is: { offerCommitments: { some: {} } } },
             payment: {
               is: { attempts: { some: { status: { in: [...openCampaignFundingAttempts] } } } },
@@ -117,6 +123,7 @@ export class OrderExpirationService {
           referralCheckoutAttributionId: true,
           warehouseId: true,
           status: true,
+          channel: true,
           reservationExpiresAt: true,
           campaignQuotaRestricted: true,
           payment: {
@@ -179,6 +186,9 @@ export class OrderExpirationService {
             ? {
                 is: {
                   status: order.payment.status,
+                  ...(order.channel && order.channel !== 'WEBSITE'
+                    ? { attempts: { none: { status: 'VERIFIED', receiptProof: { isNot: null } } } }
+                    : {}),
                 },
               }
             : {

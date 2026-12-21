@@ -30,6 +30,11 @@ export default async function OrdersPage({ searchParams }: OrdersPageProps) {
       <header className="border-b border-[var(--admin-color-border)] pb-6">
         <Badge tone="info">مرحله {formatAdminInteger(16)}</Badge>
         <h1 className="mt-3 text-2xl font-black sm:text-3xl">مدیریت سفارش‌ها</h1>
+        {user.permissions.includes('orders.social.write') && (
+          <ButtonLink href="/orders/social/new" className="mt-3 me-3">
+            ثبت سفارش سوشال
+          </ButtonLink>
+        )}
         {orderId && (
           <ButtonLink href="/orders" variant="outline" size="sm" className="mt-3">
             همهٔ سفارش‌ها

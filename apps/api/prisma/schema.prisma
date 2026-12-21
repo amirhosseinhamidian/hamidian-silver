@@ -3203,6 +3203,8 @@ model PaymentAttempt {
   receiptRejectedAt                  DateTime?              @db.Timestamptz(3)
   receiptVerifiedAt                  DateTime?              @db.Timestamptz(3)
   receiptVerifiedByUserId            String?                @db.Uuid
+  receiptAccountId                   String?                @db.Uuid
+  receiptAccount                     FinanceAccount?        @relation(fields: [receiptAccountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   initiationRecoveryResolution       String?                @db.VarChar(32)
   initiationRecoveryNote             String?                @db.VarChar(400)
   initiationRecoveryResolvedByUserId String?                @db.Uuid
@@ -4099,6 +4101,7 @@ model FinanceAccount {
   bank        CardToCardAccount?      @relation(fields: [bankId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   defaults    FinanceAccountDefault[]
   receiptProofs PaymentReceiptProof[]
+  receiptAttempts PaymentAttempt[]
   gatewaySettlements PaymentGatewaySettlement[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)

@@ -541,7 +541,7 @@ export class NotificationOutboxWorker {
     type: NotificationOutboxEventType,
     aggregateType: string,
     aggregateId: string,
-    _payload: unknown,
+    payload: unknown,
   ): Promise<SendSmsMessage | SendSmsTemplateMessage | null> {
     if (aggregateType !== 'ORDER') {
       throw new Error(`Unsupported notification aggregate type: ${aggregateType}`);
@@ -571,11 +571,24 @@ export class NotificationOutboxWorker {
     }
 
     switch (type) {
-      case NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED:
-        return {
-          phone: order.user.phone,
-          text: `سفارش ${order.orderNumber} در گالری حمیدیان ثبت شد.`,
-        };
+      case NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED: {
+        const registration = `سفارش ${order.orderNumber} در گالری حمیدیان ثبت شد.`;
+        const details = payload as {
+          receivedToman?: number;
+          balanceToman?: number;
+          depositOnly?: boolean;
+        } | null;
+        const balance = details?.balanceToman;
+        if (!details?.receivedToman || balance === undefined) {
+          return { phone: order.user.phone, text: registration };
+        }
+        const prefix = details.depositOnly ? `سفارش ${order.orderNumber}.` : registration;
+        const payment =
+          balance > 0
+            ? ` بیعانه تأیید شد. مانده ${new Intl.NumberFormat('fa-IR').format(balance)} تومان است.`
+            : ' پرداخت به‌طور کامل تأیید شد.';
+        return { phone: order.user.phone, text: prefix + payment };
+      }
       case NotificationOutboxEventType.PAYMENT_VERIFIED:
         return this.templateMessage(
           order.user.phone,

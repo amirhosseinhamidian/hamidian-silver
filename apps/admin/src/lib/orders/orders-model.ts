@@ -83,6 +83,7 @@ export type AdminPaymentAttempt = Readonly<{
   receiptOriginalName: string | null;
   receiptSizeBytes: number | null;
   receiptUploadedAt: string | null;
+  receiptAccountId?: string | null;
   createdAt: string;
 }>;
 
@@ -91,6 +92,8 @@ export type AdminOrderPayment = Readonly<{
   status: AdminPaymentStatus;
   amountToman: number;
   refundedAmountToman: number;
+  receivedToman?: number | null;
+  balanceToman?: number | null;
   paidAt: string | null;
   updatedAt: string;
   attempts: readonly AdminPaymentAttempt[];
@@ -380,6 +383,7 @@ function parseAttempt(value: unknown): AdminPaymentAttempt | null {
     receiptOriginalName: text(attempt.receiptOriginalName),
     receiptSizeBytes,
     receiptUploadedAt,
+    receiptAccountId: text(attempt.receiptAccountId),
     createdAt,
   };
 }
@@ -411,6 +415,8 @@ function parsePayment(value: unknown): AdminOrderPayment | null {
     status,
     amountToman,
     refundedAmountToman,
+    receivedToman: number(payment.receivedToman),
+    balanceToman: number(payment.balanceToman),
     paidAt,
     updatedAt,
     attempts: attempts as AdminPaymentAttempt[],

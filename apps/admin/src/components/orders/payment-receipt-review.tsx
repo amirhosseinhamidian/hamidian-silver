@@ -35,7 +35,7 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
   );
   const [reviewError, setReviewError] = useState('');
   const [receivedAt, setReceivedAt] = useState('');
-  const [accountId, setAccountId] = useState('');
+  const [accountId, setAccountId] = useState(attempt.receiptAccountId ?? '');
   const posting = useRef(false);
   const [rejecting, setRejecting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -67,7 +67,7 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
       return;
     }
     if (Number(amount) !== attempt.amountToman) {
-      setReviewError('مبلغ گردش بانک با مبلغ مورد انتظار سفارش مطابقت ندارد.');
+      setReviewError('مبلغ گردش بانک با مبلغ ثبت‌شدهٔ رسید مطابقت ندارد.');
       return;
     }
 

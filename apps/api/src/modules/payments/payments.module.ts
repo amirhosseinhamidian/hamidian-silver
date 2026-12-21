@@ -1,3 +1,8 @@
+import { OrdersModule } from '../orders/orders.module';
+import { CatalogModule } from '../catalog/catalog.module';
+import { ShippingPricingModule } from '../shipping/shipping-pricing.module';
+import { SocialOrderIntakeService } from './social-order-intake.service';
+import { SocialOrderIntakeController } from './social-order-intake.controller';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../infrastructure/database/database.module';
 import { WalletModule } from '../wallet/wallet.module';
@@ -29,9 +34,10 @@ import { PaymentsService } from './payments.service';
 import { CardToCardAccountsService } from './card-to-card-accounts.service';
 
 @Module({
-  imports: [DatabaseModule, WalletModule],
+  imports: [DatabaseModule, WalletModule, OrdersModule, CatalogModule, ShippingPricingModule],
   controllers: [
     PaymentsController,
+    SocialOrderIntakeController,
     PaymentGatewaySettingsController,
     ZibalPaymentCallbackController,
     MellatPaymentCallbackController,
@@ -44,6 +50,7 @@ import { CardToCardAccountsService } from './card-to-card-accounts.service';
   ],
   providers: [
     PaymentsService,
+    SocialOrderIntakeService,
     PaymentAccountingService,
     PaymentGatewayInquiryWorker,
     ZarinpalPaymentGateway,

@@ -55,6 +55,6 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
     OperationalIncidentsService,
     OperationalAlertsScheduler,
   ],
-  exports: [OrderExpirationService],
+  exports: [OrderExpirationService, OrdersService],
 })
 export class OrdersModule {}

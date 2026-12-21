@@ -13417,6 +13417,113 @@
         ]
       }
     },
+    "/api/v1/orders/social/options": {
+      "get": {
+        "operationId": "SocialOrderIntakeController_options_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SocialOrderIntake"
+        ]
+      }
+    },
+    "/api/v1/orders/social/catalog": {
+      "get": {
+        "operationId": "SocialOrderIntakeController_catalog_v1",
+        "parameters": [
+          {
+            "name": "q",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 2,
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SocialOrderIntake"
+        ]
+      }
+    },
+    "/api/v1/orders/social/images": {
+      "post": {
+        "operationId": "SocialOrderIntakeController_uploadImage_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadMediaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "SocialOrderIntake"
+        ]
+      }
+    },
+    "/api/v1/orders/social/intake": {
+      "post": {
+        "operationId": "SocialOrderIntakeController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "description": "JSON with order, optional duplicateReason, and optional receipt"
+                  },
+                  "receipt": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialOrderIntakeResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SocialOrderIntake"
+        ]
+      }
+    },
     "/api/v1/payments/gateways": {
       "get": {
         "operationId": "PaymentGatewaySettingsController_listAvailableGateways_v1",
@@ -39879,6 +39986,75 @@
         "required": [
           "attemptId",
           "status"
+        ]
+      },
+      "UploadMediaDto": {
+        "type": "object",
+        "properties": {
+          "altText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        }
+      },
+      "SocialOrderIntakeResultDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "WEBSITE",
+              "INSTAGRAM",
+              "TELEGRAM",
+              "WHATSAPP",
+              "BALE"
+            ],
+            "type": "string"
+          },
+          "receivedToman": {
+            "type": "number"
+          },
+          "balanceToman": {
+            "type": "number"
+          },
+          "receiptStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "grandTotalToman": {
+            "type": "number"
+          },
+          "customerSmsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "channel",
+          "receivedToman",
+          "balanceToman",
+          "id",
+          "orderNumber",
+          "grandTotalToman",
+          "customerSmsEnabled"
         ]
       },
       "UpdatePaymentGatewaySettingDto": {

@@ -124,7 +124,7 @@ describe('PaymentReceiptReview', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'تأیید وصول' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'مبلغ گردش بانک با مبلغ مورد انتظار سفارش مطابقت ندارد.',
+      'مبلغ گردش بانک با مبلغ ثبت‌شدهٔ رسید مطابقت ندارد.',
     );
     expect(request).toHaveBeenCalledTimes(1);
 

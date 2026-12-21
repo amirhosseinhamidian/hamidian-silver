@@ -12,6 +12,7 @@ export type AccountOption = components['schemas']['FinanceAccountOptionDto'];
 export type FinancialAccount = components['schemas']['FinanceAccountResponseDto'];
 type AccountKind = AccountOption['kind'];
 type Purpose = AccountOption['defaults'][number];
+const noAccount = 'no-account';
 
 export const accountKindLabels: Record<AccountKind, string> = {
   BANK: 'بانکی',
@@ -57,11 +58,13 @@ export function FinanceAccountPicker({
         {(control) => (
           <Select
             {...control}
-            value={value}
+            value={value || noAccount}
             disabled={disabled}
-            onValueChange={onChange}
+            onValueChange={(id) => {
+              if (id) onChange(id === noAccount ? '' : id);
+            }}
             options={[
-              { value: '', label: 'بدون حساب' },
+              { value: noAccount, label: 'بدون حساب' },
               ...accounts
                 .filter((account) => purpose !== 'SOCIAL_RECEIPT' || account.kind === 'BANK')
                 .map((account) => ({

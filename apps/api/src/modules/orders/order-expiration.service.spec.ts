@@ -265,6 +265,12 @@ describe('OrderExpirationService', () => {
         },
         NOT: [
           {
+            channel: { not: 'WEBSITE' },
+            payment: {
+              is: { attempts: { some: { status: 'VERIFIED', receiptProof: { isNot: null } } } },
+            },
+          },
+          {
             priceQuote: { is: { offerCommitments: { some: {} } } },
             payment: {
               is: {

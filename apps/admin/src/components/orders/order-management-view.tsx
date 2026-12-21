@@ -375,7 +375,12 @@ function OrderDetails({
               rows={[
                 ['وضعیت', paymentStatusPresentation[order.payment.status].label],
                 ['شیوه پرداخت', paymentMethodLabel(latestAttempt?.provider)],
-                ['مبلغ پرداخت', formatAdminToman(order.payment.amountToman)],
+                ...(order.payment.receivedToman != null && order.payment.balanceToman != null
+                  ? ([
+                      ['دریافتی تأییدشده', formatAdminToman(order.payment.receivedToman)],
+                      ['ماندهٔ پرداخت', formatAdminToman(order.payment.balanceToman)],
+                    ] as const)
+                  : ([['مبلغ پرداخت', formatAdminToman(order.payment.amountToman)]] as const)),
                 ['مبلغ بازپرداخت', formatAdminToman(order.payment.refundedAmountToman)],
                 [
                   'زمان پرداخت',

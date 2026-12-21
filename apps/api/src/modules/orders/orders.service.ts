@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Optional,
@@ -90,7 +91,7 @@ import {
 } from './order-reservation-policy';
 
 import type { CreateSocialOrderDto } from './dto/social-order.dto';
-import { customerOrderOwnership, socialOrderChannels } from './order-channel';
+import { customerOrderOwnership, isSocialOrderChannel, socialOrderChannels } from './order-channel';
 import { normalizeSocialOrder } from './social-order-input';
 
 const SOCIAL_ORDER_SELECT = {
@@ -101,6 +102,29 @@ const SOCIAL_ORDER_SELECT = {
   grandTotalToman: true,
   customerSmsEnabled: true,
 } satisfies Prisma.OrderSelect;
+
+function orderItemSignature(
+  items: Array<{
+    variantId: string | null;
+    productNameSnapshot: string;
+    quantity: number;
+    unitSalePriceToman: number;
+    platingType?: PlatingType | null;
+  }>,
+) {
+  return JSON.stringify(
+    items
+      .map((item) =>
+        JSON.stringify([
+          item.variantId ?? item.productNameSnapshot.normalize('NFKC').trim().replace(/\s+/g, ' '),
+          item.quantity,
+          item.unitSalePriceToman,
+          item.platingType ?? null,
+        ]),
+      )
+      .sort(),
+  );
+}
 
 function orderNumberForId(id: string) {
   return `HS-${id.replaceAll('-', '').slice(0, 16).toUpperCase()}`;
@@ -444,6 +468,7 @@ const ADMIN_ORDER_LIST_INCLUDE = {
           receiptOriginalName: true,
           receiptSizeBytes: true,
           receiptUploadedAt: true,
+          receiptAccountId: true,
           createdAt: true,
         },
       },
@@ -906,10 +931,22 @@ export class OrdersService {
     return { phone, customer: { id, firstName, lastName } };
   }
 
-  createSocialOrder(actorUserId: string, dto: CreateSocialOrderDto) {
+  createSocialOrder(
+    actorUserId: string,
+    dto: CreateSocialOrderDto,
+    intake?: {
+      tx: Prisma.TransactionClient;
+      silent: boolean;
+      duplicateReason?: string;
+      canRepeat: boolean;
+      requestFingerprint: string;
+    },
+  ) {
     const input = normalizeSocialOrder(dto);
-    const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
-    return this.prisma.$transaction(async (tx) => {
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify(intake ? { input, fingerprint: intake.requestFingerprint } : input))
+      .digest('hex');
+    const create = async (tx: Prisma.TransactionClient) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`social-order:${input.requestId}`}, 0))`;
       const existing = await tx.order.findUnique({
         where: { socialRequestId: input.requestId },
@@ -949,6 +986,50 @@ export class OrdersService {
         throw new ConflictException('پروفایل این شماره برای ثبت سفارش در دسترس نیست.');
       }
 
+      let duplicateReason: string | undefined;
+      if (intake) {
+        const reason = intake.duplicateReason?.trim();
+        if (reason && !intake.canRepeat) {
+          throw new ForbiddenException(
+            'ادامه پس از هشدار شباهت به مجوز تغییر وضعیت سفارش نیاز دارد.',
+          );
+        }
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`social-order-customer:${customer.id}`}, 0))`;
+        const recent = await tx.order.findMany({
+          where: {
+            userId: customer.id,
+            channel: { in: [...socialOrderChannels] },
+            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+            status: { notIn: ['CANCELLED', 'EXPIRED'] },
+            grandTotalToman: total,
+          },
+          select: {
+            orderNumber: true,
+            items: {
+              select: {
+                variantId: true,
+                productNameSnapshot: true,
+                quantity: true,
+                unitSalePriceToman: true,
+                platingType: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        });
+        const signature = orderItemSignature(items);
+        const duplicate = recent.find((order) => orderItemSignature(order.items) === signature);
+        if (duplicate) {
+          if (!reason || reason.length < 3) {
+            throw new ConflictException(
+              `سفارش مشابه ${duplicate.orderNumber} پیدا شد. ادامه به مجوز و ثبت دلیل نیاز دارد.`,
+            );
+          }
+          duplicateReason = `سفارش مشابه ${duplicate.orderNumber} · ${reason}`;
+        }
+      }
+
       const id = randomUUID();
       const order = await tx.order.create({
         data: {
@@ -976,24 +1057,34 @@ export class OrdersService {
             create: {
               actorUserId,
               toStatus: OrderStatus.PENDING_PAYMENT,
-              reason: 'ثبت سفارش سوشال توسط اپراتور',
+              reason: duplicateReason ?? 'ثبت سفارش سوشال توسط اپراتور',
             },
           },
         },
         select: SOCIAL_ORDER_SELECT,
       });
       await this.reserveInventory(tx, warehouse.id, order.id, items, actorUserId);
-      await this.outbox?.enqueueOrderEvent(tx, {
-        type: NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED,
-        orderId: order.id,
-        deduplicationKey: `order:${order.id}:social-registered`,
-      });
+      if (!intake?.silent) await this.enqueueSocialRegistration(tx, order.id);
       return attachHumanAuditEvent(order, {
         title: `سفارش سوشال ${order.orderNumber} ثبت شد.`,
         operationType: 'CREATE',
         entityName: order.orderNumber,
         changes: [],
       });
+    };
+    return intake ? create(intake.tx) : this.prisma.$transaction(create);
+  }
+
+  async enqueueSocialRegistration(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    payment?: { receivedToman: number; balanceToman: number },
+  ) {
+    await this.outbox?.enqueueOrderEvent(tx, {
+      type: NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED,
+      orderId,
+      deduplicationKey: `order:${orderId}:social-registered`,
+      payload: payment,
     });
   }
 
@@ -1049,6 +1140,19 @@ export class OrdersService {
         ],
       });
     });
+  }
+
+  async socialReceiptAmounts(tx: Prisma.TransactionClient, orderId: string) {
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: SOCIAL_ORDER_SELECT,
+    });
+    const amounts = await tx.paymentReceiptProof.aggregate({
+      where: { attempt: { status: 'VERIFIED', payment: { orderId } } },
+      _sum: { amountToman: true },
+    });
+    const receivedToman = amounts._sum.amountToman ?? 0;
+    return { ...order, receivedToman, balanceToman: order.grandTotalToman - receivedToman };
   }
 
   private async prepareSocialOrderItems(
@@ -2018,13 +2122,50 @@ export class OrdersService {
       include: ADMIN_ORDER_LIST_INCLUDE,
     });
 
-    return orders.map(({ socialRequestId: _requestId, socialRequestHash: _hash, ...order }) => ({
-      ...order,
-      items: order.items.map(({ variant, imageMedia, ...item }) => ({
-        ...item,
-        ...this.orderItemProductPresentation(variant?.product, imageMedia),
-      })),
-    }));
+    const socialPendingPayments = orders.flatMap((order) =>
+      isSocialOrderChannel(order.channel) && order.status === 'PENDING_PAYMENT' && order.payment
+        ? [order.payment.id]
+        : [],
+    );
+    const verifiedTotals = socialPendingPayments.length
+      ? await this.prisma.paymentAttempt.groupBy({
+          by: ['paymentId'],
+          where: {
+            paymentId: { in: socialPendingPayments },
+            status: 'VERIFIED',
+            receiptProof: { isNot: null },
+          },
+          _sum: { amountToman: true },
+        })
+      : [];
+    const amounts = new Map(
+      verifiedTotals.map((row) => [row.paymentId, row._sum.amountToman ?? 0]),
+    );
+
+    return orders.map(({ socialRequestId: _requestId, socialRequestHash: _hash, ...order }) => {
+      const receivedToman =
+        order.payment && isSocialOrderChannel(order.channel)
+          ? order.payment.paidAt
+            ? order.payment.amountToman
+            : (amounts.get(order.payment.id) ?? 0)
+          : undefined;
+      return {
+        ...order,
+        ...(order.payment && receivedToman !== undefined
+          ? {
+              payment: {
+                ...order.payment,
+                receivedToman,
+                balanceToman: order.grandTotalToman - receivedToman,
+              },
+            }
+          : {}),
+        items: order.items.map(({ variant, imageMedia, ...item }) => ({
+          ...item,
+          ...this.orderItemProductPresentation(variant?.product, imageMedia),
+        })),
+      };
+    });
   }
 
   async updateStatus(orderId: string, dto: UpdateOrderStatusDto, actorUserId: string) {
@@ -2214,7 +2355,14 @@ export class OrdersService {
         include: {
           items: true,
           payment: {
-            select: { status: true },
+            select: {
+              status: true,
+              attempts: {
+                where: { status: 'VERIFIED', receiptProof: { isNot: null } },
+                take: 1,
+                select: { id: true },
+              },
+            },
           },
         },
       });
@@ -2232,6 +2380,10 @@ export class OrdersService {
           ErrorCode.ORDER_CANNOT_CANCEL,
           'Order cannot be cancelled in current state.',
         );
+      }
+
+      if (isSocialOrderChannel(order.channel) && order.payment?.attempts?.length) {
+        throw new ConflictException('سفارش دارای وجه تأییدشده باید در مسیر مالی تعیین تکلیف شود.');
       }
 
       if (order.payment?.status === PaymentStatus.AWAITING_REVIEW) {
@@ -2271,7 +2423,16 @@ export class OrdersService {
           ...(ownerUserId ? { userId: ownerUserId } : {}),
           OR: [
             { payment: { is: null } },
-            { payment: { is: { status: { not: PaymentStatus.AWAITING_REVIEW } } } },
+            {
+              payment: {
+                is: {
+                  status: { not: PaymentStatus.AWAITING_REVIEW },
+                  ...(isSocialOrderChannel(order.channel)
+                    ? { attempts: { none: { status: 'VERIFIED', receiptProof: { isNot: null } } } }
+                    : {}),
+                },
+              },
+            },
           ],
         },
         data: {
