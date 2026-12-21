@@ -2,6 +2,11 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import {
+  FinanceReceiptFiles,
+  receiptFiles,
+  uploadFinanceReceipts,
+} from '@/components/finance/finance-receipt-files';
+import {
   FinanceAccountPicker,
   type FinancialAccount,
 } from '@/components/finance-accounts/finance-account-picker';
@@ -16,38 +21,13 @@ import { endpoint, purposeLabels, type Expense } from '@/lib/plating-expenses/mo
 import { parseAdminWholeToman, toAsciiDigits } from '@/lib/presentation/formatters';
 import { periodRange } from '@/lib/finance/report-period';
 
-export function ExpenseFiles({ disabled }: { disabled: boolean }) {
-  return (
-    <FormField id="expense-receipt" label="رسید پرداخت (اختیاری)">
-      {(control) => (
-        <Input
-          {...control}
-          name="receipt"
-          type="file"
-          multiple
-          disabled={disabled}
-          accept="application/pdf,image/png,image/jpeg,image/webp"
-        />
-      )}
-    </FormField>
-  );
-}
+export {
+  FinanceReceiptFiles as ExpenseFiles,
+  receiptFiles,
+} from '@/components/finance/finance-receipt-files';
 
-export function receiptFiles(data: FormData) {
-  const files = data
-    .getAll('receipt')
-    .filter((item): item is File => item instanceof File && item.size > 0);
-  if (files.length > 5 || files.some((item) => item.size > 5 * 1024 * 1024)) {
-    throw new Error('حداکثر پنج فایل در هر بار و پنج مگابایت برای هر فایل مجاز است.');
-  }
-  return files;
-}
-
-export async function uploadReceipts(id: string, files: readonly File[]) {
-  if (!files.length) return;
-  const upload = new FormData();
-  for (const file of files) upload.append('files', file);
-  await requestFinanceResource(`${endpoint}/${id}/documents`, { method: 'POST', body: upload });
+export function uploadReceipts(id: string, files: readonly File[]) {
+  return uploadFinanceReceipts(`${endpoint}/${id}`, files);
 }
 
 export function PlatingExpenseForm({
@@ -216,7 +196,7 @@ export function PlatingExpenseForm({
           </FormField>
         )}
       </fieldset>
-      {canAttach && !voiding && <ExpenseFiles disabled={pending} />}
+      {canAttach && !voiding && <FinanceReceiptFiles disabled={pending} />}
       {retry && (
         <p role="status" className="text-sm">
           برای بررسی نتیجه، همان درخواست را دوباره ارسال کنید.

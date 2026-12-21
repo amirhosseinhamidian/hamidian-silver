@@ -22,6 +22,7 @@ import {
   day,
   isoDay,
   ledgerDay,
+  postAccountPayment,
   range,
   requiredReason,
   validUuid,
@@ -244,25 +245,15 @@ export class PlatingExpensesService {
     actorId: string,
     reason: string | null,
   ) {
-    if (!values.accountId) return null;
-    const at = await ledgerDay(tx, values.paidDay);
-    if (!at) return null;
-    const amountToman = BigInt(values.amountToman);
-    const event = await this.journal.post(tx, {
+    const event = await postAccountPayment(tx, this.journal, values, counterpart[values.purpose], {
       sourceNamespace: source,
       sourceId: operationId,
       kind: 'PLATING_EXPENSE',
       evidenceRef: id,
-      effectiveAt: at,
-      paidAt: at,
       actorId,
       reason,
-      postings: [
-        { accountRef: counterpart[values.purpose], side: 'DEBIT', amountToman },
-        { accountRef: `finance-account:${values.accountId}`, side: 'CREDIT', amountToman },
-      ],
     });
-    return event.id;
+    return event?.id ?? null;
   }
 }
 

@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
+import type { FinanceJournalService, PostFinanceJournalEvent } from './finance-journal.service';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 
@@ -69,4 +70,27 @@ export function range(query: { from: string; to: string }) {
 
 export function validUuid(value: string) {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+}
+
+// The source keeps its own civil payment date and the ledger keeps the matching Tehran instant.
+export async function postAccountPayment(
+  tx: Prisma.TransactionClient,
+  journal: FinanceJournalService,
+  payment: { accountId: string | null; paidDay: string; amountToman: string },
+  debitAccount: string,
+  source: Omit<PostFinanceJournalEvent, 'effectiveAt' | 'paidAt' | 'postings'>,
+) {
+  if (!payment.accountId) return null;
+  const at = await ledgerDay(tx, payment.paidDay);
+  if (!at) return null;
+  const amountToman = BigInt(payment.amountToman);
+  return journal.post(tx, {
+    ...source,
+    effectiveAt: at,
+    paidAt: at,
+    postings: [
+      { accountRef: debitAccount, side: 'DEBIT', amountToman },
+      { accountRef: `finance-account:${payment.accountId}`, side: 'CREDIT', amountToman },
+    ],
+  });
 }

@@ -151,11 +151,50 @@ export class FinanceDocumentsService {
     return this.downloadOwned(id, { platingExpenseId });
   }
 
+  async listCurrentExpenseDocuments(currentExpenseId: string) {
+    const expense = await this.prisma.currentExpense.findUnique({
+      where: { id: currentExpenseId },
+      select: {
+        documents: { select: documentSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    if (!expense) throw new NotFoundException('Current expense was not found.');
+    return expense.documents;
+  }
+
+  async attachToCurrentExpense(
+    currentExpenseId: string,
+    actorId: string,
+    files: FinanceDocumentUpload[],
+  ) {
+    const documents = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "current_expenses" WHERE id = ${currentExpenseId}::uuid FOR UPDATE
+      `;
+      if (!rows.length) throw new NotFoundException('Current expense was not found.');
+      return this.store(tx, { currentExpenseId }, actorId, files);
+    });
+    return attachHumanAuditEvent(
+      { documents },
+      {
+        title: 'مستندات هزینه ثبت شدند.',
+        operationType: 'CREATE',
+        entityName: null,
+        changes: [],
+      },
+    );
+  }
+
+  downloadCurrentExpenseDocument(currentExpenseId: string, id: string) {
+    return this.downloadOwned(id, { currentExpenseId });
+  }
+
   private async store(
     tx: Prisma.TransactionClient,
     owner:
       | { eventId: string }
       | { platingExpenseId: string }
+      | { currentExpenseId: string }
       | { supplierTransferId: string; category: SupplierDocumentCategory },
     actorId: string,
     files: FinanceDocumentUpload[],

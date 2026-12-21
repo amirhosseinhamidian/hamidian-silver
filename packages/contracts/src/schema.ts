@@ -2566,6 +2566,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/current-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_list_v1"];
+        put?: never;
+        post: operations["CurrentExpensesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_reminders_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_listCategories_v1"];
+        put?: never;
+        post: operations["CurrentExpensesController_createCategory_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CurrentExpensesController_updateCategory_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CurrentExpensesController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_listDocuments_v1"];
+        put?: never;
+        post: operations["CurrentExpensesController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/{id}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -10203,6 +10331,162 @@ export interface components {
         VoidPlatingExpenseDto: {
             /** Format: uuid */
             id: string;
+            version: number;
+            reason: string;
+        };
+        CurrentExpenseDto: {
+            /** @enum {string} */
+            kind: "OPERATING" | "FIXED_ASSET";
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId: string | null;
+            externalSource: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay: string | null;
+            /** Format: date */
+            reminderDay: string | null;
+            amountToman: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            categoryName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+        };
+        CurrentExpenseListDto: {
+            rows: components["schemas"]["CurrentExpenseDto"][];
+            total: number;
+            limit: number;
+        };
+        CurrentExpenseReportRowDto: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            categoryId: string;
+            categoryName: string;
+            amountToman: string;
+            count: number;
+        };
+        ExpenseReminderDto: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            /** Format: date */
+            reminderDay: string;
+        };
+        ExpenseRemindersDto: {
+            rows: components["schemas"]["ExpenseReminderDto"][];
+            total: number;
+            limit: number;
+        };
+        ExpenseCategoryDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isActive: boolean;
+            version: number;
+        };
+        CreateExpenseCategoryDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        UpdateExpenseCategoryDto: {
+            name: string;
+            isActive: boolean;
+            version: number;
+        };
+        CurrentExpenseValuesDto: {
+            /** @enum {string} */
+            kind: "OPERATING" | "FIXED_ASSET";
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId: string | null;
+            externalSource: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay: string | null;
+            /** Format: date */
+            reminderDay: string | null;
+            amountToman: string;
+            description: string;
+        };
+        CurrentExpenseRevisionDto: {
+            version: number;
+            reason: string | null;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            values: components["schemas"]["CurrentExpenseValuesDto"];
+        };
+        CurrentExpenseDetailDto: {
+            /** @enum {string} */
+            kind: "OPERATING" | "FIXED_ASSET";
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId: string | null;
+            externalSource: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay: string | null;
+            /** Format: date */
+            reminderDay: string | null;
+            amountToman: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            categoryName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            revisions: components["schemas"]["CurrentExpenseRevisionDto"][];
+        };
+        CreateCurrentExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            externalSource?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay?: string | null;
+            /** Format: date */
+            reminderDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            description: string;
+            /** @enum {string} */
+            kind?: "OPERATING" | "FIXED_ASSET";
+        };
+        CorrectCurrentExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            externalSource?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay?: string | null;
+            /** Format: date */
+            reminderDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            description: string;
             version: number;
             reason: string;
         };
@@ -19500,6 +19784,284 @@ export interface operations {
         };
     };
     PlatingExpensesController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    CurrentExpensesController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                categoryId?: string;
+                kind?: "OPERATING" | "FIXED_ASSET";
+                search?: string;
+                /** @description Account UUID or unassigned */
+                account?: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseListDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCurrentExpenseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                categoryId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseReportRowDto"][];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_reminders_v1: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRemindersDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_listCategories_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryDto"][];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_createCategory_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExpenseCategoryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_updateCategory_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExpenseCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseDetailDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectCurrentExpenseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_listDocuments_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_download_v1: {
         parameters: {
             query?: never;
             header?: never;

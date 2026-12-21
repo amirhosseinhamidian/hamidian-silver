@@ -4095,6 +4095,7 @@ enum FinanceJournalKind {
   FUND_MOVEMENT
   OPENING_BALANCE
   PLATING_EXPENSE
+  FIXED_ASSET_PURCHASE
 }
 
 enum FinanceJournalSide {
@@ -4172,6 +4173,7 @@ model FinanceAccount {
   supplierTransfers  SupplierTransfer[]
   supplierReturns    SupplierTransferReturn[]
   platingExpenses    PlatingExpense[]
+  currentExpenses    CurrentExpense[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4195,6 +4197,8 @@ model FinanceDocument {
   supplierTransferId String?      @db.Uuid
   supplierTransfer   SupplierTransfer? @relation(fields: [supplierTransferId], references: [id], onDelete: Restrict)
   category    SupplierDocumentCategory?
+  currentExpenseId String? @db.Uuid
+  currentExpense CurrentExpense? @relation(fields: [currentExpenseId], references: [id], onDelete: Restrict)
   platingExpenseId String? @db.Uuid
   platingExpense PlatingExpense? @relation(fields: [platingExpenseId], references: [id], onDelete: Restrict)
   actorId     String              @db.Uuid
@@ -4208,6 +4212,7 @@ model FinanceDocument {
   @@index([eventId, createdAt])
   @@unique([supplierTransferId, category, contentHash], map: "finance_docs_supplier_category_hash_key")
   @@unique([platingExpenseId, contentHash], map: "finance_docs_plating_hash_key")
+  @@unique([currentExpenseId, contentHash], map: "finance_docs_current_expense_hash_key")
   @@map("finance_documents")
 }
 
@@ -4402,4 +4407,61 @@ model PlatingExpenseRevision {
 
   @@unique([expenseId, version])
   @@map("plating_expense_revisions")
+}
+
+enum CurrentExpenseKind {
+  OPERATING
+  FIXED_ASSET
+}
+
+model ExpenseCategory {
+  id        String   @id @db.Uuid
+  name      String   @db.VarChar(100)
+  nameKey   String   @unique @db.VarChar(100)
+  isActive  Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expenses  CurrentExpense[]
+
+  @@map("expense_categories")
+}
+
+model CurrentExpense {
+  id           String             @id @db.Uuid
+  categoryId   String             @db.Uuid
+  category     ExpenseCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  kind         CurrentExpenseKind @default(OPERATING)
+  accountId    String?            @db.Uuid
+  account      FinanceAccount?    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  externalSource String?          @db.VarChar(150)
+  paidDay      DateTime           @db.Date
+  expenseDay   DateTime?          @db.Date
+  reminderDay  DateTime?          @db.Date
+  amountToman  BigInt
+  description  String             @db.VarChar(500)
+  journalId    String?            @db.Uuid
+  version      Int                @default(1)
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  revisions    CurrentExpenseRevision[]
+  documents    FinanceDocument[]
+
+  @@index([kind, paidDay, id])
+  @@index([categoryId, paidDay, id])
+  @@index([accountId, paidDay])
+  @@index([reminderDay, id])
+  @@map("current_expenses")
+}
+
+model CurrentExpenseRevision {
+  id        String         @id @db.Uuid
+  expenseId String         @db.Uuid
+  expense   CurrentExpense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  version   Int
+  actorId   String         @db.Uuid
+  reason    String?        @db.VarChar(500)
+  values    Json
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([expenseId, version])
+  @@map("current_expense_revisions")
 }

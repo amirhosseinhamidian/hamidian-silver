@@ -831,6 +831,16 @@ const SOF_NAVIGATION = [
         roadmapStage: 31,
         permissions: ['finance.read'],
       },
+      {
+        id: 'current-expenses',
+        label: 'هزینه‌های جاری',
+        shortLabel: 'هزینه جاری',
+        href: '/current-expenses',
+        icon: 'finance',
+        description: 'ثبت مخارج کاری، مدیریت دسته‌ها و یادآوری پرداخت',
+        roadmapStage: 32,
+        permissions: ['finance.read'],
+      },
     ],
   },
   {

@@ -18,7 +18,7 @@ export const financeUuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export async function forwardFinanceResource(
   request: Request,
   segments: string[],
-  resource: 'supplier-transfers' | 'plating-expenses',
+  resource: 'supplier-transfers' | 'plating-expenses' | 'current-expenses',
   routes: readonly FinanceRoute[],
 ) {
   if (segments.some((segment) => !/^[a-z0-9-]+$/i.test(segment))) {

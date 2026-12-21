@@ -8175,6 +8175,503 @@
         ]
       }
     },
+    "/api/v1/finance/current-expenses": {
+      "get": {
+        "operationId": "CurrentExpensesController_list_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "OPERATING",
+              "type": "string",
+              "enum": [
+                "OPERATING",
+                "FIXED_ASSET"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 150,
+              "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "required": false,
+            "in": "query",
+            "description": "Account UUID or unassigned",
+            "schema": {
+              "pattern": "^(unassigned|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentExpenseListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      },
+      "post": {
+        "operationId": "CurrentExpensesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCurrentExpenseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentExpenseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/current-expenses/report": {
+      "get": {
+        "operationId": "CurrentExpensesController_report_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CurrentExpenseReportRowDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/current-expenses/reminders": {
+      "get": {
+        "operationId": "CurrentExpensesController_reminders_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseRemindersDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/current-expenses/categories": {
+      "get": {
+        "operationId": "CurrentExpensesController_listCategories_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExpenseCategoryDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      },
+      "post": {
+        "operationId": "CurrentExpensesController_createCategory_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExpenseCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/current-expenses/categories/{id}": {
+      "patch": {
+        "operationId": "CurrentExpensesController_updateCategory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExpenseCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpenseCategoryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/current-expenses/{id}": {
+      "get": {
+        "operationId": "CurrentExpensesController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentExpenseDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      },
+      "patch": {
+        "operationId": "CurrentExpensesController_correct_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectCurrentExpenseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentExpenseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/current-expenses/{id}/documents": {
+      "get": {
+        "operationId": "CurrentExpensesController_listDocuments_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceDocumentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      },
+      "post": {
+        "operationId": "CurrentExpensesController_attach_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceDocumentsCreatedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
+    "/api/v1/finance/current-expenses/{id}/documents/{documentId}": {
+      "get": {
+        "operationId": "CurrentExpensesController_download_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CurrentExpenses"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -33274,6 +33771,536 @@
         },
         "required": [
           "id",
+          "version",
+          "reason"
+        ]
+      },
+      "CurrentExpenseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "OPERATING",
+              "FIXED_ASSET"
+            ],
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "externalSource": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "expenseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "reminderDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "posted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "categoryId",
+          "accountId",
+          "externalSource",
+          "paidDay",
+          "expenseDay",
+          "reminderDay",
+          "amountToman",
+          "description",
+          "id",
+          "categoryName",
+          "accountLabel",
+          "posted",
+          "version"
+        ]
+      },
+      "CurrentExpenseListDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrentExpenseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "CurrentExpenseReportRowDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "categoryId",
+          "categoryName",
+          "amountToman",
+          "count"
+        ]
+      },
+      "ExpenseReminderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "reminderDay": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "reminderDay"
+        ]
+      },
+      "ExpenseRemindersDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpenseReminderDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "ExpenseCategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "version"
+        ]
+      },
+      "CreateExpenseCategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "UpdateExpenseCategoryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "name",
+          "isActive",
+          "version"
+        ]
+      },
+      "CurrentExpenseValuesDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "OPERATING",
+              "FIXED_ASSET"
+            ],
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "externalSource": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "expenseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "reminderDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "categoryId",
+          "accountId",
+          "externalSource",
+          "paidDay",
+          "expenseDay",
+          "reminderDay",
+          "amountToman",
+          "description"
+        ]
+      },
+      "CurrentExpenseRevisionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "values": {
+            "$ref": "#/components/schemas/CurrentExpenseValuesDto"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "actorId",
+          "createdAt",
+          "values"
+        ]
+      },
+      "CurrentExpenseDetailDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "OPERATING",
+              "FIXED_ASSET"
+            ],
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "externalSource": {
+            "type": "string",
+            "nullable": true
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "expenseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "reminderDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "posted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrentExpenseRevisionDto"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "categoryId",
+          "accountId",
+          "externalSource",
+          "paidDay",
+          "expenseDay",
+          "reminderDay",
+          "amountToman",
+          "description",
+          "id",
+          "categoryName",
+          "accountLabel",
+          "posted",
+          "version",
+          "revisions"
+        ]
+      },
+      "CreateCurrentExpenseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "externalSource": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "expenseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "reminderDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,14}$",
+            "example": "120000"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "kind": {
+            "enum": [
+              "OPERATING",
+              "FIXED_ASSET"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "categoryId",
+          "paidDay",
+          "amountToman",
+          "description"
+        ]
+      },
+      "CorrectCurrentExpenseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "externalSource": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "expenseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "reminderDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,14}$",
+            "example": "120000"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "categoryId",
+          "paidDay",
+          "amountToman",
+          "description",
           "version",
           "reason"
         ]

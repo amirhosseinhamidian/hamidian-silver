@@ -27,6 +27,9 @@ import { SupplierTransfersController } from './supplier-transfers.controller';
 import { SupplierTransfersService } from './supplier-transfers.service';
 import { PlatingExpensesController } from './plating-expenses.controller';
 import { PlatingExpensesService } from './plating-expenses.service';
+import { CurrentExpensesController } from './current-expenses.controller';
+import { CurrentExpensesService } from './current-expenses.service';
+import { ExpenseCategoriesService } from './expense-categories.service';
 
 @Global()
 @Module({
@@ -44,6 +47,7 @@ import { PlatingExpensesService } from './plating-expenses.service';
     OrderCostsController,
     SupplierTransfersController,
     PlatingExpensesController,
+    CurrentExpensesController,
   ],
   providers: [
     FinanceAccountsService,
@@ -55,6 +59,8 @@ import { PlatingExpensesService } from './plating-expenses.service';
     SupplierSettlementsService,
     SupplierTransfersService,
     PlatingExpensesService,
+    CurrentExpensesService,
+    ExpenseCategoriesService,
     OrderFinanceService,
     PaymentRefundsService,
     SupplierCreditsService,
