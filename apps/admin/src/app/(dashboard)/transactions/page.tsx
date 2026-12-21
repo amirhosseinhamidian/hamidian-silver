@@ -1,3 +1,4 @@
+import { PaymentOperationTabs } from '@/components/transactions/payment-operation-tabs';
 import { GatewaySettlementForm } from '@/components/transactions/gateway-settlement-form';
 import { PaymentTransactionsView } from '@/components/transactions/payment-transactions-view';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +25,7 @@ export default async function TransactionsPage() {
           را بررسی کنید.
         </p>
       </header>
+      <PaymentOperationTabs current="/transactions" />
 
       {user.permissions.includes('finance.record') && <GatewaySettlementForm />}
       <PaymentTransactionsView initialPage={data.data} failed={data.failed} />

@@ -1,3 +1,4 @@
+import { PaymentOperationTabs } from '@/components/transactions/payment-operation-tabs';
 import { PaymentRecoveryView } from '@/components/payments/payment-recovery-view';
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
@@ -19,6 +20,7 @@ export default async function PaymentsPage() {
           سفارش و پرداخت را دوباره کنترل می‌کند.
         </p>
       </header>
+      <PaymentOperationTabs current="/payments" />
       <PaymentRecoveryView {...data} canWrite={user.permissions.includes('finance.write')} />
     </main>
   );

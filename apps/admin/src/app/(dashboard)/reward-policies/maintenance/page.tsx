@@ -1,3 +1,4 @@
+import { PaymentOperationTabs } from '@/components/transactions/payment-operation-tabs';
 import { cookies } from 'next/headers';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { WalletMaintenanceBalances } from '@/components/reward-policies/wallet-maintenance-balances';
@@ -85,6 +86,7 @@ export default async function WalletMaintenancePage({
           </ButtonLink>
         </nav>
       </header>
+      <PaymentOperationTabs current="/reward-policies/maintenance" />
       {!report ? (
         <Alert
           tone="danger"

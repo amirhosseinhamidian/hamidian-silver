@@ -19,7 +19,12 @@ export type AdminNavigationIcon =
   | 'content'
   | 'users'
   | 'settings'
-  | 'audit';
+  | 'audit'
+  | 'gift'
+  | 'megaphone'
+  | 'calendar'
+  | 'clipboard'
+  | 'tracking';
 
 export type AdminNavigationItem = Readonly<{
   id: string;
@@ -29,11 +34,13 @@ export type AdminNavigationItem = Readonly<{
   icon: AdminNavigationIcon;
   description: string;
   roadmapStage: number;
+  relatedPaths?: readonly string[];
 }>;
 
 export type AdminNavigationGroup = Readonly<{
   id: string;
   label: string;
+  icon?: AdminNavigationIcon;
   items: readonly AdminNavigationItem[];
 }>;
 
@@ -46,10 +53,11 @@ type AdminNavigationDefinition = AdminNavigationItem &
 type AdminNavigationGroupDefinition = Readonly<{
   id: string;
   label: string;
+  icon?: AdminNavigationIcon;
   items: readonly AdminNavigationDefinition[];
 }>;
 
-const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
+const NAVIGATION_DEFINITIONS = [
   {
     id: 'overview',
     label: 'نمای کلی',
@@ -673,7 +681,9 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
       },
     ],
   },
-];
+] as const satisfies readonly AdminNavigationGroupDefinition[];
+
+type LegacyItemId = (typeof NAVIGATION_DEFINITIONS)[number]['items'][number]['id'];
 
 function toNavigationItem(item: AdminNavigationDefinition): AdminNavigationItem {
   return {
@@ -684,40 +694,229 @@ function toNavigationItem(item: AdminNavigationDefinition): AdminNavigationItem 
     icon: item.icon,
     description: item.description,
     roadmapStage: item.roadmapStage,
+    ...(item.relatedPaths ? { relatedPaths: item.relatedPaths } : {}),
   };
 }
 
-export function getAdminNavigation(user: AdminCurrentUser): readonly AdminNavigationGroup[] {
-  return NAVIGATION_DEFINITIONS.map((group) => ({
-    id: group.id,
-    label: group.label,
-    items: group.items
-      .filter((item) => hasAllAdminPermissions(user, item.permissions))
-      .filter((item) => !item.roles || item.roles.some((role) => user.roles.includes(role)))
-      .map(toNavigationItem),
-  })).filter((group) => group.items.length > 0);
+const itemsById = new Map<LegacyItemId, AdminNavigationDefinition>();
+for (const group of NAVIGATION_DEFINITIONS) {
+  for (const item of group.items) itemsById.set(item.id, item);
+}
+
+function existing(
+  id: LegacyItemId,
+  patch: Partial<
+    Pick<AdminNavigationItem, 'label' | 'shortLabel' | 'description' | 'relatedPaths' | 'icon'>
+  > = {},
+): AdminNavigationDefinition {
+  const item = itemsById.get(id);
+  if (!item) throw new Error('Missing navigation item ' + id);
+  return { ...item, ...patch };
+}
+
+const SOF_NAVIGATION = [
+  {
+    id: 'overview',
+    label: 'نمای کلی',
+    icon: 'dashboard',
+    items: [existing('dashboard'), existing('alerts'), existing('incidents')],
+  },
+  {
+    id: 'orders',
+    label: 'سفارش‌ها',
+    icon: 'orders',
+    items: [
+      existing('orders'),
+      existing('returns'),
+      {
+        id: 'social-order-create',
+        label: 'ثبت سفارش سوشال',
+        shortLabel: 'ثبت سوشال',
+        href: '/orders/social/new',
+        icon: 'orders',
+        description: 'ثبت سفارش اینستاگرام، تلگرام، واتساپ و بله',
+        roadmapStage: 15,
+        permissions: ['orders.social.write'],
+      },
+    ],
+  },
+  {
+    id: 'operations',
+    label: 'تأمین و ارسال',
+    icon: 'fulfillment',
+    items: [
+      existing('fulfillment', {
+        label: 'تکمیل سفارش‌ها',
+        description: 'صف تأمین، ثبت ارسال و دسترسی به ابزارهای مرسوله',
+        relatedPaths: ['/shipping', '/plating'],
+      }),
+      {
+        id: 'order-planning',
+        label: 'برنامه‌ریزی سفارش‌ها',
+        shortLabel: 'برنامه‌ریزی',
+        href: '/fulfillment/planning',
+        icon: 'calendar',
+        description: 'تقویم و موعدهای تأمین و ارسال',
+        roadmapStage: 24,
+        permissions: ['orders.read'],
+      },
+      {
+        id: 'purchase-list',
+        label: 'فهرست خرید روزانه',
+        shortLabel: 'فهرست خرید',
+        href: '/fulfillment/purchase-list',
+        icon: 'clipboard',
+        description: 'اقلام موردنیاز به تفکیک تأمین‌کننده',
+        roadmapStage: 24,
+        permissions: ['orders.read'],
+      },
+      {
+        id: 'tracking',
+        label: 'پیگیری مرسولات',
+        shortLabel: 'رهگیری',
+        href: '/fulfillment/tracking',
+        icon: 'tracking',
+        description: 'پیگیری فعال و تاریخچه مرسولات',
+        roadmapStage: 24,
+        permissions: ['orders.read'],
+      },
+      existing('suppliers'),
+    ],
+  },
+  {
+    id: 'catalog',
+    label: 'کالا',
+    icon: 'products',
+    items: [
+      existing('products'),
+      existing('product-imports'),
+      existing('variants'),
+      existing('categories'),
+      existing('catalog-attributes'),
+      existing('brands'),
+      existing('pricing'),
+      existing('inventory'),
+      existing('inventory-alerts'),
+    ],
+  },
+  {
+    id: 'finance',
+    label: 'مالی و حسابداری',
+    icon: 'finance',
+    items: [
+      existing('finance'),
+      existing('transactions', {
+        label: 'تراکنش‌ها و پرداخت‌ها',
+        description: 'تراکنش، مغایرت، بازیابی پرداخت و تطبیق کیف پول',
+        relatedPaths: ['/reconciliations', '/payments', '/reward-policies/maintenance'],
+      }),
+      existing('refunds'),
+      existing('supplier-payables'),
+      existing('supplier-credits'),
+      existing('supplier-settlements'),
+    ],
+  },
+  {
+    id: 'customer-club',
+    label: 'باشگاه مشتریان',
+    icon: 'gift',
+    items: [
+      existing('customer-club'),
+      existing('reward-policies'),
+      existing('club-referrals'),
+      existing('club-wallet'),
+      existing('club-policy-history'),
+      existing('club-operations'),
+      existing('club-referral-risk'),
+      existing('club-loyalty-report'),
+      existing('club-reports'),
+      existing('club-simulator'),
+    ],
+  },
+  {
+    id: 'marketing',
+    label: 'بازاریابی و کمپین‌ها',
+    icon: 'megaphone',
+    items: [
+      existing('campaigns'),
+      existing('festivals'),
+      existing('sales-campaigns'),
+      existing('marketing-campaigns'),
+      existing('campaign-links'),
+      existing('growth'),
+    ],
+  },
+  {
+    id: 'content',
+    label: 'محتوا',
+    icon: 'content',
+    items: [existing('content', { label: 'محتوای سایت' }), existing('knowledge')],
+  },
+  {
+    id: 'settings',
+    label: 'تنظیمات',
+    icon: 'settings',
+    items: [
+      existing('settings', { label: 'تنظیمات عمومی' }),
+      existing('payment-gateways', { label: 'تنظیمات درگاه و کارت‌به‌کارت' }),
+      existing('finance-accounts'),
+      existing('finance-opening'),
+      existing('shipping-settings'),
+      existing('plating-settings'),
+      existing('order-notifications'),
+      existing('notification-outbox'),
+      existing('gift-finder'),
+    ],
+  },
+  {
+    id: 'management',
+    label: 'مدیریت سامانه',
+    icon: 'users',
+    items: [existing('users'), existing('roles'), existing('audit'), existing('seo')],
+  },
+] satisfies readonly (AdminNavigationGroupDefinition & { icon: AdminNavigationIcon })[];
+
+export function getAdminNavigation(
+  user: AdminCurrentUser,
+  sofEnabled = false,
+): readonly AdminNavigationGroup[] {
+  const groups: readonly AdminNavigationGroupDefinition[] = sofEnabled
+    ? SOF_NAVIGATION
+    : NAVIGATION_DEFINITIONS;
+  return groups
+    .map((group) => ({
+      id: group.id,
+      label: group.label,
+      ...(group.icon ? { icon: group.icon } : {}),
+      items: group.items
+        .filter((item) => hasAllAdminPermissions(user, item.permissions))
+        .filter((item) => !item.roles || item.roles.some((role) => user.roles.includes(role)))
+        .map(toNavigationItem),
+    }))
+    .filter((group) => group.items.length > 0);
 }
 
 export function getAdminSection(section: string): AdminNavigationDefinition | undefined {
-  return NAVIGATION_DEFINITIONS.flatMap((group) => group.items).find(
-    (item) => item.href === `/${section}`,
-  );
+  return [...itemsById.values()].find((item) => item.href === `/${section}`);
 }
 
 export function findAdminNavigationItem(
   pathname: string,
   navigation: readonly AdminNavigationGroup[],
 ): AdminNavigationItem | undefined {
-  const items = navigation.flatMap((group) => group.items);
-
-  return items
-    .filter(
-      (item) =>
-        (item.href === '/' && pathname === '/') ||
-        pathname === item.href ||
-        pathname.startsWith(`${item.href}/`),
-    )
-    .sort((first, second) => second.href.length - first.href.length)[0];
+  let best: AdminNavigationItem | undefined;
+  let length = 0;
+  for (const { items } of navigation) {
+    for (const item of items) {
+      for (const path of [item.href, ...(item.relatedPaths ?? [])]) {
+        if (path.length > length && isAdminNavigationItemActive(pathname, path)) {
+          best = item;
+          length = path.length;
+        }
+      }
+    }
+  }
+  return best;
 }
 
 export function isAdminNavigationItemActive(pathname: string, href: string): boolean {

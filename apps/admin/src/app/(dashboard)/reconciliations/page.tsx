@@ -1,3 +1,4 @@
+import { PaymentOperationTabs } from '@/components/transactions/payment-operation-tabs';
 import { PaymentReconciliationView } from '@/components/payments/payment-reconciliation-view';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
@@ -44,6 +45,7 @@ export default async function ReconciliationsPage({ searchParams }: Reconciliati
           رفع‌شده را مشاهده کنید.
         </p>
       </header>
+      <PaymentOperationTabs current="/reconciliations" />
       <PaymentReconciliationView
         {...data}
         canWrite={user.permissions.includes('finance.write')}

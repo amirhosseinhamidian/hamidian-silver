@@ -38,9 +38,20 @@ export default async function ExistingShippingToolsPage({
         <p className="mt-2 max-w-3xl text-sm leading-7 text-[var(--admin-color-muted)]">
           ابزارهای ساخت و پیگیری مرسوله و اقدام‌های ویژهٔ گردش موجود.
         </p>
-        <ButtonLink className="mt-3" variant="outline" href="/fulfillment">
-          بازگشت به تأمین و ارسال
-        </ButtonLink>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <ButtonLink variant="outline" href="/fulfillment">
+            بازگشت به تأمین و ارسال
+          </ButtonLink>
+          <ButtonLink
+            variant="outline"
+            href={selected ? '/shipping?orderId=' + selected : '/shipping'}
+          >
+            مدیریت ارسال
+          </ButtonLink>
+          <ButtonLink variant="outline" href="/plating">
+            سوابق و عملیات آبکاری
+          </ButtonLink>
+        </div>
       </header>
 
       <div className="space-y-8 pt-6">

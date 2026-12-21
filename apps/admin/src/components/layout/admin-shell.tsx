@@ -3,7 +3,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { AdminProfileCompletionGate } from '@/components/auth/admin-profile-completion-gate';
 import { AdminSessionMonitor } from '@/components/auth/admin-session-monitor';
@@ -43,6 +43,7 @@ type AdminShellProps = Readonly<{
   account: AdminShellAccount;
   navigation: readonly AdminNavigationGroup[];
   profile: AdminProfileIdentity | null;
+  sofNavigation?: boolean;
 }>;
 
 const MOBILE_QUICK_LINK_IDS = ['dashboard', 'orders', 'inventory', 'alerts'] as const;
@@ -107,10 +108,17 @@ function OperationalStatus() {
   );
 }
 
-export function AdminShell({ children, account, navigation, profile }: AdminShellProps) {
+export function AdminShell({
+  children,
+  account,
+  navigation,
+  profile,
+  sofNavigation = false,
+}: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const mobileMenuInvoker = useRef<HTMLButtonElement>(null);
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [logoutError, setLogoutError] = useState('');
@@ -140,6 +148,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
   );
   const mobileQuickLinks = getMobileQuickLinks(navigation);
 
+  function openMobileMenu(button: HTMLButtonElement) {
+    mobileMenuInvoker.current = button;
+    setMobileNavigationOpen(true);
+  }
+
   async function logout() {
     if (logoutPending) return;
 
@@ -168,7 +181,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
   }
 
   return (
-    <div data-app-shell="admin" className="min-h-dvh bg-[var(--admin-color-canvas)] lg:pr-72">
+    <div
+      data-app-shell="admin"
+      data-sof-navigation={sofNavigation || undefined}
+      className="min-h-dvh bg-[var(--admin-color-canvas)] lg:pr-72"
+    >
       <a href="#admin-main-content" className="admin-skip-link">
         پرش به محتوای اصلی
       </a>
@@ -197,7 +214,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
             <IconButton
               label="بازکردن منوی مدیریت"
               variant="ghost"
-              onClick={() => setMobileNavigationOpen(true)}
+              onClick={(event) => openMobileMenu(event.currentTarget)}
               className="shrink-0 lg:hidden"
             >
               <AdminIcon name="menu" />
@@ -338,7 +355,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           <button
             type="button"
             aria-label="نمایش همه بخش‌های مدیریت"
-            onClick={() => setMobileNavigationOpen(true)}
+            onClick={(event) => openMobileMenu(event.currentTarget)}
             className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[0.65rem] font-bold text-[var(--admin-color-muted)] outline-none transition-colors hover:bg-[var(--admin-color-surface-hover)] focus-visible:shadow-[var(--admin-focus-ring)]"
           >
             <AdminIcon name="more" className="size-5" />
@@ -352,6 +369,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           <DialogPrimitive.Overlay className="admin-drawer-overlay fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] lg:hidden" />
           <DialogPrimitive.Content
             aria-describedby="admin-mobile-navigation-description"
+            data-sof-mobile-menu={sofNavigation || undefined}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              mobileMenuInvoker.current?.focus();
+            }}
             className="admin-drawer-content fixed inset-y-0 right-0 z-[51] flex w-[min(88vw,22rem)] flex-col border-l border-slate-800 bg-slate-950 text-white shadow-[var(--admin-shadow-lg)] outline-none lg:hidden"
           >
             <header className="relative shrink-0 border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] px-4 py-4">
