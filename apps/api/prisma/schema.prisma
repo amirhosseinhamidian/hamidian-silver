@@ -1516,6 +1516,7 @@ model Supplier {
   deletedAt   DateTime?         @db.Timestamptz(3)
   products    ProductSupplier[]
   sources     SupplierSource[]
+  transfers   SupplierTransfer[]
 
   @@index([isActive])
   @@index([deletedAt])
@@ -4167,6 +4168,8 @@ model FinanceAccount {
   receiptProofs PaymentReceiptProof[]
   receiptAttempts PaymentAttempt[]
   gatewaySettlements PaymentGatewaySettlement[]
+  supplierTransfers  SupplierTransfer[]
+  supplierReturns    SupplierTransferReturn[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4185,8 +4188,11 @@ model FinanceAccountDefault {
 
 model FinanceDocument {
   id          String              @id @default(uuid()) @db.Uuid
-  eventId     String              @db.Uuid
-  event       FinanceJournalEvent @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  eventId     String?             @db.Uuid
+  event       FinanceJournalEvent? @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplierTransferId String?      @db.Uuid
+  supplierTransfer   SupplierTransfer? @relation(fields: [supplierTransferId], references: [id], onDelete: Restrict)
+  category    SupplierDocumentCategory?
   actorId     String              @db.Uuid
   mimeType    String              @db.VarChar(40)
   sizeBytes   Int
@@ -4196,6 +4202,7 @@ model FinanceDocument {
 
   @@unique([eventId, contentHash])
   @@index([eventId, createdAt])
+  @@unique([supplierTransferId, category, contentHash], map: "finance_docs_supplier_category_hash_key")
   @@map("finance_documents")
 }
 
@@ -4280,4 +4287,72 @@ model PaymentGatewaySettlement {
   @@unique([provider, reference])
   @@unique([bankAccountId, bankRef])
   @@map("payment_gateway_settlements")
+}
+
+enum SupplierTransferNature {
+  PURCHASE
+  ADVANCE
+  INVENTORY
+}
+
+enum SupplierDocumentCategory {
+  RECEIPT
+  INVOICE
+}
+
+model SupplierTransfer {
+  id            String                 @id @db.Uuid
+  supplierId    String                 @db.Uuid
+  supplier      Supplier               @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  accountId     String?                @db.Uuid
+  account       FinanceAccount?        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  paidDay       DateTime               @db.Date
+  amountToman   BigInt
+  purchaseDay   DateTime?              @db.Date
+  purchaseToman BigInt?
+  nature        SupplierTransferNature @default(PURCHASE)
+  note          String?                @db.VarChar(500)
+  journalId     String?                @db.Uuid
+  version       Int                    @default(1)
+  createdAt     DateTime               @default(now()) @db.Timestamptz(3)
+  revisions     SupplierTransferRevision[]
+  returns       SupplierTransferReturn[]
+  documents     FinanceDocument[]
+
+  @@index([paidDay, id])
+  @@index([supplierId, paidDay, id])
+  @@index([accountId, paidDay])
+  @@map("supplier_transfers")
+}
+
+model SupplierTransferRevision {
+  id          String           @id @db.Uuid
+  transferId  String           @db.Uuid
+  transfer    SupplierTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  version     Int
+  actorId     String           @db.Uuid
+  reason      String?          @db.VarChar(500)
+  values      Json
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([transferId, version])
+  @@map("supplier_transfer_revisions")
+}
+
+model SupplierTransferReturn {
+  id          String           @id @db.Uuid
+  transferId  String           @db.Uuid
+  transfer    SupplierTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  accountId   String?          @db.Uuid
+  account     FinanceAccount?  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  returnedDay DateTime         @db.Date
+  amountToman BigInt
+  reason      String           @db.VarChar(500)
+  actorId     String           @db.Uuid
+  journalId   String?          @db.Uuid
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([returnedDay, transferId])
+  @@index([transferId, returnedDay])
+  @@map("supplier_transfer_returns")
 }

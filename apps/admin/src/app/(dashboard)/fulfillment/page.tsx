@@ -11,6 +11,7 @@ import {
   completionViews,
   type CompletionQueue,
 } from '@/lib/fulfillment/order-completion-model';
+import { isSofAdminNavigationEnabled } from '@/lib/navigation/sof-admin-navigation';
 import { isAdminOrderChannel } from '@/lib/orders/orders-model';
 import { loadActiveShippingCarriers } from '@/lib/shipping/shipping-pricing-data';
 
@@ -69,6 +70,13 @@ export default async function FulfillmentPage({
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--admin-color-border)] pb-5">
         <h1 className="text-2xl font-black sm:text-3xl">تکمیل سفارش‌ها</h1>
         <div className="flex flex-wrap gap-2">
+          {isSofAdminNavigationEnabled() &&
+            user.permissions.includes('finance.read') &&
+            user.permissions.includes('finance.record') && (
+              <ButtonLink href="/supplier-transfers?create=1" variant="outline">
+                ثبت واریزی تأمین‌کننده
+              </ButtonLink>
+            )}
           <ButtonLink href="/fulfillment/purchase-list" variant="secondary">
             فهرست خرید روزانه
           </ButtonLink>

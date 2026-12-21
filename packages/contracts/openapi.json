@@ -7303,6 +7303,502 @@
         ]
       }
     },
+    "/api/v1/finance/supplier-transfers": {
+      "get": {
+        "operationId": "SupplierTransfersController_list_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "activity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^period$",
+              "type": "string",
+              "enum": [
+                "period"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 150,
+              "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "required": false,
+            "in": "query",
+            "description": "Account UUID or unassigned",
+            "schema": {
+              "pattern": "^(unassigned|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierTransferListDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      },
+      "post": {
+        "operationId": "SupplierTransfersController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupplierTransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/suppliers": {
+      "get": {
+        "operationId": "SupplierTransfersController_suppliers_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplierTransferSupplierDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/report": {
+      "get": {
+        "operationId": "SupplierTransfersController_report_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplierTransferReportRowDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/report/export": {
+      "get": {
+        "operationId": "SupplierTransfersController_exportReport_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplierTransferReportRowDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/{id}": {
+      "get": {
+        "operationId": "SupplierTransfersController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierTransferDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      },
+      "patch": {
+        "operationId": "SupplierTransfersController_correct_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectSupplierTransferDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/{id}/returns": {
+      "post": {
+        "operationId": "SupplierTransfersController_receiveReturn_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupplierTransferReturnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierTransferDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/{id}/documents": {
+      "get": {
+        "operationId": "SupplierTransfersController_listDocuments_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplierTransferDocumentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/{id}/documents/{category}": {
+      "post": {
+        "operationId": "SupplierTransfersController_attach_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "RECEIPT",
+                "INVOICE"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceDocumentsCreatedDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
+    "/api/v1/finance/supplier-transfers/{id}/documents/{documentId}": {
+      "get": {
+        "operationId": "SupplierTransfersController_download_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupplierTransfers"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -31455,6 +31951,542 @@
             "maxLength": 1000
           }
         }
+      },
+      "SupplierTransferDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "purchaseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "purchaseToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "nature": {
+            "enum": [
+              "PURCHASE",
+              "ADVANCE",
+              "INVENTORY"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "posted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "supplierId",
+          "paidDay",
+          "amountToman",
+          "purchaseDay",
+          "purchaseToman",
+          "nature",
+          "note",
+          "accountId",
+          "id",
+          "supplierName",
+          "accountLabel",
+          "posted",
+          "version"
+        ]
+      },
+      "SupplierTransferListDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierTransferDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "SupplierTransferSupplierDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "isActive"
+        ]
+      },
+      "SupplierTransferReportRowDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "paidToman": {
+            "type": "string"
+          },
+          "returnedToman": {
+            "type": "string"
+          },
+          "paymentCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "supplierId",
+          "supplierName",
+          "paidToman",
+          "returnedToman",
+          "paymentCount"
+        ]
+      },
+      "SupplierTransferValuesDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "purchaseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "purchaseToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "nature": {
+            "enum": [
+              "PURCHASE",
+              "ADVANCE",
+              "INVENTORY"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "supplierId",
+          "paidDay",
+          "amountToman",
+          "purchaseDay",
+          "purchaseToman",
+          "nature",
+          "note",
+          "accountId"
+        ]
+      },
+      "SupplierTransferRevisionDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "values": {
+            "$ref": "#/components/schemas/SupplierTransferValuesDto"
+          }
+        },
+        "required": [
+          "version",
+          "actorId",
+          "reason",
+          "createdAt",
+          "values"
+        ]
+      },
+      "SupplierTransferReturnDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "returnedDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "posted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "returnedDay",
+          "amountToman",
+          "reason",
+          "accountLabel",
+          "posted"
+        ]
+      },
+      "SupplierTransferDetailDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "purchaseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "purchaseToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "nature": {
+            "enum": [
+              "PURCHASE",
+              "ADVANCE",
+              "INVENTORY"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "posted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierTransferRevisionDto"
+            }
+          },
+          "returns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierTransferReturnDto"
+            }
+          }
+        },
+        "required": [
+          "supplierId",
+          "paidDay",
+          "amountToman",
+          "purchaseDay",
+          "purchaseToman",
+          "nature",
+          "note",
+          "accountId",
+          "id",
+          "supplierName",
+          "accountLabel",
+          "posted",
+          "version",
+          "revisions",
+          "returns"
+        ]
+      },
+      "CreateSupplierTransferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string",
+            "example": "120000"
+          },
+          "purchaseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "purchaseToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "nature": {
+            "enum": [
+              "PURCHASE",
+              "ADVANCE",
+              "INVENTORY"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "paidDay",
+          "amountToman",
+          "supplierId"
+        ]
+      },
+      "CorrectSupplierTransferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string",
+            "example": "120000"
+          },
+          "purchaseDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "purchaseToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "nature": {
+            "enum": [
+              "PURCHASE",
+              "ADVANCE",
+              "INVENTORY"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "paidDay",
+          "amountToman",
+          "supplierId",
+          "version",
+          "reason"
+        ]
+      },
+      "CreateSupplierTransferReturnDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "returnedDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "returnedDay",
+          "amountToman",
+          "reason"
+        ]
+      },
+      "SupplierTransferDocumentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "RECEIPT",
+              "INVOICE"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "mimeType",
+          "sizeBytes",
+          "createdAt",
+          "category"
+        ]
       },
       "IssuanceQueueEventDto": {
         "type": "object",

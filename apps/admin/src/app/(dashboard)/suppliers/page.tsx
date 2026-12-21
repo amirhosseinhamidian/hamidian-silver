@@ -1,6 +1,7 @@
 import { SupplierManagementView } from '@/components/suppliers/supplier-management-view';
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
+import { isSofAdminNavigationEnabled } from '@/lib/navigation/sof-admin-navigation';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { loadSupplierManagement } from '@/lib/suppliers/suppliers-data';
 
@@ -28,6 +29,7 @@ export default async function SuppliersPage() {
         products={catalog.data?.products ?? []}
         failed={catalog.failed}
         canWrite={user.permissions.includes('pricing.write')}
+        showTransfers={isSofAdminNavigationEnabled() && user.permissions.includes('finance.read')}
       />
     </main>
   );

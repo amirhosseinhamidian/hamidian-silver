@@ -2326,6 +2326,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/supplier-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_list_v1"];
+        put?: never;
+        post: operations["SupplierTransfersController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_suppliers_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/report/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_exportReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SupplierTransfersController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierTransfersController_receiveReturn_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_listDocuments_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/documents/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierTransfersController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -9691,6 +9835,163 @@ export interface components {
         };
         ReverseOrderCostDto: {
             reason?: string;
+        };
+        SupplierTransferDto: {
+            /** Format: uuid */
+            supplierId: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            /** Format: date */
+            purchaseDay: string | null;
+            purchaseToman: string | null;
+            /** @enum {string} */
+            nature: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            supplierName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+        };
+        SupplierTransferListDto: {
+            rows: components["schemas"]["SupplierTransferDto"][];
+            total: number;
+            limit: number;
+        };
+        SupplierTransferSupplierDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isActive: boolean;
+        };
+        SupplierTransferReportRowDto: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            supplierId: string;
+            supplierName: string;
+            paidToman: string;
+            returnedToman: string;
+            paymentCount: number;
+        };
+        SupplierTransferValuesDto: {
+            /** Format: uuid */
+            supplierId: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            /** Format: date */
+            purchaseDay: string | null;
+            purchaseToman: string | null;
+            /** @enum {string} */
+            nature: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+        };
+        SupplierTransferRevisionDto: {
+            version: number;
+            /** Format: uuid */
+            actorId: string;
+            reason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            values: components["schemas"]["SupplierTransferValuesDto"];
+        };
+        SupplierTransferReturnDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            returnedDay: string;
+            amountToman: string;
+            reason: string;
+            accountLabel: string | null;
+            posted: boolean;
+        };
+        SupplierTransferDetailDto: {
+            /** Format: uuid */
+            supplierId: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            /** Format: date */
+            purchaseDay: string | null;
+            purchaseToman: string | null;
+            /** @enum {string} */
+            nature: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            supplierName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            revisions: components["schemas"]["SupplierTransferRevisionDto"][];
+            returns: components["schemas"]["SupplierTransferReturnDto"][];
+        };
+        CreateSupplierTransferDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** @example 120000 */
+            amountToman: string;
+            /** Format: date */
+            purchaseDay?: string | null;
+            purchaseToman?: string | null;
+            /** @enum {string} */
+            nature?: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note?: string | null;
+            /** Format: uuid */
+            supplierId: string;
+        };
+        CorrectSupplierTransferDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** @example 120000 */
+            amountToman: string;
+            /** Format: date */
+            purchaseDay?: string | null;
+            purchaseToman?: string | null;
+            /** @enum {string} */
+            nature?: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note?: string | null;
+            /** Format: uuid */
+            supplierId: string;
+            version: number;
+            reason: string;
+        };
+        CreateSupplierTransferReturnDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            returnedDay: string;
+            amountToman: string;
+            reason: string;
+        };
+        SupplierTransferDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            category: "RECEIPT" | "INVOICE";
         };
         IssuanceQueueEventDto: {
             /** @enum {string} */
@@ -18534,6 +18835,264 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    SupplierTransfersController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+                activity?: "period";
+                search?: string;
+                /** @description Account UUID or unassigned */
+                account?: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferListDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierTransferDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_suppliers_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferSupplierDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferReportRowDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_exportReport_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferReportRowDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDetailDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectSupplierTransferDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_receiveReturn_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierTransferReturnDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_listDocuments_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDocumentDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                category: "RECEIPT" | "INVOICE";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
             };
         };
     };

@@ -6,6 +6,7 @@ import { SupplierForm, SupplierSheet, workingDays } from './supplier-sheet';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useId, useMemo, useState } from 'react';
 
+import { SupplierTransferProfile } from '@/components/supplier-transfers/supplier-transfer-profile';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
@@ -40,6 +41,7 @@ import {
 } from '@/lib/presentation/formatters';
 
 type SupplierManagementViewProps = Readonly<{
+  showTransfers?: boolean;
   suppliers: readonly AdminSupplier[];
   products: readonly AdminSupplierProduct[];
   failed: boolean;
@@ -759,10 +761,12 @@ function SupplierMobileCard({
   supplier,
   products,
   canWrite,
+  showTransfers,
 }: Readonly<{
   supplier: AdminSupplier;
   products: readonly AdminSupplierProduct[];
   canWrite: boolean;
+  showTransfers: boolean;
 }>) {
   const formId = useId();
   const [open, setOpen] = useState(false);
@@ -789,16 +793,19 @@ function SupplierMobileCard({
       detailsOpen={open}
       onDetailsOpenChange={setOpen}
       details={
-        canWrite ? (
-          <SupplierForm
-            formId={formId}
-            supplier={supplier}
-            onSaved={() => setOpen(false)}
-            onPendingChange={setPending}
-          />
-        ) : (
-          <SupplierReadonlyDetails supplier={supplier} products={products} />
-        )
+        <div className="space-y-4">
+          {canWrite ? (
+            <SupplierForm
+              formId={formId}
+              supplier={supplier}
+              onSaved={() => setOpen(false)}
+              onPendingChange={setPending}
+            />
+          ) : (
+            <SupplierReadonlyDetails supplier={supplier} products={products} />
+          )}
+          {showTransfers && <SupplierTransferProfile supplierId={supplier.id} />}
+        </div>
       }
       detailsFooter={
         <>
@@ -970,6 +977,7 @@ export function SupplierManagementView({
   products,
   failed,
   canWrite,
+  showTransfers = false,
 }: SupplierManagementViewProps) {
   const [supplierQuery, setSupplierQuery] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('all');
@@ -1093,15 +1101,39 @@ export function SupplierManagementView({
     {
       id: 'action',
       header: 'عملیات',
-      cell: (supplier) =>
-        canWrite ? (
-          <div className="flex justify-end gap-2">
-            <SupplierSourcesSheet supplier={supplier} canWrite />
-            <SupplierSheet supplier={supplier} triggerLabel="ویرایش" />
-          </div>
-        ) : (
-          <SupplierSourcesSheet supplier={supplier} canWrite={false} />
-        ),
+      cell: (supplier) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          {showTransfers && (
+            <BottomSheet>
+              <BottomSheetTrigger asChild>
+                <Button variant="outline" size="sm">
+                  پروفایل
+                </Button>
+              </BottomSheetTrigger>
+              <BottomSheetContent title={supplier.name}>
+                <div className="space-y-4">
+                  <SupplierReadonlyDetails supplier={supplier} products={products} />
+                  <SupplierTransferProfile supplierId={supplier.id} />
+                  <details>
+                    <summary className="cursor-pointer font-semibold">محصولات مرتبط</summary>
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {products
+                        .filter((product) =>
+                          product.suppliers.some((link) => link.supplierId === supplier.id),
+                        )
+                        .map((product) => (
+                          <li key={product.id}>{product.name}</li>
+                        ))}
+                    </ul>
+                  </details>
+                </div>
+              </BottomSheetContent>
+            </BottomSheet>
+          )}
+          <SupplierSourcesSheet supplier={supplier} canWrite={canWrite} />
+          {canWrite && <SupplierSheet supplier={supplier} triggerLabel="ویرایش" />}
+        </div>
+      ),
       align: 'end',
     },
   ];
@@ -1294,7 +1326,12 @@ export function SupplierManagementView({
         <ResponsiveDataView
           mobileLabel="کارت‌های تأمین‌کننده"
           renderMobileCard={(supplier) => (
-            <SupplierMobileCard supplier={supplier} products={products} canWrite={canWrite} />
+            <SupplierMobileCard
+              supplier={supplier}
+              products={products}
+              canWrite={canWrite}
+              showTransfers={showTransfers}
+            />
           )}
           caption="جدول تأمین‌کنندگان"
           columns={supplierColumns}

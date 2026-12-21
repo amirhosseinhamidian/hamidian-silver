@@ -65,7 +65,9 @@ describe('SOF admin navigation', () => {
       ...(relatedPaths ?? []),
     ]);
     expect(new Set(paths).size).toBe(paths.length);
-    expect(paths).toEqual(expect.arrayContaining(visible(manager, false).map(({ href }) => href)));
+    const superseded = new Set(['supplier-payables', 'supplier-credits', 'supplier-settlements']);
+    const common = visible(manager, false).filter(({ id }) => !superseded.has(id));
+    expect(paths).toEqual(expect.arrayContaining(common.map(({ href }) => href)));
     for (const path of paths) {
       expect(existsSync(resolve('src/app/(dashboard)', '.' + path, 'page.tsx')), path).toBe(true);
     }
@@ -81,9 +83,7 @@ describe('SOF admin navigation', () => {
     );
     expect(visible(manager, true).map(({ id }) => id)).toEqual(
       expect.arrayContaining([
-        'supplier-payables',
-        'supplier-credits',
-        'supplier-settlements',
+        'supplier-transfers',
         'festivals',
         'sales-campaigns',
         'marketing-campaigns',
@@ -91,6 +91,15 @@ describe('SOF admin navigation', () => {
         'seo',
       ]),
     );
+  });
+
+  it('shows the new supplier transfers in SOF while legacy finance remains reachable', () => {
+    const ids = (enabled: boolean) => visible(manager, enabled).map(({ id }) => id);
+    expect(ids(false)).toEqual(
+      expect.arrayContaining(['supplier-payables', 'supplier-credits', 'supplier-settlements']),
+    );
+    expect(ids(false)).not.toContain('supplier-transfers');
+    expect(ids(true)).not.toContain('supplier-settlements');
   });
 
   it('preserves permission rules and resolves the deepest link including the historical routes', () => {

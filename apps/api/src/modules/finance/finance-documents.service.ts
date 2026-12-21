@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { detectReceiptImageMime } from '../../common/upload-image-mime';
+import type { SupplierDocumentCategory } from '../../generated/prisma/enums';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
@@ -63,6 +64,61 @@ export class FinanceDocumentsService {
     actorId: string,
     files: FinanceDocumentUpload[],
   ) {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "finance_journal_events" WHERE id = ${eventId}::uuid FOR UPDATE
+    `;
+    if (!rows.length) throw new NotFoundException('Financial event was not found.');
+    return this.store(tx, { eventId }, actorId, files);
+  }
+
+  async listSupplierDocuments(supplierTransferId: string) {
+    const transfer = await this.prisma.supplierTransfer.findUnique({
+      where: { id: supplierTransferId },
+      select: {
+        documents: {
+          select: { ...documentSelect, category: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
+      },
+    });
+    if (!transfer) throw new NotFoundException('Supplier transfer was not found.');
+    return transfer.documents;
+  }
+
+  async attachToSupplierTransfer(
+    supplierTransferId: string,
+    category: SupplierDocumentCategory,
+    actorId: string,
+    files: FinanceDocumentUpload[],
+  ) {
+    const documents = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "supplier_transfers" WHERE id = ${supplierTransferId}::uuid FOR UPDATE
+      `;
+      if (!rows.length) throw new NotFoundException('Supplier transfer was not found.');
+      return this.store(tx, { supplierTransferId, category }, actorId, files);
+    });
+    return attachHumanAuditEvent(
+      { documents },
+      {
+        title: 'مستندات واریزی تأمین‌کننده ثبت شدند.',
+        operationType: 'CREATE',
+        entityName: null,
+        changes: [],
+      },
+    );
+  }
+
+  downloadSupplierDocument(supplierTransferId: string, id: string) {
+    return this.downloadOwned(id, { supplierTransferId });
+  }
+
+  private async store(
+    tx: Prisma.TransactionClient,
+    owner: { eventId: string } | { supplierTransferId: string; category: SupplierDocumentCategory },
+    actorId: string,
+    files: FinanceDocumentUpload[],
+  ) {
     if (!files.length || files.length > FINANCE_DOCUMENT_BATCH_LIMIT) {
       throw new BadRequestException('Upload between one and five documents.');
     }
@@ -72,19 +128,15 @@ export class FinanceDocumentsService {
         return [valid.contentHash, valid];
       }),
     );
-    const rows = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "finance_journal_events" WHERE id = ${eventId}::uuid FOR UPDATE
-    `;
-    if (!rows.length) throw new NotFoundException('Financial event was not found.');
     const data = [];
     // The parent row lock protects both the quota and lookups on a concurrent retry.
     const existing = await tx.financeDocument.findMany({
-      where: { eventId },
+      where: owner,
       select: { ...documentSelect, contentHash: true },
     });
     const existingHashes = new Set(existing.map(({ contentHash }) => contentHash));
     for (const [hash, file] of uniqueFiles) {
-      if (!existingHashes.has(hash)) data.push({ ...file, eventId, actorId });
+      if (!existingHashes.has(hash)) data.push({ ...file, ...owner, actorId });
     }
     if (existing.length + data.length > documentsPerEvent) {
       throw new ConflictException(
@@ -100,9 +152,13 @@ export class FinanceDocumentsService {
     return [...previous, ...created];
   }
 
-  async download(eventId: string, id: string) {
+  download(eventId: string, id: string) {
+    return this.downloadOwned(id, { eventId });
+  }
+
+  private async downloadOwned(id: string, owner: Prisma.FinanceDocumentWhereInput) {
     const file = await this.prisma.financeDocument.findFirst({
-      where: { id, eventId },
+      where: { id, ...owner },
       select: { id: true, mimeType: true, sizeBytes: true, data: true },
     });
     if (!file) throw new NotFoundException('Financial document was not found.');

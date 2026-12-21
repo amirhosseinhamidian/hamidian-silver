@@ -23,6 +23,8 @@ import { SupplierPayablesController } from './supplier-payables.controller';
 import { SupplierPayablesService } from './supplier-payables.service';
 import { SupplierSettlementsController } from './supplier-settlements.controller';
 import { SupplierSettlementsService } from './supplier-settlements.service';
+import { SupplierTransfersController } from './supplier-transfers.controller';
+import { SupplierTransfersService } from './supplier-transfers.service';
 
 @Global()
 @Module({
@@ -38,6 +40,7 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
     SupplierCreditsController,
     FinancialReportingController,
     OrderCostsController,
+    SupplierTransfersController,
   ],
   providers: [
     FinanceAccountsService,
@@ -47,6 +50,7 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
     SaleRecognitionService,
     SupplierPayablesService,
     SupplierSettlementsService,
+    SupplierTransfersService,
     OrderFinanceService,
     PaymentRefundsService,
     SupplierCreditsService,

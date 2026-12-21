@@ -30,7 +30,7 @@ import {
   FinanceDocumentsService,
 } from './finance-documents.service';
 
-class FinanceDocumentDto {
+export class FinanceDocumentDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
@@ -44,7 +44,7 @@ class FinanceDocumentDto {
   createdAt!: Date;
 }
 
-class FinanceDocumentsCreatedDto {
+export class FinanceDocumentsCreatedDto {
   @ApiProperty({ type: FinanceDocumentDto, isArray: true })
   documents!: FinanceDocumentDto[];
 }
@@ -99,16 +99,23 @@ export class FinanceDocumentsController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const file = await this.documents.download(eventId, id);
-    const extension = file.mimeType.split('/')[1];
-    response.set({
-      'Cache-Control': 'private, no-store, max-age=0',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; sandbox",
-    });
-    return new StreamableFile(file.data, {
-      type: 'application/octet-stream',
-      disposition: `attachment; filename="finance-document-${file.id}.${extension}"`,
-      length: file.sizeBytes,
-    });
+    return streamFinanceDocument(file, response);
   }
+}
+
+export function streamFinanceDocument(
+  file: Awaited<ReturnType<FinanceDocumentsService['download']>>,
+  response: Response,
+) {
+  const extension = file.mimeType.split('/')[1];
+  response.set({
+    'Cache-Control': 'private, no-store, max-age=0',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+  });
+  return new StreamableFile(file.data, {
+    type: 'application/octet-stream',
+    disposition: `attachment; filename="finance-document-${file.id}.${extension}"`,
+    length: file.sizeBytes,
+  });
 }
