@@ -13,17 +13,11 @@ export async function forwardPaymentAccounting(
   permissions: AdminPermission[],
 ) {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  const access = token
-    ? evaluateAdminAccess(await getAdminCurrentUser(), permissions)
-    : 'unauthenticated';
-  if (!token || access !== 'granted') {
-    return Response.json(
-      { message: 'دسترسی لازم را ندارید.' },
-      {
-        status: access === 'forbidden' ? 403 : 401,
-      },
-    );
-  }
+  const user = token ? await getAdminCurrentUser() : null;
+  if (!token || !user) return Response.json({ message: 'دسترسی لازم را ندارید.' }, { status: 401 });
+
+  if (evaluateAdminAccess(user, permissions) === 'forbidden')
+    return Response.json({ message: 'دسترسی لازم را ندارید.' }, { status: 403 });
 
   try {
     const response = await requestAdminCatalog(`/api/v1/payments${path}`, token, {

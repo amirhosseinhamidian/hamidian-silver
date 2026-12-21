@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   cookieGet: vi.fn(),
+  currentUser: vi.fn(),
   readJsonResponse: vi.fn(),
   requestAdminCatalog: vi.fn(),
 }));
@@ -9,6 +10,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   cookies: vi.fn(async () => ({ get: mocks.cookieGet })),
+}));
+vi.mock('@/lib/auth/session', () => ({
+  getAdminCurrentUser: mocks.currentUser,
 }));
 vi.mock('@/lib/catalog/catalog-api', () => ({
   readJsonResponse: mocks.readJsonResponse,
@@ -18,6 +22,7 @@ vi.mock('@/lib/catalog/catalog-api', () => ({
 import { forwardInventoryMutation } from '@/lib/inventory/inventory-bff';
 import { GET as getOrderPaymentReconciliations } from '@/app/api/orders/[orderId]/payment-reconciliations/route';
 import { forwardOrderMutation } from '@/lib/orders/orders-bff';
+import { forwardPaymentAccounting } from '@/lib/payments/payment-accounting-bff';
 import { forwardPaymentOperation } from '@/lib/payments/payment-operations-bff';
 import { forwardRefundMutation } from '@/lib/refunds/refunds-bff';
 import { forwardReturnMutation } from '@/lib/returns/returns-bff';
@@ -119,6 +124,35 @@ describe('order payment reconciliation reads', () => {
       `/api/v1/payments/reconciliations?orderId=${orderId}`,
       'session',
     );
+  });
+});
+
+describe('payment accounting session gate', () => {
+  beforeEach(() => {
+    mocks.cookieGet.mockReset();
+    mocks.currentUser.mockReset();
+    mocks.requestAdminCatalog.mockReset();
+  });
+
+  it('returns 401 for a missing or expired session and never forwards the request', async () => {
+    const invoke = () =>
+      forwardPaymentAccounting(request(), '/gateway-settlements', ['finance.record']);
+    expect((await invoke()).status).toBe(401);
+    expect(mocks.currentUser).not.toHaveBeenCalled();
+    mocks.cookieGet.mockReturnValue({ value: 'expired' });
+    mocks.currentUser.mockResolvedValue(null);
+    expect((await invoke()).status).toBe(401);
+    expect(mocks.requestAdminCatalog).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 for a valid session without the finance permission', async () => {
+    mocks.cookieGet.mockReturnValue({ value: 'session' });
+    mocks.currentUser.mockResolvedValue({ roles: ['ADMIN'], permissions: ['finance.read'] });
+    const response = await forwardPaymentAccounting(request(), '/gateway-settlements', [
+      'finance.record',
+    ]);
+    expect(response.status).toBe(403);
+    expect(mocks.requestAdminCatalog).not.toHaveBeenCalled();
   });
 });
 

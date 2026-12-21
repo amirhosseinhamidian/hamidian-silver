@@ -1103,6 +1103,121 @@ describe('shared social and site orders', () => {
     ).toBe(3);
   });
 
+  it('passes the operations gate for the website and all four social channels', async () => {
+    const planning = base + '/operations/orders/planning';
+    const completion = base + '/operations/orders/completion';
+    const purchase = base + '/operations/orders/purchase-list';
+    const tracking = base + '/shipping/tracking';
+    const read = (path: string, query: object) =>
+      api().get(path).set('x-test-actor', 'reader').query(query);
+    const change = (path: string, body: object) =>
+      api().patch(path).set('x-test-actor', 'intake-manager').send(body);
+    const today = asTehranDay(new Date());
+    const tomorrow = civilDay(new Date(+dateForDay(today) + 86_400_000));
+    const buyer = await db.user.create({
+      data: { phone: '+989122002501', phoneVerifiedAt: new Date() },
+    });
+    const website = await orders.createOrder(buyer.id, {
+      items: [{ variantId, quantity: 1 }],
+      shippingAddress: address,
+      shippingCarrierId: carrierId,
+    });
+    const { attemptId } = await payments.initiateOrderPayment(buyer.id, website.id, {
+      idempotencyKey: randomUUID(),
+    });
+    await payments.verifyCallback(attemptId, attemptId);
+    const fixtures = [
+      { id: website.id, channel: 'WEBSITE', orderNumber: website.orderNumber, code: 'SOF025-100' },
+    ];
+    for (const [index, channel] of (
+      ['INSTAGRAM', 'TELEGRAM', 'WHATSAPP', 'BALE'] as const
+    ).entries()) {
+      const phone = '0912200250' + (index + 2);
+      const code = 'SOF025-' + (101 + index);
+      const order = payload(channel, {
+        customer: { firstName: 'خریدار', lastName: 'دروازه عملیات', phone },
+        shippingPriority: channel === 'BALE' ? 'URGENT' : 'NORMAL',
+        customerSmsEnabled: channel !== 'WHATSAPP',
+        items: [{ ...payload(channel).items[0], name: 'قلم دروازه عملیات' }],
+      });
+      const { body } = await intake(order, 'intake-manager', {
+        requestId: randomUUID(),
+        accountId: bankId,
+        amountToman: 70_000,
+        bankReference: code,
+        receivedAt: new Date(Date.now() - 1500).toISOString(),
+      }).expect(201);
+      fixtures.push({ id: body.id, channel, orderNumber: body.orderNumber, code });
+    }
+    const plan = { supplyDay: tomorrow, dispatchDay: tomorrow };
+    await change(planning, {
+      mode: 'MANUAL',
+      entries: fixtures.map(({ id }) => ({ orderId: id, revision: 0, ...plan })),
+    }).expect(200, { changed: 5 });
+    for (const fixture of fixtures) {
+      const adminRead = await read(base + '/orders', { orderId: fixture.id }).expect(200);
+      expect(adminRead.body).toMatchObject([{ id: fixture.id, channel: fixture.channel }]);
+      expect((await read(planning, { orderId: fixture.id }).expect(200)).body.orders).toMatchObject(
+        [{ plan: { revision: 1, ...plan }, channel: fixture.channel }],
+      );
+      expect(
+        (await read(purchase, { day: tomorrow, q: fixture.orderNumber }).expect(200)).body.quantity,
+      ).toBe(1);
+    }
+
+    await change(completion + '/supply', {
+      entries: fixtures.map(({ id }) => ({ orderId: id, revision: 0 })),
+    }).expect(200, { changed: 5 });
+    for (const fixture of fixtures) {
+      expect(
+        (await read(completion, { view: 'dispatch', orderId: fixture.id }).expect(200)).body.orders,
+      ).toMatchObject([{ orderId: fixture.id, funding: 'settled', dispatch: 'manual' }]);
+      expect(
+        (await read(purchase, { day: tomorrow, q: fixture.orderNumber }).expect(200)).body.quantity,
+      ).toBe(0);
+
+      const route = base + '/shipping/orders/' + fixture.id;
+      const dispatch = () =>
+        api()
+          .post(route + '/dispatch')
+          .set('x-test-actor', 'intake-manager')
+          .send({ revision: 1, trackingCode: fixture.code });
+      await dispatch().expect(200, { changed: 1 });
+      await dispatch().expect(200, { changed: 0 });
+      expect(
+        (await read(tracking, { q: fixture.code, channel: fixture.channel }).expect(200)).body
+          .shipments,
+      ).toMatchObject([
+        {
+          orderId: fixture.id,
+          channel: fixture.channel,
+          status: 'HANDED_OVER',
+          trackingCode: fixture.code,
+        },
+      ]);
+      await change(route + '/status', { status: 'DELIVERED' }).expect(200);
+      expect(
+        (await read(tracking, { state: 'history', q: fixture.code }).expect(200)).body.shipments,
+      ).toMatchObject([{ orderId: fixture.id, status: 'DELIVERED', late: false }]);
+      expect((await read(tracking, { q: fixture.code }).expect(200)).body.total).toBe(0);
+      expect(
+        await db.payment.findUnique({ where: { orderId: fixture.id }, select: { status: true } }),
+      ).toEqual({ status: 'PAID' });
+      const notifications = await db.notificationOutboxEvent.findMany({
+        where: { aggregateId: fixture.id, type: { in: ['ORDER_SHIPPED', 'ORDER_DELIVERED'] } },
+        select: { type: true, status: true },
+      });
+      expect(notifications).toHaveLength(2);
+      if (fixture.channel === 'WHATSAPP')
+        expect(notifications.every(({ status }) => status === 'SKIPPED')).toBe(true);
+    }
+    expect(
+      await db.orderPlatingFulfillment.count({
+        where: { orderId: { in: fixtures.map(({ id }) => id) } },
+      }),
+    ).toBe(0);
+  });
+
   it('moves completely supplied orders to dispatch and keeps partial payment, cancellations and retries independent', async () => {
     const work = base + '/operations/orders/completion';
     const list = (query: object) => api().get(work).set('x-test-actor', 'reader').query(query);
