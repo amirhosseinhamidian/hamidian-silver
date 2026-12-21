@@ -1,6 +1,7 @@
 import { FulfillmentManagementView } from '@/components/fulfillment/fulfillment-management-view';
 import { OrderCompletionCenter } from '@/components/fulfillment/order-completion-center';
 import { Badge } from '@/components/ui/badge';
+import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
 import { loadFulfillmentManagement } from '@/lib/fulfillment/fulfillment-data';
 import { loadOrderManagement } from '@/lib/orders/orders-data';
@@ -32,6 +33,9 @@ export default async function FulfillmentPage() {
           همه مراحل آماده‌سازی، آبکاری، ساخت مرسوله، ارسال و تحویل سفارش را در یک مسیر یکپارچه انجام
           دهید.
         </p>
+        <ButtonLink className="mt-3" variant="outline" href="/fulfillment/planning">
+          برنامه‌ریزی سفارش‌ها
+        </ButtonLink>
       </header>
 
       <div className="space-y-8 pt-6">

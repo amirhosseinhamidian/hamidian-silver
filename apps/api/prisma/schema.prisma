@@ -563,6 +563,11 @@ model SiteSettings {
   giftFinderConfiguration Json?
   giftFinderRevision Int @default(0)
   homepageGiftFinder Json?
+  orderPlanningWorkingDays Int[] @default([])
+  orderPlanningHolidays String[] @default([])
+  orderPlanningSupplyDays Int?
+  orderPlanningDispatchDays Int?
+  orderPlanningCalendarRevision Int @default(0)
   updatedByUserId     String?  @db.Uuid
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @updatedAt @db.Timestamptz(3)
@@ -1930,6 +1935,7 @@ model Order {
   shippingAddress       OrderAddress?
   items                 OrderItem[]
   statusHistory         OrderStatusHistory[]
+  fulfillmentPlan       OrderFulfillmentPlan?
   payment               Payment?
   shipment              Shipment?
   supplierPayables      SupplierPayable[]
@@ -1974,6 +1980,38 @@ model Order {
   @@index([shippingCarrierLogoMediaIdSnapshot])
   @@index([giftFinderVisitId, createdAt])
   @@map("orders")
+}
+
+model OrderFulfillmentPlan {
+  orderId       String   @id @db.Uuid
+  supplyDay     DateTime @db.Date
+  dispatchDay   DateTime? @db.Date
+  supplyOwnerId String?  @db.Uuid
+  dispatchOwnerId String? @db.Uuid
+  revision      Int
+  order         Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  history       OrderFulfillmentPlanChange[]
+
+  @@index([supplyDay])
+  @@index([dispatchDay])
+  @@index([supplyOwnerId])
+  @@index([dispatchOwnerId])
+  @@map("order_fulfillment_plans")
+}
+
+model OrderFulfillmentPlanChange {
+  orderId    String @db.Uuid
+  revision   Int
+  actorId    String @db.Uuid
+  mode       String @db.VarChar(12)
+  reason     String? @db.VarChar(500)
+  before     Json?
+  after      Json
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  plan       OrderFulfillmentPlan @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+
+  @@id([orderId, revision])
+  @@map("order_fulfillment_plan_changes")
 }
 
 enum AttributionModel {

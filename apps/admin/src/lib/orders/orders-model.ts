@@ -171,6 +171,7 @@ export type AdminOrder = Readonly<{
   channel?: AdminOrderChannel;
   customerSmsEnabled?: boolean;
   shippingPriority?: 'NORMAL' | 'URGENT';
+  planning?: { supplyDay: string; dispatchDay: string | null };
   socialContact?: string | null;
   id: string;
   orderNumber: string;
@@ -612,9 +613,14 @@ function parseOrder(value: unknown): AdminOrder | null {
   const customerName =
     text(order.socialCustomerName) ??
     ([text(user.firstName), text(user.lastName)].filter(Boolean).join(' ') || null);
+  const plan = record(order.fulfillmentPlan);
+  const supplyDay = date(plan?.supplyDay)?.slice(0, 10);
   return {
     id,
     orderNumber,
+    ...(supplyDay
+      ? { planning: { supplyDay, dispatchDay: date(plan?.dispatchDay)?.slice(0, 10) ?? null } }
+      : {}),
     ...(isAdminOrderChannel(order.channel) ? { channel: order.channel } : {}),
     ...(typeof order.customerSmsEnabled === 'boolean'
       ? { customerSmsEnabled: order.customerSmsEnabled }

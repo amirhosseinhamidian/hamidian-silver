@@ -419,6 +419,7 @@ const CUSTOMER_ORDER_DETAIL_SELECT = {
 } satisfies Prisma.OrderSelect;
 
 const ADMIN_ORDER_LIST_INCLUDE = {
+  fulfillmentPlan: { select: { supplyDay: true, dispatchDay: true } },
   user: {
     select: {
       id: true,

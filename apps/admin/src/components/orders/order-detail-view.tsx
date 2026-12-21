@@ -8,6 +8,7 @@ import { PaymentReceiptReview } from '@/components/orders/payment-receipt-review
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
+import { formatPlanningDay, planningPath } from '@/lib/orders/order-planning-model';
 import { Card } from '@/components/ui/card';
 import {
   OrderStatusBadge,
@@ -230,8 +231,30 @@ export function OrderDetails({
             ['تاریخ ثبت', formatAdminDateTime(order.createdAt)],
             ['تعداد کالا', `${formatAdminInteger(orderItemCount(order))} عدد`],
             ['اولویت', order.shippingPriority === 'URGENT' ? 'فوری' : 'عادی'],
+            ...(order.planning
+              ? [
+                  ['موعد تأمین', formatPlanningDay(order.planning.supplyDay)] as const,
+                  ['موعد ارسال', formatPlanningDay(order.planning.dispatchDay)] as const,
+                ]
+              : []),
           ]}
         />
+        {(['PAID', 'PROCESSING'].includes(order.status) ||
+          (isSocial && order.status === 'PENDING_PAYMENT') ||
+          order.planning) && (
+          <ButtonLink
+            className="mt-3"
+            variant="outline"
+            size="sm"
+            href={`${planningPath}?orderId=${encodeURIComponent(order.id)}${
+              ['SHIPPED', 'DELIVERED', 'CANCELLED', 'EXPIRED'].includes(order.status)
+                ? '&state=history'
+                : ''
+            }`}
+          >
+            برنامه سفارش
+          </ButtonLink>
+        )}
       </Card>
 
       <OrderOperations order={order} canUpdateStatus={canUpdateStatus} canCancel={canCancel} />

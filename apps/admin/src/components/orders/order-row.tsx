@@ -6,6 +6,7 @@ import { OrderOperations } from '@/components/orders/order-operations';
 import { OrderStatusBadge, PaymentStatusBadge } from '@/components/orders/order-status';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink, IconButton } from '@/components/ui/button';
+import { formatPlanningDay } from '@/lib/orders/order-planning-model';
 import {
   orderChannelLabels,
   orderRequiresAttention,
@@ -94,6 +95,12 @@ export function OrderRow({
                 </span>
               )}
               {canReadFinance && <strong>{formatAdminToman(order.grandTotalToman)}</strong>}
+              {order.planning && (
+                <span>
+                  تأمین {formatPlanningDay(order.planning.supplyDay)} · ارسال{' '}
+                  {formatPlanningDay(order.planning.dispatchDay)}
+                </span>
+              )}
             </div>
             <ul className="divide-y divide-[var(--admin-color-border)] rounded-lg bg-[var(--admin-color-surface-subtle)] px-2">
               {order.items.map((item) => (

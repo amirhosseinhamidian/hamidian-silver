@@ -12311,6 +12311,158 @@
         ]
       }
     },
+    "/api/v1/operations/orders/planning": {
+      "get": {
+        "operationId": "OrderPlanningController_list_v1",
+        "parameters": [
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "unplanned",
+                "planned",
+                "today",
+                "late",
+                "urgent",
+                "history"
+              ]
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "SOCIAL",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "owner",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPlanningQueueDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OrderPlanning"
+        ]
+      },
+      "patch": {
+        "operationId": "OrderPlanningController_save_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOrderPlansDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveOrderPlansResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OrderPlanning"
+        ]
+      }
+    },
+    "/api/v1/operations/orders/planning/calendar": {
+      "patch": {
+        "operationId": "OrderPlanningController_saveCalendar_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderPlanningCalendarDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPlanningCalendarDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OrderPlanning"
+        ]
+      }
+    },
     "/api/v1/cart-recovery": {
       "get": {
         "operationId": "CartRecoveryController_status_v1",
@@ -39731,6 +39883,363 @@
           "requestId",
           "reason",
           "item"
+        ]
+      },
+      "SavedOrderPlanDto": {
+        "type": "object",
+        "properties": {
+          "supplyDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "dispatchDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "supplyOwnerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatchOwnerId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "supplyDay",
+          "dispatchDay",
+          "revision",
+          "supplyOwnerId",
+          "dispatchOwnerId"
+        ]
+      },
+      "PlanningDatesDto": {
+        "type": "object",
+        "properties": {
+          "supplyDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "dispatchDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          }
+        },
+        "required": [
+          "supplyDay",
+          "dispatchDay"
+        ]
+      },
+      "PlanningOrderRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "WEBSITE",
+              "INSTAGRAM",
+              "TELEGRAM",
+              "WHATSAPP",
+              "BALE"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "NORMAL",
+              "URGENT"
+            ]
+          },
+          "customer": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SavedOrderPlanDto"
+              }
+            ]
+          },
+          "proposal": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlanningDatesDto"
+              }
+            ]
+          },
+          "late": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "channel",
+          "status",
+          "priority",
+          "customer",
+          "plan",
+          "proposal",
+          "late"
+        ]
+      },
+      "OrderPlanningCalendarDto": {
+        "type": "object",
+        "properties": {
+          "workingDays": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 7,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          "holidays": {
+            "uniqueItems": true,
+            "maxItems": 120,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "defaultSupplyDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "dispatchDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "workingDays",
+          "holidays",
+          "revision"
+        ]
+      },
+      "PlanningStaffDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "PlanHistoryDto": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "SUGGESTED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "before": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SavedOrderPlanDto"
+              }
+            ]
+          },
+          "after": {
+            "$ref": "#/components/schemas/SavedOrderPlanDto"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "revision",
+          "actorId",
+          "actorLabel",
+          "mode",
+          "reason",
+          "before",
+          "after",
+          "createdAt"
+        ]
+      },
+      "OrderPlanningQueueDto": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanningOrderRowDto"
+            }
+          },
+          "calendar": {
+            "$ref": "#/components/schemas/OrderPlanningCalendarDto"
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanningStaffDto"
+            }
+          },
+          "planHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanHistoryDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "today",
+          "orders",
+          "calendar",
+          "staff",
+          "planHistory",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "OrderPlanEntryDto": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "supplyDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "dispatchDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "supplyOwnerId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "dispatchOwnerId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "orderId",
+          "revision",
+          "supplyDay"
+        ]
+      },
+      "SaveOrderPlansDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "SUGGESTED",
+              "MANUAL"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "entries": {
+            "minItems": 1,
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderPlanEntryDto"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "entries"
+        ]
+      },
+      "SaveOrderPlansResultDto": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "changed"
         ]
       },
       "SavedCartVersionDto": {

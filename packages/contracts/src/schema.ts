@@ -4166,6 +4166,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/orders/planning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrderPlanningController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderPlanningController_save_v1"];
+        trace?: never;
+    };
+    "/api/v1/operations/orders/planning/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderPlanningController_saveCalendar_v1"];
+        trace?: never;
+    };
     "/api/v1/cart-recovery": {
         parameters: {
             query?: never;
@@ -11685,6 +11717,93 @@ export interface components {
             requestId: string;
             reason: string;
             item: components["schemas"]["SocialOrderItemDto"];
+        };
+        SavedOrderPlanDto: {
+            /** Format: date */
+            supplyDay: string;
+            /** Format: date */
+            dispatchDay: string | null;
+            revision: number;
+            supplyOwnerId: string | null;
+            dispatchOwnerId: string | null;
+        };
+        PlanningDatesDto: {
+            /** Format: date */
+            supplyDay: string;
+            /** Format: date */
+            dispatchDay: string | null;
+        };
+        PlanningOrderRowDto: {
+            /** Format: uuid */
+            id: string;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            status: string;
+            /** @enum {string} */
+            priority: "NORMAL" | "URGENT";
+            customer: string | null;
+            plan: components["schemas"]["SavedOrderPlanDto"] | null;
+            proposal: components["schemas"]["PlanningDatesDto"] | null;
+            late: boolean;
+        };
+        OrderPlanningCalendarDto: {
+            workingDays: number[];
+            holidays: string[];
+            defaultSupplyDays?: number | null;
+            dispatchDays?: number | null;
+            revision: number;
+        };
+        PlanningStaffDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        PlanHistoryDto: {
+            revision: number;
+            /** Format: uuid */
+            actorId: string;
+            actorLabel: string | null;
+            /** @enum {string} */
+            mode: "MANUAL" | "SUGGESTED";
+            reason: string | null;
+            before: components["schemas"]["SavedOrderPlanDto"] | null;
+            after: components["schemas"]["SavedOrderPlanDto"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OrderPlanningQueueDto: {
+            /** Format: date */
+            today: string;
+            orders: components["schemas"]["PlanningOrderRowDto"][];
+            calendar: components["schemas"]["OrderPlanningCalendarDto"];
+            staff: components["schemas"]["PlanningStaffDto"][];
+            planHistory: components["schemas"]["PlanHistoryDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        OrderPlanEntryDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+            /** Format: date */
+            supplyDay: string;
+            /** Format: date */
+            dispatchDay?: string | null;
+            /** Format: uuid */
+            supplyOwnerId?: string | null;
+            /** Format: uuid */
+            dispatchOwnerId?: string | null;
+        };
+        SaveOrderPlansDto: {
+            /** @enum {string} */
+            mode: "SUGGESTED" | "MANUAL";
+            reason?: string;
+            entries: components["schemas"]["OrderPlanEntryDto"][];
+        };
+        SaveOrderPlansResultDto: {
+            changed: number;
         };
         SavedCartVersionDto: {
             /** Format: uuid */
@@ -21143,6 +21262,78 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrderPlanningController_list_v1: {
+        parameters: {
+            query?: {
+                state?: "active" | "unplanned" | "planned" | "today" | "late" | "urgent" | "history";
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                owner?: string;
+                orderId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPlanningQueueDto"];
+                };
+            };
+        };
+    };
+    OrderPlanningController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveOrderPlansDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveOrderPlansResultDto"];
+                };
+            };
+        };
+    };
+    OrderPlanningController_saveCalendar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderPlanningCalendarDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPlanningCalendarDto"];
+                };
             };
         };
     };

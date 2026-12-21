@@ -30,6 +30,9 @@ import { NotificationOutboxService } from '../src/modules/notifications/notifica
 import { NotificationOutboxWorker } from '../src/modules/notifications/notification-outbox.worker';
 import { OrdersController } from '../src/modules/orders/orders.controller';
 import { OrdersService } from '../src/modules/orders/orders.service';
+import { OrderPlanningController } from '../src/modules/orders/order-planning.controller';
+import { OrderPlanningService } from '../src/modules/orders/order-planning.service';
+import { asTehranDay, civilDay, dateForDay } from '../src/modules/orders/order-planning-calendar';
 import type { CreateSocialOrderDto } from '../src/modules/orders/dto/social-order.dto';
 import { CardToCardAccountsService } from '../src/modules/payments/card-to-card-accounts.service';
 import { PaymentAccountingService } from '../src/modules/payments/payment-accounting.service';
@@ -177,9 +180,15 @@ describe('shared social and site orders', () => {
     );
 
     const module = await Test.createTestingModule({
-      controllers: [OrdersController, PaymentsController, SocialOrderIntakeController],
+      controllers: [
+        OrdersController,
+        PaymentsController,
+        SocialOrderIntakeController,
+        OrderPlanningController,
+      ],
       providers: [
         SocialOrderIntakeService,
+        OrderPlanningService,
         { provide: OrdersService, useValue: orders },
         { provide: PrismaService, useValue: db },
         { provide: ShippingCarriersService, useValue: new ShippingCarriersService(db) },
@@ -204,6 +213,7 @@ describe('shared social and site orders', () => {
                   'orders.social.write',
                   'orders.status.write',
                   'finance.accounts.select',
+                  'settings.write',
                 ]
               : fixture === 'approver'
                 ? ['orders.status.write']
@@ -809,6 +819,114 @@ describe('shared social and site orders', () => {
         })
       : call;
   }
+
+  it('plans funded orders atomically and retains the original dates across edits and retries', async () => {
+    const planning = base + '/operations/orders/planning';
+    const read = (orderId: string, state?: string) =>
+      api().get(planning).query({ orderId, state }).set('x-test-actor', 'reader');
+    const save = (body: object, actor = 'intake-manager') =>
+      api().patch(planning).set('x-test-actor', actor).send(body);
+    const calendar = (body: object, actor = 'intake-manager') =>
+      api()
+        .patch(planning + '/calendar')
+        .set('x-test-actor', actor)
+        .send(body);
+    const create = async (channel: CreateSocialOrderDto['channel'], phone: string) => {
+      const order = payload(channel, {
+        customer: { firstName: 'آزمایش', lastName: 'برنامه', phone },
+        shippingPriority: channel === 'BALE' ? 'URGENT' : 'NORMAL',
+      });
+      const { body } = await intake(order, 'intake-manager', {
+        requestId: randomUUID(),
+        accountId: bankId,
+        amountToman: 20_000,
+        bankReference: 'SOF021-' + phone,
+        receivedAt: new Date(Date.now() - 1500).toISOString(),
+      }).expect(201);
+      return body.id as string;
+    };
+    const whatsapp = await create('WHATSAPP', '09122002101');
+    const bale = await create('BALE', '09122002102');
+    const { body: unpaid } = await register(
+      payload('INSTAGRAM', {
+        customer: { firstName: 'آزمایش', lastName: 'بدون پرداخت', phone: '09122002103' },
+      }),
+    ).expect(201);
+    const unknown = await read(whatsapp, 'unplanned').expect(200);
+    expect(unknown.body.orders).toMatchObject([{ id: whatsapp, plan: null, proposal: null }]);
+    expect((await read(unpaid.id).expect(200)).body.orders).toHaveLength(0);
+    expect((await read(bale, 'urgent').expect(200)).body.orders).toMatchObject([
+      { priority: 'URGENT' },
+    ]);
+    const day = (offset: number) =>
+      civilDay(new Date(+dateForDay(unknown.body.today) + offset * 86_400_000));
+    const today = asTehranDay(new Date());
+    const settings = {
+      revision: 0,
+      workingDays: [1, 2, 3, 4, 5, 6, 7],
+      holidays: [today],
+      defaultSupplyDays: 0,
+      dispatchDays: 1,
+    };
+    await calendar(settings, 'reader').expect(403);
+    await calendar(settings).expect(200);
+    await calendar(settings).expect(409);
+    const proposal = { supplyDay: day(1), dispatchDay: day(2) };
+    expect((await read(whatsapp).expect(200)).body.orders).toMatchObject([
+      { proposal, plan: null },
+    ]);
+    const first = { orderId: whatsapp, revision: 0, ...proposal };
+    const second = { orderId: bale, revision: 0, ...proposal };
+    await save({ mode: 'SUGGESTED', entries: [first] }, 'reader').expect(403);
+    await save({ mode: 'SUGGESTED', entries: [first] }, 'approver').expect(403);
+    await save({ mode: 'SUGGESTED', entries: [first, { ...second, dispatchDay: day(3) }] }).expect(
+      409,
+    );
+    await save({ mode: 'MANUAL', entries: [first, { ...second, dispatchDay: day(0) }] }).expect(
+      400,
+    );
+    await save({ mode: 'MANUAL', entries: [first, { ...second, orderId: unpaid.id }] }).expect(409);
+    expect(
+      await db.orderFulfillmentPlan.count({ where: { orderId: { in: [whatsapp, bale] } } }),
+    ).toBe(0);
+
+    const batch = { mode: 'SUGGESTED', entries: [first, second] };
+    const concurrent = await Promise.all([
+      save(batch).expect(200),
+      save({ ...batch, entries: [second, first] }).expect(200),
+    ]);
+    expect(concurrent.map(({ body }) => body.changed).sort()).toEqual([0, 2]);
+    const before = { ...first, revision: 1, dispatchDay: day(3) };
+    const after = { ...second, revision: 1, dispatchDay: day(3) };
+    await save({ mode: 'MANUAL', entries: [before, after] }).expect(400);
+    const revision = { mode: 'MANUAL', reason: 'تغییر زمان ارسال', entries: [before, after] };
+    const competing = await Promise.all([
+      save(revision),
+      save({
+        ...revision,
+        entries: [
+          { ...before, dispatchDay: day(4) },
+          { ...after, dispatchDay: day(4) },
+        ],
+      }),
+    ]);
+    expect(competing.map((response) => response.status).sort()).toEqual([200, 409]);
+    const planned = await read(whatsapp, 'planned').expect(200);
+    expect(planned.body.orders).toMatchObject([
+      { plan: { revision: 2, supplyDay: day(1) }, proposal: null, status: 'PENDING_PAYMENT' },
+    ]);
+    expect(planned.body.planHistory).toMatchObject([
+      { revision: 2, actorId, reason: 'تغییر زمان ارسال', before: { revision: 1, ...proposal } },
+      { revision: 1, reason: null, before: null, after: proposal },
+    ]);
+    expect((await read(whatsapp, 'unplanned').expect(200)).body.orders).toHaveLength(0);
+    await db.orderFulfillmentPlan.update({
+      where: { orderId: bale },
+      data: { supplyDay: dateForDay(day(-1)) },
+    });
+    expect((await read(bale, 'late').expect(200)).body.orders).toMatchObject([{ late: true }]);
+    expect(await db.shipment.count({ where: { orderId: { in: [whatsapp, bale] } } })).toBe(0);
+  });
 
   it('registers a mixed order and confirmed deposit atomically, retaining only one payment and one customer message', async () => {
     const order = payload('WHATSAPP', {

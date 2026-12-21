@@ -11,13 +11,16 @@ export async function forwardOrderMutation(
   request: Request,
   apiPath: string,
   method: 'POST' | 'PATCH',
-  permission?: AdminPermission,
+  permission?: AdminPermission | readonly AdminPermission[],
 ): Promise<Response> {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) return Response.json({ message: 'Authentication required.' }, { status: 401 });
 
   if (permission) {
-    const access = evaluateAdminAccess(await getAdminCurrentUser(), [permission]);
+    const access = evaluateAdminAccess(
+      await getAdminCurrentUser(),
+      typeof permission === 'string' ? [permission] : permission,
+    );
     if (access !== 'granted') {
       return Response.json(
         { message: 'دسترسی لازم را ندارید.' },
