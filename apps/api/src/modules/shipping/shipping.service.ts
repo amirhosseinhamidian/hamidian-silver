@@ -17,6 +17,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { OrderCostsService } from '../finance/order-costs.service';
+import { SaleRecognitionService } from '../finance/sale-recognition.service';
 import { NotificationOutboxService } from '../notifications/notification-outbox.service';
 import { buildFulfillmentReadiness } from '../orders/fulfillment-readiness';
 import { PROVIDER_CREATION_STALE_MS } from '../orders/fulfillment-sla.constants';
@@ -96,6 +97,8 @@ export class ShippingService {
     private readonly shippingPricing?: ShippingPricingService,
     @Optional()
     private readonly shippingCarriers?: ShippingCarriersService,
+    @Optional()
+    private readonly saleRecognition?: SaleRecognitionService,
   ) {}
 
   async quoteOrder(userId: string, orderId: string) {
@@ -800,7 +803,7 @@ export class ShippingService {
           await this.syncOrderStatusForShipment(
             transaction,
             current.order,
-            nextStatus,
+            updated,
             null,
             'Shipment status synchronized from provider',
             true,
@@ -1128,7 +1131,7 @@ export class ShippingService {
       await this.syncOrderStatusForShipment(
         transaction,
         shipment.order,
-        dto.status,
+        updated,
         actorUserId,
         dto.reason ?? 'Shipment status updated',
         dto.sendCustomerSms !== false,
@@ -1145,11 +1148,12 @@ export class ShippingService {
       status: OrderStatus;
       deliveredAt: Date | null;
     },
-    shipmentStatus: ShipmentStatus,
+    shipment: { id: string; status: ShipmentStatus; deliveredAt: Date | null },
     actorUserId: string | null,
     reason: string,
     sendCustomerSms: boolean,
   ): Promise<void> {
+    const shipmentStatus = shipment.status;
     const target =
       shipmentStatus === ShipmentStatus.DELIVERED
         ? OrderStatus.DELIVERED
@@ -1193,7 +1197,7 @@ export class ShippingService {
 
       const deliveredAt =
         nextStatus === OrderStatus.DELIVERED
-          ? (order.deliveredAt ?? new Date())
+          ? (shipment.deliveredAt ?? order.deliveredAt ?? new Date())
           : order.deliveredAt;
 
       const claimed = await transaction.order.updateMany({
@@ -1223,6 +1227,10 @@ export class ShippingService {
           reason: reason.slice(0, 500),
         },
       });
+
+      if (nextStatus === OrderStatus.DELIVERED) {
+        await this.saleRecognition?.recognizeDelivery(transaction, order.id, shipment, actorUserId);
+      }
 
       if (sendCustomerSms && nextStatus === OrderStatus.SHIPPED) {
         await this.outbox?.enqueueOrderEvent(transaction, {

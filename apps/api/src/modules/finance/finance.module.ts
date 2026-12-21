@@ -6,6 +6,7 @@ import { FinanceAccountsService } from './finance-accounts.service';
 import { FinanceDocumentsController } from './finance-documents.controller';
 import { FinanceDocumentsService } from './finance-documents.service';
 import { FinanceJournalService } from './finance-journal.service';
+import { SaleRecognitionService } from './sale-recognition.service';
 import { FinanceOpeningController } from './finance-opening.controller';
 import { FinanceOpeningService } from './finance-opening.service';
 import { FinancialReportingController } from './financial-reporting.controller';
@@ -43,6 +44,7 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
     FinanceOpeningService,
     FinanceDocumentsService,
     FinanceJournalService,
+    SaleRecognitionService,
     SupplierPayablesService,
     SupplierSettlementsService,
     OrderFinanceService,
@@ -55,6 +57,7 @@ import { SupplierSettlementsService } from './supplier-settlements.service';
     OrderFinanceService,
     OrderCostsService,
     FinanceJournalService,
+    SaleRecognitionService,
     FinanceAccountsService,
     FinanceDocumentsService,
   ],

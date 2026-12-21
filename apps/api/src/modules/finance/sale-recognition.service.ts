@@ -1,0 +1,140 @@
+import { Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client';
+import {
+  customerAdvancesAccount,
+  FinanceJournalService,
+  type PostFinanceJournalEvent,
+} from './finance-journal.service';
+import { orderCashReceived } from './order-refund-queue';
+
+@Injectable()
+export class SaleRecognitionService {
+  private readonly logger = new Logger(SaleRecognitionService.name);
+
+  constructor(private readonly journal: FinanceJournalService) {}
+
+  async recognizeDelivery(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    shipment: { id: string; deliveredAt: Date | null },
+    actorId: string | null,
+  ) {
+    const effectiveAt = shipment.deliveredAt;
+    if (!effectiveAt) return this.referForReview(orderId, 'DELIVERY_TIMESTAMP_MISSING');
+
+    // Use the same boundary lock as receipt posting and opening confirmation.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1163087686, 12)`;
+    const opening = await tx.financeOpening.findFirst({
+      where: { id: 1, startAt: { lte: effectiveAt } },
+      select: { id: true },
+    });
+    if (!opening) return;
+
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        userId: true,
+        paidAt: true,
+        merchandiseTotalToman: true,
+        platingTotalToman: true,
+        discountTotalToman: true,
+        shippingTotalToman: true,
+        taxTotalToman: true,
+        walletAppliedToman: true,
+        grandTotalToman: true,
+        payment: { select: { id: true, refundedAmountToman: true } },
+      },
+    });
+
+    const sales = BigInt(
+      order.merchandiseTotalToman + order.platingTotalToman - order.discountTotalToman,
+    );
+    const shipping = BigInt(order.shippingTotalToman);
+    const tax = BigInt(order.taxTotalToman);
+    const wallet = BigInt(order.walletAppliedToman);
+    const cash = BigInt(order.grandTotalToman);
+    if (
+      sales < 0n ||
+      shipping < 0n ||
+      tax < 0n ||
+      wallet < 0n ||
+      cash < 0n ||
+      sales + shipping + tax !== wallet + cash
+    ) {
+      return this.referForReview(orderId, 'ORDER_TOTALS_DO_NOT_RECONCILE');
+    }
+    if (cash + wallet === 0n) return;
+    if (!order.paidAt || order.paidAt > effectiveAt) {
+      return this.referForReview(orderId, 'SETTLEMENT_NOT_ESTABLISHED_AT_DELIVERY');
+    }
+
+    if (cash > 0n) {
+      const advances = await tx.financeJournalPosting.groupBy({
+        by: ['side'],
+        where: {
+          accountRef: customerAdvancesAccount,
+          event: { orderId, effectiveAt: { lte: effectiveAt } },
+        },
+        _sum: { amountToman: true },
+      });
+      const balance = advances.reduce(
+        (total, { side, _sum }) =>
+          total + (side === 'CREDIT' ? 1n : -1n) * (_sum.amountToman ?? 0n),
+        0n,
+      );
+      const payment = order.payment;
+      if (
+        !payment ||
+        balance < cash ||
+        (payment.refundedAmountToman > 0 &&
+          BigInt((await orderCashReceived(tx, payment.id)) - payment.refundedAmountToman) < cash)
+      ) {
+        return this.referForReview(orderId, 'ORDER_ADVANCE_NOT_RECONCILED');
+      }
+    }
+
+    if (wallet > 0n) {
+      const capture = await tx.walletReservation.findFirst({
+        where: {
+          orderId,
+          userId: order.userId,
+          status: 'CAPTURED',
+          resolvedAt: { lte: effectiveAt },
+        },
+        select: { id: true, amountToman: true },
+      });
+      if (!capture || BigInt(capture.amountToman) !== wallet) {
+        return this.referForReview(orderId, 'WALLET_CAPTURE_NOT_RECONCILED');
+      }
+      const restored = await tx.walletLedgerEntry.findFirst({
+        where: { reservationId: capture.id, fromBucket: 'CAPTURED' },
+        select: { id: true },
+      });
+      if (restored) return this.referForReview(orderId, 'WALLET_CAPTURE_ALREADY_RESTORED');
+    }
+
+    const postings: PostFinanceJournalEvent['postings'] = [
+      { accountRef: customerAdvancesAccount, side: 'DEBIT', amountToman: cash },
+      { accountRef: 'customer:wallet-clearing', side: 'DEBIT', amountToman: wallet },
+      { accountRef: 'revenue:sales', side: 'CREDIT', amountToman: sales },
+      { accountRef: 'revenue:shipping', side: 'CREDIT', amountToman: shipping },
+      { accountRef: 'tax:payable', side: 'CREDIT', amountToman: tax },
+    ];
+
+    return this.journal.post(tx, {
+      sourceNamespace: 'order.delivery',
+      sourceId: orderId,
+      kind: 'SALE_RECOGNITION',
+      orderId,
+      effectiveAt,
+      paidAt: order.paidAt,
+      actorId,
+      evidenceRef: `shipment:${shipment.id}`,
+      postings: postings.filter(({ amountToman }) => amountToman > 0n),
+    });
+  }
+
+  private referForReview(orderId: string, reason: string) {
+    this.logger.warn(`Sale recognition deferred for order ${orderId} (${reason})`);
+  }
+}

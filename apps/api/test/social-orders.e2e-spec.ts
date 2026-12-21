@@ -1,5 +1,6 @@
 import { OrderReturnsService } from '../src/modules/orders/order-returns.service';
 import { PaymentRefundsService } from '../src/modules/finance/payment-refunds.service';
+import { jest } from '@jest/globals';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
@@ -22,6 +23,7 @@ import { PermissionsGuard } from '../src/modules/authorization/permissions.guard
 import { FinanceAccountsService } from '../src/modules/finance/finance-accounts.service';
 import { FinanceOpeningService } from '../src/modules/finance/finance-opening.service';
 import { FinanceJournalService } from '../src/modules/finance/finance-journal.service';
+import { SaleRecognitionService } from '../src/modules/finance/sale-recognition.service';
 import { OrderFinanceService } from '../src/modules/finance/order-finance.service';
 import { growthRevenueEvents } from '../src/modules/growth-attribution/growth-revenue-events';
 import { NotificationOutboxService } from '../src/modules/notifications/notification-outbox.service';
@@ -42,6 +44,7 @@ import {
   findQualifyingReferralPurchase,
 } from '../src/modules/referrals/referral-eligibility';
 import { ShippingCarriersService } from '../src/modules/shipping/shipping-carriers.service';
+import { ShippingService } from '../src/modules/shipping/shipping.service';
 import { rewardablePurchasesAt } from '../src/modules/wallet/purchase-reward-calculation';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
@@ -59,6 +62,8 @@ describe('shared social and site orders', () => {
   let auth: AuthService;
   let orders: OrdersService;
   let payments: PaymentsService;
+  let shipping: ShippingService;
+  let journal: FinanceJournalService;
   const mobile = '+989122001400';
   const config = new ConfigService({
     AUTH_SESSION_TTL_DAYS: 1,
@@ -108,7 +113,22 @@ describe('shared social and site orders', () => {
       data: { warehouseId: warehouse.id, variantId, onHand: 10 },
     }));
     const accounts = new FinanceAccountsService(db);
-    const journal = new FinanceJournalService();
+    journal = new FinanceJournalService();
+    const saleRecognition = new SaleRecognitionService(journal);
+    shipping = new ShippingService(
+      db,
+      {
+        providerCode: 'fixture-tracking',
+        quote: async () => [],
+        createShipment: async () => ({ providerShipmentId: randomUUID() }),
+        track: async () => ({ providerStatus: 'DELIVERED', normalizedStatus: 'DELIVERED' }),
+      },
+      outbox,
+      undefined,
+      undefined,
+      undefined,
+      saleRecognition,
+    );
     ({ id: bankId } = await accounts.create(
       {
         kind: 'BANK',
@@ -132,6 +152,10 @@ describe('shared social and site orders', () => {
       undefined,
       new ShippingCarriersService(db),
       outbox,
+      undefined,
+      undefined,
+      undefined,
+      saleRecognition,
     );
     payments = new PaymentsService(
       db,
@@ -535,6 +559,9 @@ describe('shared social and site orders', () => {
     expect(
       await db.financeJournalEvent.count({ where: { orderId, kind: 'CUSTOMER_RECEIPT' } }),
     ).toBe(1);
+    expect(
+      await db.financeJournalEvent.count({ where: { orderId, kind: 'SALE_RECOGNITION' } }),
+    ).toBe(0);
     expect(await db.referralAttribution.findUniqueOrThrow({ where: { id: ref.id } })).toMatchObject(
       { firstOrderId: null },
     );
@@ -553,11 +580,34 @@ describe('shared social and site orders', () => {
       },
     });
     await orders.updateStatus(orderId, { status: 'SHIPPED' }, actorId);
+    const actualDelivery = new Date();
     await db.shipment.update({
       where: { id: shipment.id },
-      data: { status: 'DELIVERED', deliveredAt: new Date() },
+      data: { status: 'DELIVERED', deliveredAt: actualDelivery },
     });
-    await orders.updateStatus(orderId, { status: 'DELIVERED' }, actorId);
+    const delivery = () => orders.updateStatus(orderId, { status: 'DELIVERED' }, actorId);
+    const competing = await Promise.allSettled([delivery(), delivery()]);
+    expect(competing.some((result) => result.status === 'fulfilled')).toBe(true);
+    await delivery();
+    const sale = await db.financeJournalEvent.findMany({
+      where: { orderId, kind: 'SALE_RECOGNITION' },
+      include: { postings: true },
+    });
+    expect(sale).toMatchObject([
+      {
+        effectiveAt: actualDelivery,
+        evidenceRef: `shipment:${shipment.id}`,
+        totalToman: 170_000n,
+        postings: [
+          { accountRef: 'customer:advances', side: 'DEBIT', amountToman: 170_000n },
+          { accountRef: 'revenue:sales', side: 'CREDIT', amountToman: 170_000n },
+        ],
+      },
+    ]);
+    expect(await db.order.findUniqueOrThrow({ where: { id: orderId } })).toMatchObject({
+      status: 'DELIVERED',
+      deliveredAt: actualDelivery,
+    });
     await expect(findQualifyingReferralPurchase(db, active.id, new Date())).resolves.toEqual({
       id: orderId,
     });
@@ -590,6 +640,32 @@ describe('shared social and site orders', () => {
       { firstOrderId: website.id },
     );
     await expect(rewardablePurchasesAt(db, active.id, new Date())).resolves.toBe(1);
+
+    const siteShipment = await db.shipment.create({
+      data: {
+        orderId: website.id,
+        provider: 'manual',
+        providerServiceCode: 'post',
+        providerShipmentId: randomUUID(),
+        providerCreationState: 'CREATED',
+        status: 'IN_TRANSIT',
+        shippingCostToman: 0,
+        totalWeightGrams: '1',
+        shippedAt: new Date(),
+      },
+    });
+    await shipping.updateStatus(website.id, { status: 'DELIVERED' }, actorId);
+    await shipping.updateStatus(website.id, { status: 'DELIVERED' }, actorId);
+    expect(
+      await db.financeJournalEvent.findMany({
+        where: { orderId: website.id, kind: 'SALE_RECOGNITION' },
+      }),
+    ).toMatchObject([
+      {
+        evidenceRef: `shipment:${siteShipment.id}`,
+        totalToman: BigInt(website.grandTotalToman),
+      },
+    ]);
   });
 
   it('confirms a site payment with unknown supplier cost and preserves the purchase snapshot', async () => {
@@ -1048,10 +1124,53 @@ describe('shared social and site orders', () => {
       reserved: 0,
     });
 
-    await db.order.update({
-      where: { id: body.id },
-      data: { status: 'DELIVERED', deliveredAt: new Date() },
+    const shipment = await db.shipment.create({
+      data: {
+        orderId: body.id,
+        provider: 'fixture-tracking',
+        providerServiceCode: 'post',
+        providerShipmentId: randomUUID(),
+        providerCreationState: 'CREATED',
+        status: 'IN_TRANSIT',
+        shippingCostToman: 0,
+        totalWeightGrams: '8',
+        shippedAt: new Date(),
+      },
     });
+    const failure = jest
+      .spyOn(journal, 'post')
+      .mockRejectedValueOnce(new Error('fixture posting failure'));
+    try {
+      await expect(shipping.syncTracking(body.id)).rejects.toThrow('fixture posting failure');
+    } finally {
+      failure.mockRestore();
+    }
+    expect(await db.shipment.findUniqueOrThrow({ where: { id: shipment.id } })).toMatchObject({
+      status: 'IN_TRANSIT',
+      deliveredAt: null,
+    });
+    expect(await db.order.findUniqueOrThrow({ where: { id: body.id } })).toMatchObject({
+      status: 'PAID',
+      deliveredAt: null,
+    });
+    expect(
+      await db.financeJournalEvent.count({
+        where: { orderId: body.id, kind: 'SALE_RECOGNITION' },
+      }),
+    ).toBe(0);
+    const delivered = await shipping.syncTracking(body.id);
+    await shipping.syncTracking(body.id);
+    expect(
+      await db.financeJournalEvent.findMany({
+        where: { orderId: body.id, kind: 'SALE_RECOGNITION' },
+      }),
+    ).toMatchObject([
+      {
+        effectiveAt: delivered.deliveredAt,
+        totalToman: 120_000n,
+        actorId: null,
+      },
+    ]);
     const returns = new OrderReturnsService(db);
     const requested = await returns.create(body.id, actorId, {
       items: [{ orderItemId: line.id, quantity: 1 }],

@@ -4,6 +4,7 @@ import { PaymentAttemptStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { FinanceAccountsService } from '../finance/finance-accounts.service';
 import {
+  customerAdvancesAccount,
   FinanceJournalService,
   type PostFinanceJournalEvent,
 } from '../finance/finance-journal.service';
@@ -19,7 +20,6 @@ type Receipt = {
   actorId?: string | null;
 };
 
-const advance = 'customer:advances';
 const unallocatedReceipts = 'customer:unallocated-receipts';
 const feeExpense = 'expense:gateway-fees';
 const maxToman = 9_223_372_036_854_775_807n;
@@ -104,7 +104,7 @@ export class PaymentAccountingService {
           effectiveAt: new Date(),
           postings: [
             { accountRef: unallocatedReceipts, side: 'DEBIT', amountToman },
-            { accountRef: advance, side: 'CREDIT', amountToman },
+            { accountRef: customerAdvancesAccount, side: 'CREDIT', amountToman },
           ],
         });
       }
@@ -409,7 +409,11 @@ export class PaymentAccountingService {
       actorId: receipt.actorId,
       postings: [
         { accountRef: accountRef(accountId), side: 'DEBIT', amountToman },
-        { accountRef: unallocated ? unallocatedReceipts : advance, side: 'CREDIT', amountToman },
+        {
+          accountRef: unallocated ? unallocatedReceipts : customerAdvancesAccount,
+          side: 'CREDIT',
+          amountToman,
+        },
       ],
     });
   }

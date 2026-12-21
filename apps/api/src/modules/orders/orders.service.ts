@@ -1,6 +1,7 @@
 import { createSupplierPayables } from '../finance/create-supplier-payables';
 import type { ReplaceOrderItemDto } from './dto/replace-order-item.dto';
 import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
+import { SaleRecognitionService } from '../finance/sale-recognition.service';
 import { restoreCommittedOrderStock, settleOrderReservations } from './committed-order-stock';
 import {
   BadRequestException,
@@ -585,6 +586,7 @@ export class OrdersService {
     @Optional() private readonly promotions?: PromotionsService,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
     @Optional() private readonly cartRecovery?: CartRecoveryService,
+    @Optional() private readonly saleRecognition?: SaleRecognitionService,
   ) {}
 
   async createOrder(userId: string, dto: CreateOrderDto) {
@@ -2260,7 +2262,14 @@ export class OrdersService {
         );
       }
 
-      const deliveredAt = dto.status === OrderStatus.DELIVERED ? new Date() : order.deliveredAt;
+      const delivery = dto.status === OrderStatus.DELIVERED ? order.shipment : null;
+      let deliveredAt = order.deliveredAt;
+      if (delivery) {
+        deliveredAt =
+          delivery.deliveredAt && order.paidAt && delivery.deliveredAt >= order.paidAt
+            ? delivery.deliveredAt
+            : new Date();
+      }
       const claimed = await transaction.order.updateMany({
         where: {
           id: orderId,
@@ -2303,6 +2312,10 @@ export class OrdersService {
           reason: dto.reason,
         },
       });
+
+      if (delivery) {
+        await this.saleRecognition?.recognizeDelivery(transaction, orderId, delivery, actorUserId);
+      }
 
       const notificationType: Partial<Record<OrderStatus, NotificationOutboxEventType>> = {
         [OrderStatus.PROCESSING]: NotificationOutboxEventType.ORDER_PROCESSING,

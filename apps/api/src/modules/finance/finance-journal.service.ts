@@ -9,6 +9,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Prisma } from '../../generated/prisma/client';
 import { FinanceJournalKind, FinanceJournalSide } from '../../generated/prisma/enums';
 
+export const customerAdvancesAccount = 'customer:advances';
+
 type JournalPosting = {
   accountRef: string;
   side: FinanceJournalSide;
