@@ -2199,7 +2199,13 @@ export class OrdersService {
               },
               {
                 shippingAddress: {
-                  is: { OR: [{ recipientName: contains }, { phone: { contains: phone } }] },
+                  is: {
+                    OR: [
+                      { recipientName: contains },
+                      { phone: { contains: phone } },
+                      { postalCode: contains },
+                    ],
+                  },
                 },
               },
               {

@@ -383,6 +383,9 @@ describe('shared social and site orders', () => {
     });
     expect(secondPage).toMatchObject({ page: 2, stats: firstPage.stats });
     expect(new Set([...firstPage.orders, ...secondPage.orders].map(({ id }) => id)).size).toBe(4);
+    expect(
+      (await overview().query({ q: '۱۲۳۴۵۶۷۸۹۰', channel: 'BALE' }).expect(200)).body,
+    ).toMatchObject({ stats: { total: 1 }, orders: [{ id: bale.body.id }] });
     const day = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Tehran',
       dateStyle: 'short',
