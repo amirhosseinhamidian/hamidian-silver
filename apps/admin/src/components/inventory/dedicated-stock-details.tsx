@@ -25,7 +25,7 @@ import {
 
 type Schemas = components['schemas'];
 type Editor = { operation: DedicatedOperation; lot?: DedicatedLot };
-const operationLabels: Record<Schemas['DedicatedStockOperation'], string> = {
+export const operationLabels: Record<Schemas['DedicatedStockOperation'], string> = {
   RECEIPT: 'ثبت ورود',
   COUNT: 'ثبت شمارش',
   CORRECTION: 'ثبت اصلاح',

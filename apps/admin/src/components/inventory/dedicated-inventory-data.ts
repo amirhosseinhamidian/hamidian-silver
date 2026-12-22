@@ -9,6 +9,7 @@ export type DedicatedRow = Schemas['DedicatedStockRowDto'];
 export type DedicatedLot = Schemas['DedicatedLotDto'];
 export type DedicatedMovement = Schemas['DedicatedMovementDto'];
 export type DedicatedOperation = Schemas['DedicatedManualStockOperation'];
+export const dedicatedStockChangeChannel = 'hamidian-admin-dedicated-stock';
 export const dedicatedEndpoint = '/api/inventory/dedicated';
 
 export const dispositionOptions = [

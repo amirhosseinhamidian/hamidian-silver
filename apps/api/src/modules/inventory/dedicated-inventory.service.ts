@@ -12,6 +12,7 @@ import {
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import type {
   DedicatedInventoryPageQueryDto,
   DedicatedInventoryQueryDto,
@@ -33,6 +34,7 @@ type Totals = {
   variantId: string;
   quantity: string;
   heldQuantity: string;
+  dedicatedReservedQuantity: string;
   availableQuantity: string;
   weightGrams: Prisma.Decimal;
   purchaseCostToman: string | null;
@@ -40,7 +42,10 @@ type Totals = {
 
 @Injectable()
 export class DedicatedInventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly publicMediaUrl: PublicMediaUrlService,
+  ) {}
 
   list(query: DedicatedInventoryQueryDto): Promise<DedicatedStockPageDto> {
     return this.prisma.$transaction(
@@ -50,15 +55,38 @@ export class DedicatedInventoryService {
         const match = term
           ? { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const }
           : undefined;
+        const filter = query.stockStatus;
+        const lotFilter: Prisma.InventoryDedicatedLotWhereInput =
+          filter === 'AVAILABLE'
+            ? {
+                disposition: 'AVAILABLE',
+                quantity: { gt: tx.inventoryDedicatedLot.fields.reserved },
+              }
+            : filter === 'HELD'
+              ? { disposition: 'HELD', quantity: { gt: 0 } }
+              : filter === 'RESERVED'
+                ? { reserved: { gt: 0 } }
+                : {};
         const where: Prisma.ProductVariantWhereInput = {
           inventoryMode: 'OWN',
           deletedAt: null,
           productId: query.productId,
-          product: { deletedAt: null },
+          isActive: filter === 'AVAILABLE' ? true : undefined,
+          product: {
+            deletedAt: null,
+            status: filter === 'AVAILABLE' ? 'ACTIVE' : undefined,
+            OR: query.categoryId
+              ? [
+                  { primaryCategoryId: query.categoryId },
+                  { categories: { some: { categoryId: query.categoryId } } },
+                ]
+              : undefined,
+          },
+          ...(filter === 'AVAILABLE' && !warehouse.isActive ? { id: { in: [] } } : {}),
           ...(match && { OR: [{ sku: match }, { name: match }, { product: { name: match } }] }),
-          ...(query.scope === 'registered' && {
+          ...((query.scope === 'registered' || filter) && {
             inventories: {
-              some: { warehouseId: warehouse.id, dedicatedLots: { some: {} } },
+              some: { warehouseId: warehouse.id, dedicatedLots: { some: lotFilter } },
             },
           }),
         };
@@ -75,7 +103,18 @@ export class DedicatedInventoryService {
             isActive: true,
             supplyPreference: true,
             size: { select: { label: true } },
-            product: { select: { name: true, status: true } },
+            product: {
+              select: {
+                name: true,
+                status: true,
+                media: {
+                  where: { media: { deletedAt: null, mimeType: { startsWith: 'image/' } } },
+                  orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { mediaId: 'asc' }],
+                  take: 1,
+                  select: { media: { select: { storageKey: true } } },
+                },
+              },
+            },
             inventories: {
               where: { warehouseId: warehouse.id },
               select: { onHand: true, reserved: true },
@@ -86,10 +125,12 @@ export class DedicatedInventoryService {
         const totals = ids.length
           ? await tx.$queryRaw<Totals[]>`
         SELECT i."variantId", sum(l.quantity)::text AS quantity,
+          sum(l.reserved)::text AS "dedicatedReservedQuantity",
           COALESCE(sum(l.quantity) FILTER (WHERE l.disposition = 'HELD'), 0)::text AS "heldQuantity",
           COALESCE(sum(l.quantity - l.reserved) FILTER (WHERE l.disposition = 'AVAILABLE'), 0)::text AS "availableQuantity",
           sum(l."weightGrams") AS "weightGrams",
-          CASE WHEN bool_and(l."purchaseCostToman" IS NOT NULL) THEN sum(l."purchaseCostToman")::text END AS "purchaseCostToman"
+          CASE WHEN count(*) FILTER (WHERE l.quantity > 0 AND l."purchaseCostToman" IS NULL) = 0
+            THEN COALESCE(sum(l."purchaseCostToman") FILTER (WHERE l.quantity > 0), 0)::text END AS "purchaseCostToman"
         FROM inventory i JOIN inventory_dedicated_lots l ON l."inventoryId" = i.id
         WHERE i."warehouseId" = ${warehouse.id}::uuid AND i."variantId" = ANY(${ids}::uuid[])
         GROUP BY i."variantId"
@@ -102,10 +143,12 @@ export class DedicatedInventoryService {
           rows: variants.map((variant) => {
             const summary = byVariant.get(variant.id);
             const existing = variant.inventories[0];
+            const cover = variant.product.media[0]?.media;
             return {
               variantId: variant.id,
               productId: variant.productId,
               productName: variant.product.name,
+              thumbnailUrl: cover ? this.publicMediaUrl.resolve(cover.storageKey) : null,
               variantLabel: variant.size?.label ?? variant.name ?? variant.sku,
               sku: variant.sku,
               canReceive:
@@ -115,7 +158,11 @@ export class DedicatedInventoryService {
               existingReserved: existing?.reserved ?? 0,
               quantity: summary?.quantity ?? '0',
               heldQuantity: summary?.heldQuantity ?? '0',
-              availableQuantity: summary?.availableQuantity ?? '0',
+              availableQuantity:
+                warehouse.isActive && variant.isActive && variant.product.status === 'ACTIVE'
+                  ? (summary?.availableQuantity ?? '0')
+                  : '0',
+              dedicatedReservedQuantity: summary?.dedicatedReservedQuantity ?? '0',
               weightGrams: summary?.weightGrams.toFixed() ?? '0',
               purchaseCostToman: summary ? summary.purchaseCostToman : '0',
             };
@@ -409,7 +456,9 @@ function presentLot(row: InventoryDedicatedLot) {
   };
 }
 
-function presentMovement(row: InventoryMovement): DedicatedMovementDto {
+export function presentMovement(
+  row: Pick<InventoryMovement, 'id' | 'reason' | 'actorUserId' | 'createdAt' | 'dedicatedSnapshot'>,
+): DedicatedMovementDto {
   const { before, after, operation } = row.dedicatedSnapshot as unknown as Snapshot;
   return {
     id: row.id,

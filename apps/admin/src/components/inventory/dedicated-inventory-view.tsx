@@ -1,6 +1,7 @@
 'use client';
 
 import type { components } from '@hamidian/contracts';
+import Image from 'next/image';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -13,6 +14,7 @@ import { Select } from '@/components/ui/select';
 import type { AdminWarehouse } from '@/lib/inventory/inventory-model';
 import { DedicatedStockDetails, StockPages } from './dedicated-stock-details';
 import {
+  dedicatedStockChangeChannel,
   formatStockAmount,
   preferenceOptions,
   useDedicatedData,
@@ -20,7 +22,6 @@ import {
 } from './dedicated-inventory-data';
 
 type StockPage = components['schemas']['DedicatedStockPageDto'];
-const changeChannel = 'hamidian-admin-dedicated-stock';
 
 export function DedicatedInventoryView({
   productId,
@@ -28,12 +29,14 @@ export function DedicatedInventoryView({
   canWrite,
   canEditCatalog = false,
   revision = '',
+  categories = [],
 }: {
   productId?: string;
   warehouses: readonly AdminWarehouse[] | null;
   canWrite: boolean;
   canEditCatalog?: boolean;
   revision?: string;
+  categories?: readonly { value: string; label: string }[];
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -45,6 +48,8 @@ export function DedicatedInventoryView({
     warehouses?.[0];
   const [scope, setScope] = useState(productId ? 'all' : 'registered');
   const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('all');
+  const [stockStatus, setStockStatus] = useState('all');
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState<DedicatedRow>();
@@ -55,6 +60,8 @@ export function DedicatedInventoryView({
     scope,
     ...(productId ? { productId } : {}),
     ...(search ? { q: search } : {}),
+    ...(category !== 'all' ? { categoryId: category } : {}),
+    ...(stockStatus !== 'all' ? { stockStatus } : {}),
   });
   const data = useDedicatedData<StockPage>(
     warehouse ? '?' + params : null,
@@ -63,7 +70,7 @@ export function DedicatedInventoryView({
 
   useEffect(() => {
     const refresh = () => setVersion((value) => value + 1);
-    const channel = new BroadcastChannel(changeChannel);
+    const channel = new BroadcastChannel(dedicatedStockChangeChannel);
     channel.addEventListener('message', refresh);
     window.addEventListener('focus', refresh);
     return () => {
@@ -75,7 +82,7 @@ export function DedicatedInventoryView({
   function changed(message: string) {
     setVersion((value) => value + 1);
     setNotice(message);
-    const channel = new BroadcastChannel(changeChannel);
+    const channel = new BroadcastChannel(dedicatedStockChangeChannel);
     channel.postMessage('changed');
     channel.close();
   }
@@ -153,6 +160,8 @@ export function DedicatedInventoryView({
                   onClick={() => {
                     setScope(scope === 'all' ? 'registered' : 'all');
                     setPage(1);
+                    setCategory('all');
+                    setStockStatus('all');
                   }}
                 >
                   {scope === 'all' ? 'موجودی ثبت‌شده' : 'افزودن از کاتالوگ'}
@@ -160,6 +169,43 @@ export function DedicatedInventoryView({
               </form>
             )}
           </div>
+          {!productId && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField id={id + '-stock-status'} label="وضعیت موجودی">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={stockStatus}
+                    onValueChange={(value) => {
+                      setStockStatus(value);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: 'all', label: 'همهٔ وضعیت‌ها' },
+                      { value: 'AVAILABLE', label: 'قابل عرضه' },
+                      { value: 'HELD', label: 'نگهداری' },
+                      { value: 'RESERVED', label: 'دارای رزرو' },
+                    ]}
+                  />
+                )}
+              </FormField>
+              {categories.length > 0 && (
+                <FormField id={id + '-category'} label="دسته‌بندی مستقیم">
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={category}
+                      onValueChange={(value) => {
+                        setCategory(value);
+                        setPage(1);
+                      }}
+                      options={[{ value: 'all', label: 'همهٔ دسته‌ها' }, ...categories]}
+                    />
+                  )}
+                </FormField>
+              )}
+            </div>
+          )}
           {notice && (
             <p role="status" className="text-sm">
               {notice}
@@ -206,6 +252,11 @@ export function DedicatedInventoryView({
                 cell: (row) => formatStockAmount(row.quantity),
               },
               {
+                id: 'reserved',
+                header: 'رزرو اختصاصی',
+                cell: (row) => formatStockAmount(row.dedicatedReservedQuantity),
+              },
+              {
                 id: 'availability',
                 header: 'آمادهٔ عرضه / نگهداری',
                 cell: (row) =>
@@ -239,7 +290,8 @@ export function DedicatedInventoryView({
                   {formatStockAmount(row.weightGrams, 'گرم')}
                 </p>
                 <p>
-                  آمادهٔ عرضه {formatStockAmount(row.availableQuantity)} · نگهداری{' '}
+                  رزرو {formatStockAmount(row.dedicatedReservedQuantity)} · آمادهٔ عرضه{' '}
+                  {formatStockAmount(row.availableQuantity)} · نگهداری{' '}
                   {formatStockAmount(row.heldQuantity)}
                 </p>
                 <p>بهای خرید {formatStockAmount(row.purchaseCostToman, 'تومان')}</p>
@@ -288,23 +340,35 @@ export function DedicatedInventoryView({
 
 function VariantName({ row, productLink }: { row: DedicatedRow; productLink: boolean }) {
   return (
-    <div className="min-w-0 [overflow-wrap:anywhere]">
-      {productLink ? (
-        <ButtonLink
-          size="sm"
-          variant="ghost"
-          className="inline px-0 text-start"
-          href={'/products/' + row.productId + '/edit#product-dedicated-stock'}
-        >
-          {row.productName}
-        </ButtonLink>
-      ) : (
-        <p className="font-bold">{row.productName}</p>
+    <div className="flex items-center gap-2">
+      {row.thumbnailUrl && (
+        <Image
+          src={row.thumbnailUrl}
+          alt=""
+          width={40}
+          height={40}
+          unoptimized
+          className="size-10 shrink-0 rounded-md object-cover"
+        />
       )}
-      <p className="text-xs">
-        {row.variantLabel !== row.sku && row.variantLabel + ' · '}
-        <bdi>{row.sku}</bdi>
-      </p>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        {productLink ? (
+          <ButtonLink
+            size="sm"
+            variant="ghost"
+            className="inline px-0 text-start"
+            href={'/products/' + row.productId + '/edit#product-dedicated-stock'}
+          >
+            {row.productName}
+          </ButtonLink>
+        ) : (
+          <p className="font-bold">{row.productName}</p>
+        )}
+        <p className="text-xs">
+          {row.variantLabel !== row.sku && row.variantLabel + ' · '}
+          <bdi>{row.sku}</bdi>
+        </p>
+      </div>
     </div>
   );
 }

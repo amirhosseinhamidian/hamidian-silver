@@ -4470,6 +4470,70 @@ export interface paths {
         patch: operations["DedicatedInventoryController_setPreference_v1"];
         trace?: never;
     };
+    "/api/v1/inventory/dedicated/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryReportController_summary_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DedicatedInventoryReportController_goal_v1"];
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryReportController_activity_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryReportController_performance_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin-order-notification-recipients": {
         parameters: {
             query?: never;
@@ -13510,6 +13574,7 @@ export interface components {
             /** Format: uuid */
             productId: string;
             productName: string;
+            thumbnailUrl: string | null;
             variantLabel: string;
             sku: string;
             canReceive: boolean;
@@ -13518,6 +13583,7 @@ export interface components {
             existingReserved: number;
             quantity: string;
             availableQuantity: string;
+            dedicatedReservedQuantity: string;
             heldQuantity: string;
             weightGrams: string;
             purchaseCostToman: string | null;
@@ -13593,6 +13659,62 @@ export interface components {
         };
         DedicatedPreferenceDto: {
             preference: components["schemas"]["DedicatedSupplyPreference"];
+        };
+        DedicatedStockGoalDto: {
+            grams: string | null;
+            version: number;
+        };
+        DedicatedStockSummaryDto: {
+            quantity: string;
+            reservedQuantity: string;
+            heldQuantity: string;
+            sellableQuantity: string;
+            weightGrams: string;
+            sellableWeightGrams: string | null;
+            purchaseCostToman: string | null;
+            marketValueToman: string | null;
+            marketRates: components["schemas"]["MarketRateDto"][];
+            goalWeightGrams: string;
+            goal: components["schemas"]["DedicatedStockGoalDto"];
+        };
+        SetDedicatedStockGoalDto: {
+            /** @example 5000 */
+            grams: string | null;
+            expectedVersion: number;
+        };
+        DedicatedStockActivityDto: {
+            /** Format: uuid */
+            id: string;
+            operation: components["schemas"]["DedicatedStockOperation"];
+            before: components["schemas"]["DedicatedLotDto"] | null;
+            after: components["schemas"]["DedicatedLotDto"];
+            reason: string;
+            /** Format: uuid */
+            actorId: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            productName: string;
+            sku: string;
+            warehouseName: string;
+        };
+        DedicatedStockActivityPageDto: {
+            rows: components["schemas"]["DedicatedStockActivityDto"][];
+            total: number;
+            limit: number;
+        };
+        /** @enum {string} */
+        OrderChannel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+        DedicatedStockPerformanceRowDto: {
+            channel: components["schemas"]["OrderChannel"];
+            soldQuantity: string;
+            soldWeightGrams: string | null;
+            returnedQuantity: string;
+            netSalesToman: string | null;
+            costOfSalesToman: string | null;
+            grossProfitToman: string | null;
+        };
+        DedicatedStockPerformanceDto: {
+            rows: components["schemas"]["DedicatedStockPerformanceRowDto"][];
         };
         AdminMessageRecipientDto: {
             /** Format: uuid */
@@ -20152,7 +20274,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                purpose: "SOCIAL_RECEIPT" | "PAYOUT" | "REFUND";
+                purpose: "REFUND" | "SOCIAL_RECEIPT" | "PAYOUT";
             };
             cookie?: never;
         };
@@ -20396,7 +20518,7 @@ export interface operations {
     SupplierSettlementsController_list_v1: {
         parameters: {
             query?: {
-                status?: "DRAFT" | "CANCELLED" | "PAID";
+                status?: "PAID" | "CANCELLED" | "DRAFT";
                 supplierId?: string;
                 limit?: number;
             };
@@ -20643,7 +20765,7 @@ export interface operations {
     PaymentRefundsController_list_v1: {
         parameters: {
             query?: {
-                status?: "PENDING" | "FAILED" | "CANCELLED" | "CONFIRMED";
+                status?: "CANCELLED" | "PENDING" | "FAILED" | "CONFIRMED";
                 orderId?: string;
                 from?: string;
                 to?: string;
@@ -20760,7 +20882,7 @@ export interface operations {
     SupplierCreditsController_list_v1: {
         parameters: {
             query?: {
-                status?: "AVAILABLE" | "PARTIALLY_APPLIED" | "APPLIED" | "VOIDED";
+                status?: "AVAILABLE" | "APPLIED" | "PARTIALLY_APPLIED" | "VOIDED";
                 supplierId?: string;
                 orderId?: string;
                 limit?: number;
@@ -24597,6 +24719,8 @@ export interface operations {
                 page?: components["schemas"]["Object"];
                 productId?: string;
                 q?: string;
+                categoryId?: string;
+                stockStatus?: "AVAILABLE" | "HELD" | "RESERVED";
                 scope?: "all" | "registered";
             };
             header?: never;
@@ -24707,6 +24831,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DedicatedPreferenceDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_summary_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockSummaryDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_goal_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDedicatedStockGoalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockGoalDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_activity_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                warehouseId?: string;
+                operation?: components["schemas"]["DedicatedStockOperation"];
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockActivityPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_performance_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockPerformanceDto"];
                 };
             };
         };

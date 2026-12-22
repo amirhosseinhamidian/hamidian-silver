@@ -39,11 +39,13 @@ export function FinanceBars({
   entries,
   format,
   action,
+  unknownLabel = 'ثبت نشده',
 }: {
   title: string;
   entries: { key: string; label: string; amount: bigint | null }[];
   format: (amount: bigint) => string;
   action?: ReactNode;
+  unknownLabel?: string;
 }) {
   const magnitude = (amount: bigint) => (amount < BigInt(0) ? -amount : amount);
   const maximum = entries.reduce(
@@ -65,7 +67,7 @@ export function FinanceBars({
             <li className="min-w-0 space-y-1 text-xs" key={key}>
               <div className="flex flex-wrap justify-between gap-2">
                 <span className="break-words">{label}</span>
-                <strong>{amount === null ? 'ثبت نشده' : format(amount)}</strong>
+                <strong>{amount === null ? unknownLabel : format(amount)}</strong>
               </div>
               <div className="h-2 rounded bg-[var(--admin-color-surface-muted)]" aria-hidden="true">
                 <div

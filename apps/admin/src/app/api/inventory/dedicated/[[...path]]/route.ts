@@ -5,7 +5,10 @@ import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { requestAdminCatalog } from '@/lib/catalog/catalog-api';
 
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const reads = new RegExp(`^(?:variants/${uuid}/lots|lots/${uuid}/movements)?$`, 'i');
+const reads = new RegExp(
+  `^(?:summary|activity|performance|variants/${uuid}/lots|lots/${uuid}/movements)?$`,
+  'i',
+);
 const preference = new RegExp(`^variants/${uuid}/preference$`, 'i');
 
 async function forward(request: Request, { params }: { params: Promise<{ path?: string[] }> }) {
@@ -18,14 +21,16 @@ async function forward(request: Request, { params }: { params: Promise<{ path?: 
       ? reads.test(route)
       : request.method === 'POST'
         ? route === 'movements'
-        : preference.test(route))
+        : route === 'goal' || preference.test(route))
   ) {
     return Response.json({ message: 'مسیر پیدا نشد.' }, { status: 404 });
   }
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) return Response.json({ message: 'احراز هویت لازم است.' }, { status: 401 });
   const permissions = read
-    ? (['inventory.read'] as const)
+    ? route === 'performance'
+      ? (['inventory.read', 'finance.read'] as const)
+      : (['inventory.read'] as const)
     : (['inventory.read', 'inventory.write'] as const);
   const access = evaluateAdminAccess(await getAdminCurrentUser(), permissions);
   if (access !== 'granted') {

@@ -108,6 +108,7 @@ import { FundMovementsService } from './funds/fund-movements.service';
     OrderCostsService,
   ],
   exports: [
+    MarketRatesService,
     OrderFinanceService,
     OrderCostsService,
     FinanceJournalService,

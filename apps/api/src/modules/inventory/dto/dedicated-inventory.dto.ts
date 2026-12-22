@@ -19,7 +19,7 @@ import {
 } from '../../../generated/prisma/enums';
 
 const manualOperations = ['RECEIPT', 'COUNT', 'CORRECTION'] as const;
-const operations = [
+export const dedicatedStockOperations = [
   ...manualOperations,
   'RESERVATION',
   'RELEASE',
@@ -28,7 +28,7 @@ const operations = [
   'CANCELLATION',
   'COST_REVALUE',
 ] as const;
-type DedicatedStockOperation = (typeof operations)[number];
+type DedicatedStockOperation = (typeof dedicatedStockOperations)[number];
 
 export class DedicatedInventoryPageQueryDto {
   @ApiProperty({ format: 'uuid' })
@@ -55,6 +55,16 @@ export class DedicatedInventoryQueryDto extends DedicatedInventoryPageQueryDto {
   @IsString()
   @Length(1, 120)
   q?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string;
+
+  @ApiPropertyOptional({ enum: ['AVAILABLE', 'HELD', 'RESERVED'] })
+  @IsOptional()
+  @IsIn(['AVAILABLE', 'HELD', 'RESERVED'])
+  stockStatus?: 'AVAILABLE' | 'HELD' | 'RESERVED';
 
   @ApiPropertyOptional({ enum: ['all', 'registered'], default: 'all' })
   @IsOptional()
@@ -152,6 +162,9 @@ export class DedicatedStockRowDto {
   @ApiProperty()
   productName!: string;
 
+  @ApiProperty({ type: String, nullable: true })
+  thumbnailUrl!: string | null;
+
   @ApiProperty()
   variantLabel!: string;
 
@@ -175,6 +188,9 @@ export class DedicatedStockRowDto {
 
   @ApiProperty()
   availableQuantity!: string;
+
+  @ApiProperty()
+  dedicatedReservedQuantity!: string;
 
   @ApiProperty()
   heldQuantity!: string;
@@ -241,7 +257,7 @@ export class DedicatedMovementDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ enum: operations, enumName: 'DedicatedStockOperation' })
+  @ApiProperty({ enum: dedicatedStockOperations, enumName: 'DedicatedStockOperation' })
   operation!: DedicatedStockOperation;
 
   @ApiProperty({ type: DedicatedLotDto, nullable: true })

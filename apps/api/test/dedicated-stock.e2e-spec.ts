@@ -50,7 +50,12 @@ describe('SOF-044 dedicated inventory', () => {
     await db.inventory.create({ data: { variantId, warehouseId, onHand: 7, reserved: 2 } });
     const test = await Test.createTestingModule({
       controllers: [DedicatedInventoryController],
-      providers: [DedicatedInventoryService, { provide: PrismaService, useValue: db }],
+      providers: [
+        DedicatedInventoryService,
+        PublicMediaUrlService,
+        { provide: ConfigService, useValue: new ConfigService() },
+        { provide: PrismaService, useValue: db },
+      ],
     }).compile();
     app = test.createNestApplication();
     configureApiRouting(app);

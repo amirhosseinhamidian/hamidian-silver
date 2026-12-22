@@ -5865,9 +5865,9 @@
             "in": "path",
             "schema": {
               "enum": [
+                "REFUND",
                 "SOCIAL_RECEIPT",
-                "PAYOUT",
-                "REFUND"
+                "PAYOUT"
               ],
               "type": "string"
             }
@@ -6249,9 +6249,9 @@
             "schema": {
               "type": "string",
               "enum": [
-                "DRAFT",
+                "PAID",
                 "CANCELLED",
-                "PAID"
+                "DRAFT"
               ]
             }
           },
@@ -6642,9 +6642,9 @@
             "schema": {
               "type": "string",
               "enum": [
+                "CANCELLED",
                 "PENDING",
                 "FAILED",
-                "CANCELLED",
                 "CONFIRMED"
               ]
             }
@@ -6846,8 +6846,8 @@
               "type": "string",
               "enum": [
                 "AVAILABLE",
-                "PARTIALLY_APPLIED",
                 "APPLIED",
+                "PARTIALLY_APPLIED",
                 "VOIDED"
               ]
             }
@@ -13957,6 +13957,28 @@
             }
           },
           {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "stockStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AVAILABLE",
+                "HELD",
+                "RESERVED"
+              ]
+            }
+          },
+          {
             "name": "scope",
             "required": false,
             "in": "query",
@@ -14163,6 +14185,185 @@
         },
         "tags": [
           "DedicatedInventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/summary": {
+      "get": {
+        "operationId": "DedicatedInventoryReportController_summary_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedStockSummaryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventoryReport"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/goal": {
+      "patch": {
+        "operationId": "DedicatedInventoryReportController_goal_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDedicatedStockGoalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedStockGoalDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventoryReport"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/activity": {
+      "get": {
+        "operationId": "DedicatedInventoryReportController_activity_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "operation",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DedicatedStockOperation"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedStockActivityPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventoryReport"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/performance": {
+      "get": {
+        "operationId": "DedicatedInventoryReportController_performance_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedStockPerformanceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventoryReport"
         ]
       }
     },
@@ -45986,6 +46187,10 @@
           "productName": {
             "type": "string"
           },
+          "thumbnailUrl": {
+            "type": "string",
+            "nullable": true
+          },
           "variantLabel": {
             "type": "string"
           },
@@ -46014,6 +46219,9 @@
           "availableQuantity": {
             "type": "string"
           },
+          "dedicatedReservedQuantity": {
+            "type": "string"
+          },
           "heldQuantity": {
             "type": "string"
           },
@@ -46029,6 +46237,7 @@
           "variantId",
           "productId",
           "productName",
+          "thumbnailUrl",
           "variantLabel",
           "sku",
           "canReceive",
@@ -46037,6 +46246,7 @@
           "existingReserved",
           "quantity",
           "availableQuantity",
+          "dedicatedReservedQuantity",
           "heldQuantity",
           "weightGrams",
           "purchaseCostToman"
@@ -46347,6 +46557,249 @@
         },
         "required": [
           "preference"
+        ]
+      },
+      "DedicatedStockGoalDto": {
+        "type": "object",
+        "properties": {
+          "grams": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "grams",
+          "version"
+        ]
+      },
+      "DedicatedStockSummaryDto": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "string"
+          },
+          "reservedQuantity": {
+            "type": "string"
+          },
+          "heldQuantity": {
+            "type": "string"
+          },
+          "sellableQuantity": {
+            "type": "string"
+          },
+          "weightGrams": {
+            "type": "string"
+          },
+          "sellableWeightGrams": {
+            "type": "string",
+            "nullable": true
+          },
+          "purchaseCostToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "marketValueToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "marketRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketRateDto"
+            }
+          },
+          "goalWeightGrams": {
+            "type": "string"
+          },
+          "goal": {
+            "$ref": "#/components/schemas/DedicatedStockGoalDto"
+          }
+        },
+        "required": [
+          "quantity",
+          "reservedQuantity",
+          "heldQuantity",
+          "sellableQuantity",
+          "weightGrams",
+          "sellableWeightGrams",
+          "purchaseCostToman",
+          "marketValueToman",
+          "marketRates",
+          "goalWeightGrams",
+          "goal"
+        ]
+      },
+      "SetDedicatedStockGoalDto": {
+        "type": "object",
+        "properties": {
+          "grams": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?!0(?:\\.0{1,3})?$)(?:0|[1-9]\\d{0,11})(?:\\.\\d{1,3})?$",
+            "example": "5000"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483646
+          }
+        },
+        "required": [
+          "grams",
+          "expectedVersion"
+        ]
+      },
+      "DedicatedStockActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedStockOperation"
+              }
+            ]
+          },
+          "before": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedLotDto"
+              }
+            ]
+          },
+          "after": {
+            "$ref": "#/components/schemas/DedicatedLotDto"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "operation",
+          "before",
+          "after",
+          "reason",
+          "actorId",
+          "recordedAt",
+          "productName",
+          "sku",
+          "warehouseName"
+        ]
+      },
+      "DedicatedStockActivityPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DedicatedStockActivityDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "OrderChannel": {
+        "type": "string",
+        "enum": [
+          "WEBSITE",
+          "INSTAGRAM",
+          "TELEGRAM",
+          "WHATSAPP",
+          "BALE"
+        ]
+      },
+      "DedicatedStockPerformanceRowDto": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderChannel"
+              }
+            ]
+          },
+          "soldQuantity": {
+            "type": "string"
+          },
+          "soldWeightGrams": {
+            "type": "string",
+            "nullable": true
+          },
+          "returnedQuantity": {
+            "type": "string"
+          },
+          "netSalesToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "costOfSalesToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "grossProfitToman": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "channel",
+          "soldQuantity",
+          "soldWeightGrams",
+          "returnedQuantity",
+          "netSalesToman",
+          "costOfSalesToman",
+          "grossProfitToman"
+        ]
+      },
+      "DedicatedStockPerformanceDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DedicatedStockPerformanceRowDto"
+            }
+          }
+        },
+        "required": [
+          "rows"
         ]
       },
       "AdminMessageRecipientDto": {

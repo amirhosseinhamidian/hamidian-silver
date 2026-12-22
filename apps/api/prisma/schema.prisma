@@ -568,6 +568,8 @@ model SiteSettings {
   orderPlanningSupplyDays Int?
   orderPlanningDispatchDays Int?
   orderPlanningCalendarRevision Int @default(0)
+  dedicatedStockGoalGrams Decimal? @db.Decimal(15, 3)
+  dedicatedStockGoalVersion Int @default(0)
   updatedByUserId     String?  @db.Uuid
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @updatedAt @db.Timestamptz(3)
