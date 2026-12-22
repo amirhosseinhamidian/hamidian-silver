@@ -28,7 +28,11 @@ import {
   validateFinanceDocument,
   type FinanceDocumentUpload,
 } from './finance-documents.service';
-import { customerAdvancesAccount, FinanceJournalService } from './finance-journal.service';
+import {
+  customerAdvancesAccount,
+  customerRefundsDueAccount,
+  FinanceJournalService,
+} from './finance-journal.service';
 import {
   actualDay,
   checkAccount,
@@ -41,7 +45,6 @@ import { orderCashReceived, verifiedCashAttempts } from './order-refund-queue';
 
 const limit = 25;
 const tehranDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tehran' });
-const refundsDue = 'customer:refunds-due';
 const fields = {
   payment: {
     select: {
@@ -457,7 +460,7 @@ export class RefundQueueService {
     const balances = await tx.financeJournalPosting.groupBy({
       by: ['accountRef', 'side'],
       where: {
-        accountRef: { in: [customerAdvancesAccount, refundsDue] },
+        accountRef: { in: [customerAdvancesAccount, customerRefundsDueAccount] },
         event: { orderId, effectiveAt: { lt: end } },
       },
       _sum: { amountToman: true },
@@ -471,7 +474,7 @@ export class RefundQueueService {
         );
       return balance <= 0n ? 0n : balance > requested ? requested : balance;
     };
-    const due = available(refundsDue, amountToman);
+    const due = available(customerRefundsDueAccount, amountToman);
     const advance = available(customerAdvancesAccount, amountToman - due);
     if (due + advance < amountToman) return null;
     const event = await this.journal.post(tx, {
@@ -496,7 +499,7 @@ export class RefundQueueService {
         ...(due
           ? [
               {
-                accountRef: refundsDue,
+                accountRef: customerRefundsDueAccount,
                 side: 'DEBIT' as const,
                 amountToman: due,
               },

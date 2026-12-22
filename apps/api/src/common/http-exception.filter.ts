@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { Prisma } from '../generated/prisma/client';
 import { DomainException } from './errors/domain-exception';
 import { DetailedBadRequest } from './errors/detailed-bad-request';
 import { ErrorCode } from './errors/error-codes';
@@ -37,6 +38,16 @@ function resolveErrorCode(status: number): string {
   }
 }
 
+function isClosedFinancePeriod(exception: unknown) {
+  if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  const driver = exception.meta?.driverAdapterError as
+    { cause?: { originalCode?: string; originalMessage?: string } } | undefined;
+  return (
+    driver?.cause?.originalCode === '23514' &&
+    driver.cause.originalMessage === 'The accounting period is closed.'
+  );
+}
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -47,26 +58,35 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
 
     const isDomainException = exception instanceof DomainException;
+    const closedPeriod = isClosedFinancePeriod(exception);
 
-    const status = isDomainException
-      ? HttpStatus.CONFLICT
-      : exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+    const status =
+      isDomainException || closedPeriod
+        ? HttpStatus.CONFLICT
+        : exception instanceof HttpException
+          ? exception.getStatus()
+          : HttpStatus.INTERNAL_SERVER_ERROR;
 
     const payload: ApiErrorResponse = {
       success: false,
 
       error: {
         ...(exception instanceof DetailedBadRequest ? { details: exception.details } : {}),
-        code: exception instanceof DomainException ? exception.code : resolveErrorCode(status),
+        code:
+          exception instanceof DomainException
+            ? exception.code
+            : closedPeriod
+              ? 'FINANCE_PERIOD_CLOSED'
+              : resolveErrorCode(status),
 
         message:
           exception instanceof DomainException
             ? exception.message
-            : exception instanceof HttpException && status < HttpStatus.INTERNAL_SERVER_ERROR
-              ? this.extractMessage(exception)
-              : 'Internal server error',
+            : closedPeriod
+              ? 'دورهٔ حسابداری بسته است. بازگشایی مجاز یا تعدیل در دورهٔ باز لازم است.'
+              : exception instanceof HttpException && status < HttpStatus.INTERNAL_SERVER_ERROR
+                ? this.extractMessage(exception)
+                : 'Internal server error',
       },
 
       meta: {

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client';
 import {
   customerAdvancesAccount,
+  customerRefundsDueAccount,
   FinanceJournalService,
   type PostFinanceJournalEvent,
 } from './finance-journal.service';
@@ -12,6 +13,73 @@ export class SaleRecognitionService {
   private readonly logger = new Logger(SaleRecognitionService.name);
 
   constructor(private readonly journal: FinanceJournalService) {}
+
+  async recognizeCashReturn(
+    tx: Prisma.TransactionClient,
+    input: {
+      orderId: string;
+      returnId: string;
+      receivedAt: Date;
+      amountToman: number;
+      actorId: string;
+    },
+  ) {
+    if (input.amountToman <= 0) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(1163087686, 12)`;
+    const opening = await tx.financeOpening.findFirst({
+      where: { id: 1, startAt: { lte: input.receivedAt } },
+      select: { id: true },
+    });
+    if (!opening) return;
+    const sale = await tx.financeJournalEvent.findFirst({
+      where: {
+        orderId: input.orderId,
+        kind: 'SALE_RECOGNITION',
+        effectiveAt: { lte: input.receivedAt },
+        reversalOfId: null,
+        reversal: null,
+      },
+      select: { id: true },
+    });
+    if (!sale) return;
+    const amount = BigInt(input.amountToman);
+    const previous = await tx.financeJournalEvent.findFirst({
+      where: { sourceNamespace: 'order.return', sourceId: input.returnId, kind: 'SALE_ADJUSTMENT' },
+      select: { id: true },
+    });
+    if (previous) return;
+    const balances = await tx.financeJournalPosting.groupBy({
+      by: ['side'],
+      where: {
+        accountRef: 'revenue:sales',
+        event: {
+          orderId: input.orderId,
+          kind: { in: ['SALE_RECOGNITION', 'SALE_ADJUSTMENT'] },
+          effectiveAt: { lte: input.receivedAt },
+        },
+      },
+      _sum: { amountToman: true },
+    });
+    const balance = balances.reduce(
+      (sum, row) => sum + (row.side === 'CREDIT' ? 1n : -1n) * (row._sum.amountToman ?? 0n),
+      0n,
+    );
+    if (balance < amount)
+      return this.referForReview(input.orderId, 'RETURN_EXCEEDS_RECOGNIZED_REVENUE');
+    return this.journal.post(tx, {
+      sourceNamespace: 'order.return',
+      sourceId: input.returnId,
+      kind: 'SALE_ADJUSTMENT',
+      orderId: input.orderId,
+      effectiveAt: input.receivedAt,
+      actorId: input.actorId,
+      evidenceRef: `order-return:${input.returnId}`,
+      postings: [
+        { accountRef: 'revenue:sales', side: 'DEBIT', amountToman: amount },
+        { accountRef: customerRefundsDueAccount, side: 'CREDIT', amountToman: amount },
+      ],
+    });
+  }
 
   async recognizeDelivery(
     tx: Prisma.TransactionClient,

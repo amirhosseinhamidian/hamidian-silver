@@ -1518,6 +1518,8 @@ model Supplier {
   sources     SupplierSource[]
   transfers   SupplierTransfer[]
 
+  periodEntries FinancePeriodEntry[]
+
   @@index([isActive])
   @@index([deletedAt])
   @@map("suppliers")
@@ -4129,6 +4131,8 @@ model FinanceJournalEvent {
 
   documents       FinanceDocument[]
 
+  periodEntries FinancePeriodEntry[]
+
   @@unique([sourceNamespace, sourceId, kind, occurrence], map: "finance_journal_events_source_key")
   @@index([effectiveAt])
   @@index([orderId])
@@ -4553,4 +4557,91 @@ model RefundDisbursement {
   @@index([refundId, createdAt])
   @@index([accountId, paidDay])
   @@map("refund_disbursements")
+}
+
+enum FinancePeriodEntryKind {
+  PURCHASE_COST
+  ADVANCE_USED
+  OTHER_PERIOD
+  REMAINING_STOCK
+  PURCHASE_RETURN
+  COST_ESTIMATE
+  DEPRECIATION
+  INCOME_TAX
+  TAX_ESTIMATE
+}
+
+enum FinancePeriodAllocationMethod {
+  DIRECT
+  DRIVER
+  NET_SALES
+}
+
+model FinancePeriod {
+  startDay     DateTime  @id @db.Date
+  endDay       DateTime  @db.Date
+  version      Int       @default(0)
+  closedAt     DateTime? @db.Timestamptz(3)
+  snapshot     Json?
+  costReviewed Boolean   @default(false)
+  reviewedAt   DateTime? @db.Timestamptz(3)
+  taxReviewed  Boolean   @default(false)
+
+  revisions   FinancePeriodRevision[]
+  entries     FinancePeriodEntry[]
+  allocations FinancePeriodAllocation[]
+
+  @@map("finance_periods")
+}
+
+model FinancePeriodRevision {
+  id        String   @id @db.Uuid
+  startDay  DateTime @db.Date
+  version   Int
+  action    String   @db.VarChar(12)
+  reason    String   @db.VarChar(500)
+  actorId   String   @db.Uuid
+  review    Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  period FinancePeriod @relation(fields: [startDay], references: [startDay], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([startDay, version], map: "finance_period_revisions_startday_version_key")
+  @@map("finance_period_revisions")
+}
+
+model FinancePeriodEntry {
+  id                String                 @id @db.Uuid
+  effectiveDay      DateTime               @db.Date
+  originalPeriodDay DateTime?              @db.Date
+  kind              FinancePeriodEntryKind
+  supplierId        String?                @db.Uuid
+  amountToman       BigInt
+  evidence          String                 @db.VarChar(160)
+  reason            String                 @db.VarChar(500)
+  actorId           String                 @db.Uuid
+  journalId         String?                @db.Uuid
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+
+  originalPeriod FinancePeriod?       @relation(fields: [originalPeriodDay], references: [startDay], onDelete: Restrict, onUpdate: NoAction)
+  supplier       Supplier?            @relation(fields: [supplierId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  journal        FinanceJournalEvent? @relation(fields: [journalId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([kind, evidence])
+  @@index([effectiveDay, id], map: "finance_period_entries_effectiveday_id_idx")
+  @@map("finance_period_entries")
+}
+
+model FinancePeriodAllocation {
+  startDay DateTime                      @db.Date
+  source   String                        @db.VarChar(70)
+  method   FinancePeriodAllocationMethod
+  weights  Json
+  evidence String                        @db.VarChar(160)
+  actorId  String                        @db.Uuid
+
+  period FinancePeriod @relation(fields: [startDay], references: [startDay], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([startDay, source])
+  @@map("finance_period_allocations")
 }

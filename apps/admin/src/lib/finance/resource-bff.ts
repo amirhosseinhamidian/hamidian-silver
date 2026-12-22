@@ -20,7 +20,12 @@ export async function forwardFinanceResource(
   request: Request,
   segments: string[],
   resource:
-    'supplier-transfers' | 'plating-expenses' | 'current-expenses' | 'cash-flow' | 'refund-queue',
+    | 'supplier-transfers'
+    | 'plating-expenses'
+    | 'current-expenses'
+    | 'cash-flow'
+    | 'refund-queue'
+    | 'period-accounting',
   routes: readonly FinanceRoute[],
 ) {
   if (segments.some((segment) => !/^[a-z0-9-]+$/i.test(segment))) {

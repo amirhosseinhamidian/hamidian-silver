@@ -20,6 +20,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { adjustCampaignCapacityForReturn } from '../campaigns/campaign-return-adjustment';
+import { SaleRecognitionService } from '../finance/sale-recognition.service';
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { returnedLineCredit } from '../wallet/wallet-checkout';
@@ -64,6 +65,7 @@ export class OrderReturnsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
+    @Optional() private readonly saleRecognition?: SaleRecognitionService,
   ) {}
 
   async authorizeReturn(orderId: string, actorUserId: string, dto: AuthorizeOrderReturnDto) {
@@ -477,7 +479,41 @@ export class OrderReturnsService {
         );
       }
 
-      await queueReceivedReturn(transaction, orderReturn.orderId, orderReturn.id, actorUserId);
+      const refund = await queueReceivedReturn(
+        transaction,
+        orderReturn.orderId,
+        orderReturn.id,
+        actorUserId,
+      );
+      const order = orderReturn.order;
+      if (
+        this.saleRecognition &&
+        refund &&
+        !order.discountTotalToman &&
+        !order.walletAppliedToman &&
+        !order.taxTotalToman
+      ) {
+        const goods = orderReturn.items.reduce(
+          (total, { orderItem, quantity }) =>
+            total +
+            returnedLineCredit(
+              orderItem.lineTotalToman,
+              orderItem.quantity,
+              orderItem.returnedQuantity,
+              quantity,
+            ),
+          0,
+        );
+        if (goods === refund.amountToman) {
+          await this.saleRecognition.recognizeCashReturn(transaction, {
+            orderId: order.id,
+            returnId: orderReturn.id,
+            receivedAt,
+            amountToman: goods,
+            actorId: actorUserId,
+          });
+        }
+      }
 
       return transaction.orderReturn.findUniqueOrThrow({
         where: {

@@ -9478,6 +9478,263 @@
         ]
       }
     },
+    "/api/v1/finance/period-accounting": {
+      "get": {
+        "operationId": "PeriodAccountingController_month_v1",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodStateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
+    "/api/v1/finance/period-accounting/report": {
+      "get": {
+        "operationId": "PeriodAccountingController_report_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodReportDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
+    "/api/v1/finance/period-accounting/history": {
+      "get": {
+        "operationId": "PeriodAccountingController_history_v1",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodHistoryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
+    "/api/v1/finance/period-accounting/review": {
+      "post": {
+        "operationId": "PeriodAccountingController_review_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingPeriodReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodMutationResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
+    "/api/v1/finance/period-accounting/allocate": {
+      "post": {
+        "operationId": "PeriodAccountingController_allocate_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingPeriodAllocationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodMutationResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
+    "/api/v1/finance/period-accounting/close": {
+      "post": {
+        "operationId": "PeriodAccountingController_close_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingPeriodCloseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodMutationResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
+    "/api/v1/finance/period-accounting/reopen": {
+      "post": {
+        "operationId": "PeriodAccountingController_reopen_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingPeriodChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodMutationResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
+    "/api/v1/finance/period-accounting/entries": {
+      "post": {
+        "operationId": "PeriodAccountingController_entry_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingPeriodEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodEntryResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -35835,6 +36092,573 @@
           "orderId",
           "amountToman",
           "reason"
+        ]
+      },
+      "AccountingAmountDto": {
+        "type": "object",
+        "properties": {
+          "amountToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "quality": {
+            "enum": [
+              "KNOWN",
+              "ESTIMATED",
+              "INCOMPLETE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountToman",
+          "quality"
+        ]
+      },
+      "AccountingPeriodTotalsDto": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "netRevenueToman": {
+            "type": "string"
+          },
+          "knownCostToman": {
+            "type": "string"
+          },
+          "estimatedCostToman": {
+            "type": "string"
+          },
+          "operatingExpenseToman": {
+            "type": "string"
+          },
+          "confirmedIncomeTaxToman": {
+            "type": "string"
+          },
+          "grossProfit": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          },
+          "beforeTax": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          },
+          "afterTax": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          }
+        },
+        "required": [
+          "channel",
+          "netRevenueToman",
+          "knownCostToman",
+          "estimatedCostToman",
+          "operatingExpenseToman",
+          "confirmedIncomeTaxToman",
+          "grossProfit",
+          "beforeTax",
+          "afterTax"
+        ]
+      },
+      "AccountingPeriodLineDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "component",
+          "basis",
+          "channel",
+          "amountToman"
+        ]
+      },
+      "AccountingPeriodReviewCheckDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ]
+      },
+      "AccountingPeriodReportDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "salesToman": {
+            "type": "string"
+          },
+          "shippingToman": {
+            "type": "string"
+          },
+          "customerReceiptsToman": {
+            "type": "string"
+          },
+          "customerRefundsToman": {
+            "type": "string"
+          },
+          "cashInToman": {
+            "type": "string"
+          },
+          "cashOutToman": {
+            "type": "string"
+          },
+          "openOrderCount": {
+            "type": "number"
+          },
+          "estimatedIncomeTaxToman": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/AccountingPeriodTotalsDto"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingPeriodTotalsDto"
+            }
+          },
+          "allocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingPeriodLineDto"
+            }
+          },
+          "sourceLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingPeriodReviewCheckDto"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "salesToman",
+          "shippingToman",
+          "customerReceiptsToman",
+          "customerRefundsToman",
+          "cashInToman",
+          "cashOutToman",
+          "openOrderCount",
+          "estimatedIncomeTaxToman",
+          "total",
+          "channels",
+          "allocations",
+          "sourceLabels",
+          "checks"
+        ]
+      },
+      "AccountingPeriodStateDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "endDay": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "costReviewed": {
+            "type": "boolean"
+          },
+          "taxReviewed": {
+            "type": "boolean"
+          },
+          "report": {
+            "$ref": "#/components/schemas/AccountingPeriodReportDto"
+          }
+        },
+        "required": [
+          "month",
+          "endDay",
+          "version",
+          "closedAt",
+          "costReviewed",
+          "taxReviewed",
+          "report"
+        ]
+      },
+      "AccountingPeriodHistoryRowDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "action",
+          "reason",
+          "actorId",
+          "createdAt"
+        ]
+      },
+      "AccountingPeriodEvidenceRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "journalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "effectiveDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "originalPeriodDay": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "kind": {
+            "enum": [
+              "PURCHASE_COST",
+              "ADVANCE_USED",
+              "OTHER_PERIOD",
+              "REMAINING_STOCK",
+              "PURCHASE_RETURN",
+              "COST_ESTIMATE",
+              "DEPRECIATION",
+              "INCOME_TAX",
+              "TAX_ESTIMATE"
+            ],
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "journalId",
+          "effectiveDay",
+          "originalPeriodDay",
+          "kind",
+          "supplierId",
+          "amountToman",
+          "evidence",
+          "reason"
+        ]
+      },
+      "AccountingPeriodHistoryDto": {
+        "type": "object",
+        "properties": {
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingPeriodHistoryRowDto"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingPeriodEvidenceRowDto"
+            }
+          },
+          "totalEntries": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "revisions",
+          "entries",
+          "totalEntries"
+        ]
+      },
+      "AccountingPeriodReviewDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "costReviewed": {
+            "type": "boolean"
+          },
+          "taxReviewed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month",
+          "id",
+          "version",
+          "reason",
+          "costReviewed",
+          "taxReviewed"
+        ]
+      },
+      "AccountingPeriodMutationResultDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "version"
+        ]
+      },
+      "AccountingPeriodAllocationDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^(?:(?:SUPPLIER|CATEGORY):[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|PLATING_SUPPLY|PLATING_OPERATING|DEPRECIATION|TAX)$"
+          },
+          "method": {
+            "enum": [
+              "DIRECT",
+              "DRIVER",
+              "NET_SALES"
+            ],
+            "type": "string"
+          },
+          "weights": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "month",
+          "id",
+          "version",
+          "reason",
+          "source",
+          "method",
+          "weights",
+          "evidence"
+        ]
+      },
+      "AccountingPeriodCloseDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "acknowledgeIncomplete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "month",
+          "id",
+          "version",
+          "reason",
+          "acknowledgeIncomplete"
+        ]
+      },
+      "AccountingPeriodChangeDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "month",
+          "id",
+          "version",
+          "reason"
+        ]
+      },
+      "AccountingPeriodEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "originalPeriodDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "enum": [
+              "PURCHASE_COST",
+              "ADVANCE_USED",
+              "OTHER_PERIOD",
+              "REMAINING_STOCK",
+              "PURCHASE_RETURN",
+              "COST_ESTIMATE",
+              "DEPRECIATION",
+              "INCOME_TAX",
+              "TAX_ESTIMATE"
+            ],
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountToman": {
+            "type": "string",
+            "pattern": "^-?[1-9]\\d{0,14}$"
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "effectiveDay",
+          "kind",
+          "amountToman",
+          "evidence",
+          "reason"
+        ]
+      },
+      "AccountingPeriodEntryResultDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "journalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "journalId"
         ]
       },
       "IssuanceQueueEventDto": {

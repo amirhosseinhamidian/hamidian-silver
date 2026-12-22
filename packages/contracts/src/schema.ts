@@ -2918,6 +2918,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/period-accounting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_month_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_review_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/allocate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_allocate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_close_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_reopen_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_entry_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -10906,6 +11034,158 @@ export interface components {
             orderId: string;
             amountToman: number;
             reason: string;
+        };
+        AccountingAmountDto: {
+            amountToman: string | null;
+            /** @enum {string} */
+            quality: "KNOWN" | "ESTIMATED" | "INCOMPLETE";
+        };
+        AccountingPeriodTotalsDto: {
+            channel: string;
+            netRevenueToman: string;
+            knownCostToman: string;
+            estimatedCostToman: string;
+            operatingExpenseToman: string;
+            confirmedIncomeTaxToman: string;
+            grossProfit: components["schemas"]["AccountingAmountDto"];
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+            afterTax: components["schemas"]["AccountingAmountDto"];
+        };
+        AccountingPeriodLineDto: {
+            source: string;
+            component: string;
+            basis: string;
+            channel: string;
+            amountToman: string;
+        };
+        AccountingPeriodReviewCheckDto: {
+            code: string;
+            count: number;
+        };
+        AccountingPeriodReportDto: {
+            from: string;
+            to: string;
+            salesToman: string;
+            shippingToman: string;
+            customerReceiptsToman: string;
+            customerRefundsToman: string;
+            cashInToman: string;
+            cashOutToman: string;
+            openOrderCount: number;
+            estimatedIncomeTaxToman: string;
+            total: components["schemas"]["AccountingPeriodTotalsDto"];
+            channels: components["schemas"]["AccountingPeriodTotalsDto"][];
+            allocations: components["schemas"]["AccountingPeriodLineDto"][];
+            sourceLabels: {
+                [key: string]: string;
+            };
+            checks: components["schemas"]["AccountingPeriodReviewCheckDto"][];
+        };
+        AccountingPeriodStateDto: {
+            month: string;
+            endDay: string;
+            version: number;
+            closedAt: string | null;
+            costReviewed: boolean;
+            taxReviewed: boolean;
+            report: components["schemas"]["AccountingPeriodReportDto"];
+        };
+        AccountingPeriodHistoryRowDto: {
+            action: string;
+            reason: string;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AccountingPeriodEvidenceRowDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            journalId: string | null;
+            /** Format: date */
+            effectiveDay: string;
+            /** Format: date */
+            originalPeriodDay: string | null;
+            /** @enum {string} */
+            kind: "PURCHASE_COST" | "ADVANCE_USED" | "OTHER_PERIOD" | "REMAINING_STOCK" | "PURCHASE_RETURN" | "COST_ESTIMATE" | "DEPRECIATION" | "INCOME_TAX" | "TAX_ESTIMATE";
+            /** Format: uuid */
+            supplierId: string | null;
+            amountToman: string;
+            evidence: string;
+            reason: string;
+        };
+        AccountingPeriodHistoryDto: {
+            revisions: components["schemas"]["AccountingPeriodHistoryRowDto"][];
+            entries: components["schemas"]["AccountingPeriodEvidenceRowDto"][];
+            totalEntries: number;
+        };
+        AccountingPeriodReviewDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+            costReviewed: boolean;
+            taxReviewed: boolean;
+        };
+        AccountingPeriodMutationResultDto: {
+            month: string;
+            version: number;
+        };
+        AccountingPeriodAllocationDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+            source: string;
+            /** @enum {string} */
+            method: "DIRECT" | "DRIVER" | "NET_SALES";
+            weights: {
+                [key: string]: number;
+            };
+            evidence: string;
+        };
+        AccountingPeriodCloseDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+            acknowledgeIncomplete: boolean;
+        };
+        AccountingPeriodChangeDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+        };
+        AccountingPeriodEntryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            effectiveDay: string;
+            /** Format: date */
+            originalPeriodDay?: string;
+            /** @enum {string} */
+            kind: "PURCHASE_COST" | "ADVANCE_USED" | "OTHER_PERIOD" | "REMAINING_STOCK" | "PURCHASE_RETURN" | "COST_ESTIMATE" | "DEPRECIATION" | "INCOME_TAX" | "TAX_ESTIMATE";
+            /** Format: uuid */
+            supplierId?: string;
+            amountToman: string;
+            evidence: string;
+            reason: string;
+        };
+        AccountingPeriodEntryResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            journalId: string | null;
         };
         IssuanceQueueEventDto: {
             /** @enum {string} */
@@ -20882,6 +21162,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefundQueueItemDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_month_v1: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodStateDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodReportDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_history_v1: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodHistoryDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_review_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodReviewDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_allocate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodAllocationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_close_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodCloseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_reopen_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodChangeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_entry_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodEntryResultDto"];
                 };
             };
         };

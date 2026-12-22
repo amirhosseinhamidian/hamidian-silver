@@ -10,6 +10,7 @@ import type { Prisma } from '../../generated/prisma/client';
 import { FinanceJournalKind, FinanceJournalSide } from '../../generated/prisma/enums';
 
 export const customerAdvancesAccount = 'customer:advances';
+export const customerRefundsDueAccount = 'customer:refunds-due';
 
 type JournalPosting = {
   accountRef: string;
