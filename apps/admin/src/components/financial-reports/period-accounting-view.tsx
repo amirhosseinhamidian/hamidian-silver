@@ -272,7 +272,7 @@ function PeriodReport({ report }: { report: Report }) {
         <DataTable
           caption="تخصیص هزینه و مبلغ تخصیص‌نیافته"
           rows={report.allocations}
-          getRowKey={(row) => `${row.source}:${row.channel}:${row.component}`}
+          getRowKey={(row) => `${row.source}:${row.channel}:${row.component}:${row.basis}`}
           columns={[
             {
               id: 'source',

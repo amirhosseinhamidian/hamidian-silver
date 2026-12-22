@@ -177,7 +177,7 @@ export function FinanceReportPerformance({
           <DataTable
             caption="جزئیات تخصیص هزینه"
             rows={data.allocations}
-            getRowKey={(item) => `${item.source}:${item.channel}:${item.component}`}
+            getRowKey={(item) => `${item.source}:${item.channel}:${item.component}:${item.basis}`}
             columns={[
               {
                 id: 'source',

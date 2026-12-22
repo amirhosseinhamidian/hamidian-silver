@@ -2,11 +2,13 @@ import { OrderChannel } from '../../generated/prisma/enums';
 import type {
   AccountingAmountDto,
   AccountingPeriodLineDto,
+  AccountingPeriodReportDto,
   AccountingPeriodTotalsDto,
 } from './dto/period-accounting.dto';
 
 export const orderChannels = Object.values(OrderChannel);
 export const unallocated = 'UNALLOCATED';
+export const incompleteProfit: AccountingAmountDto = { amountToman: null, quality: 'INCOMPLETE' };
 export type Component =
   'SALE' | 'SHIPPING' | 'COST' | 'ESTIMATED_COST' | 'OPERATING' | 'TAX' | 'ESTIMATED_TAX';
 
@@ -124,4 +126,74 @@ export function periodTotals(
           : 'KNOWN',
     ),
   };
+}
+
+export function combineMonthlyPerformance(months: AccountingPeriodReportDto[]) {
+  const channels = new Map<string, AccountingPeriodTotalsDto[]>();
+  const allocations = new Map<string, AccountingPeriodLineDto>();
+  const checks = new Map<string, number>();
+  for (const month of months) {
+    for (const row of month.channels) {
+      const rows = channels.get(row.channel) ?? [];
+      rows.push(row);
+      channels.set(row.channel, rows);
+    }
+    for (const row of month.allocations) {
+      const key = JSON.stringify([row.source, row.channel, row.component, row.basis]);
+      const prior = allocations.get(key);
+      allocations.set(key, {
+        ...row,
+        amountToman: String(BigInt(prior?.amountToman ?? '0') + BigInt(row.amountToman)),
+      });
+    }
+    for (const { code, count } of month.checks) {
+      const previous = checks.get(code) ?? 0;
+      checks.set(code, code === 'OPENING' ? Math.max(previous, count) : previous + count);
+    }
+  }
+  return {
+    salesToman: sumToman(months.map((month) => month.salesToman)),
+    shippingToman: sumToman(months.map((month) => month.shippingToman)),
+    estimatedIncomeTaxToman: sumToman(months.map((month) => month.estimatedIncomeTaxToman)),
+    total: sumPeriodTotals(
+      'TOTAL',
+      months.map((month) => month.total),
+    ),
+    channels: [...channels].map(([channel, rows]) => sumPeriodTotals(channel, rows)),
+    allocations: [...allocations.values()],
+    sourceLabels: Object.assign({}, ...months.map((month) => month.sourceLabels)),
+    checks: [...checks].map(([code, count]) => ({ code, count })),
+  };
+}
+
+function sumPeriodTotals(
+  channel: string,
+  rows: AccountingPeriodTotalsDto[],
+): AccountingPeriodTotalsDto {
+  return {
+    channel,
+    netRevenueToman: sumToman(rows.map((row) => row.netRevenueToman)),
+    knownCostToman: sumToman(rows.map((row) => row.knownCostToman)),
+    estimatedCostToman: sumToman(rows.map((row) => row.estimatedCostToman)),
+    operatingExpenseToman: sumToman(rows.map((row) => row.operatingExpenseToman)),
+    confirmedIncomeTaxToman: sumToman(rows.map((row) => row.confirmedIncomeTaxToman)),
+    grossProfit: sumProfit(rows.map((row) => row.grossProfit)),
+    beforeTax: sumProfit(rows.map((row) => row.beforeTax)),
+    afterTax: sumProfit(rows.map((row) => row.afterTax)),
+  };
+}
+
+function sumToman(amounts: string[]) {
+  return String(amounts.reduce((sum, amount) => sum + BigInt(amount), 0n));
+}
+
+function sumProfit(amounts: AccountingAmountDto[]): AccountingAmountDto {
+  let amount = 0n;
+  let quality: AccountingAmountDto['quality'] = 'KNOWN';
+  for (const value of amounts) {
+    if (value.quality === 'INCOMPLETE' || value.amountToman === null) return incompleteProfit;
+    if (value.quality === 'ESTIMATED') quality = 'ESTIMATED';
+    amount += BigInt(value.amountToman);
+  }
+  return { amountToman: String(amount), quality };
 }

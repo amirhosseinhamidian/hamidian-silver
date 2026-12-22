@@ -1,9 +1,11 @@
+import { jest } from '@jest/globals';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
+import PDFDocument from 'pdfkit';
+import request, { type Test as HttpTest } from 'supertest';
 import { strFromU8, unzipSync } from 'fflate';
 import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
@@ -26,6 +28,7 @@ import { SaleRecognitionService } from '../src/modules/finance/sale-recognition.
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 const base = '/api/v1/finance/period-accounting';
+const reports = '/api/v1/finance/reports-v2';
 const month = '2026-05-22';
 const permissions = {
   manager: [
@@ -43,6 +46,15 @@ const permissions = {
   approver: ['finance.read', 'finance.approve'],
   recorder: ['finance.read', 'finance.approve', 'finance.record'],
 } as const;
+
+function binary(req: HttpTest) {
+  return req.buffer(true).parse((response, done) => {
+    const parts: Buffer[] = [];
+    response.on('data', (chunk: Buffer) => parts.push(chunk));
+    response.on('end', () => done(null, Buffer.concat(parts)));
+    response.on('error', done);
+  });
+}
 
 describe('SOF-035 accounting month, reconciliation and close', () => {
   let db: PrismaService;
@@ -94,12 +106,12 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
           shippingPricingModeSnapshot: 'COLLECT',
         }),
         status: 'DELIVERED',
-        paidAt: new Date('2026-05-21T17:00:00Z'),
+        paidAt: new Date(+deliveredAt - 60_000),
         deliveredAt,
         merchandiseTotalToman: amount,
         grandTotalToman: amount,
-        reservationExpiresAt: new Date('2026-06-30'),
-        createdAt: new Date('2026-05-21T16:00:00Z'),
+        reservationExpiresAt: new Date(+deliveredAt + 86_400_000),
+        createdAt: new Date(+deliveredAt - 120_000),
       },
     });
     await db.$transaction((tx) =>
@@ -126,11 +138,15 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
     warehouseId = (
       await db.warehouse.create({ data: { name: 'Warehouse fixture', code: 'SOF035' } })
     ).id;
+    const openingDay = '2026-03-21';
+    const [{ startAt }] = await db.$queryRaw<
+      { startAt: Date }[]
+    >`SELECT (${openingDay}::date::timestamp AT TIME ZONE 'Asia/Tehran') AS "startAt"`;
     await db.financeOpening.create({
       data: {
         id: 1,
-        startDay: '2026-04-01',
-        startAt: new Date('2026-03-31T20:30:00Z'),
+        startDay: openingDay,
+        startAt,
         actorId,
         rows: [],
       },
@@ -637,7 +653,6 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
   });
 
   it('returns consistent performance, cash, ledger and file exports under separate permissions', async () => {
-    const reports = '/api/v1/finance/reports-v2';
     const range = { from: '2026-05-22', to: '2026-06-21' };
     const getReport = (path: string, query = {}, role = 'manager') =>
       api()
@@ -668,13 +683,6 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
     await getReport('export', { report: 'profit', format: 'xlsx' }, 'reader').expect(403);
     await getReport('package', {}, 'exporter').expect(403);
     await getReport('documents', {}, 'reader').expect(403);
-    const binary = (req: ReturnType<typeof getReport>) =>
-      req.buffer(true).parse((response, done) => {
-        const parts: Buffer[] = [];
-        response.on('data', (chunk: Buffer) => parts.push(chunk));
-        response.on('end', () => done(null, Buffer.concat(parts)));
-        response.on('error', done);
-      });
     const xlsx = await binary(getReport('export', { report: 'cash', format: 'xlsx' }, 'exporter'))
       .expect(200)
       .expect('Cache-Control', /no-store/)
@@ -695,8 +703,178 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
     expect(pdf.body.toString().includes('/FontFile2')).toBe(true);
   });
 
+  it('uses the same monthly profit and quality for the dashboard, report, Excel and PDF', async () => {
+    const first = '2026-03-21';
+    const second = '2026-04-21';
+    const range = { from: first, to: '2026-05-21' };
+    const query = (path: string, dates = range, filters = {}) =>
+      api()
+        .get(path)
+        .set('x-test-role', 'manager')
+        .query({ ...dates, ...filters });
+    const profit = (amountToman: string | null, quality: string) => ({ amountToman, quality });
+    const checkRange = async (dates: typeof range, amount: string | null, quality: string) => {
+      const { body: dashboard } = await query(base + '/dashboard', dates).expect(200);
+      const { body: performance } = await query(reports + '/performance', dates).expect(200);
+      expect(dashboard.beforeTax).toEqual(profit(amount, quality));
+      expect(performance.quality).toBe(quality);
+      expect(performance.total).toEqual(dashboard.report.total);
+      return { dashboard, performance };
+    };
+    const checkExports = async (dates: typeof range, amount: string | null, quality: string) => {
+      const xlsx = await binary(
+        query(reports + '/export', dates, { report: 'profit', format: 'xlsx' }),
+      )
+        .expect(200)
+        .expect('Content-Disposition', /\.xlsx/);
+      const excel = unzipSync(xlsx.body);
+      const strings = Array.from(
+        strFromU8(excel['xl/sharedStrings.xml']).matchAll(/<t(?: [^>]*)?>([^<]*)<\/t>/g),
+        ([, value]) => value,
+      );
+      const row = strFromU8(excel['xl/worksheets/sheet2.xml']).match(/<row r="7">.*?<\/row>/)?.[0];
+      const value = (column: string) =>
+        row?.match(new RegExp(`<c r="${column}7"[^>]*><v>([^<]*)</v></c>`))?.[1];
+      expect(strings[Number(value('A'))]).toBe('سود پیش از مالیات');
+      expect(value('B')).toBe(amount ?? undefined);
+      expect(strings[Number(value('C'))]).toBe(quality);
+
+      const text = jest.spyOn(
+        PDFDocument.prototype as { text: (label: string, x: number, y: number) => unknown },
+        'text',
+      );
+      try {
+        const pdf = await binary(
+          query(reports + '/export', dates, { report: 'profit', format: 'pdf' }),
+        )
+          .expect(200)
+          .expect('Content-Type', /application\/pdf/);
+        expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
+        const title = text.mock.calls.find(([label]) => label === 'سود پیش از مالیات');
+        expect(title).toBeDefined();
+        const cells = text.mock.calls.filter(([, , y]) => y === title?.[2]).map(([cell]) => cell);
+        expect(cells).toEqual(expect.arrayContaining([amount ?? '—', quality]));
+      } finally {
+        text.mockRestore();
+      }
+    };
+
+    await recognize('WEBSITE', 11000, '2026-03-21T10:00:00Z');
+    await recognize('WEBSITE', 15000, '2026-04-21T10:00:00Z');
+    await recognize('WHATSAPP', 4000, '2026-04-21T10:00:00Z');
+    for (const [selected, value] of [
+      [first, '3000'],
+      [second, '4000'],
+    ]) {
+      await update('entries', entry('PURCHASE_COST', value, { effectiveDay: selected })).expect(
+        201,
+      );
+    }
+    await update(
+      'entries',
+      entry('INCOME_TAX', '500', { effectiveDay: first, supplierId: undefined }),
+    ).expect(201);
+    const category = await db.expenseCategory.create({
+      data: { id: randomUUID(), name: 'QA-23 operating cost', nameKey: 'qa-23-operating-cost' },
+    });
+    await db.currentExpense.create({
+      data: {
+        id: randomUUID(),
+        categoryId: category.id,
+        description: 'QA-23 cost',
+        amountToman: 700n,
+        paidDay: date(first),
+      },
+    });
+    await update(
+      'allocate',
+      change(
+        0,
+        {
+          source: 'SUPPLIER:' + supplierId,
+          method: 'DIRECT',
+          weights: { WEBSITE: 1 },
+          evidence: 'Direct fixture',
+        },
+        first,
+      ),
+    ).expect(201);
+    await update(
+      'allocate',
+      change(
+        0,
+        {
+          source: 'SUPPLIER:' + supplierId,
+          method: 'NET_SALES',
+          weights: {},
+          evidence: 'Sales fixture',
+        },
+        second,
+      ),
+    ).expect(201);
+    const approve = (version: number, selected: string) =>
+      update('review', change(version, { costReviewed: true, taxReviewed: true }, selected)).expect(
+        201,
+      );
+    await approve(1, first);
+    await update('close', change(2, { acknowledgeIncomplete: true }, first)).expect(201);
+
+    const unreviewed = await checkRange(range, null, 'INCOMPLETE');
+    expect(unreviewed.dashboard.trend.map((row: { beforeTax: unknown }) => row.beforeTax)).toEqual([
+      profit('7300', 'KNOWN'),
+      profit(null, 'INCOMPLETE'),
+    ]);
+    await approve(1, second);
+    const { dashboard, performance } = await checkRange(range, '22300', 'KNOWN');
+    const period = await query(base + '/report').expect(200);
+    expect(period.body).toEqual(dashboard.report);
+    expect(dashboard.trend.map((row: { beforeTax: unknown }) => row.beforeTax)).toEqual([
+      profit('7300', 'KNOWN'),
+      profit('15000', 'KNOWN'),
+    ]);
+    expect(performance.total).toMatchObject({
+      grossProfit: profit('23000', 'KNOWN'),
+      afterTax: profit('21800', 'KNOWN'),
+      netRevenueToman: '30000',
+      knownCostToman: '7000',
+      operatingExpenseToman: '700',
+    });
+    expect(performance.allocations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ channel: 'WEBSITE', basis: 'DIRECT', amountToman: '3000' }),
+        expect.objectContaining({ channel: 'WEBSITE', basis: 'NET_SALES', amountToman: '3158' }),
+        expect.objectContaining({ channel: 'WHATSAPP', basis: 'NET_SALES', amountToman: '842' }),
+        expect.objectContaining({
+          channel: 'UNALLOCATED',
+          basis: 'UNALLOCATED',
+          amountToman: '700',
+        }),
+      ]),
+    );
+    const website = await query(reports + '/performance', range, { channel: 'WEBSITE' }).expect(
+      200,
+    );
+    expect(website.body.total.beforeTax).toEqual(profit('19842', 'ESTIMATED'));
+    expect(website.body.allocations).toHaveLength(2);
+    await checkExports(range, '22300', 'ثبت‌شده');
+
+    const partial = { ...range, to: '2026-05-20' };
+    await checkRange(partial, null, 'INCOMPLETE');
+    await checkExports(partial, null, 'ناقص');
+
+    await update('entries', entry('COST_ESTIMATE', '2100', { effectiveDay: second })).expect(201);
+    await checkRange(range, null, 'INCOMPLETE');
+    await approve(2, second);
+    const estimated = await checkRange(range, '20200', 'ESTIMATED');
+    expect(estimated.performance.total.afterTax).toEqual(profit('19700', 'ESTIMATED'));
+    await checkExports(range, '20200', 'تخمینی');
+
+    const year = await checkRange({ from: '2025-11-22', to: '2026-11-21' }, null, 'INCOMPLETE');
+    expect(year.dashboard.interval).toBe('MONTH');
+    expect(year.dashboard.trend).toHaveLength(12);
+  });
+
   it('lists missing documents and packages only selected files and an index', async () => {
-    const reports = '/api/v1/finance/reports-v2';
     const range = { from: '2026-11-10', to: '2026-11-11' };
     const result = () =>
       api()

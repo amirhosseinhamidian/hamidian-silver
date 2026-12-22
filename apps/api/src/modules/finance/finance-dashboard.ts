@@ -10,7 +10,6 @@ import { accountingMonth } from './period-accounting-calendar';
 import { recognizedRevenue } from './period-accounting-report';
 
 const dayMillis = 86_400_000;
-export const incompleteProfit: AccountingAmountDto = { amountToman: null, quality: 'INCOMPLETE' };
 
 export function dashboardWindows(from: Date, to: Date) {
   const length = (+to - +from) / dayMillis + 1;
@@ -31,14 +30,6 @@ export function dashboardWindows(from: Date, to: Date) {
     start = next;
   }
   return { interval, windows } as const;
-}
-
-export function sumCoveredProfits(values: AccountingAmountDto[]): AccountingAmountDto {
-  if (!values.length || values.some((value) => value.amountToman === null)) return incompleteProfit;
-  return {
-    amountToman: String(values.reduce((sum, value) => sum + BigInt(value.amountToman!), 0n)),
-    quality: values.some(({ quality }) => quality === 'ESTIMATED') ? 'ESTIMATED' : 'KNOWN',
-  };
 }
 
 export async function dashboardSeries(

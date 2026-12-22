@@ -14,12 +14,7 @@ import type {
   AccountingPeriodReviewDto,
   AccountingPeriodReportQueryDto,
 } from './dto/period-accounting.dto';
-import {
-  dashboardSeries,
-  dashboardWindows,
-  incompleteProfit,
-  sumCoveredProfits,
-} from './finance-dashboard';
+import { dashboardSeries, dashboardWindows } from './finance-dashboard';
 import { FinanceJournalService } from './finance-journal.service';
 import {
   actualDay,
@@ -30,8 +25,13 @@ import {
   todayAccountingDay,
 } from './finance-movement';
 import { accountingMonth } from './period-accounting-calendar';
-import { orderChannels, type PeriodWeight } from './period-accounting-calculation';
-import { accountingReport } from './period-accounting-report';
+import {
+  combineMonthlyPerformance,
+  incompleteProfit,
+  orderChannels,
+  type PeriodWeight,
+} from './period-accounting-calculation';
+import { accountingActivity, accountingReport } from './period-accounting-report';
 
 type Period = Prisma.FinancePeriodGetPayload<object>;
 type Window = ReturnType<typeof accountingMonth>;
@@ -66,17 +66,13 @@ export class PeriodAccountingService {
   async report(query: AccountingPeriodReportQueryDto) {
     return this.prisma.$transaction((tx) => this.readReport(tx, query), {
       isolationLevel: 'RepeatableRead',
+      timeout: 15000,
     });
   }
 
   async readReport(tx: Prisma.TransactionClient, query: AccountingPeriodReportQueryDto) {
     const { from, to } = range(query);
-    const window = accountingMonth(query.from);
-    if (+from === +window.start && +to === +window.last) {
-      const state = await tx.financePeriod.findUnique({ where: { startDay: window.start } });
-      return periodReport(tx, window, state);
-    }
-    return accountingReport(tx, from, to, { costReviewed: false, taxReviewed: false }, []);
+    return rangeReport(tx, from, to, monthlyReports(tx));
   }
 
   async dashboard(query: AccountingPeriodReportQueryDto): Promise<FinanceDashboardDto> {
@@ -84,36 +80,19 @@ export class PeriodAccountingService {
     if (query.to > todayAccountingDay())
       throw new BadRequestException('The reporting range cannot end in the future.');
     const { interval, windows } = dashboardWindows(from, to);
-    const first = accountingMonth(query.from);
     return this.prisma.$transaction(
       async (tx) => {
-        const periods = await tx.financePeriod.findMany({
-          where: { startDay: { gte: first.start, lte: to } },
-        });
-        const byStart = new Map(periods.map((period) => [+period.startDay, period]));
-        const summaries = new Map<number, AccountingPeriodReportDto>();
+        const readMonth = monthlyReports(tx);
+        const report = await rangeReport(tx, from, to, readMonth);
         async function monthlyProfit(start: Date, end: Date): Promise<AccountingAmountDto> {
           const window = accountingMonth(isoDay(start));
           if (+start !== +window.start || +end !== +window.last) return incompleteProfit;
-          const state = byStart.get(+start);
-          if (!(state?.closedAt || state?.costReviewed)) return incompleteProfit;
-          const summary = summaries.get(+start) ?? (await periodReport(tx, window, state));
-          summaries.set(+start, summary);
-          return summary.total.beforeTax;
+          return (await readMonth(window)).total.beforeTax;
         }
-        const exactMonth = +first.start === +from && +first.last === +to;
-        const report = exactMonth
-          ? await periodReport(tx, first, byStart.get(+first.start) ?? null)
-          : await accountingReport(tx, from, to, { costReviewed: false, taxReviewed: false }, []);
-        if (exactMonth) summaries.set(+from, report);
         const { trend, activity } = await dashboardSeries(tx, from, to, windows, monthlyProfit);
-        const beforeTax =
-          !exactMonth && interval === 'MONTH'
-            ? sumCoveredProfits(trend.map((point) => point.beforeTax))
-            : report.total.beforeTax;
         return {
           report,
-          beforeTax,
+          beforeTax: report.total.beforeTax,
           interval,
           trend,
           activity,
@@ -393,6 +372,42 @@ async function assertOpen(tx: Prisma.TransactionClient, date: Date) {
     select: { startDay: true },
   });
   if (result) throw new ConflictException('The accounting period is closed.');
+}
+
+function monthlyReports(tx: Prisma.TransactionClient) {
+  const summaries = new Map<number, AccountingPeriodReportDto>();
+  return async (window: Window) => {
+    const cached = summaries.get(+window.start);
+    if (cached) return cached;
+    const state = await tx.financePeriod.findUnique({ where: { startDay: window.start } });
+    const report = await periodReport(tx, window, state);
+    summaries.set(+window.start, report);
+    return report;
+  };
+}
+
+async function rangeReport(
+  tx: Prisma.TransactionClient,
+  from: Date,
+  to: Date,
+  readMonth: ReturnType<typeof monthlyReports>,
+): Promise<AccountingPeriodReportDto> {
+  const query = { from: isoDay(from), to: isoDay(to) };
+  const first = accountingMonth(query.from);
+  if (+first.start !== +from || +accountingMonth(query.to).last !== +to)
+    return accountingReport(tx, from, to, { costReviewed: false, taxReviewed: false }, []);
+  if (+first.last === +to) return readMonth(first);
+
+  // Each complete month retains its own approved allocations, quality and closed snapshot.
+  const months = [];
+  for (let window = first; window.start <= to; window = accountingMonth(isoDay(window.end))) {
+    months.push(await readMonth(window));
+  }
+  return {
+    ...query,
+    ...combineMonthlyPerformance(months),
+    ...(await accountingActivity(tx, query)),
+  };
 }
 
 async function periodReport(tx: Prisma.TransactionClient, window: Window, state: Period | null) {

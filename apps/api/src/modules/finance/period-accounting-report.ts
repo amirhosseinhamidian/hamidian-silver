@@ -117,26 +117,12 @@ export async function accountingReport(
     WHERE i."platingType" IS NOT NULL
     GROUP BY o.channel
   `;
-  const [cash] = await tx.$queryRaw<
-    {
-      incoming: string;
-      outgoing: string;
-      receipts: string;
-      refunds: string;
-    }[]
-  >`
-    ${cashFlow(query, [])}
-    SELECT COALESCE(SUM(incoming), 0)::text AS incoming, COALESCE(SUM(outgoing), 0)::text AS outgoing,
-      COALESCE(SUM(incoming) FILTER (WHERE source = 'RECEIPT'), 0)::text AS receipts,
-      COALESCE(SUM(outgoing) FILTER (WHERE source IN ('REFUND', 'REFUND_PAYOUT', 'RECONCILIATION_REFUND')), 0)::text AS refunds
-    FROM cash WHERE status = 'CONFIRMED'
-  `;
+  const activity = await accountingActivity(tx, query);
   const [checks] = await tx.$queryRaw<
     {
       openingMissing: number;
       salesMissing: number;
       unadjustedReturns: number;
-      openOrders: number;
       unreviewedPayments: number;
       undocumentedPurchases: number;
       undocumentedExpenses: number;
@@ -158,9 +144,6 @@ export async function accountingReport(
             AND e."evidenceRef" = 'order-return:' || r.id::text AND e."reversalOfId" IS NULL
             AND NOT EXISTS (SELECT 1 FROM finance_journal_events v WHERE v."reversalOfId" = e.id
               AND v."effectiveAt" < ${stop}))) AS "unadjustedReturns",
-      (SELECT COUNT(*)::integer FROM orders o
-        WHERE o."createdAt" < ${stop} AND o.status NOT IN ('EXPIRED', 'CANCELLED', 'DELIVERED')
-          AND (o."paidAt" IS NOT NULL OR o."createdAt" >= ${start})) AS "openOrders",
       (SELECT COUNT(*)::integer FROM payment_attempts p
         WHERE p.status IN ('AWAITING_REVIEW', 'RECONCILIATION_REQUIRED')
           AND p."createdAt" >= ${start} AND p."createdAt" < ${stop}) AS "unreviewedPayments",
@@ -295,11 +278,7 @@ export async function accountingReport(
     ...query,
     salesToman: String(combined.SALE ?? 0n),
     shippingToman: String(combined.SHIPPING ?? 0n),
-    customerReceiptsToman: cash.receipts,
-    customerRefundsToman: cash.refunds,
-    cashInToman: cash.incoming,
-    cashOutToman: cash.outgoing,
-    openOrderCount: checks.openOrders,
+    ...activity,
     estimatedIncomeTaxToman: String(combined.ESTIMATED_TAX ?? 0n),
     total: periodTotals('TOTAL', combined, costQuality, taxQuality),
     channels: [...totals]
@@ -309,4 +288,33 @@ export async function accountingReport(
     sourceLabels: Object.fromEntries(names.map(({ source, label }) => [source, label])),
     checks: qualityChecks,
   };
+}
+
+export async function accountingActivity(
+  tx: Prisma.TransactionClient,
+  query: { from: string; to: string },
+) {
+  const [activity] = await tx.$queryRaw<
+    Pick<
+      AccountingPeriodReportDto,
+      | 'customerReceiptsToman'
+      | 'customerRefundsToman'
+      | 'cashInToman'
+      | 'cashOutToman'
+      | 'openOrderCount'
+    >[]
+  >`
+    ${cashFlow(query, [])}
+    SELECT COALESCE(SUM(incoming), 0)::text AS "cashInToman",
+      COALESCE(SUM(outgoing), 0)::text AS "cashOutToman",
+      COALESCE(SUM(incoming) FILTER (WHERE source = 'RECEIPT'), 0)::text AS "customerReceiptsToman",
+      COALESCE(SUM(outgoing) FILTER (WHERE source IN ('REFUND', 'REFUND_PAYOUT', 'RECONCILIATION_REFUND')), 0)::text AS "customerRefundsToman",
+      (SELECT COUNT(*)::integer FROM orders o
+        WHERE o."createdAt" < ((${query.to}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran')
+          AND o.status NOT IN ('EXPIRED', 'CANCELLED', 'DELIVERED')
+          AND (o."paidAt" IS NOT NULL OR o."createdAt" >= (${query.from}::date::timestamp AT TIME ZONE 'Asia/Tehran'))
+      ) AS "openOrderCount"
+    FROM cash WHERE status = 'CONFIRMED'
+  `;
+  return activity;
 }
