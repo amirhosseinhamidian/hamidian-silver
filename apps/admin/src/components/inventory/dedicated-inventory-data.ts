@@ -8,7 +8,7 @@ type Schemas = components['schemas'];
 export type DedicatedRow = Schemas['DedicatedStockRowDto'];
 export type DedicatedLot = Schemas['DedicatedLotDto'];
 export type DedicatedMovement = Schemas['DedicatedMovementDto'];
-export type DedicatedOperation = Schemas['DedicatedStockOperation'];
+export type DedicatedOperation = Schemas['DedicatedManualStockOperation'];
 export const dedicatedEndpoint = '/api/inventory/dedicated';
 
 export const dispositionOptions = [

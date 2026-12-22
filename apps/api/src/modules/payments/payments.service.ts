@@ -1,3 +1,9 @@
+import {
+  dedicateLatePayment,
+  settleDedicatedOrder,
+  supplierStockItems,
+  type StockOrderItem,
+} from '../inventory/dedicated-order-stock';
 import { createSupplierPayables } from '../finance/create-supplier-payables';
 import { enqueueOrderRefund } from '../finance/order-refund-queue';
 import {
@@ -1876,6 +1882,40 @@ export class PaymentsService {
             true,
             true,
           );
+          const dedicated = order.items.some(({ stockSource }) => stockSource === 'DEDICATED')
+            ? await dedicateLatePayment(transaction, order.id, actorUserId, true)
+            : [];
+          const stock = new Map(
+            inventory.map(({ inventory, quantity, variantId }) => [
+              variantId,
+              { variantId, required: quantity, available: inventory.onHand - inventory.reserved },
+            ]),
+          );
+          const measured = new Map<
+            string,
+            { variantId: string; required: number; available: number }
+          >();
+          for (const row of dedicated) {
+            const variantId = row.lot.inventory.variantId;
+            const value = measured.get(variantId) ?? { variantId, required: 0, available: 0 };
+            value.required += row.quantity;
+            measured.set(variantId, value);
+          }
+          const counted = new Set<string>();
+          for (const row of dedicated) {
+            if (counted.has(row.lotId)) continue;
+            counted.add(row.lotId);
+            measured.get(row.lot.inventory.variantId)!.available +=
+              row.lot.quantity - row.lot.reserved;
+          }
+          for (const [variantId, value] of measured) {
+            const previous = stock.get(variantId);
+            stock.set(variantId, {
+              variantId,
+              required: value.required + (previous?.required ?? 0),
+              available: value.available + (previous?.available ?? 0),
+            });
+          }
           return {
             success: true,
             dryRun: true,
@@ -1885,11 +1925,7 @@ export class PaymentsService {
             currentOrderStatus: order.status,
             currentPaymentStatus: attempt.payment.status,
             verifiedAt: attempt.verifiedAt,
-            stock: inventory.map(({ inventory, quantity, variantId }) => ({
-              variantId,
-              required: quantity,
-              available: inventory.onHand - inventory.reserved,
-            })),
+            stock: [...stock.values()],
           };
         }
       }
@@ -2478,14 +2514,18 @@ export class PaymentsService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string | null; quantity: number }>,
+    items: StockOrderItem[],
     restoreExpiredOrder: boolean,
     dryRun = false,
   ) {
-    const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items, {
-      requirePurchasable: restoreExpiredOrder,
-      lockProducts: !dryRun,
-    });
+    const quantitiesByVariant = await resolveVariantInventoryRequirements(
+      transaction,
+      supplierStockItems(items),
+      {
+        requirePurchasable: restoreExpiredOrder,
+        lockProducts: !dryRun,
+      },
+    );
 
     const releasedInventory = restoreExpiredOrder
       ? await transaction.inventoryMovement.findMany({
@@ -2556,7 +2596,7 @@ export class PaymentsService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string | null; quantity: number }>,
+    items: StockOrderItem[],
     restoreExpiredOrder: boolean,
     actorUserId: string | null,
   ): Promise<void> {
@@ -2567,6 +2607,15 @@ export class PaymentsService {
       items,
       restoreExpiredOrder,
     );
+    if (items.some(({ stockSource }) => stockSource === 'DEDICATED')) {
+      if (restoreExpiredOrder) await dedicateLatePayment(transaction, orderId, actorUserId);
+      else
+        await settleDedicatedOrder(
+          transaction,
+          { id: orderId, type: 'DEDICATED_ORDER', actorId: actorUserId },
+          'SALE',
+        );
+    }
     for (const { inventory, quantity } of plan) {
       const nextOnHand = inventory.onHand - quantity;
       const reservationDelta = restoreExpiredOrder ? 0 : -quantity;

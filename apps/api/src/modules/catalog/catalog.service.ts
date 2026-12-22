@@ -92,6 +92,7 @@ import {
 } from './catalog-variant-filter';
 import {
   availabilitySelect,
+  publicInventorySelect,
   productAvailableQuantity,
   publicCatalogProductWhere,
   variantAvailableQuantity,
@@ -2587,14 +2588,7 @@ export class CatalogService {
             },
             inventories: {
               select: {
-                onHand: true,
-                reserved: true,
-                warehouse: {
-                  select: {
-                    isActive: true,
-                    deletedAt: true,
-                  },
-                },
+                ...publicInventorySelect,
               },
             },
             bundleComponents: {
@@ -2607,9 +2601,7 @@ export class CatalogService {
                     deletedAt: true,
                     inventories: {
                       select: {
-                        onHand: true,
-                        reserved: true,
-                        warehouse: { select: { isActive: true, deletedAt: true } },
+                        ...publicInventorySelect,
                       },
                     },
                   },

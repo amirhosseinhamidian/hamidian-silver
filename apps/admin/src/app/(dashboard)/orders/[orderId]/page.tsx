@@ -50,6 +50,12 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
           canSelectAccounts={user.permissions.includes('finance.accounts.select')}
           canCreateSupplier={user.permissions.includes('pricing.write')}
           canCancel={user.permissions.includes('orders.cancel')}
+          canChangeStockSource={
+            canUpdateStatus &&
+            user.permissions.includes('inventory.write') &&
+            (process.env.HAMIDIAN_SOF_DEDICATED_STOCK === 'true' ||
+              order.items.some(({ stockSource }) => stockSource === 'DEDICATED'))
+          }
           canReadFinance={canReadFinance}
           canRecoverPayment={canUpdateStatus && user.permissions.includes('finance.write')}
         />

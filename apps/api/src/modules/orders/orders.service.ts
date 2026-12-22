@@ -1,3 +1,5 @@
+import { isNonNegativeInt32 } from '../../common/int32';
+import type { SetOrderStockSourceDto } from './dto/set-order-stock-source.dto';
 import { createSupplierPayables } from '../finance/create-supplier-payables';
 import type { ReplaceOrderItemDto } from './dto/replace-order-item.dto';
 import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
@@ -72,6 +74,16 @@ import { effectiveCampaignPrice, hasValidCampaignBase } from '../pricing/campaig
 import { NotificationOutboxService } from '../notifications/notification-outbox.service';
 import { ShippingPricingService } from '../shipping/shipping-pricing.service';
 import { ShippingCarriersService } from '../shipping/shipping-carriers.service';
+import {
+  dedicatedStockEnabled,
+  lockInventory,
+  reserveDedicated,
+  selectOrderStock,
+  settleDedicatedOrder,
+  supplierStockItems,
+  updateSource,
+} from '../inventory/dedicated-order-stock';
+import type { OrderStockSource } from '../../generated/prisma/enums';
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import { CartRecoveryService } from './cart-recovery.service';
 import { loadCartReviewItems, loadRecoveryItems } from './cart-recovery-pricing';
@@ -1038,6 +1050,12 @@ export class OrdersService {
       }
 
       const id = randomUUID();
+      const itemIds = dedicatedStockEnabled() ? items.map(() => randomUUID()) : [];
+      const forced = new Map<string, OrderStockSource>(
+        itemIds.flatMap((itemId, index) =>
+          input.items[index].supplierId ? [[itemId, 'SUPPLIER']] : [],
+        ),
+      );
       const order = await tx.order.create({
         data: {
           id,
@@ -1058,7 +1076,11 @@ export class OrdersService {
           shippingPricingModeSnapshot: 'COLLECT',
           reservationExpiresAt: new Date(Date.now() + STANDARD_ORDER_RESERVATION_MS),
           shippingAddress: { create: input.shippingAddress },
-          items: { create: items },
+          items: {
+            create: items.map((item, index) =>
+              itemIds.length ? { ...item, id: itemIds[index] } : item,
+            ),
+          },
           payment: { create: { amountToman: total } },
           statusHistory: {
             create: {
@@ -1070,7 +1092,7 @@ export class OrdersService {
         },
         select: SOCIAL_ORDER_SELECT,
       });
-      await this.reserveInventory(tx, warehouse.id, order.id, items, actorUserId);
+      await this.reserveInventory(tx, warehouse.id, order.id, items, actorUserId, { forced });
       if (!intake?.silent) await this.enqueueSocialRegistration(tx, order.id);
       return attachHumanAuditEvent(order, {
         title: `سفارش سوشال ${order.orderNumber} ثبت شد.`,
@@ -2299,11 +2321,19 @@ export class OrdersService {
           shipment: shipment
             ? { ...shipment, shippingCostToman: access.finance ? shipment.shippingCostToman : null }
             : null,
-          items: order.items.map(({ variant, imageMedia, ...item }) => ({
-            ...item,
-            unitSupplierPriceToman: access.finance ? item.unitSupplierPriceToman : null,
-            ...this.orderItemProductPresentation(variant?.product, imageMedia),
-          })),
+          items: order.items.map(
+            ({
+              variant,
+              imageMedia,
+              stockSupplierSnapshot: _stockSupplierSnapshot,
+              dedicatedStockRevision: _dedicatedStockRevision,
+              ...item
+            }) => ({
+              ...item,
+              unitSupplierPriceToman: access.finance ? item.unitSupplierPriceToman : null,
+              ...this.orderItemProductPresentation(variant?.product, imageMedia),
+            }),
+          ),
         };
       },
     );
@@ -2528,7 +2558,12 @@ export class OrdersService {
         });
 
       let order = await readOrder();
-      if (order && !ownerUserId && (order.paidAt || isSocialOrderChannel(order.channel))) {
+      if (
+        order &&
+        (dedicatedStockEnabled() ||
+          order.items.some(({ stockSource }) => stockSource === 'DEDICATED') ||
+          (!ownerUserId && (order.paidAt || isSocialOrderChannel(order.channel))))
+      ) {
         await lockOrderRowForUpdate(transaction, orderId);
         order = await readOrder();
       }
@@ -2636,13 +2671,20 @@ export class OrdersService {
 
       if (order.campaignQuotaRestricted) await releaseCampaignQuota(transaction, order.id);
       await this.walletCheckout?.release(transaction, order);
+      if (order.items.some(({ stockSource }) => stockSource === 'DEDICATED')) {
+        await settleDedicatedOrder(
+          transaction,
+          { id: order.id, type: 'DEDICATED_ORDER', actorId: actorUserId },
+          'CANCEL',
+        );
+      }
       if (paidBeforeShipment) {
         await restoreCommittedOrderStock(
           transaction,
           order.id,
           actorUserId,
           cancellationReason,
-          order.items.some((item) => item.variantId !== null),
+          supplierStockItems(order.items).some((item) => item.variantId !== null),
         );
         const correction = { actorUserId, reason: cancellationReason };
         const cancellationKey = `checkout:cancel:${order.id}:${cancelledAt.toISOString()}`;
@@ -2665,7 +2707,7 @@ export class OrdersService {
       } else {
         const quantitiesByVariant = await resolveVariantInventoryRequirements(
           transaction,
-          order.items,
+          supplierStockItems(order.items),
         );
 
         for (const [variantId, quantity] of quantitiesByVariant) {
@@ -2755,6 +2797,186 @@ export class OrdersService {
 
       return cancelled;
     });
+  }
+
+  async setOrderStockSource(
+    orderId: string,
+    itemId: string,
+    actorUserId: string,
+    dto: SetOrderStockSourceDto,
+  ) {
+    const reason = dto.reason.trim();
+    if (reason.length < 3 || reason.includes('\0') || dto.source === dto.expectedSource)
+      throw new BadRequestException('منبع تازه و دلیل تغییر را مشخص کنید.');
+    const request = JSON.stringify({
+      source: dto.source,
+      expectedSource: dto.expectedSource,
+      reason,
+    });
+    return this.prisma.$transaction(async (tx) => {
+      await lockOrderRowForUpdate(tx, orderId);
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: {
+          items: { where: { id: itemId }, include: { supplierPayable: { select: { id: true } } } },
+          shipment: { select: { status: true } },
+          platingFulfillment: { select: { status: true } },
+          payment: {
+            select: {
+              status: true,
+              attempts: {
+                where: {
+                  status: {
+                    in: ['CREATED', 'REDIRECTED', 'AWAITING_REVIEW', 'RECONCILIATION_REQUIRED'],
+                  },
+                },
+                take: 1,
+                select: { id: true },
+              },
+            },
+          },
+        },
+      });
+      const item = order?.items[0];
+      if (!order || !item) throw new NotFoundException('قلم سفارش پیدا نشد.');
+      const replay = await tx.orderItemReplacement.findUnique({ where: { id: dto.requestId } });
+      if (replay) {
+        if (
+          replay.kind !== 'STOCK_SOURCE' ||
+          replay.orderItemId !== itemId ||
+          replay.actorUserId !== actorUserId ||
+          replay.request !== request
+        )
+          throw new ConflictException('شناسهٔ درخواست برای گردش دیگری استفاده شده است.');
+        return { source: dto.source };
+      }
+      const current = item.stockSource ?? 'SUPPLIER';
+      if (current !== dto.expectedSource) throw new ConflictException('منبع قلم تغییر کرده است.');
+      const paid = order.status === 'PAID' || order.status === 'PROCESSING';
+      if (
+        !item.variantId ||
+        (!paid && order.status !== 'PENDING_PAYMENT') ||
+        (order.shipment && order.shipment.status !== 'CANCELLED') ||
+        (order.platingFulfillment && order.platingFulfillment.status !== 'CANCELLED') ||
+        order.supplyCompletedAt ||
+        item.returnAllocatedQuantity ||
+        item.supplierPayable ||
+        order.payment?.attempts.length ||
+        order.payment?.status === 'RECONCILIATION_REQUIRED'
+      ) {
+        throw new ConflictException(
+          'وضعیت پرداخت، تأمین، آبکاری، ارسال یا مرجوعی اجازهٔ تغییر منبع را نمی‌دهد.',
+        );
+      }
+      if (dto.source === 'DEDICATED' && !dedicatedStockEnabled())
+        throw new ConflictException('رزرو موجودی اختصاصی هنوز فعال نشده است.');
+      const reference = { id: orderId, type: 'DEDICATED_ORDER' as const, actorId: actorUserId };
+      const requirements = await resolveVariantInventoryRequirements(tx, [item], {
+        requirePurchasable: true,
+      });
+      const stock = await lockInventory(tx, order.warehouseId, [...requirements.keys()]);
+      if (current === 'DEDICATED') {
+        await settleDedicatedOrder(tx, reference, 'CANCEL', itemId);
+        await this.reserveInventory(tx, order.warehouseId, orderId, [item], actorUserId, {
+          direct: true,
+        });
+        if (paid) await settleOrderReservations(tx, orderId, actorUserId, reason, 'SALE');
+      } else {
+        await this.releaseSupplierLineStock(
+          tx,
+          stock,
+          requirements,
+          orderId,
+          actorUserId,
+          reason,
+          paid,
+        );
+        if (!(await reserveDedicated(tx, itemId, requirements, stock, reference)))
+          throw new ConflictException('موجودی اختصاصی آزاد کافی نیست.');
+      }
+      await updateSource(tx, itemId, dto.source);
+      const updated = await tx.orderItem.findUniqueOrThrow({ where: { id: itemId } });
+      if (paid) {
+        if (dto.source === 'DEDICATED') await settleDedicatedOrder(tx, reference, 'SALE', itemId);
+        else await createSupplierPayables(tx, orderId, [updated]);
+      }
+      const snapshot = (row: typeof updated) => ({
+        source: row.stockSource ?? 'SUPPLIER',
+        supplierId: row.supplierIdSnapshot,
+        supplierName: row.supplierNameSnapshot,
+        supplierUnitCostToman: row.unitSupplierPriceToman,
+      });
+      await tx.orderItemReplacement.create({
+        data: {
+          id: dto.requestId,
+          kind: 'STOCK_SOURCE',
+          orderItemId: itemId,
+          actorUserId,
+          reason,
+          request,
+          before: snapshot(item),
+          after: snapshot(updated),
+          totalBefore: order.grandTotalToman,
+          totalAfter: order.grandTotalToman,
+        },
+      });
+      await tx.order.update({ where: { id: orderId }, data: { supplyRevision: { increment: 1 } } });
+      return attachHumanAuditEvent(
+        { source: dto.source },
+        {
+          title: 'منبع تأمین قلم سفارش تغییر کرد.',
+          operationType: 'UPDATE',
+          entityName: order.orderNumber,
+          changes: [
+            { field: 'stockSource', label: 'منبع تأمین', before: current, after: dto.source },
+          ],
+        },
+      );
+    });
+  }
+
+  private async releaseSupplierLineStock(
+    tx: Prisma.TransactionClient,
+    stock: Awaited<ReturnType<typeof lockInventory>>,
+    requirements: Map<string, number>,
+    orderId: string,
+    actorUserId: string,
+    reason: string,
+    paid: boolean,
+  ) {
+    for (const [variantId, quantity] of requirements) {
+      const inventory = stock.find((row) => row.variantId === variantId);
+      if (!inventory) throw new ConflictException('سابقهٔ موجودی قلم پیدا نشد.');
+      const { _sum } = await tx.inventoryMovement.aggregate({
+        where: { inventoryId: inventory.id, referenceType: 'ORDER', referenceId: orderId },
+        _sum: { onHandDelta: true, reservedDelta: true },
+      });
+      const onHandDelta = paid ? quantity : 0;
+      const reservedDelta = paid ? 0 : -quantity;
+      const onHand = inventory.onHand + onHandDelta;
+      const reserved = inventory.reserved + reservedDelta;
+      if (
+        (paid ? -(_sum.onHandDelta ?? 0) : (_sum.reservedDelta ?? 0)) < quantity ||
+        !isNonNegativeInt32(onHand) ||
+        reserved < 0
+      )
+        throw new ConflictException('سابقهٔ موجودی قلم با رزرو یا فروش مطابقت ندارد.');
+      await tx.inventory.update({ where: { id: inventory.id }, data: { onHand, reserved } });
+      await tx.inventoryMovement.create({
+        data: {
+          inventoryId: inventory.id,
+          referenceType: 'ORDER',
+          referenceId: orderId,
+          type: paid ? 'CANCELLATION' : 'RELEASE',
+          onHandDelta,
+          reservedDelta,
+          onHandAfter: onHand,
+          reservedAfter: reserved,
+          actorUserId,
+          reason,
+        },
+      });
+    }
   }
 
   async replaceOrderItem(
@@ -2876,13 +3098,22 @@ export class OrdersService {
         });
       }
 
+      const usesDedicated = order.items.some(({ stockSource }) => stockSource === 'DEDICATED');
+      if (old.stockSource === 'DEDICATED') {
+        await settleDedicatedOrder(
+          tx,
+          { id: orderId, type: 'DEDICATED_ORDER', actorId: actorUserId },
+          'CANCEL',
+          itemId,
+        );
+      }
       if (paid) {
         await restoreCommittedOrderStock(
           tx,
           orderId,
           actorUserId,
           reason,
-          order.items.some((item) => item.variantId !== null),
+          supplierStockItems(order.items).some((item) => item.variantId !== null),
         );
       } else if (order.status === 'PENDING_PAYMENT') {
         await settleOrderReservations(tx, orderId, actorUserId, reason, 'RELEASE');
@@ -2921,12 +3152,36 @@ export class OrdersService {
           totalAfter: updatedTotal,
         },
       });
-      await tx.orderItem.update({ where: { id: itemId }, data: nextItem });
+      await tx.orderItem.update({
+        where: { id: itemId },
+        data: {
+          ...nextItem,
+          ...(usesDedicated || dedicatedStockEnabled()
+            ? { stockSource: null, stockSupplierSnapshot: Prisma.DbNull }
+            : {}),
+        },
+      });
       const newItems = order.items.map((line) => (line.id === itemId ? nextItem : line));
-      await this.reserveInventory(tx, order.warehouseId, order.id, newItems, actorUserId);
+      await this.reserveInventory(tx, order.warehouseId, order.id, newItems, actorUserId, {
+        onlyItemId: itemId,
+        reopen: order.status === 'CANCELLED' && usesDedicated,
+        forced:
+          dedicatedStockEnabled() && input.supplierId ? new Map([[itemId, 'SUPPLIER']]) : undefined,
+        usesDedicated,
+      });
       if (fullyFunded) {
         await settleOrderReservations(tx, orderId, actorUserId, reason, 'SALE');
-        await createSupplierPayables(tx, orderId, [{ ...nextItem, id: itemId }]);
+        if (usesDedicated || dedicatedStockEnabled()) {
+          await settleDedicatedOrder(
+            tx,
+            { id: orderId, type: 'DEDICATED_ORDER', actorId: actorUserId },
+            'SALE',
+          );
+          const resolved = await tx.orderItem.findUniqueOrThrow({ where: { id: itemId } });
+          await createSupplierPayables(tx, orderId, [resolved]);
+        } else {
+          await createSupplierPayables(tx, orderId, [{ ...nextItem, id: itemId }]);
+        }
       }
 
       const status = fullyFunded ? OrderStatus.PAID : OrderStatus.PENDING_PAYMENT;
@@ -3143,10 +3398,35 @@ export class OrdersService {
     orderId: string,
     items: readonly { variantId: string | null; quantity: number }[],
     actorUserId: string,
+    options: {
+      forced?: ReadonlyMap<string, OrderStockSource>;
+      onlyItemId?: string;
+      usesDedicated?: boolean;
+      direct?: boolean;
+      reopen?: boolean;
+    } = {},
   ): Promise<void> {
-    const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items, {
-      requirePurchasable: true,
-    });
+    let legacyItems = items;
+    if (!options.direct && (dedicatedStockEnabled() || options.usesDedicated)) {
+      const saved = await transaction.orderItem.findMany({
+        where: { orderId },
+        select: { id: true, variantId: true, quantity: true, stockSource: true },
+      });
+      legacyItems = await selectOrderStock(
+        transaction,
+        warehouseId,
+        { id: orderId, type: 'DEDICATED_ORDER', actorId: actorUserId },
+        saved,
+        options,
+      );
+    }
+    const quantitiesByVariant = await resolveVariantInventoryRequirements(
+      transaction,
+      legacyItems,
+      {
+        requirePurchasable: true,
+      },
+    );
 
     for (const [variantId, quantity] of quantitiesByVariant) {
       const inventory = await transaction.inventory.findUnique({

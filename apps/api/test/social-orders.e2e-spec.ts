@@ -1,3 +1,4 @@
+import { PeriodAccountingService } from '../src/modules/finance/period-accounting.service';
 import { OrderReturnsService } from '../src/modules/orders/order-returns.service';
 import { PaymentRefundsService } from '../src/modules/finance/payment-refunds.service';
 import { jest } from '@jest/globals';
@@ -231,24 +232,26 @@ describe('shared social and site orders', () => {
         const permissions: AuthenticatedPrincipal['permissionCodes'] =
           fixture === 'operator'
             ? ['orders.read', 'orders.social.write', 'finance.accounts.select']
-            : fixture === 'intake-manager'
-              ? [
-                  'orders.read',
-                  'orders.social.write',
-                  'orders.status.write',
-                  'finance.accounts.select',
-                  'settings.write',
-                  'orders.tracking.write',
-                ]
-              : fixture === 'supply-staff'
-                ? ['orders.read', 'orders.status.write']
-                : fixture === 'approver'
-                  ? ['orders.status.write']
-                  : fixture === 'finance'
-                    ? ['orders.read', 'finance.read']
-                    : fixture === 'reader'
-                      ? ['orders.read']
-                      : [];
+            : fixture === 'stock-manager'
+              ? ['orders.read', 'orders.status.write', 'inventory.write']
+              : fixture === 'intake-manager'
+                ? [
+                    'orders.read',
+                    'orders.social.write',
+                    'orders.status.write',
+                    'finance.accounts.select',
+                    'settings.write',
+                    'orders.tracking.write',
+                  ]
+                : fixture === 'supply-staff'
+                  ? ['orders.read', 'orders.status.write']
+                  : fixture === 'approver'
+                    ? ['orders.status.write']
+                    : fixture === 'finance'
+                      ? ['orders.read', 'finance.read']
+                      : fixture === 'reader'
+                        ? ['orders.read']
+                        : [];
         return {
           userId:
             fixture === 'outsider'
@@ -260,6 +263,7 @@ describe('shared social and site orders', () => {
                     'intake-manager',
                     'finance',
                     'supply-staff',
+                    'stock-manager',
                   ].includes(fixture)
                 ? actorId
                 : fixture,
@@ -1940,6 +1944,347 @@ describe('shared social and site orders', () => {
     expect(await db.inventory.findUniqueOrThrow({ where: { id: inventory.id } })).toMatchObject({
       onHand: 4,
       reserved: 0,
+    });
+  });
+  describe('SOF-045 dedicated stock through shared orders', () => {
+    const originalGate = process.env.HAMIDIAN_SOF_DEDICATED_STOCK;
+    beforeEach(() => {
+      process.env.HAMIDIAN_SOF_DEDICATED_STOCK = 'true';
+    });
+    afterEach(() => {
+      if (originalGate === undefined) delete process.env.HAMIDIAN_SOF_DEDICATED_STOCK;
+      else process.env.HAMIDIAN_SOF_DEDICATED_STOCK = originalGate;
+    });
+
+    async function fixture(
+      name: string,
+      legacy: number,
+      lots: Array<{
+        quantity: number;
+        cost: bigint | null;
+        held?: boolean;
+        purity?: number;
+      }>,
+    ) {
+      const product = await db.product.create({
+        data: {
+          name,
+          slug: name.toLowerCase(),
+          status: 'ACTIVE',
+          salePriceToman: 50_000,
+          suppliers: { create: { supplierId, isPreferred: true } },
+          variants: { create: { sku: name, weightGrams: '4', supplyPreference: 'DEDICATED' } },
+        },
+        include: { variants: true },
+      });
+      const { id } = product.variants[0];
+      const warehouse = await db.warehouse.findFirstOrThrow({ where: { isDefault: true } });
+      const physical = await db.inventory.create({
+        data: { warehouseId: warehouse.id, variantId: id, onHand: legacy },
+      });
+      const created = [];
+      for (const { quantity, cost, held, purity } of lots) {
+        created.push(
+          await db.inventoryDedicatedLot.create({
+            data: {
+              inventoryId: physical.id,
+              id: randomUUID(),
+              quantity,
+              weightGrams: String(quantity * 4),
+              purchaseCostToman: cost,
+              purityPermille: purity ?? 925,
+              disposition: held ? 'HELD' : 'AVAILABLE',
+            },
+          }),
+        );
+      }
+      return { variantId: id, inventoryId: physical.id, lots: created };
+    }
+
+    const website = (v: string, quantity = 1) =>
+      orders.createOrder(outsiderId, {
+        items: [{ variantId: v, quantity }],
+        shippingAddress: address,
+        shippingCarrierId: carrierId,
+      });
+    const social = (v: string, channel: CreateSocialOrderDto['channel'], quantity = 1) =>
+      payload(channel, {
+        items: [{ source: 'CATALOG', variantId: v, quantity }],
+      });
+    const line = (orderId: string) => db.orderItem.findFirstOrThrow({ where: { orderId } });
+    const confirmWebsite = async (orderId: string) => {
+      const { attemptId } = await payments.initiateOrderPayment(outsiderId, orderId, {
+        idempotencyKey: randomUUID(),
+      });
+      await payments.verifyCallback(attemptId, attemptId);
+      return attemptId;
+    };
+
+    it('reserves the last ready unit once across site and social, preserves held stock, and uses the external fallback', async () => {
+      const stock = await fixture('SOF045-RACE', 1, [
+        { quantity: 1, cost: 300n },
+        { quantity: 3, cost: null, held: true },
+      ]);
+      const [site, instagram] = await Promise.all([
+        website(stock.variantId),
+        orders.createSocialOrder(actorId, social(stock.variantId, 'INSTAGRAM')),
+      ]);
+      const lines = await Promise.all([line(site.id), line(instagram.id)]);
+      expect(lines.map(({ stockSource }) => stockSource).sort()).toEqual(['DEDICATED', 'SUPPLIER']);
+      const owned = lines.find(({ stockSource }) => stockSource === 'DEDICATED')!;
+      expect(owned.supplierIdSnapshot).toBeNull();
+      expect(lines.find(({ stockSource }) => stockSource === 'SUPPLIER')?.supplierIdSnapshot).toBe(
+        supplierId,
+      );
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[0].id } }),
+      ).toMatchObject({ quantity: 1, reserved: 1 });
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[1].id } }),
+      ).toMatchObject({ quantity: 3, reserved: 0 });
+      await expect(website(stock.variantId)).rejects.toThrow('موجودی آزاد');
+      const publicSite = await orders.getMyOrder(outsiderId, site.id);
+      expect(publicSite.items[0]).not.toHaveProperty('stockSource');
+      expect(publicSite.items[0]).not.toHaveProperty('stockSupplierSnapshot');
+      await orders.cancelOrder(site.id, { reason: 'لغو آزمایشی سایت' }, actorId);
+      await orders.cancelOrder(site.id, { reason: 'تکرار لغو آزمایشی سایت' }, actorId);
+      const expire = new OrderExpirationService(db);
+      const after = new Date(Date.now() + 86_400_000);
+      expect(await expire.expireOrder(instagram.id, after)).toBe(true);
+      expect(await expire.expireOrder(instagram.id, after)).toBe(false);
+      expect(
+        await db.inventory.findUniqueOrThrow({ where: { id: stock.inventoryId } }),
+      ).toMatchObject({ onHand: 1, reserved: 0 });
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[0].id } }),
+      ).toMatchObject({ quantity: 1, reserved: 0 });
+      expect(
+        await db.orderDedicatedStockAllocation.count({
+          where: { orderItemId: owned.id, state: 'RELEASED' },
+        }),
+      ).toBe(1);
+    });
+
+    it('uses actual weighted cost at one delivery, restores a partial quantity and reverses only its cost', async () => {
+      const stock = await fixture('SOF045-WEIGHTED', 2, [
+        { quantity: 2, cost: 2000n },
+        { quantity: 2, cost: 6000n },
+      ]);
+      const order = await website(stock.variantId, 2);
+      const item = await line(order.id);
+      expect(
+        (
+          await db.orderDedicatedStockAllocation.aggregate({
+            where: { orderItemId: item.id },
+            _sum: { costToman: true },
+          })
+        )._sum.costToman,
+      ).toBe(4000n);
+      const attempt = await confirmWebsite(order.id);
+      await payments.verifyCallback(attempt, attempt);
+      expect(
+        await db.inventory.findUniqueOrThrow({ where: { id: stock.inventoryId } }),
+      ).toMatchObject({ onHand: 2, reserved: 0 });
+      await db.shipment.create({
+        data: {
+          orderId: order.id,
+          provider: 'fixture-tracking',
+          providerServiceCode: 'post',
+          providerShipmentId: randomUUID(),
+          providerCreationState: 'CREATED',
+          status: 'IN_TRANSIT',
+          shippingCostToman: 0,
+          totalWeightGrams: '8',
+          shippedAt: new Date(),
+        },
+      });
+      await shipping.syncTracking(order.id);
+      await shipping.syncTracking(order.id);
+      expect(
+        await db.financeJournalEvent.findMany({
+          where: { orderId: order.id, kind: 'COST_OF_SALES' },
+        }),
+      ).toMatchObject([{ totalToman: 4000n, sourceNamespace: 'order.dedicated-cost' }]);
+      const returns = new OrderReturnsService(db, undefined, new SaleRecognitionService(journal));
+      const requested = await returns.create(order.id, actorId, {
+        items: [{ orderItemId: item.id, quantity: 1 }],
+      });
+      const receive = {
+        items: [{ returnItemId: requested.items[0].id, disposition: 'RESTOCK' as const }],
+      };
+      await Promise.all([
+        returns.receive(requested.id, actorId, receive),
+        returns.receive(requested.id, actorId, receive),
+      ]);
+      expect(
+        await db.financeJournalEvent.findMany({
+          where: { orderId: order.id, sourceNamespace: 'order.dedicated-restock' },
+        }),
+      ).toMatchObject([{ totalToman: 2000n }]);
+      const lots = await db.inventoryDedicatedLot.findMany({
+        where: { inventoryId: stock.inventoryId },
+      });
+      expect(lots.reduce((sum, lot) => sum + lot.quantity, 0)).toBe(3);
+      expect(lots.reduce((sum, lot) => sum + (lot.purchaseCostToman ?? 0n), 0n)).toBe(6000n);
+      const day = asTehranDay(new Date());
+      const report = await new PeriodAccountingService(db, journal).report({ from: day, to: day });
+      expect(report.allocations).toContainEqual(
+        expect.objectContaining({
+          source: 'DEDICATED_INVENTORY',
+          channel: 'WEBSITE',
+          amountToman: '2000',
+        }),
+      );
+    });
+
+    it('switches source only with permission, keeps history and only reserves the chosen replacement', async () => {
+      const first = await fixture('SOF045-SWITCH', 4, [{ quantity: 2, cost: null }]);
+      const second = await fixture('SOF045-REPLACE', 0, [{ quantity: 1, cost: 250n }]);
+      const order = await orders.createSocialOrder(actorId, social(first.variantId, 'WHATSAPP'));
+      const item = await line(order.id);
+      const path = base + '/orders/' + order.id + '/items/' + item.id + '/stock-source';
+      const change = {
+        requestId: randomUUID(),
+        expectedSource: 'DEDICATED',
+        source: 'SUPPLIER',
+        reason: 'تغییر منبع ثبت‌شده',
+      };
+      await api().post(path).set('x-test-actor', 'supply-staff').send(change).expect(403);
+      await api()
+        .post(path)
+        .set('x-test-actor', 'stock-manager')
+        .send(change)
+        .expect(201, { source: 'SUPPLIER' });
+      await api()
+        .post(path)
+        .set('x-test-actor', 'stock-manager')
+        .send(change)
+        .expect(201, { source: 'SUPPLIER' });
+      expect(
+        await db.orderItemReplacement.count({
+          where: { id: change.requestId, kind: 'STOCK_SOURCE' },
+        }),
+      ).toBe(1);
+      expect(await line(order.id)).toMatchObject({
+        stockSource: 'SUPPLIER',
+        supplierIdSnapshot: supplierId,
+      });
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: first.lots[0].id } }),
+      ).toMatchObject({ reserved: 0 });
+      await orders.replaceOrderItem(order.id, item.id, actorId, {
+        requestId: randomUUID(),
+        reason: 'تغییر تنوع طبق درخواست مشتری',
+        item: { source: 'CATALOG', variantId: second.variantId, quantity: 1 },
+      });
+      expect(
+        await db.inventory.findUniqueOrThrow({ where: { id: first.inventoryId } }),
+      ).toMatchObject({ reserved: 0, onHand: 4 });
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: second.lots[0].id } }),
+      ).toMatchObject({ reserved: 1, quantity: 1 });
+      expect(await line(order.id)).toMatchObject({
+        stockSource: 'DEDICATED',
+        variantId: second.variantId,
+        supplierIdSnapshot: null,
+      });
+    });
+
+    it.each(['TELEGRAM', 'BALE'] as const)(
+      'keeps reservations through partial cash and consumes dedicated stock only at full payment on %s',
+      async (channel) => {
+        const stock = await fixture('SOF045-PAY-' + channel, 0, [{ quantity: 1, cost: null }]);
+        const { body } = await intake(social(stock.variantId, channel), 'intake-manager', {
+          accountId: bankId,
+          requestId: randomUUID(),
+          amountToman: 13_000,
+          receivedAt: new Date(Date.now() - 1500).toISOString(),
+          bankReference: 'SOF045-DEPOSIT-' + channel,
+        }).expect(201);
+        expect(body).toMatchObject({ status: 'PENDING_PAYMENT', balanceToman: 37_000 });
+        expect(
+          await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[0].id } }),
+        ).toMatchObject({ reserved: 1, quantity: 1 });
+        const payment = await api()
+          .post(base + '/payments/orders/' + body.id + '/social-receipt/supplemental')
+          .set('x-test-actor', 'operator')
+          .field('idempotencyKey', randomUUID())
+          .field('accountId', bankId)
+          .field('amountToman', '37000')
+          .attach('file', receiptImage, { filename: 'fixture.jpg', contentType: 'image/jpeg' })
+          .expect(201);
+        const receivedAt = new Date(Date.now() - 1500).toISOString();
+        const confirm = () =>
+          api()
+            .post(base + '/payments/attempts/' + payment.body.attemptId + '/receipt/confirm')
+            .set('x-test-actor', 'approver')
+            .send({
+              accountId: bankId,
+              amountToman: 37000,
+              receivedAt,
+              bankReference: 'SOF045-COMPLETE-' + channel,
+            });
+        await confirm().expect(201);
+        await confirm().expect(201);
+        expect(
+          await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[0].id } }),
+        ).toMatchObject({ reserved: 0, quantity: 0 });
+        expect(await db.supplierPayable.count({ where: { orderId: body.id } })).toBe(0);
+        expect(
+          await db.inventoryMovement.count({
+            where: { referenceId: body.id, referenceType: 'DEDICATED_ORDER', type: 'SALE' },
+          }),
+        ).toBe(1);
+      },
+    );
+
+    it('recovers an expired site payment from the originally released lot only while it is free', async () => {
+      const stock = await fixture('SOF045-LATE', 0, [{ quantity: 1, cost: 430n }]);
+      const expirer = new OrderExpirationService(db);
+      const expires = new Date(Date.now() + 86_400_000);
+      const older = await website(stock.variantId);
+      const start = await payments.initiateOrderPayment(outsiderId, older.id, {
+        idempotencyKey: randomUUID(),
+      });
+      expect(await expirer.expireOrder(older.id, expires)).toBe(true);
+      const rival = await orders.createSocialOrder(actorId, social(stock.variantId, 'BALE'));
+      const outcome = await payments.verifyCallback(start.attemptId, start.attemptId);
+      expect(outcome).toMatchObject({ success: true, reconciliationRequired: true });
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[0].id } }),
+      ).toMatchObject({ quantity: 1, reserved: 1 });
+      await orders.cancelOrder(rival.id, { reason: 'لغو رزرو آزمایشی رقیب' }, actorId);
+
+      const next = await website(stock.variantId);
+      const nextPayment = await payments.initiateOrderPayment(outsiderId, next.id, {
+        idempotencyKey: randomUUID(),
+      });
+      expect(await expirer.expireOrder(next.id, expires)).toBe(true);
+      const recovered = await payments.verifyCallback(nextPayment.attemptId, nextPayment.attemptId);
+      expect(recovered).toMatchObject({ success: true });
+      expect(await db.order.findUniqueOrThrow({ where: { id: next.id } })).toMatchObject({
+        status: 'PAID',
+      });
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[0].id } }),
+      ).toMatchObject({ quantity: 0, reserved: 0 });
+    });
+
+    it('restores a paid order once even after the rollout setting is switched off', async () => {
+      const stock = await fixture('SOF045-PAID-CANCEL', 0, [{ quantity: 1, cost: 900n }]);
+      const order = await website(stock.variantId);
+      await confirmWebsite(order.id);
+      process.env.HAMIDIAN_SOF_DEDICATED_STOCK = 'false';
+      await orders.cancelOrder(order.id, { reason: 'لغو سفارش تسویه‌شده' }, actorId);
+      await orders.cancelOrder(order.id, { reason: 'بازپخش لغو سفارش' }, actorId);
+      expect(
+        await db.inventoryDedicatedLot.findUniqueOrThrow({ where: { id: stock.lots[0].id } }),
+      ).toMatchObject({ quantity: 1, reserved: 0, purchaseCostToman: 900n });
+      expect(
+        await db.inventoryMovement.count({
+          where: { referenceId: order.id, type: 'CANCELLATION' },
+        }),
+      ).toBe(1);
     });
   });
 });

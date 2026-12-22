@@ -1,3 +1,4 @@
+import { returnDedicatedStock } from '../inventory/dedicated-order-stock';
 import { queueReceivedReturn } from './queue-received-return';
 import {
   BadRequestException,
@@ -413,6 +414,32 @@ export class OrderReturnsService {
           },
         });
 
+        if (item.orderItem.stockSource === 'DEDICATED') {
+          if (
+            disposition !== OrderReturnDisposition.RESTOCK &&
+            disposition !== OrderReturnDisposition.RECEIVED_NO_RESTOCK
+          ) {
+            throw new ConflictException('قلم اختصاصی مسیر برگشت به تأمین‌کننده ندارد.');
+          }
+          const returnedCost = await returnDedicatedStock(
+            transaction,
+            orderReturn.order.id,
+            item.orderItem.id,
+            item.orderItem.quantity,
+            item.quantity,
+            disposition === OrderReturnDisposition.RESTOCK,
+            { id: item.id, type: 'DEDICATED_ORDER_RETURN', actorId: actorUserId },
+          );
+          if (returnedCost > 0n)
+            await this.saleRecognition?.recognizeDedicatedRestock(transaction, {
+              orderId: orderReturn.order.id,
+              returnItemId: item.id,
+              actorId: actorUserId,
+              amountToman: returnedCost,
+              receivedAt,
+            });
+          continue;
+        }
         if (disposition === OrderReturnDisposition.RESTOCK) {
           if (!item.orderItem.variantId) {
             throw new ConflictException('بازگشت به موجودی برای قلم دستی سفارش مجاز نیست.');

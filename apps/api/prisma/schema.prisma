@@ -1471,6 +1471,7 @@ model InventoryDedicatedLot {
   inventoryId       String                    @db.Uuid
   inventory         Inventory                 @relation(fields: [inventoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   quantity          Int
+  reserved          Int                       @default(0)
   weightGrams       Decimal                   @db.Decimal(15, 3)
   purityPermille    Int?
   purchaseCostToman BigInt?
@@ -1478,6 +1479,8 @@ model InventoryDedicatedLot {
   version           Int                       @default(1)
   createdAt         DateTime                  @default(now()) @db.Timestamptz(3)
   movements         InventoryMovement[]
+
+  orderAllocations OrderDedicatedStockAllocation[]
 
   @@index([inventoryId, createdAt(sort: Desc), id(sort: Desc)], map: "inventory_dedicated_lots_inventory_idx")
   @@map("inventory_dedicated_lots")
@@ -2972,6 +2975,10 @@ model OrderItem {
   order                   Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant                 ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: Restrict)
   imageMedia              Media?            @relation("OrderItemImage", fields: [imageMediaId], references: [id], onDelete: Restrict)
+  stockSource OrderStockSource?
+  stockSupplierSnapshot Json?
+  dedicatedStockRevision Int @default(0)
+  dedicatedAllocations OrderDedicatedStockAllocation[]
   replacements            OrderItemReplacement[]
   supplierPayable         SupplierPayable?
   returnItems             OrderReturnItem[]
@@ -2982,7 +2989,44 @@ model OrderItem {
   @@map("order_items")
 }
 
+enum OrderStockSource {
+  SUPPLIER
+  DEDICATED
+}
+
+enum OrderDedicatedStockState {
+  RESERVED
+  RELEASED
+  SOLD
+  RESTORED
+}
+
+model OrderDedicatedStockAllocation {
+  id              String                   @id @default(uuid()) @db.Uuid
+  orderItemId     String                   @db.Uuid
+  orderItem       OrderItem                @relation(fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lotId           String                   @db.Uuid
+  lot             InventoryDedicatedLot    @relation(fields: [lotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision        Int
+  quantity        Int
+  weightGrams     Decimal                  @db.Decimal(15, 3)
+  costToman       BigInt?
+  state           OrderDedicatedStockState @default(RESERVED)
+  accountedReturn Int                      @default(0)
+  createdAt       DateTime                 @default(now()) @db.Timestamptz(3)
+
+  @@index([orderItemId, state, createdAt, id], map: "order_dedicated_allocations_item_idx")
+  @@index([lotId, state], map: "order_dedicated_allocations_lot_idx")
+  @@map("order_dedicated_stock_allocations")
+}
+
+enum OrderItemRevisionKind {
+  REPLACEMENT
+  STOCK_SOURCE
+}
+
 model OrderItemReplacement {
+  kind           OrderItemRevisionKind @default(REPLACEMENT)
   id             String    @id @db.Uuid
   orderItemId    String    @db.Uuid
   actorUserId    String    @db.Uuid

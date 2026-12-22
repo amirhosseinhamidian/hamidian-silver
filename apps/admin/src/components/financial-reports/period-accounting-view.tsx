@@ -34,6 +34,7 @@ const labels: Record<string, string> = {
   RETURN_ADJUSTMENT: 'مرجوعی در انتظار تعدیل فروش',
   SUPPLIER_COST: 'تأمین‌کننده با بهای نامشخص',
   ITEM_SOURCE: 'قلم با منبع نامعلوم',
+  DEDICATED_COST: 'قلم اختصاصی با بهای نامشخص',
   PAYMENT_REVIEW: 'پرداخت در انتظار بررسی',
   PURCHASE_REVIEW: 'واریزی خرید در انتظار تطبیق',
   EXPENSE_DOCUMENT: 'هزینهٔ فاقد پیوست',

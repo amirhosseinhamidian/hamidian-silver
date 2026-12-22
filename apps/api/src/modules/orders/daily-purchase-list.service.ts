@@ -49,6 +49,7 @@ export class DailyPurchaseListService {
     const date = dateForDay(day);
     const where: Prisma.OrderItemWhereInput = {
       quantity: { gt: 0 },
+      OR: [{ stockSource: null }, { stockSource: 'SUPPLIER' }],
       order: {
         is: {
           ...settledOrdersAwaitingFulfillment,

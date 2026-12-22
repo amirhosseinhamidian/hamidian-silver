@@ -81,6 +81,42 @@ export class SaleRecognitionService {
     });
   }
 
+  async recognizeDedicatedRestock(
+    tx: Prisma.TransactionClient,
+    input: {
+      orderId: string;
+      returnItemId: string;
+      amountToman: bigint;
+      receivedAt: Date;
+      actorId: string;
+    },
+  ) {
+    if (input.amountToman <= 0n) return;
+    const recognized = await tx.financeJournalEvent.findFirst({
+      where: {
+        orderId: input.orderId,
+        sourceNamespace: 'order.dedicated-cost',
+        kind: 'COST_OF_SALES',
+        reversalOfId: null,
+        reversal: null,
+      },
+      select: { id: true },
+    });
+    if (!recognized) return;
+    return this.journal.post(tx, {
+      sourceNamespace: 'order.dedicated-restock',
+      sourceId: input.returnItemId,
+      orderId: input.orderId,
+      kind: 'COST_OF_SALES',
+      effectiveAt: input.receivedAt,
+      actorId: input.actorId,
+      postings: [
+        { accountRef: 'asset:dedicated-inventory', side: 'DEBIT', amountToman: input.amountToman },
+        { accountRef: 'cost:dedicated-inventory', side: 'CREDIT', amountToman: input.amountToman },
+      ],
+    });
+  }
+
   async recognizeDelivery(
     tx: Prisma.TransactionClient,
     orderId: string,
@@ -111,6 +147,7 @@ export class SaleRecognitionService {
         walletAppliedToman: true,
         grandTotalToman: true,
         payment: { select: { id: true, refundedAmountToman: true } },
+        items: { where: { stockSource: 'DEDICATED' }, select: { id: true } },
       },
     });
 
@@ -189,7 +226,7 @@ export class SaleRecognitionService {
       { accountRef: 'tax:payable', side: 'CREDIT', amountToman: tax },
     ];
 
-    return this.journal.post(tx, {
+    const recognized = await this.journal.post(tx, {
       sourceNamespace: 'order.delivery',
       sourceId: orderId,
       kind: 'SALE_RECOGNITION',
@@ -200,6 +237,39 @@ export class SaleRecognitionService {
       evidenceRef: `shipment:${shipment.id}`,
       postings: postings.filter(({ amountToman }) => amountToman > 0n),
     });
+    if (order.items?.length) {
+      const items = await tx.orderDedicatedStockAllocation.findMany({
+        where: { state: 'SOLD', orderItemId: { in: order.items.map(({ id }) => id) } },
+        select: {
+          costToman: true,
+          revision: true,
+          orderItem: { select: { dedicatedStockRevision: true } },
+        },
+      });
+      const amount = items.reduce(
+        (total, row) =>
+          row.revision === row.orderItem.dedicatedStockRevision
+            ? total + (row.costToman ?? 0n)
+            : total,
+        0n,
+      );
+      if (amount > 0n) {
+        await this.journal.post(tx, {
+          sourceNamespace: 'order.dedicated-cost',
+          sourceId: orderId,
+          orderId,
+          kind: 'COST_OF_SALES',
+          effectiveAt,
+          actorId,
+          evidenceRef: `shipment:${shipment.id}`,
+          postings: [
+            { accountRef: 'cost:dedicated-inventory', side: 'DEBIT', amountToman: amount },
+            { accountRef: 'asset:dedicated-inventory', side: 'CREDIT', amountToman: amount },
+          ],
+        });
+      }
+    }
+    return recognized;
   }
 
   private referForReview(orderId: string, reason: string) {

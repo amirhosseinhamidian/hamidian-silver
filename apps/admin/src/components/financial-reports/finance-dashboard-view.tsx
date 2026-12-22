@@ -188,7 +188,10 @@ function DashboardContent({
       value: total.knownCostToman,
       status: report.checks.some(
         ({ code, count }) =>
-          (code === 'SUPPLIER_COST' || code === 'PURCHASE_REVIEW' || code === 'ITEM_SOURCE') &&
+          (code === 'SUPPLIER_COST' ||
+            code === 'PURCHASE_REVIEW' ||
+            code === 'ITEM_SOURCE' ||
+            code === 'DEDICATED_COST') &&
           count > 0,
       )
         ? 'پوشش ناقص'

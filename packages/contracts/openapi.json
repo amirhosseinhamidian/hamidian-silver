@@ -16203,6 +16203,54 @@
         ]
       }
     },
+    "/api/v1/orders/{orderId}/items/{itemId}/stock-source": {
+      "post": {
+        "operationId": "OrdersController_setStockSource_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOrderStockSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderStockSourceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/{orderId}/items/{itemId}/replacement": {
       "post": {
         "operationId": "OrdersController_replaceOrderItem_v1",
@@ -46036,6 +46084,9 @@
           "quantity": {
             "type": "number"
           },
+          "reserved": {
+            "type": "number"
+          },
           "weightGrams": {
             "type": "string"
           },
@@ -46063,6 +46114,7 @@
           "id",
           "version",
           "quantity",
+          "reserved",
           "weightGrams",
           "purityPermille",
           "purchaseCostToman",
@@ -46097,7 +46149,13 @@
         "enum": [
           "RECEIPT",
           "COUNT",
-          "CORRECTION"
+          "CORRECTION",
+          "RESERVATION",
+          "RELEASE",
+          "SALE",
+          "RETURN",
+          "CANCELLATION",
+          "COST_REVALUE"
         ]
       },
       "DedicatedMovementDto": {
@@ -46171,6 +46229,14 @@
           "limit"
         ]
       },
+      "DedicatedManualStockOperation": {
+        "type": "string",
+        "enum": [
+          "RECEIPT",
+          "COUNT",
+          "CORRECTION"
+        ]
+      },
       "RecordDedicatedMovementDto": {
         "type": "object",
         "properties": {
@@ -46189,7 +46255,7 @@
           "operation": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/DedicatedStockOperation"
+                "$ref": "#/components/schemas/DedicatedManualStockOperation"
               }
             ]
           },
@@ -49102,6 +49168,62 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "OrderStockSource": {
+        "type": "string",
+        "enum": [
+          "SUPPLIER",
+          "DEDICATED"
+        ]
+      },
+      "SetOrderStockSourceDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStockSource"
+              }
+            ]
+          },
+          "expectedSource": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStockSource"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "requestId",
+          "source",
+          "expectedSource",
+          "reason"
+        ]
+      },
+      "OrderStockSourceDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStockSource"
+              }
+            ]
+          }
+        },
+        "required": [
+          "source"
         ]
       },
       "ReplaceOrderItemDto": {

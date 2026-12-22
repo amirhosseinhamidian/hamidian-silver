@@ -5318,6 +5318,22 @@ export interface paths {
         patch: operations["OrdersController_updateStatus_v1"];
         trace?: never;
     };
+    "/api/v1/orders/{orderId}/items/{itemId}/stock-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_setStockSource_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{orderId}/items/{itemId}/replacement": {
         parameters: {
             query?: never;
@@ -13518,6 +13534,7 @@ export interface components {
             id: string;
             version: number;
             quantity: number;
+            reserved: number;
             weightGrams: string;
             purityPermille: number | null;
             purchaseCostToman: string | null;
@@ -13531,7 +13548,7 @@ export interface components {
             limit: number;
         };
         /** @enum {string} */
-        DedicatedStockOperation: "RECEIPT" | "COUNT" | "CORRECTION";
+        DedicatedStockOperation: "RECEIPT" | "COUNT" | "CORRECTION" | "RESERVATION" | "RELEASE" | "SALE" | "RETURN" | "CANCELLATION" | "COST_REVALUE";
         DedicatedMovementDto: {
             /** Format: uuid */
             id: string;
@@ -13549,6 +13566,8 @@ export interface components {
             total: number;
             limit: number;
         };
+        /** @enum {string} */
+        DedicatedManualStockOperation: "RECEIPT" | "COUNT" | "CORRECTION";
         RecordDedicatedMovementDto: {
             /** Format: uuid */
             warehouseId: string;
@@ -13556,7 +13575,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             variantId: string;
-            operation: components["schemas"]["DedicatedStockOperation"];
+            operation: components["schemas"]["DedicatedManualStockOperation"];
             /** Format: uuid */
             lotId?: string;
             expectedVersion?: number;
@@ -14271,6 +14290,18 @@ export interface components {
             status: "CANCELLED" | "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "EXPIRED";
             reason?: string;
             sendCustomerSms?: boolean;
+        };
+        /** @enum {string} */
+        OrderStockSource: "SUPPLIER" | "DEDICATED";
+        SetOrderStockSourceDto: {
+            /** Format: uuid */
+            requestId: string;
+            source: components["schemas"]["OrderStockSource"];
+            expectedSource: components["schemas"]["OrderStockSource"];
+            reason: string;
+        };
+        OrderStockSourceDto: {
+            source: components["schemas"]["OrderStockSource"];
         };
         ReplaceOrderItemDto: {
             /** Format: uuid */
@@ -25985,6 +26016,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrdersController_setStockSource_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrderStockSourceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderStockSourceDto"];
+                };
             };
         };
     };

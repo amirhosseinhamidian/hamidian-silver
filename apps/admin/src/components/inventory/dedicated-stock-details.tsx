@@ -25,10 +25,16 @@ import {
 
 type Schemas = components['schemas'];
 type Editor = { operation: DedicatedOperation; lot?: DedicatedLot };
-const operationLabels: Record<DedicatedOperation, string> = {
+const operationLabels: Record<Schemas['DedicatedStockOperation'], string> = {
   RECEIPT: 'ثبت ورود',
   COUNT: 'ثبت شمارش',
   CORRECTION: 'ثبت اصلاح',
+  RESERVATION: 'رزرو سفارش',
+  SALE: 'کسر قطعی پس از پرداخت',
+  RELEASE: 'آزادسازی رزرو',
+  CANCELLATION: 'برگشت موجودی لغوشده',
+  RETURN: 'بازگشت فیزیکی مرجوعی',
+  COST_REVALUE: 'هم‌ارزسازی بهای واحدهای مشابه',
 };
 
 export function DedicatedStockDetails({
@@ -84,7 +90,7 @@ export function DedicatedStockDetails({
         </div>
       </dl>
       <p className="text-xs text-[var(--admin-color-muted)]">
-        ورود اختصاصی پس از اتصال به چرخهٔ سفارش در عرضهٔ فروشگاه لحاظ می‌شود.
+        موجودی نگهداری‌شده برای سفارش رزرو نمی‌شود.
       </p>
       <PreferenceForm key={row.preference} row={row} canWrite={canWrite} onSaved={saved} />
       {notice && (
@@ -128,6 +134,7 @@ export function DedicatedStockDetails({
               <p className="font-semibold">
                 {formatStockAmount(lot.quantity)} عدد · {formatStockAmount(lot.weightGrams, 'گرم')}{' '}
                 · {lot.disposition === 'HELD' ? 'نگهداری' : 'آمادهٔ عرضه'}
+                {lot.reserved > 0 && ' · ' + formatStockAmount(lot.reserved) + ' رزرو'}
               </p>
               <p>
                 عیار{' '}

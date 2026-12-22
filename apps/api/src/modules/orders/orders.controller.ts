@@ -1,3 +1,4 @@
+import { OrderStockSourceDto, SetOrderStockSourceDto } from './dto/set-order-stock-source.dto';
 import { ReplaceOrderItemDto } from './dto/replace-order-item.dto';
 import {
   Body,
@@ -220,6 +221,18 @@ export class OrdersController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
     return this.ordersService.updateStatus(orderId, dto, principal.userId);
+  }
+
+  @Post(':orderId/items/:itemId/stock-source')
+  @RequirePermissions(PERMISSION_CODES.ORDERS_STATUS_WRITE, PERMISSION_CODES.INVENTORY_WRITE)
+  @ApiCreatedResponse({ type: OrderStockSourceDto })
+  setStockSource(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @Param('itemId', new ParseUUIDPipe({ version: '4' })) itemId: string,
+    @Body() dto: SetOrderStockSourceDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.ordersService.setOrderStockSource(orderId, itemId, principal.userId, dto);
   }
 
   @Post(':orderId/items/:itemId/replacement')

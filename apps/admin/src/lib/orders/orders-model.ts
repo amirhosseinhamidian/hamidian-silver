@@ -53,6 +53,7 @@ export type AdminOrderItem = Readonly<{
   quantity: number;
   unitSalePriceToman: number;
   unitSupplierPriceToman: number | null;
+  stockSource?: 'SUPPLIER' | 'DEDICATED' | null;
   supplierName: string | null;
   platingType: 'GOLD' | 'ROSE_GOLD' | 'RHODIUM' | null;
   unitPlatingPriceToman: number;
@@ -330,6 +331,8 @@ function parseItem(value: unknown): AdminOrderItem | null {
     unitSalePriceToman,
     unitSupplierPriceToman: number(item.unitSupplierPriceToman),
     supplierName: text(item.supplierNameSnapshot),
+    stockSource:
+      item.stockSource === 'DEDICATED' || item.stockSource === 'SUPPLIER' ? item.stockSource : null,
     platingType,
     unitPlatingPriceToman,
     platingLeadTimeDays: number(item.platingLeadTimeDays),

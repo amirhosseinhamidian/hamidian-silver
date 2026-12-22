@@ -18,7 +18,16 @@ import {
   DedicatedSupplyPreference,
 } from '../../../generated/prisma/enums';
 
-const operations = ['RECEIPT', 'COUNT', 'CORRECTION'] as const;
+const manualOperations = ['RECEIPT', 'COUNT', 'CORRECTION'] as const;
+const operations = [
+  ...manualOperations,
+  'RESERVATION',
+  'RELEASE',
+  'SALE',
+  'RETURN',
+  'CANCELLATION',
+  'COST_REVALUE',
+] as const;
 type DedicatedStockOperation = (typeof operations)[number];
 
 export class DedicatedInventoryPageQueryDto {
@@ -64,9 +73,9 @@ export class RecordDedicatedMovementDto extends PickType(DedicatedInventoryPageQ
   @IsUUID('4')
   variantId!: string;
 
-  @ApiProperty({ enum: operations, enumName: 'DedicatedStockOperation' })
-  @IsIn(operations)
-  operation!: DedicatedStockOperation;
+  @ApiProperty({ enum: manualOperations, enumName: 'DedicatedManualStockOperation' })
+  @IsIn(manualOperations)
+  operation!: (typeof manualOperations)[number];
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -197,6 +206,9 @@ export class DedicatedLotDto {
 
   @ApiProperty()
   quantity!: number;
+
+  @ApiProperty()
+  reserved!: number;
 
   @ApiProperty()
   weightGrams!: string;

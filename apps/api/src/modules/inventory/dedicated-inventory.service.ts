@@ -87,7 +87,7 @@ export class DedicatedInventoryService {
           ? await tx.$queryRaw<Totals[]>`
         SELECT i."variantId", sum(l.quantity)::text AS quantity,
           COALESCE(sum(l.quantity) FILTER (WHERE l.disposition = 'HELD'), 0)::text AS "heldQuantity",
-          COALESCE(sum(l.quantity) FILTER (WHERE l.disposition = 'AVAILABLE'), 0)::text AS "availableQuantity",
+          COALESCE(sum(l.quantity - l.reserved) FILTER (WHERE l.disposition = 'AVAILABLE'), 0)::text AS "availableQuantity",
           sum(l."weightGrams") AS "weightGrams",
           CASE WHEN bool_and(l."purchaseCostToman" IS NOT NULL) THEN sum(l."purchaseCostToman")::text END AS "purchaseCostToman"
         FROM inventory i JOIN inventory_dedicated_lots l ON l."inventoryId" = i.id
@@ -215,6 +215,15 @@ export class DedicatedInventoryService {
         : null;
       if (input.lotId && !existing)
         throw new NotFoundException('بخش انتخاب‌شده متعلق به این تنوع و انبار نیست.');
+      if (existing?.reserved)
+        throw new ConflictException('ابتدا رزروهای این بخش از موجودی تعیین تکلیف شوند.');
+      if (
+        existing &&
+        input.purityPermille !== existing.purityPermille &&
+        (await tx.orderDedicatedStockAllocation.count({ where: { lotId: existing.id } }))
+      ) {
+        throw new ConflictException('عیار بخشی که سابقهٔ رزرو سفارش دارد قابل تغییر نیست.');
+      }
       if (existing && existing.version !== input.expectedVersion)
         throw new ConflictException('موجودی تغییر کرده است. مانده را دوباره بررسی کنید.');
       if (
@@ -390,6 +399,7 @@ function presentLot(row: InventoryDedicatedLot) {
   return {
     id: row.id,
     quantity: row.quantity,
+    reserved: row.reserved,
     version: row.version,
     purityPermille: row.purityPermille,
     weightGrams: row.weightGrams.toFixed(),

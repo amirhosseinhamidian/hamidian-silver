@@ -66,6 +66,13 @@ export async function accountingReport(
         OR (e.kind = 'OPERATING_EXPENSE' AND p."accountRef" IN ('expense:gateway-fees', 'expense:depreciation', 'expense:income-tax'))
       )
       UNION ALL
+      SELECT 'COST', 'DEDICATED_INVENTORY', o.channel::text,
+        CASE p.side WHEN 'DEBIT' THEN p."amountToman" ELSE -p."amountToman" END
+      FROM finance_journal_events e JOIN finance_journal_postings p ON p."eventId" = e.id
+      JOIN orders o ON o.id = e."orderId"
+      WHERE e.kind = 'COST_OF_SALES' AND p."accountRef" = 'cost:dedicated-inventory'
+        AND e."effectiveAt" >= ${start} AND e."effectiveAt" < ${stop}
+      UNION ALL
       SELECT 'COST', 'SUPPLIER:' || t."supplierId"::text, NULL, t."purchaseToman"
       FROM supplier_transfers t
       WHERE t.nature = 'PURCHASE' AND t."purchaseToman" IS NOT NULL
@@ -108,6 +115,7 @@ export async function accountingReport(
       round(SUM(i."unitWeightGrams" * i.quantity) * 1000)::text AS weight,
       array_agg(DISTINCT COALESCE(i."variantId"::text, '')) AS variants
     FROM (${recognized}) r JOIN orders o ON o.id = r."orderId" JOIN order_items i ON i."orderId" = o.id
+    WHERE i."stockSource" IS DISTINCT FROM 'DEDICATED'
     GROUP BY o.channel, i."supplierIdSnapshot"
   `;
   const plating = await tx.$queryRaw<{ channel: OrderChannel; weight: string; types: string[] }[]>`
@@ -122,6 +130,7 @@ export async function accountingReport(
     {
       openingMissing: number;
       salesMissing: number;
+      dedicatedCostMissing: number;
       unadjustedReturns: number;
       unreviewedPayments: number;
       undocumentedPurchases: number;
@@ -135,6 +144,13 @@ export async function accountingReport(
         WHERE o."deliveredAt" >= ${start} AND o."deliveredAt" < ${stop}
           AND (o."grandTotalToman" > 0 OR o."walletAppliedToman" > 0)
           AND NOT EXISTS (SELECT 1 FROM (${recognized}) r WHERE r."orderId" = o.id)) AS "salesMissing",
+      (SELECT COUNT(*)::integer FROM (${recognized}) r JOIN order_items i ON i."orderId" = r."orderId"
+        WHERE i."stockSource" = 'DEDICATED' AND (
+          NOT EXISTS (SELECT 1 FROM order_dedicated_stock_allocations a WHERE a."orderItemId" = i.id
+            AND a.revision = i."dedicatedStockRevision" AND a.state = 'SOLD')
+          OR EXISTS (SELECT 1 FROM order_dedicated_stock_allocations a WHERE a."orderItemId" = i.id
+            AND a.revision = i."dedicatedStockRevision" AND a.state = 'SOLD' AND a."costToman" IS NULL)
+        )) AS "dedicatedCostMissing",
       (SELECT COUNT(*)::integer FROM order_returns r
         WHERE r.status = 'RECEIVED' AND r."receivedAt" >= ${start} AND r."receivedAt" < ${stop}
           AND EXISTS (SELECT 1 FROM finance_journal_events e WHERE e.kind = 'SALE_RECOGNITION'
@@ -160,7 +176,7 @@ export async function accountingReport(
         SELECT 1 FROM (
           SELECT e."recordedAt" AS changed FROM finance_journal_events e
             WHERE e."effectiveAt" >= ${start} AND e."effectiveAt" < ${stop}
-              AND e.kind IN ('SALE_RECOGNITION', 'SALE_ADJUSTMENT', 'OPERATING_EXPENSE')
+              AND e.kind IN ('SALE_RECOGNITION', 'SALE_ADJUSTMENT', 'OPERATING_EXPENSE', 'COST_OF_SALES')
           UNION ALL SELECT e."createdAt" FROM finance_period_entries e
             WHERE e."effectiveDay" BETWEEN ${civilFrom} AND ${civilTo}
           UNION ALL SELECT r."createdAt" FROM supplier_transfer_revisions r
@@ -186,6 +202,9 @@ export async function accountingReport(
   const names = await tx.$queryRaw<{ source: string; label: string }[]>`
     SELECT 'SUPPLIER:' || id::text AS source, name AS label FROM suppliers
       WHERE 'SUPPLIER:' || id::text = ANY(${sourceKeys}::text[])
+    UNION ALL
+    SELECT 'DEDICATED_INVENTORY', 'بهای موجودی اختصاصی'
+      WHERE 'DEDICATED_INVENTORY' = ANY(${sourceKeys}::text[])
     UNION ALL
     SELECT 'CATEGORY:' || id::text, name FROM expense_categories
       WHERE 'CATEGORY:' || id::text = ANY(${sourceKeys}::text[])
@@ -238,6 +257,9 @@ export async function accountingReport(
     { code: 'RETURN_ADJUSTMENT', count: checks.unadjustedReturns },
     { code: 'SUPPLIER_COST', count: unknownSources },
     { code: 'ITEM_SOURCE', count: unassignedItems },
+    ...(checks.dedicatedCostMissing
+      ? [{ code: 'DEDICATED_COST', count: checks.dedicatedCostMissing }]
+      : []),
     { code: 'PAYMENT_REVIEW', count: checks.unreviewedPayments },
     { code: 'PURCHASE_REVIEW', count: checks.undocumentedPurchases },
     { code: 'EXPENSE_DOCUMENT', count: checks.undocumentedExpenses },
@@ -260,7 +282,8 @@ export async function accountingReport(
     checks.changed ||
     checks.undocumentedPurchases > 0 ||
     unknownSources > 0 ||
-    unassignedItems > 0;
+    unassignedItems > 0 ||
+    checks.dedicatedCostMissing > 0;
   const costQuality = costIncomplete
     ? 'INCOMPLETE'
     : sources.some(({ component }) => component === 'ESTIMATED_COST')

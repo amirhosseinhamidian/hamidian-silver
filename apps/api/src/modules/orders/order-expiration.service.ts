@@ -1,3 +1,8 @@
+import {
+  dedicatedStockEnabled,
+  settleDedicatedOrder,
+  supplierStockItems,
+} from '../inventory/dedicated-order-stock';
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import type { Prisma } from '../../generated/prisma/client';
@@ -135,6 +140,7 @@ export class OrderExpirationService {
             select: {
               variantId: true,
               quantity: true,
+              stockSource: true,
             },
           },
         },
@@ -206,7 +212,27 @@ export class OrderExpirationService {
 
       if (order.campaignQuotaRestricted) await releaseCampaignQuota(transaction, order.id);
       await this.walletCheckout?.release(transaction, order);
-      await this.releaseReservedInventory(transaction, order.warehouseId, order.id, order.items);
+      const usesDedicated =
+        dedicatedStockEnabled() ||
+        order.items.some(({ stockSource }) => stockSource === 'DEDICATED');
+      const items = usesDedicated
+        ? await transaction.orderItem.findMany({
+            where: { orderId },
+            select: { variantId: true, quantity: true, stockSource: true },
+          })
+        : order.items;
+      if (items.some(({ stockSource }) => stockSource === 'DEDICATED'))
+        await settleDedicatedOrder(
+          transaction,
+          { id: order.id, type: 'DEDICATED_ORDER', actorId: null },
+          'CANCEL',
+        );
+      await this.releaseReservedInventory(
+        transaction,
+        order.warehouseId,
+        order.id,
+        supplierStockItems(items),
+      );
 
       const paymentCancelled = await transaction.payment.updateMany({
         where: {

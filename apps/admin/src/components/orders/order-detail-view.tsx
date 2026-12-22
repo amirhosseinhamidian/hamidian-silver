@@ -1,6 +1,7 @@
 import Image from 'next/image';
 
 import { OrderItemReplacement, SupplementalReceipt } from '@/components/orders/order-adjustments';
+import { OrderStockSource } from '@/components/orders/order-stock-source';
 import { OrderOperations } from '@/components/orders/order-operations';
 import { OrderPaymentReconciliations } from '@/components/orders/order-payment-reconciliations';
 import { SocialOrderPreference } from '@/components/orders/social-order-preference';
@@ -42,6 +43,7 @@ export type OrderDetailsAccess = Readonly<{
   canCancel: boolean;
   canReadFinance: boolean;
   canRecoverPayment: boolean;
+  canChangeStockSource?: boolean;
 }>;
 
 const attemptStatusPresentation: Record<AdminPaymentAttemptStatus, string> = {
@@ -113,7 +115,10 @@ function DetailRows({ rows }: Readonly<{ rows: readonly (readonly [string, strin
   );
 }
 
-function OrderItemCard({ item }: Readonly<{ item: AdminOrderItem }>) {
+function OrderItemCard({
+  item,
+  changeSourceOrderId,
+}: Readonly<{ item: AdminOrderItem; changeSourceOrderId?: string }>) {
   const itemIdentification = [
     item.variantName,
     item.sku && `کد ${item.sku}`,
@@ -180,6 +185,14 @@ function OrderItemCard({ item }: Readonly<{ item: AdminOrderItem }>) {
           {item.supplierName ? ` · تأمین‌کننده ${toPersianDigits(item.supplierName)}` : ''}
         </p>
       ) : null}
+      {(item.stockSource || changeSourceOrderId) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <Badge tone="neutral">
+            {item.stockSource === 'DEDICATED' ? 'موجودی اختصاصی گالری' : 'تأمین بیرونی'}
+          </Badge>
+          {changeSourceOrderId && <OrderStockSource orderId={changeSourceOrderId} item={item} />}
+        </div>
+      )}
     </article>
   );
 }
@@ -193,6 +206,7 @@ export function OrderDetails({
   canCancel,
   canReadFinance,
   canRecoverPayment,
+  canChangeStockSource,
 }: Readonly<{ order: AdminOrder }> & OrderDetailsAccess) {
   const latestAttempt = order.payment?.attempts[0];
   const isSocial = order.channel && order.channel !== 'WEBSITE';
@@ -277,7 +291,19 @@ export function OrderDetails({
       >
         <div className="space-y-2">
           {order.items.map((item) => (
-            <OrderItemCard key={item.id} item={item} />
+            <OrderItemCard
+              key={item.id}
+              item={item}
+              changeSourceOrderId={
+                canChangeStockSource &&
+                item.sku &&
+                ['PENDING_PAYMENT', 'PAID', 'PROCESSING'].includes(order.status) &&
+                (!order.shipment || order.shipment.status === 'CANCELLED') &&
+                !isAwaitingCardToCardReview
+                  ? order.id
+                  : undefined
+              }
+            />
           ))}
         </div>
       </Card>
