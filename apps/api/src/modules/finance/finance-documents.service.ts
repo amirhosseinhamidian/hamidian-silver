@@ -213,6 +213,19 @@ export class FinanceDocumentsService {
     return this.downloadOwned(id, { refundDisbursementId });
   }
 
+  attachFundDocuments(
+    tx: Prisma.TransactionClient,
+    fundMovementId: string,
+    actorId: string,
+    files: FinanceDocumentUpload[],
+  ) {
+    return this.store(tx, { fundMovementId }, actorId, files);
+  }
+
+  downloadFundDocument(fundMovementId: string, id: string) {
+    return this.downloadOwned(id, { fundMovementId });
+  }
+
   private async store(
     tx: Prisma.TransactionClient,
     owner:
@@ -220,6 +233,7 @@ export class FinanceDocumentsService {
       | { platingExpenseId: string }
       | { currentExpenseId: string }
       | { refundDisbursementId: string }
+      | { fundMovementId: string }
       | { supplierTransferId: string; category: SupplierDocumentCategory },
     actorId: string,
     files: FinanceDocumentUpload[],

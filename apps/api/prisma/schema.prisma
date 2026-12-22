@@ -4109,6 +4109,7 @@ enum FinanceJournalSide {
 }
 
 model FinanceJournalEvent {
+  fundMovement FinanceFundMovement?
   id              String                  @id @default(uuid()) @db.Uuid
   sourceNamespace String                  @db.VarChar(64)
   sourceId        String                  @db.VarChar(160)
@@ -4186,6 +4187,7 @@ model FinanceAccount {
   manualReferences    FinanceManualReference[]
   refundDisbursements RefundDisbursement[]
   funds       FinanceFund[]
+  fundMovements FinanceFundMovement[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4203,6 +4205,8 @@ model FinanceAccountDefault {
 }
 
 model FinanceDocument {
+  fundMovementId String? @db.Uuid
+  fundMovement FinanceFundMovement? @relation(fields: [fundMovementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   id          String              @id @default(uuid()) @db.Uuid
   eventId     String?             @db.Uuid
   event       FinanceJournalEvent? @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -4228,6 +4232,7 @@ model FinanceDocument {
   @@unique([platingExpenseId, contentHash], map: "finance_docs_plating_hash_key")
   @@unique([currentExpenseId, contentHash], map: "finance_docs_current_expense_hash_key")
   @@unique([refundDisbursementId, contentHash], map: "finance_docs_refund_disbursement_hash_key")
+  @@unique([fundMovementId, contentHash], map: "finance_docs_fund_movement_hash_key")
   @@map("finance_documents")
 }
 
@@ -4727,6 +4732,8 @@ model FinanceFund {
   archivedById    String?           @db.Uuid
   archiveReason   String?           @db.VarChar(500)
   positions       FinanceFundPosition[]
+  movements       FinanceFundMovement[] @relation("FundMovementSource")
+  incomingMovements FinanceFundMovement[] @relation("FundMovementDestination")
 
   @@index([archivedAt, createdAt(sort: Desc), id(sort: Desc)], map: "finance_funds_list_idx")
   @@index([accountId])
@@ -4742,4 +4749,53 @@ model FinanceFundPosition {
 
   @@id([fundId, asset])
   @@map("finance_fund_positions")
+}
+
+enum FundMovementKind {
+  DEPOSIT
+  WITHDRAW
+  CONVERT
+  TRANSFER
+  REVERSAL
+}
+
+model FinanceFundMovement {
+  id                 String                @id @db.Uuid
+  fundId             String                @db.Uuid
+  fund               FinanceFund           @relation("FundMovementSource", fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  targetFundId       String?               @db.Uuid
+  targetFund         FinanceFund?          @relation("FundMovementDestination", fields: [targetFundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountId          String?               @db.Uuid
+  account            FinanceAccount?       @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind               FundMovementKind
+  day                DateTime              @db.Date
+  asset              FundAsset
+  quantity           Decimal               @db.Decimal(21, 6)
+  targetAsset        FundAsset?
+  targetQuantity     Decimal?              @db.Decimal(21, 6)
+  feeAsset           FundAsset?
+  feeQuantity        Decimal?              @db.Decimal(21, 6)
+  sourceCostToman    BigInt?
+  targetCostToman    BigInt?
+  feeCostToman       BigInt?
+  transactionRate    Decimal?              @db.Decimal(58, 24)
+  destination        String?               @db.VarChar(150)
+  note               String?               @db.VarChar(500)
+  reason             String?               @db.VarChar(500)
+  actorId            String                @db.Uuid
+  requestHash        String                @db.Char(64)
+  legs               Json
+  journalId          String?               @unique @db.Uuid
+  journal            FinanceJournalEvent?  @relation(fields: [journalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversalOfId       String?               @unique @db.Uuid
+  reversalOf         FinanceFundMovement?  @relation("FundMovementReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy         FinanceFundMovement?  @relation("FundMovementReversal")
+  documents          FinanceDocument[]
+  recordedAt         DateTime              @default(now()) @db.Timestamptz(3)
+  sequence           BigInt                @unique @default(autoincrement())
+
+  @@index([fundId, day(sort: Desc), sequence(sort: Desc)], map: "fund_movements_source_history_idx")
+  @@index([targetFundId, day(sort: Desc), sequence(sort: Desc)], map: "fund_movements_target_history_idx")
+  @@index([accountId])
+  @@map("finance_fund_movements")
 }

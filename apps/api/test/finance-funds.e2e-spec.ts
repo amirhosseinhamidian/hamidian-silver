@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { ConfigModule } from '@nestjs/config';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -11,6 +12,7 @@ import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import type { RequestWithAuth } from '../src/modules/authorization/authorization.types';
 import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
 import { FinanceModule } from '../src/modules/finance/finance.module';
+import { FinanceDocumentsService } from '../src/modules/finance/finance-documents.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 const path = '/api/v1/finance/funds';
@@ -62,7 +64,15 @@ describe('SOF-041 finance funds', () => {
           roleCodes: role === 'manager' ? ['MANAGER'] : [],
           permissionCodes:
             role === 'manager'
-              ? ['finance.read', 'finance.approve', 'finance.accounts.select']
+              ? [
+                  'finance.read',
+                  'finance.approve',
+                  'finance.accounts.select',
+                  'finance.record',
+                  'finance.correct',
+                  'finance.documents.read',
+                  'finance.documents.write',
+                ]
               : role === 'approver'
                 ? ['finance.read', 'finance.approve']
                 : ['finance.read'],
@@ -260,5 +270,271 @@ describe('SOF-041 finance funds', () => {
       .set('x-test-role', 'reader')
       .expect(200);
     expect(history.body.rows.map(({ id }: { id: string }) => id)).toContain(fund.id);
+  });
+  it('records the actual conversion example, keeps fee outside operating profit and reverses once', async () => {
+    const [{ startAt }] = await db.$queryRaw<
+      { startAt: Date }[]
+    >`SELECT ('2026-06-01'::date::timestamp AT TIME ZONE 'Asia/Tehran') AS "startAt"`;
+    await db.financeOpening.create({
+      data: { id: 1, startDay: '2026-06-01', startAt, actorId, rows: [] },
+    });
+    const id = (await create({ name: 'Conversion reserve' }).expect(201)).body.id;
+    const route = path + '/' + id + '/movements';
+    const body = {
+      id: randomUUID(),
+      day: '2026-06-02',
+      kind: 'DEPOSIT',
+      asset: 'TOMAN',
+      quantity: '60000000',
+    };
+    const move = (data: object, role = 'manager') =>
+      api().post(route).set('x-test-role', role).send(data);
+    await move(body, 'reader').expect(403);
+    const deposited = (await move(body).expect(201)).body;
+    expect(deposited.journalId).toEqual(expect.any(String));
+    await move(body).expect(201);
+    await move({ ...body, quantity: '60000001' }).expect(409);
+    const conversion = {
+      ...body,
+      id: randomUUID(),
+      kind: 'CONVERT',
+      quantity: '26000000',
+      targetAsset: 'USD',
+      targetQuantity: '200',
+      feeAsset: 'TOMAN',
+      feeQuantity: '100000',
+    };
+    await move({ ...conversion, feeQuantity: '34000001' }).expect(409);
+    const exchanged = (await move(conversion).expect(201)).body;
+    await move(conversion).expect(201);
+    expect(exchanged).toMatchObject({
+      transactionRate: '130000',
+      sourceCostToman: '26000000',
+      targetCostToman: '26000000',
+      feeCostToman: '100000',
+    });
+    expect((await read(id).expect(200)).body.positions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ asset: 'USD', quantity: '200', costBasisToman: '26000000' }),
+        expect.objectContaining({
+          asset: 'TOMAN',
+          quantity: '33900000',
+          costBasisToman: '33900000',
+        }),
+      ]),
+    );
+    const ledger = await db.financeJournalEvent.findMany({
+      where: { sourceId: conversion.id },
+      include: { postings: true },
+    });
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({ kind: 'FUND_MOVEMENT', totalToman: 26100000n });
+    expect(ledger[0].postings.every(({ accountRef }) => !accountRef.startsWith('expense:'))).toBe(
+      true,
+    );
+    const reversal = { id: randomUUID(), day: '2026-06-03', reason: 'Correct entry' };
+    const undo = (data: object) =>
+      api()
+        .post(route + '/' + conversion.id + '/reverse')
+        .set('x-test-role', 'manager')
+        .send(data);
+    expect((await undo(reversal).expect(201)).body.reversalOfId).toBe(conversion.id);
+    await undo(reversal).expect(201);
+    await undo({ ...reversal, id: randomUUID() }).expect(409);
+    expect((await read(id).expect(200)).body.positions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ asset: 'USD', quantity: '0' }),
+        expect.objectContaining({ asset: 'TOMAN', quantity: '60000000' }),
+      ]),
+    );
+  });
+
+  it('transfers one partial lot under concurrent requests and respects bounds and history on both sides', async () => {
+    const ids = await Promise.all(
+      ['Origin', 'Receiving A', 'Receiving B'].map(
+        async (name) => (await create({ name }).expect(201)).body.id as string,
+      ),
+    );
+    const [from, a, b] = ids;
+    const route = path + '/' + from + '/movements';
+    const move = (data: object) => api().post(route).set('x-test-role', 'manager').send(data);
+    const deposit = {
+      id: randomUUID(),
+      day: '2026-06-03',
+      kind: 'DEPOSIT',
+      asset: 'SILVER_990',
+      quantity: '3.000001',
+      purchaseToman: '10000',
+    };
+    await move(deposit).expect(201);
+    const transfer = { day: deposit.day, kind: 'TRANSFER', asset: deposit.asset, quantity: '2' };
+    await move({ ...transfer, id: randomUUID(), targetFundId: from }).expect(400);
+    const result = await Promise.all(
+      [a, b].map((targetFundId) => move({ ...transfer, id: randomUUID(), targetFundId })),
+    );
+    expect(result.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const winner = result.find(({ status }) => status === 201)!.body;
+    expect(winner).toMatchObject({ sourceCostToman: '6666', targetCostToman: '6666' });
+    expect((await read(from).expect(200)).body.positions[0]).toMatchObject({
+      quantity: '1.000001',
+      costBasisToman: '3334',
+    });
+    expect((await read(winner.targetFundId).expect(200)).body.positions[0]).toMatchObject({
+      quantity: '2',
+      costBasisToman: '6666',
+    });
+    await move({
+      ...transfer,
+      id: randomUUID(),
+      kind: 'WITHDRAW',
+      quantity: '1.000002',
+      reason: 'Taken externally',
+    }).expect(409);
+    await move({ ...transfer, id: randomUUID(), kind: 'WITHDRAW', quantity: '0.25' }).expect(400);
+    const withdrawal = (
+      await move({
+        ...transfer,
+        id: randomUUID(),
+        kind: 'WITHDRAW',
+        quantity: '0.25',
+        reason: 'Taken externally',
+      }).expect(201)
+    ).body;
+    expect(withdrawal.sourceCostToman).toBe('833');
+    expect((await read(from).expect(200)).body.positions[0]).toMatchObject({
+      quantity: '0.750001',
+      costBasisToman: '2501',
+    });
+    const history = await api()
+      .get(path + '/' + winner.targetFundId + '/movements')
+      .set('x-test-role', 'reader')
+      .expect(200);
+    expect(history.body.rows).toContainEqual(
+      expect.objectContaining({ id: winner.id, kind: 'TRANSFER' }),
+    );
+  });
+
+  it('rolls back invalid private evidence, preserves unknown basis and protects receipt access', async () => {
+    const id = (await create({ name: 'Historical reserve' }).expect(201)).body.id;
+    const url = path + '/' + id + '/movements';
+    const input = {
+      id: randomUUID(),
+      day: '2026-05-31',
+      kind: 'DEPOSIT',
+      asset: 'GOLD_18',
+      quantity: '0.150001',
+    };
+    const attach = (data: Buffer) => {
+      const req = api().post(url).set('x-test-role', 'manager');
+      for (const [key, value] of Object.entries(input)) req.field(key, value);
+      return req.attach('files', data, { filename: 'fixture.jpg', contentType: 'image/jpeg' });
+    };
+    await attach(Buffer.from('invalid')).expect(400);
+    expect((await read(id).expect(200)).body.positions).toEqual([]);
+    const jpeg = Buffer.from([255, 216, 255, 224, 0, 1, 34, 255, 217]);
+    const failingStore = jest
+      .spyOn(app.get(FinanceDocumentsService), 'attachFundDocuments')
+      .mockRejectedValueOnce(new Error('fixture attachment storage failure'));
+    await attach(jpeg).expect(500);
+    failingStore.mockRestore();
+    expect((await read(id).expect(200)).body.positions).toEqual([]);
+    const afterRollback = await api().get(url).set('x-test-role', 'reader').expect(200);
+    expect(afterRollback.body.total).toBe(0);
+    const recorded = (await attach(jpeg).expect(201)).body;
+    await attach(jpeg).expect(201);
+    expect(recorded).toMatchObject({ targetCostToman: null, journalId: null });
+    expect((await read(id).expect(200)).body.positions[0]).toMatchObject({
+      quantity: '0.150001',
+      costBasisToman: null,
+    });
+    const docs = url + '/' + input.id + '/documents';
+    await api().get(docs).set('x-test-role', 'reader').expect(403);
+    const listed = await api().get(docs).set('x-test-role', 'manager').expect(200);
+    expect(listed.body).toHaveLength(1);
+    const download = await api()
+      .get(docs + '/' + listed.body[0].id)
+      .set('x-test-role', 'manager')
+      .expect(200)
+      .expect('Content-Type', 'application/octet-stream')
+      .expect('Content-Disposition', /attachment;.*\.jpeg/);
+    expect(download.body).toEqual(jpeg);
+  });
+
+  it('posts a confirmed paying account once and consumes a third asset for the conversion fee', async () => {
+    const id = (await create({ name: 'Account and third fee asset' }).expect(201)).body.id;
+    const account = await db.financeAccount.create({
+      data: { kind: 'CASH', label: 'Witnessed payment source', cashKey: 'sof042-account' },
+    });
+    const move = (data: object) =>
+      api()
+        .post(path + '/' + id + '/movements')
+        .set('x-test-role', 'manager')
+        .send({
+          id: randomUUID(),
+          day: '2026-06-04',
+          ...data,
+        });
+    const dollar = await move({
+      kind: 'DEPOSIT',
+      asset: 'USD',
+      quantity: '12.50',
+      usdRateToman: '123456.78',
+      accountId: account.id,
+    }).expect(201);
+    expect(dollar.body.targetCostToman).toBe('1543210');
+    const entries = await db.financeJournalPosting.findMany({
+      where: { eventId: dollar.body.journalId },
+    });
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          accountRef: 'finance-account:' + account.id,
+          side: 'CREDIT',
+          amountToman: 1543210n,
+        }),
+      ]),
+    );
+    await move({
+      kind: 'DEPOSIT',
+      asset: 'SILVER_990',
+      quantity: '2',
+      purchaseToman: '25000',
+    }).expect(201);
+    const converted = await move({
+      kind: 'CONVERT',
+      asset: 'USD',
+      quantity: '10',
+      targetAsset: 'TOMAN',
+      targetQuantity: '1250000',
+      feeAsset: 'SILVER_990',
+      feeQuantity: '0.5',
+    }).expect(201);
+    expect(converted.body).toMatchObject({
+      sourceCostToman: '1234568',
+      targetCostToman: '1250000',
+      feeCostToman: '6250',
+    });
+    const postings = await db.financeJournalPosting.findMany({
+      where: { eventId: converted.body.journalId },
+    });
+    expect(postings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          accountRef: 'fund:conversion-variance',
+          side: 'CREDIT',
+          amountToman: 15432n,
+        }),
+        expect.objectContaining({
+          accountRef: 'fund:conversion-fee',
+          side: 'DEBIT',
+          amountToman: 6250n,
+        }),
+      ]),
+    );
+    expect((await read(id).expect(200)).body.positions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ asset: 'SILVER_990', quantity: '1.5', costBasisToman: '18750' }),
+      ]),
+    );
   });
 });

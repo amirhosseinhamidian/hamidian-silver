@@ -23,6 +23,8 @@ import {
   fundsEndpoint,
 } from './finance-fund-form';
 
+import { FundMovementActions, type FundMovementAccess } from './fund-movement-actions';
+
 type Fund = components['schemas']['FinanceFundDto'];
 type FundsPage = components['schemas']['FinanceFundsPageDto'];
 const panel =
@@ -39,9 +41,11 @@ function assetUnit(asset: components['schemas']['FundAsset']) {
 export function FinanceFundsView({
   canApprove,
   canSelectAccount,
+  movementAccess,
 }: {
   canApprove: boolean;
   canSelectAccount: boolean;
+  movementAccess: FundMovementAccess;
 }) {
   const [status, setStatus] = useState('active');
   const [page, setPage] = useState(1);
@@ -49,14 +53,11 @@ export function FinanceFundsView({
   const [data, setData] = useState<{ key: string; result: FundsPage | null }>();
   const [createOpen, setCreateOpen] = useState(false);
   const [notice, setNotice] = useState('');
-  const key =
-    new URLSearchParams({ status, page: String(page) }).toString() + '&version=' + version;
+  const key = new URLSearchParams({ status, page: String(page) }).toString();
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams(key);
-    params.delete('version');
-    void requestFinanceResource<FundsPage>(fundsEndpoint + '?' + params, {
+    void requestFinanceResource<FundsPage>(fundsEndpoint + '?' + key, {
       signal: controller.signal,
     })
       .then((result) => {
@@ -66,7 +67,7 @@ export function FinanceFundsView({
         if (!controller.signal.aborted) setData({ key, result: null });
       });
     return () => controller.abort();
-  }, [key]);
+  }, [key, version]);
 
   function reload(message: string) {
     setNotice(message);
@@ -232,6 +233,14 @@ export function FinanceFundsView({
                     </div>
                   </details>
                 )}
+                <FundMovementActions
+                  fund={fund}
+                  access={movementAccess}
+                  onChanged={(message) => {
+                    setNotice(message);
+                    setVersion((count) => count + 1);
+                  }}
+                />
                 {canApprove && !fund.archivedAt && (
                   <ArchiveFund fund={fund} onArchived={() => reload('صندوق بایگانی شد.')} />
                 )}

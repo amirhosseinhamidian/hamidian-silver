@@ -12,6 +12,16 @@ SELECT :'from_day'::date <= :'to_day'::date
   DO $$ BEGIN RAISE EXCEPTION 'Invalid reconciliation date range'; END $$;
 \endif
 
+SELECT EXISTS (
+    SELECT 1 FROM pg_attribute
+    WHERE attrelid = 'finance_documents'::regclass AND attname = 'fundMovementId' AND NOT attisdropped
+) AS has_fund_movements \gset
+\if :has_fund_movements
+  \set fund_document_owner 'f."fundMovementId"'
+\else
+  \set fund_document_owner 'NULL::uuid'
+\endif
+
 WITH scope AS (
   SELECT :'from_day'::date::timestamptz AS start_at,
     (:'to_day'::date + 1)::timestamptz AS stop_at
@@ -65,9 +75,9 @@ WITH scope AS (
     UNION ALL SELECT "journalId" FROM refund_disbursements
   ) source LEFT JOIN finance_journal_events e ON e.id = source."journalId"
     WHERE source."journalId" IS NOT NULL AND e.id IS NULL
-  UNION ALL SELECT 'DOCUMENT_OWNER_OR_SIZE_INVALID', COUNT(*) FROM finance_documents
+  UNION ALL SELECT 'DOCUMENT_OWNER_OR_SIZE_INVALID', COUNT(*) FROM finance_documents f
     WHERE num_nonnulls("eventId", "supplierTransferId", "platingExpenseId", "currentExpenseId",
-      "refundDisbursementId") <> 1 OR "sizeBytes" <> octet_length(data)
+      "refundDisbursementId", :fund_document_owner) <> 1 OR "sizeBytes" <> octet_length(data)
   UNION ALL SELECT 'CLOSED_PERIOD_MISSING_SNAPSHOT', COUNT(*) FROM finance_periods
     WHERE "closedAt" IS NOT NULL AND snapshot IS NULL
 )

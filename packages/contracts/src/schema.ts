@@ -3286,6 +3286,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/funds/{fundId}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FundMovementsController_list_v1"];
+        put?: never;
+        post: operations["FundMovementsController_record_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FundMovementsController_reverse_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FundMovementsController_documents_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FundMovementsController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -11648,6 +11712,88 @@ export interface components {
             location?: string;
         };
         ArchiveFinanceFundDto: {
+            reason: string;
+        };
+        RecordFundMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER";
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            /** Format: uuid */
+            targetFundId?: string;
+            targetAsset?: components["schemas"]["FundAsset"];
+            targetQuantity?: string;
+            feeAsset?: components["schemas"]["FundAsset"];
+            feeQuantity?: string;
+            purchaseToman?: string;
+            usdRateToman?: string;
+            /** Format: uuid */
+            accountId?: string;
+            destination?: string;
+            note?: string;
+            reason?: string;
+        };
+        /** @enum {string} */
+        FundMovementKind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER" | "REVERSAL";
+        FundMovementLegDto: {
+            /** Format: uuid */
+            fundId: string;
+            asset: components["schemas"]["FundAsset"];
+            before: string;
+            after: string;
+            beforeCostToman: string | null;
+            afterCostToman: string | null;
+        };
+        FundMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fundId: string;
+            /** Format: uuid */
+            targetFundId: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            kind: components["schemas"]["FundMovementKind"];
+            /** Format: date */
+            day: string;
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            targetAsset: components["schemas"]["FundAsset"] | null;
+            targetQuantity: string | null;
+            feeAsset: components["schemas"]["FundAsset"] | null;
+            feeQuantity: string | null;
+            sourceCostToman: string | null;
+            targetCostToman: string | null;
+            feeCostToman: string | null;
+            transactionRate: string | null;
+            destination: string | null;
+            note: string | null;
+            reason: string | null;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: uuid */
+            journalId: string | null;
+            /** Format: uuid */
+            reversalOfId: string | null;
+            reversed: boolean;
+            legs: components["schemas"]["FundMovementLegDto"][];
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        FundMovementsPageDto: {
+            rows: components["schemas"]["FundMovementDto"][];
+            total: number;
+            limit: number;
+        };
+        ReverseFundMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            day: string;
             reason: string;
         };
         IssuanceQueueEventDto: {
@@ -22170,6 +22316,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_list_v1: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                fundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundMovementsPageDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_record_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RecordFundMovementDto"] & {
+                    files?: string[];
+                };
+                "application/json": components["schemas"]["RecordFundMovementDto"] & {
+                    files?: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundMovementDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_reverse_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+                movementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseFundMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundMovementDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_documents_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+                movementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    FundMovementsController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+                movementId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };

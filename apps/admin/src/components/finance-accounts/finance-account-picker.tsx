@@ -44,7 +44,7 @@ export function FinanceAccountPicker({
   onAccountAdded,
 }: {
   accounts: readonly AccountOption[];
-  purpose: Purpose;
+  purpose?: Purpose;
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
@@ -69,9 +69,10 @@ export function FinanceAccountPicker({
                 .filter((account) => purpose !== 'SOCIAL_RECEIPT' || account.kind === 'BANK')
                 .map((account) => ({
                   value: account.id,
-                  label: account.defaults.includes(purpose)
-                    ? `${account.label} (پیش‌فرض)`
-                    : account.label,
+                  label:
+                    purpose && account.defaults.includes(purpose)
+                      ? `${account.label} (پیش‌فرض)`
+                      : account.label,
                 })),
             ]}
           />

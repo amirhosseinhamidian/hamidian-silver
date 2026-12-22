@@ -14,6 +14,14 @@ export default async function FinanceFundsPage() {
       <FinanceFundsView
         canApprove={user.permissions.includes('finance.approve')}
         canSelectAccount={user.permissions.includes('finance.accounts.select')}
+        movementAccess={{
+          canRecord: user.permissions.includes('finance.record'),
+          canCorrect: user.permissions.includes('finance.correct'),
+          canReadDocuments: user.permissions.includes('finance.documents.read'),
+          canWriteDocuments: user.permissions.includes('finance.documents.write'),
+          canSelectAccount: user.permissions.includes('finance.accounts.select'),
+          canManageAccounts: user.permissions.includes('finance.accounts.manage'),
+        }}
       />
     </main>
   );

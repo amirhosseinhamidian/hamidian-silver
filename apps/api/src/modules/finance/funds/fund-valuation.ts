@@ -9,7 +9,7 @@ export const fundRelations = {
   account: { select: { label: true, bank: { select: { bankName: true } } } },
 } as const satisfies Prisma.FinanceFundInclude;
 type Fund = Prisma.FinanceFundGetPayload<{ include: typeof fundRelations }>;
-const quantityScale = 1_000_000n;
+export const quantityScale = 1_000_000n;
 
 export function fundAssetPrecision(asset: FundAsset) {
   if (asset === 'USD') return 2;
@@ -107,7 +107,7 @@ export function presentFund(fund: Fund, rates: MarketRateDto[]): FinanceFundDto 
   };
 }
 
-function parseQuantity(value: Prisma.Decimal | string) {
+export function parseQuantity(value: Prisma.Decimal | string) {
   const [whole, fraction = ''] = (typeof value === 'string' ? value : value.toFixed()).split('.');
   return BigInt(whole + fraction.padEnd(6, '0'));
 }

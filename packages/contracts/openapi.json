@@ -10525,6 +10525,262 @@
         ]
       }
     },
+    "/api/v1/finance/funds/{fundId}/movements": {
+      "get": {
+        "operationId": "FundMovementsController_list_v1",
+        "parameters": [
+          {
+            "name": "fundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundMovementsPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FundMovements"
+        ]
+      },
+      "post": {
+        "operationId": "FundMovementsController_record_v1",
+        "parameters": [
+          {
+            "name": "fundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RecordFundMovementDto"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "binary"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RecordFundMovementDto"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "binary"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FundMovements"
+        ]
+      }
+    },
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/reverse": {
+      "post": {
+        "operationId": "FundMovementsController_reverse_v1",
+        "parameters": [
+          {
+            "name": "fundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "movementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseFundMovementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FundMovements"
+        ]
+      }
+    },
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/documents": {
+      "get": {
+        "operationId": "FundMovementsController_documents_v1",
+        "parameters": [
+          {
+            "name": "fundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "movementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FinanceDocumentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FundMovements"
+        ]
+      }
+    },
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/documents/{documentId}": {
+      "get": {
+        "operationId": "FundMovementsController_download_v1",
+        "parameters": [
+          {
+            "name": "fundId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "movementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FundMovements"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -38396,6 +38652,338 @@
           }
         },
         "required": [
+          "reason"
+        ]
+      },
+      "RecordFundMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "enum": [
+              "DEPOSIT",
+              "WITHDRAW",
+              "CONVERT",
+              "TRANSFER"
+            ],
+            "type": "string"
+          },
+          "asset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "targetFundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetAsset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "targetQuantity": {
+            "type": "string"
+          },
+          "feeAsset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "feeQuantity": {
+            "type": "string"
+          },
+          "purchaseToman": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,14}$"
+          },
+          "usdRateToman": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "kind",
+          "asset",
+          "quantity"
+        ]
+      },
+      "FundMovementKind": {
+        "type": "string",
+        "enum": [
+          "DEPOSIT",
+          "WITHDRAW",
+          "CONVERT",
+          "TRANSFER",
+          "REVERSAL"
+        ]
+      },
+      "FundMovementLegDto": {
+        "type": "object",
+        "properties": {
+          "fundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "beforeCostToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "afterCostToman": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "fundId",
+          "asset",
+          "before",
+          "after",
+          "beforeCostToman",
+          "afterCostToman"
+        ]
+      },
+      "FundMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetFundId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMovementKind"
+              }
+            ]
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "asset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "targetAsset": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "targetQuantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "feeAsset": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "feeQuantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceCostToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetCostToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "feeCostToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "transactionRate": {
+            "type": "string",
+            "nullable": true
+          },
+          "destination": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "journalId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "reversalOfId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "reversed": {
+            "type": "boolean"
+          },
+          "legs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundMovementLegDto"
+            }
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fundId",
+          "targetFundId",
+          "accountId",
+          "kind",
+          "day",
+          "asset",
+          "quantity",
+          "targetAsset",
+          "targetQuantity",
+          "feeAsset",
+          "feeQuantity",
+          "sourceCostToman",
+          "targetCostToman",
+          "feeCostToman",
+          "transactionRate",
+          "destination",
+          "note",
+          "reason",
+          "actorId",
+          "journalId",
+          "reversalOfId",
+          "reversed",
+          "legs",
+          "recordedAt"
+        ]
+      },
+      "FundMovementsPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundMovementDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "ReverseFundMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "day",
           "reason"
         ]
       },

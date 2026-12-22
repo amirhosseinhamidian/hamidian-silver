@@ -48,6 +48,9 @@ import { MarketRatesService } from './market-rates/market-rates.service';
 import { FinanceFundsController } from './funds/finance-funds.controller';
 import { FinanceFundsService } from './funds/finance-funds.service';
 
+import { FundMovementsController } from './funds/fund-movements.controller';
+import { FundMovementsService } from './funds/fund-movements.service';
+
 @Global()
 @Module({
   imports: [DatabaseModule, WalletModule],
@@ -71,6 +74,7 @@ import { FinanceFundsService } from './funds/finance-funds.service';
     FinanceReportsV2Controller,
     MarketRatesController,
     FinanceFundsController,
+    FundMovementsController,
   ],
   providers: [
     FinanceAccountsService,
@@ -92,6 +96,7 @@ import { FinanceFundsService } from './funds/finance-funds.service';
     MarketRateProviders,
     MarketRatesService,
     FinanceFundsService,
+    FundMovementsService,
     OrderFinanceService,
     PaymentRefundsService,
     SupplierCreditsService,

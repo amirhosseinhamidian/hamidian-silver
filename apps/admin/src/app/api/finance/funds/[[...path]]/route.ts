@@ -1,11 +1,21 @@
 import { financeUuid, forwardFinanceResource, type FinanceRoute } from '@/lib/finance/resource-bff';
 
+const matches = (path: string) => new RegExp(`^${path}$`, 'i');
+const move = `${financeUuid}/movements/${financeUuid}`;
 const routes: FinanceRoute[] = [
-  { method: 'GET', path: new RegExp(`^(?:${financeUuid})?$`, 'i') },
+  { method: 'GET', path: matches(`(?:${financeUuid}(?:/movements)?)?`) },
+  { method: 'POST', path: matches(`(?:${financeUuid}/archive)?`), permission: 'finance.approve' },
   {
     method: 'POST',
-    path: new RegExp(`^(?:${financeUuid}/archive)?$`, 'i'),
-    permission: 'finance.approve',
+    path: matches(`${financeUuid}/movements`),
+    multipart: true,
+    permission: 'finance.record',
+  },
+  { method: 'POST', path: matches(`${move}/reverse`), permission: 'finance.correct' },
+  {
+    method: 'GET',
+    path: matches(`${move}/documents(?:/${financeUuid})?`),
+    permission: 'finance.documents.read',
   },
 ];
 

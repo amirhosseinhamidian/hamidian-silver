@@ -77,8 +77,8 @@ export function FinanceFundForm({
     const fields = new FormData(event.currentTarget);
     const value = (name: string) => String(fields.get(name) ?? '').trim();
     const name = value('name');
-    const goal = decimal(value('goalQuantity'));
-    const allocation = decimal(value('allocationValue'));
+    const goal = parseFundDecimal(value('goalQuantity'));
+    const allocation = parseFundDecimal(value('allocationValue'));
     if (!name) return setError('نام صندوق را وارد کنید.');
     if ((asset !== 'none' && !goal) || (mode !== 'MANUAL' && !allocation)) {
       return setError('برای هدف یا روش تخصیص انتخاب‌شده، مقدار مثبت وارد کنید.');
@@ -247,7 +247,7 @@ export function FinanceFundForm({
   );
 }
 
-function decimal(value: string) {
+export function parseFundDecimal(value: string) {
   const local = toAsciiDigits(value).replaceAll('٫', '.');
   if (!/^\d+(?:\.\d+)?$|^\d{1,3}(?:[٬,]\d{3})+(?:\.\d+)?$/.test(local)) return null;
   const amount = local.replaceAll('٬', '').replaceAll(',', '');
