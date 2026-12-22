@@ -4645,3 +4645,45 @@ model FinancePeriodAllocation {
   @@id([startDay, source])
   @@map("finance_period_allocations")
 }
+
+enum MarketRateSymbol {
+  USD
+  GOLD_18
+  GOLD_24
+  SILVER_999
+  SILVER_990
+  SILVER_925
+  COIN_EMAMI
+  COIN_BAHAR
+  COIN_HALF
+  COIN_QUARTER
+}
+
+enum MarketRateSource {
+  NERKHARA
+  GTA_SILVER
+  MANUAL
+}
+
+model MarketRateSnapshot {
+  id          String           @id @default(uuid()) @db.Uuid
+  symbol      MarketRateSymbol
+  source      MarketRateSource
+  amountToman BigInt
+  observedAt  DateTime         @db.Timestamptz(3)
+  recordedAt  DateTime         @default(now()) @db.Timestamptz(3)
+  actorId     String?          @db.Uuid
+  reason      String?          @db.VarChar(500)
+
+  @@unique([symbol, source, observedAt, amountToman])
+  @@index([symbol, source, observedAt(sort: Desc), recordedAt(sort: Desc), id(sort: Desc)], map: "market_rate_snapshots_latest_idx")
+  @@index([symbol, observedAt(sort: Desc), recordedAt(sort: Desc), id(sort: Desc)], map: "market_rate_snapshots_history_idx")
+  @@map("market_rate_snapshots")
+}
+
+model MarketRateRefresh {
+  id          Int      @id
+  attemptedAt DateTime @db.Timestamptz(3)
+
+  @@map("market_rate_refresh")
+}

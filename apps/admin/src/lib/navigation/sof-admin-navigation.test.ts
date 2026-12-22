@@ -99,6 +99,7 @@ describe('SOF admin navigation', () => {
       expect.arrayContaining(['supplier-payables', 'supplier-credits', 'supplier-settlements']),
     );
     expect(ids(false)).not.toContain('supplier-transfers');
+    expect(ids(false)).not.toContain('market-rates');
     expect(ids(true)).not.toContain('supplier-settlements');
   });
 
@@ -106,11 +107,13 @@ describe('SOF admin navigation', () => {
     const orders = getAdminNavigation(reader, true);
     expect(visible(reader, true).map(({ id }) => id)).not.toContain('social-order-create');
     expect(findAdminNavigationItem('/reconciliations', orders)).toBeUndefined();
+    expect(findAdminNavigationItem('/finance/market-rates', orders)).toBeUndefined();
     expect(findAdminNavigationItem('/orders/ABC', orders)?.id).toBe('orders');
     expect(findAdminNavigationItem('/fulfillment/tracking', orders)?.id).toBe('tracking');
     expect(findAdminNavigationItem('/shipping', orders)?.id).toBe('fulfillment');
     expect(findAdminNavigationItem('/plating', orders)?.id).toBe('fulfillment');
     const enabled = getAdminNavigation(manager, true);
+    expect(findAdminNavigationItem('/finance/market-rates', enabled)?.id).toBe('market-rates');
     expect(findAdminNavigationItem('/orders/social/new', enabled)?.id).toBe('social-order-create');
     expect(findAdminNavigationItem('/reward-policies/maintenance', enabled)?.id).toBe(
       'transactions',

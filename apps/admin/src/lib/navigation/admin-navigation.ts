@@ -851,6 +851,16 @@ const SOF_NAVIGATION = [
         roadmapStage: 37,
         permissions: ['finance.read'],
       },
+      {
+        id: 'market-rates',
+        label: 'نرخ بازار',
+        shortLabel: 'نرخ بازار',
+        href: '/finance/market-rates',
+        icon: 'finance',
+        description: 'نرخ‌های طلا، نقره، دلار و سکه و سابقهٔ ثبت',
+        roadmapStage: 40,
+        permissions: ['finance.read'],
+      },
     ],
   },
   {

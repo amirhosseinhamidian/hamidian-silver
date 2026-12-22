@@ -123,6 +123,13 @@ a {
   }
 }
 
+@keyframes admin-market-rate-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.65rem);
+  }
+}
+
 @keyframes admin-menu-in {
   from {
     opacity: 0;

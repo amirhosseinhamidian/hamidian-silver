@@ -3190,6 +3190,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/market-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketRatesController_latest_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/market-rates/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketRatesController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/market-rates/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MarketRatesController_manual_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -11452,6 +11500,39 @@ export interface components {
             totalToman: string;
             evidenceRef: string | null;
             postings: components["schemas"]["FinanceReportPostingDto"][];
+        };
+        /** @enum {string} */
+        MarketRateSymbol: "USD" | "GOLD_18" | "GOLD_24" | "SILVER_999" | "SILVER_990" | "SILVER_925" | "COIN_EMAMI" | "COIN_BAHAR" | "COIN_HALF" | "COIN_QUARTER";
+        /** @enum {string} */
+        MarketRateUnit: "DOLLAR" | "GRAM" | "COIN";
+        /** @enum {string} */
+        MarketRateStatus: "FRESH" | "MANUAL" | "STALE" | "UNAVAILABLE";
+        /** @enum {string} */
+        MarketRateSource: "NERKHARA" | "GTA_SILVER" | "MANUAL";
+        MarketRateSnapshotDto: {
+            /** Format: uuid */
+            id: string;
+            source: components["schemas"]["MarketRateSource"];
+            amountToman: string;
+            /** Format: date-time */
+            observedAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reason: string | null;
+        };
+        MarketRateDto: {
+            symbol: components["schemas"]["MarketRateSymbol"];
+            unit: components["schemas"]["MarketRateUnit"];
+            status: components["schemas"]["MarketRateStatus"];
+            snapshot: components["schemas"]["MarketRateSnapshotDto"] | null;
+        };
+        RecordMarketRateDto: {
+            symbol: components["schemas"]["MarketRateSymbol"];
+            /** Format: uuid */
+            id: string;
+            /** @example 123456 */
+            amountToman: string;
+            reason: string;
         };
         IssuanceQueueEventDto: {
             /** @enum {string} */
@@ -21819,6 +21900,69 @@ export interface operations {
                 };
                 content: {
                     "application/zip": string;
+                };
+            };
+        };
+    };
+    MarketRatesController_latest_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketRateDto"][];
+                };
+            };
+        };
+    };
+    MarketRatesController_history_v1: {
+        parameters: {
+            query: {
+                symbol: components["schemas"]["MarketRateSymbol"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketRateSnapshotDto"][];
+                };
+            };
+        };
+    };
+    MarketRatesController_manual_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordMarketRateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketRateSnapshotDto"];
                 };
             };
         };

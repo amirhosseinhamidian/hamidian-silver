@@ -11,6 +11,7 @@ import { AdminBrand } from '@/components/layout/admin-brand';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { AdminNavigationList } from '@/components/layout/admin-navigation-list';
 import { AdminSidebarBrand } from '@/components/layout/admin-sidebar-brand';
+import { MarketRatesProvider } from '@/components/market-rates/market-rates';
 import { Button, IconButton } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import {
@@ -44,6 +45,7 @@ type AdminShellProps = Readonly<{
   navigation: readonly AdminNavigationGroup[];
   profile: AdminProfileIdentity | null;
   sofNavigation?: boolean;
+  marketRatesEnabled?: boolean;
 }>;
 
 const MOBILE_QUICK_LINK_IDS = ['dashboard', 'orders', 'inventory', 'alerts'] as const;
@@ -108,7 +110,15 @@ function OperationalStatus() {
   );
 }
 
-export function AdminShell({
+export function AdminShell(props: AdminShellProps) {
+  return (
+    <MarketRatesProvider enabled={props.marketRatesEnabled ?? false}>
+      <AdminShellLayout {...props} />
+    </MarketRatesProvider>
+  );
+}
+
+function AdminShellLayout({
   children,
   account,
   navigation,

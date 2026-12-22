@@ -25,6 +25,7 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
       }}
       navigation={navigation}
       sofNavigation={sofNavigation}
+      marketRatesEnabled={sofNavigation && user.permissions.includes('finance.read')}
       profile={profile}
     >
       {children}

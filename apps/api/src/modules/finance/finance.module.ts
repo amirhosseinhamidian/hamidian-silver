@@ -41,6 +41,10 @@ import { PeriodAccountingService } from './period-accounting.service';
 import { FinanceReportsV2Service } from './finance-reports-v2.service';
 import { FinanceReportsV2Controller } from './finance-reports-v2.controller';
 
+import { MarketRateProviders } from './market-rates/market-rate-providers';
+import { MarketRatesController } from './market-rates/market-rates.controller';
+import { MarketRatesService } from './market-rates/market-rates.service';
+
 @Global()
 @Module({
   imports: [DatabaseModule, WalletModule],
@@ -62,6 +66,7 @@ import { FinanceReportsV2Controller } from './finance-reports-v2.controller';
     RefundQueueController,
     PeriodAccountingController,
     FinanceReportsV2Controller,
+    MarketRatesController,
   ],
   providers: [
     FinanceAccountsService,
@@ -80,6 +85,8 @@ import { FinanceReportsV2Controller } from './finance-reports-v2.controller';
     RefundQueueService,
     PeriodAccountingService,
     FinanceReportsV2Service,
+    MarketRateProviders,
+    MarketRatesService,
     OrderFinanceService,
     PaymentRefundsService,
     SupplierCreditsService,

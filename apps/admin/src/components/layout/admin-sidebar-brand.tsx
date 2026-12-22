@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 
+import { SidebarMarketRates } from '@/components/market-rates/market-rates';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { sidebarOccasionsForDate } from '@/lib/presentation/sidebar-occasions';
 
@@ -94,6 +95,7 @@ export function AdminSidebarBrand({ onNavigate }: Readonly<{ onNavigate?: () => 
             </time>
           </span>
         )}
+        <SidebarMarketRates onNavigate={onNavigate} />
         {occasions.length > 0 && (
           <section
             aria-label="مناسبت‌های امروز"

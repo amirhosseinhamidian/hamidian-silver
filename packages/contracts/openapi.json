@@ -10288,6 +10288,94 @@
         ]
       }
     },
+    "/api/v1/finance/market-rates": {
+      "get": {
+        "operationId": "MarketRatesController_latest_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MarketRateDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MarketRates"
+        ]
+      }
+    },
+    "/api/v1/finance/market-rates/history": {
+      "get": {
+        "operationId": "MarketRatesController_history_v1",
+        "parameters": [
+          {
+            "name": "symbol",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/MarketRateSymbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MarketRateSnapshotDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MarketRates"
+        ]
+      }
+    },
+    "/api/v1/finance/market-rates/manual": {
+      "post": {
+        "operationId": "MarketRatesController_manual_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMarketRateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketRateSnapshotDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MarketRates"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -37699,6 +37787,158 @@
           "totalToman",
           "evidenceRef",
           "postings"
+        ]
+      },
+      "MarketRateSymbol": {
+        "type": "string",
+        "enum": [
+          "USD",
+          "GOLD_18",
+          "GOLD_24",
+          "SILVER_999",
+          "SILVER_990",
+          "SILVER_925",
+          "COIN_EMAMI",
+          "COIN_BAHAR",
+          "COIN_HALF",
+          "COIN_QUARTER"
+        ]
+      },
+      "MarketRateUnit": {
+        "type": "string",
+        "enum": [
+          "DOLLAR",
+          "GRAM",
+          "COIN"
+        ]
+      },
+      "MarketRateStatus": {
+        "type": "string",
+        "enum": [
+          "FRESH",
+          "MANUAL",
+          "STALE",
+          "UNAVAILABLE"
+        ]
+      },
+      "MarketRateSource": {
+        "type": "string",
+        "enum": [
+          "NERKHARA",
+          "GTA_SILVER",
+          "MANUAL"
+        ]
+      },
+      "MarketRateSnapshotDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateSource"
+              }
+            ]
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "amountToman",
+          "observedAt",
+          "recordedAt",
+          "reason"
+        ]
+      },
+      "MarketRateDto": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateSymbol"
+              }
+            ]
+          },
+          "unit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateUnit"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateStatus"
+              }
+            ]
+          },
+          "snapshot": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateSnapshotDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "symbol",
+          "unit",
+          "status",
+          "snapshot"
+        ]
+      },
+      "RecordMarketRateDto": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateSymbol"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountToman": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,14}$",
+            "example": "123456"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "symbol",
+          "id",
+          "amountToman",
+          "reason"
         ]
       },
       "IssuanceQueueEventDto": {
