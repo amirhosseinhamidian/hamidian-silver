@@ -537,4 +537,141 @@ describe('SOF-041 finance funds', () => {
       ]),
     );
   });
+
+  it('SOF-047 reports only posted account legs, including internal toman and the dated reversal', async () => {
+    const fund = (await create({ name: 'SOF-047 cash bridge' }).expect(201)).body;
+    const fundingDay = '2026-06-08';
+    const reversalDay = '2026-06-09';
+    await db.financeOpening.upsert({
+      where: { id: 1 },
+      update: {},
+      create: {
+        id: 1,
+        startDay: '2026-06-01',
+        startAt: new Date('2026-05-31T20:30:00Z'),
+        actorId,
+        rows: [],
+      },
+    });
+    const account = await db.financeAccount.create({
+      data: { kind: 'CASH', label: 'SOF-047 cash flow fixture', cashKey: randomUUID() },
+    });
+    const route = path + '/' + fund.id + '/movements';
+    const move = (body: object) =>
+      api()
+        .post(route)
+        .set('x-test-role', 'manager')
+        .send({ id: randomUUID(), day: fundingDay, ...body })
+        .expect(201);
+    const cashDeposit = (
+      await move({
+        kind: 'DEPOSIT',
+        asset: 'TOMAN',
+        quantity: '50000',
+        accountId: account.id,
+      })
+    ).body;
+    const metalDeposit = (
+      await move({
+        kind: 'DEPOSIT',
+        asset: 'SILVER_925',
+        quantity: '8',
+        purchaseToman: '12000',
+        accountId: account.id,
+      })
+    ).body;
+
+    const reversal = { id: randomUUID(), day: reversalDay, reason: 'Correct recorded purchase' };
+    const undo = () =>
+      api()
+        .post(route + '/' + metalDeposit.id + '/reverse')
+        .set('x-test-role', 'manager')
+        .send(reversal)
+        .expect(201);
+    await undo();
+    await undo();
+    const withdrawal = (
+      await move({
+        day: reversalDay,
+        kind: 'WITHDRAW',
+        asset: 'TOMAN',
+        quantity: '20000',
+        accountId: account.id,
+        reason: 'Transfer to custody account',
+      })
+    ).body;
+    await move({
+      day: reversalDay,
+      kind: 'DEPOSIT',
+      asset: 'USD',
+      quantity: '1',
+      purchaseToman: '100000',
+    });
+
+    const list = (accountId?: string) =>
+      api()
+        .get('/api/v1/finance/cash-flow')
+        .set('x-test-role', 'reader')
+        .query({
+          from: fundingDay,
+          to: reversalDay,
+          search: 'SOF-047 cash bridge',
+          account: accountId,
+        })
+        .expect(200);
+    const { body: global } = await list();
+    expect(global.total).toBe(4);
+    expect(global.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: cashDeposit.id,
+          source: 'FUND',
+          direction: 'INTERNAL',
+          outgoingToman: '0',
+          incomingToman: '0',
+        }),
+        expect.objectContaining({
+          id: withdrawal.id,
+          source: 'FUND',
+          direction: 'INTERNAL',
+          outgoingToman: '0',
+          incomingToman: '0',
+        }),
+        expect.objectContaining({
+          id: metalDeposit.id,
+          journalId: metalDeposit.journalId,
+          direction: 'OUT',
+          day: fundingDay,
+          outgoingToman: '12000',
+        }),
+        expect.objectContaining({
+          id: reversal.id,
+          direction: 'IN',
+          day: reversalDay,
+          incomingToman: '12000',
+        }),
+      ]),
+    );
+    expect((await list('unassigned')).body.total).toBe(0);
+    const { body: selected } = await list(account.id);
+    expect(selected.total).toBe(4);
+    expect(selected.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: cashDeposit.id, outgoingToman: '50000' }),
+        expect.objectContaining({ id: withdrawal.id, incomingToman: '20000' }),
+      ]),
+    );
+    expect(
+      (
+        await api()
+          .get('/api/v1/finance/cash-flow/report')
+          .set('x-test-role', 'reader')
+          .query({ from: fundingDay, to: reversalDay, account: account.id })
+          .expect(200)
+      ).body,
+    ).toEqual([
+      expect.objectContaining({ day: fundingDay, outgoingToman: '62000', incomingToman: '0' }),
+      expect.objectContaining({ day: reversalDay, outgoingToman: '0', incomingToman: '32000' }),
+    ]);
+  });
 });

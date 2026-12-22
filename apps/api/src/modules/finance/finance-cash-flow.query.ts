@@ -141,6 +141,28 @@ export function cashFlow(query: FinanceCashRangeDto, recoveryIds: readonly strin
         AND COALESCE(r."createdAt", p."receiptUploadedAt", p."createdAt") < ${stop}
 
       UNION ALL
+      SELECT m.id, 'FUND',
+        CASE m.kind WHEN 'REVERSAL' THEN 'اصلاح گردش صندوق '
+          WHEN 'WITHDRAW' THEN 'برداشت از صندوق ' ELSE 'واریز به صندوق ' END || f.name,
+        m.day, m."recordedAt", NULL, 'CONFIRMED',
+        CASE WHEN m.asset = 'TOMAN' THEN 'INTERNAL'
+          WHEN p.side = 'DEBIT' THEN 'IN' ELSE 'OUT' END,
+        CASE WHEN p.side = 'CREDIT' THEN a.id END,
+        CASE WHEN p.side = 'DEBIT' THEN a.id END,
+        NULL, e.id, NULL, p."amountToman",
+        CASE WHEN p.side = 'CREDIT' THEN p."amountToman" ELSE 0 END,
+        CASE WHEN p.side = 'DEBIT' THEN p."amountToman" ELSE 0 END,
+        CASE WHEN m.asset <> 'TOMAN' AND p.side = 'DEBIT' THEN p."amountToman" ELSE 0 END,
+        CASE WHEN m.asset <> 'TOMAN' AND p.side = 'CREDIT' THEN p."amountToman" ELSE 0 END, 0
+      FROM finance_journal_events e JOIN finance_fund_movements m ON m."journalId" = e.id
+      JOIN finance_funds f ON f.id = m."fundId"
+      LEFT JOIN finance_fund_movements original ON original.id = m."reversalOfId"
+      JOIN finance_accounts a ON a.id = COALESCE(m."accountId", original."accountId")
+      JOIN finance_journal_postings p ON p."eventId" = e.id
+        AND p."accountRef" = 'finance-account:' || a.id::text
+      WHERE e."effectiveAt" >= ${start} AND e."effectiveAt" < ${stop}
+
+      UNION ALL
       SELECT e.id, 'MANUAL',
         CASE e.kind WHEN 'TRANSFER' THEN 'انتقال بین حساب‌ها'
           WHEN 'NON_OPERATING_RECEIPT' THEN 'ورود غیرعملیاتی' ELSE 'برداشت غیرعملیاتی' END,

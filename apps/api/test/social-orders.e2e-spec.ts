@@ -24,6 +24,9 @@ import { PermissionsGuard } from '../src/modules/authorization/permissions.guard
 import { FinanceAccountsService } from '../src/modules/finance/finance-accounts.service';
 import { FinanceOpeningService } from '../src/modules/finance/finance-opening.service';
 import { FinanceJournalService } from '../src/modules/finance/finance-journal.service';
+import { FinanceDocumentsService } from '../src/modules/finance/finance-documents.service';
+import { FundMovementsService } from '../src/modules/finance/funds/fund-movements.service';
+import { SupplierTransfersService } from '../src/modules/finance/supplier-transfers.service';
 import { SaleRecognitionService } from '../src/modules/finance/sale-recognition.service';
 import { OrderFinanceService } from '../src/modules/finance/order-finance.service';
 import { growthRevenueEvents } from '../src/modules/growth-attribution/growth-revenue-events';
@@ -2065,11 +2068,61 @@ describe('shared social and site orders', () => {
       ).toBe(1);
     });
 
-    it('uses actual weighted cost at one delivery, restores a partial quantity and reverses only its cost', async () => {
+    it('SOF-047 reconciles a dedicated sale and partial restock with fund metal and the actual supplier payment', async () => {
       const stock = await fixture('SOF045-WEIGHTED', 2, [
         { quantity: 2, cost: 2000n },
         { quantity: 2, cost: 6000n },
       ]);
+      const day = asTehranDay(new Date());
+      const accounting = new PeriodAccountingService(db, journal);
+      const range = { from: day, to: day };
+      const baseline = await accounting.report(range);
+      const actor: AuthenticatedPrincipal = {
+        userId: actorId,
+        phone: '+989122001401',
+        sessionId: randomUUID(),
+        roleCodes: ['MANAGER'],
+        permissionCodes: ['finance.record', 'finance.accounts.select'],
+      };
+      const fund = await db.financeFund.create({
+        data: {
+          id: randomUUID(),
+          name: 'SOF-047 metal reserve',
+          allocationMode: 'MANUAL',
+          createdById: actorId,
+        },
+      });
+      const deposit = {
+        id: randomUUID(),
+        day,
+        kind: 'DEPOSIT' as const,
+        asset: 'SILVER_925' as const,
+        quantity: '8',
+        purchaseToman: '12000',
+        accountId: bankId,
+      };
+      const purchase = {
+        id: randomUUID(),
+        supplierId,
+        paidDay: day,
+        amountToman: '8000',
+        nature: 'INVENTORY' as const,
+        accountId: bankId,
+      };
+      const fundMovements = new FundMovementsService(db, journal, new FinanceDocumentsService(db));
+      const supplierTransfers = new SupplierTransfersService(db, journal);
+      const saveDeposit = () => fundMovements.record(fund.id, deposit, actor, []);
+      const savePurchase = () => supplierTransfers.create(purchase, actor);
+      const [postedDeposit, replayedDeposit] = await Promise.all([saveDeposit(), saveDeposit()]);
+      expect(postedDeposit.journalId).toBeTruthy();
+      expect(replayedDeposit.journalId).toBe(postedDeposit.journalId);
+      await Promise.all([savePurchase(), savePurchase()]);
+
+      const funded = await accounting.report(range);
+      expect(funded.total).toEqual(baseline.total);
+      expect(funded.allocations).toEqual(baseline.allocations);
+      expect(BigInt(funded.cashOutToman) - BigInt(baseline.cashOutToman)).toBe(20000n);
+
       const order = await website(stock.variantId, 2);
       const item = await line(order.id);
       expect(
@@ -2126,8 +2179,7 @@ describe('shared social and site orders', () => {
       });
       expect(lots.reduce((sum, lot) => sum + lot.quantity, 0)).toBe(3);
       expect(lots.reduce((sum, lot) => sum + (lot.purchaseCostToman ?? 0n), 0n)).toBe(6000n);
-      const day = asTehranDay(new Date());
-      const report = await new PeriodAccountingService(db, journal).report({ from: day, to: day });
+      const report = await accounting.report(range);
       expect(report.allocations).toContainEqual(
         expect.objectContaining({
           source: 'DEDICATED_INVENTORY',
@@ -2135,6 +2187,39 @@ describe('shared social and site orders', () => {
           amountToman: '2000',
         }),
       );
+      const position = await db.financeFundPosition.findUniqueOrThrow({
+        where: { fundId_asset: { fundId: fund.id, asset: 'SILVER_925' } },
+      });
+      expect(position.quantity.toFixed()).toBe('8');
+      expect(position.costBasisToman).toBe(12000n);
+
+      const events = await db.financeJournalEvent.findMany({
+        where: {
+          OR: [
+            { sourceId: { in: [deposit.id, purchase.id] } },
+            {
+              orderId: order.id,
+              sourceNamespace: { in: ['order.dedicated-cost', 'order.dedicated-restock'] },
+            },
+          ],
+        },
+        include: { postings: true },
+      });
+      expect(events).toHaveLength(4);
+      const signed = ({ side, amountToman }: (typeof events)[number]['postings'][number]) =>
+        side === 'DEBIT' ? amountToman : -amountToman;
+      for (const { postings } of events) {
+        expect(postings.reduce((total, posting) => total + signed(posting), 0n)).toBe(0n);
+      }
+      const net = (accountRef: string) =>
+        events
+          .flatMap(({ postings }) => postings)
+          .filter((posting) => posting.accountRef === accountRef)
+          .reduce((total, posting) => total + signed(posting), 0n);
+      expect(net('supplier:inventory-clearing') + net('asset:dedicated-inventory')).toBe(6000n);
+      expect(net('cost:dedicated-inventory')).toBe(2000n);
+      expect(net(`asset:fund:${fund.id}:silver_925`)).toBe(12000n);
+      expect(net(`finance-account:${bankId}`)).toBe(-20000n);
     });
 
     it('switches source only with permission, keeps history and only reserves the chosen replacement', async () => {

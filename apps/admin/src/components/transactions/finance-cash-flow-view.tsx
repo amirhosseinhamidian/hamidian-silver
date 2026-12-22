@@ -439,7 +439,9 @@ function FlowDetails({
     : row.journalId
       ? `${flowEndpoint}/documents/journal/${row.journalId}`
       : null;
-  const docs = useFinanceResource<FinanceDocument[]>(readDocuments ? documentRoot : null);
+  const docs = useFinanceResource<FinanceDocument[]>(
+    readDocuments && row.source !== 'FUND' ? documentRoot : null,
+  );
   const sourceLink = flowLink(row);
   return (
     <div className="space-y-4 text-sm">
@@ -553,6 +555,8 @@ function flowLink(row: Flow) {
     case 'FEE':
     case 'SETTLEMENT':
       return '/transactions?view=attempts';
+    case 'FUND':
+      return '/finance/funds';
     case 'SUPPLIER':
     case 'SUPPLIER_RETURN':
       return '/supplier-transfers';
