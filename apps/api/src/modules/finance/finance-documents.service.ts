@@ -15,7 +15,7 @@ export const FINANCE_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
 export const FINANCE_DOCUMENT_BATCH_LIMIT = 5;
 const documentsPerEvent = 10;
 
-type FinanceDocumentUpload = {
+export type FinanceDocumentUpload = {
   buffer: Buffer;
   size: number;
   mimetype: string;
@@ -189,12 +189,37 @@ export class FinanceDocumentsService {
     return this.downloadOwned(id, { currentExpenseId });
   }
 
+  async attachRefundReceipt(
+    tx: Prisma.TransactionClient,
+    refundDisbursementId: string,
+    actorId: string,
+    file: FinanceDocumentUpload,
+  ) {
+    return this.store(tx, { refundDisbursementId }, actorId, [file]);
+  }
+
+  async listRefundDocuments(refundDisbursementId: string) {
+    const row = await this.prisma.refundDisbursement.findUnique({
+      where: { id: refundDisbursementId },
+      select: {
+        documents: { select: documentSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    if (!row) throw new NotFoundException('Refund disbursement was not found.');
+    return row.documents;
+  }
+
+  downloadRefundDocument(refundDisbursementId: string, id: string) {
+    return this.downloadOwned(id, { refundDisbursementId });
+  }
+
   private async store(
     tx: Prisma.TransactionClient,
     owner:
       | { eventId: string }
       | { platingExpenseId: string }
       | { currentExpenseId: string }
+      | { refundDisbursementId: string }
       | { supplierTransferId: string; category: SupplierDocumentCategory },
     actorId: string,
     files: FinanceDocumentUpload[],
@@ -204,7 +229,7 @@ export class FinanceDocumentsService {
     }
     const uniqueFiles = new Map(
       files.map((file) => {
-        const valid = validateFile(file);
+        const valid = validateFinanceDocument(file);
         return [valid.contentHash, valid];
       }),
     );
@@ -246,7 +271,7 @@ export class FinanceDocumentsService {
   }
 }
 
-function validateFile(file: FinanceDocumentUpload) {
+export function validateFinanceDocument(file: FinanceDocumentUpload) {
   if (
     !file.buffer?.length ||
     file.size !== file.buffer.length ||

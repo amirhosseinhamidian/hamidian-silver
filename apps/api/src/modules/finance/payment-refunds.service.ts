@@ -21,12 +21,14 @@ import { CancelPaymentRefundDto } from './dto/cancel-payment-refund.dto';
 import { ConfirmPaymentRefundDto } from './dto/confirm-payment-refund.dto';
 import { CreatePaymentRefundDto } from './dto/create-payment-refund.dto';
 import { ListPaymentRefundsQueryDto } from './dto/list-payment-refunds-query.dto';
+import { FinanceJournalService } from './finance-journal.service';
 
 @Injectable()
 export class PaymentRefundsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
+    @Optional() private readonly journal?: FinanceJournalService,
   ) {}
 
   list(query: ListPaymentRefundsQueryDto) {
@@ -252,6 +254,7 @@ export class PaymentRefundsService {
 
   async confirm(refundId: string, actorUserId: string, dto: ConfirmPaymentRefundDto) {
     return this.prisma.$transaction(async (transaction) => {
+      await this.lockRefundOrder(transaction, refundId);
       const refund = await transaction.paymentRefund.findUnique({
         where: {
           id: refundId,
@@ -301,6 +304,17 @@ export class PaymentRefundsService {
         )
       ) {
         throw new ConflictException('Payment is not refundable from its current status.');
+      }
+
+      if (
+        refund.disbursedToman > 0 ||
+        refund.idempotencyKey?.startsWith('manual-refund:') ||
+        (this.journal &&
+          (await transaction.financeOpening.findUnique({ where: { id: 1 }, select: { id: true } })))
+      ) {
+        throw new ConflictException(
+          'برای ثبت بازپرداخت، مبلغ واقعی، تاریخ و تصویر رسید را در صف بازگشت وجه ثبت کنید.',
+        );
       }
 
       const capacity = refund.payment.verifiedReceivedToman ?? refund.payment.amountToman;
@@ -445,6 +459,7 @@ export class PaymentRefundsService {
 
   async cancel(refundId: string, actorUserId: string, dto: CancelPaymentRefundDto) {
     return this.prisma.$transaction(async (transaction) => {
+      await this.lockRefundOrder(transaction, refundId);
       const refund = await transaction.paymentRefund.findUnique({
         where: {
           id: refundId,
@@ -478,6 +493,10 @@ export class PaymentRefundsService {
 
       if (refund.status !== PaymentRefundStatus.PENDING) {
         throw new ConflictException('Only pending payment refunds can be cancelled.');
+      }
+
+      if (refund.disbursedToman > 0) {
+        throw new ConflictException('درخواست دارای پرداخت ثبت‌شده را نمی‌توان لغو کرد.');
       }
 
       const nextRefundAllocatedToman = refund.payment.refundAllocatedToman - refund.amountToman;
@@ -550,6 +569,15 @@ export class PaymentRefundsService {
         include: this.refundInclude(),
       });
     });
+  }
+
+  private async lockRefundOrder(tx: Prisma.TransactionClient, id: string) {
+    if (!this.journal) return;
+    const row = await tx.paymentRefund.findUnique({
+      where: { id },
+      select: { payment: { select: { orderId: true } } },
+    });
+    if (row) await lockOrderRowForUpdate(tx, row.payment.orderId);
   }
 
   private assertConfirmationReferenceMatches(

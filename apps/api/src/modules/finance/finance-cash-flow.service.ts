@@ -15,7 +15,14 @@ import { range } from './finance-movement';
 
 const limit = 25;
 type CashRow = Omit<FinanceFlowRowDto, 'recordedAt'> & { recordedAt: Date | null };
-const documentSources = ['supplier', 'supplier-return', 'plating', 'expense', 'journal'] as const;
+const documentSources = [
+  'supplier',
+  'supplier-return',
+  'plating',
+  'expense',
+  'journal',
+  'refund-payout',
+] as const;
 export type CashDocumentSource = (typeof documentSources)[number];
 
 @Injectable()
@@ -115,6 +122,8 @@ export class FinanceCashFlowService {
         return this.documents.listCurrentExpenseDocuments(id);
       case 'journal':
         return this.documents.list(id);
+      case 'refund-payout':
+        return this.documents.listRefundDocuments(id);
       case 'supplier':
         return this.documents.listSupplierDocuments(id);
       case 'supplier-return':
@@ -130,6 +139,8 @@ export class FinanceCashFlowService {
         return this.documents.downloadCurrentExpenseDocument(id, documentId);
       case 'journal':
         return this.documents.download(id, documentId);
+      case 'refund-payout':
+        return this.documents.downloadRefundDocument(id, documentId);
       case 'supplier':
         return this.documents.downloadSupplierDocument(id, documentId);
       case 'supplier-return':

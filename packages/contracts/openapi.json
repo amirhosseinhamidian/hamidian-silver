@@ -9082,6 +9082,402 @@
         ]
       }
     },
+    "/api/v1/finance/refund-queue": {
+      "get": {
+        "operationId": "RefundQueueController_queue_v1",
+        "parameters": [
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundQueuePageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RefundQueue"
+        ]
+      },
+      "post": {
+        "operationId": "RefundQueueController_request_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRefundRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundQueueItemDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RefundQueue"
+        ]
+      }
+    },
+    "/api/v1/finance/refund-queue/history": {
+      "get": {
+        "operationId": "RefundQueueController_history_v1",
+        "parameters": [
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CONFIRMED",
+                "CANCELLED",
+                "FAILED"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundQueuePageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RefundQueue"
+        ]
+      }
+    },
+    "/api/v1/finance/refund-queue/report": {
+      "get": {
+        "operationId": "RefundQueueController_report_v1",
+        "parameters": [
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundReportDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RefundQueue"
+        ]
+      }
+    },
+    "/api/v1/finance/refund-queue/orders": {
+      "get": {
+        "operationId": "RefundQueueController_orders_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RefundOrderOptionDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RefundQueue"
+        ]
+      }
+    },
+    "/api/v1/finance/refund-queue/{id}": {
+      "get": {
+        "operationId": "RefundQueueController_detail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundQueueItemDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RefundQueue"
+        ]
+      }
+    },
+    "/api/v1/finance/refund-queue/{id}/disbursements": {
+      "post": {
+        "operationId": "RefundQueueController_record_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "paidDay",
+                  "amountToman",
+                  "receipt"
+                ],
+                "properties": {
+                  "receipt": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amountToman": {
+                    "type": "integer"
+                  },
+                  "paidDay": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundQueueItemDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RefundQueue"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -35172,6 +35568,273 @@
           "id",
           "reason",
           "version"
+        ]
+      },
+      "RefundDisbursementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountToman": {
+            "type": "number"
+          },
+          "paidDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "accountLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "posted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "amountToman",
+          "paidDay",
+          "accountLabel",
+          "reference",
+          "note",
+          "actorId",
+          "createdAt",
+          "posted"
+        ]
+      },
+      "RefundQueueItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "WEBSITE",
+              "INSTAGRAM",
+              "TELEGRAM",
+              "WHATSAPP",
+              "BALE"
+            ],
+            "type": "string"
+          },
+          "customer": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "CANCELLED",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "number"
+          },
+          "paidToman": {
+            "type": "number"
+          },
+          "remainingToman": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "disbursements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundDisbursementDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "channel",
+          "customer",
+          "status",
+          "amountToman",
+          "paidToman",
+          "remainingToman",
+          "reason",
+          "createdAt",
+          "confirmedAt",
+          "disbursements"
+        ]
+      },
+      "RefundQueuePageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundQueueItemDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "RefundReportRowDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "channel": {
+            "enum": [
+              "WEBSITE",
+              "INSTAGRAM",
+              "TELEGRAM",
+              "WHATSAPP",
+              "BALE"
+            ],
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "channel",
+          "amountToman"
+        ]
+      },
+      "RefundReportDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundReportRowDto"
+            }
+          },
+          "pendingToman": {
+            "type": "string"
+          },
+          "pendingCount": {
+            "type": "number"
+          },
+          "requestCount": {
+            "type": "number"
+          },
+          "oldestPendingAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "rows",
+          "pendingToman",
+          "pendingCount",
+          "requestCount",
+          "oldestPendingAt"
+        ]
+      },
+      "RefundOrderOptionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "WEBSITE",
+              "INSTAGRAM",
+              "TELEGRAM",
+              "WHATSAPP",
+              "BALE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "channel"
+        ]
+      },
+      "ManualRefundRequestDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amountToman": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "amountToman",
+          "reason"
         ]
       },
       "IssuanceQueueEventDto": {

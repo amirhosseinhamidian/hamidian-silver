@@ -19,7 +19,7 @@ import type {
   ManualMovementDto,
   VoidManualMovementDto,
 } from './dto/finance-cash-flow.dto';
-import { bankReference, lockBankReference } from './finance-bank-reference';
+import { bankReference, hasRefundBankReference, lockBankReference } from './finance-bank-reference';
 import { FinanceJournalService } from './finance-journal.service';
 import {
   actualDay,
@@ -307,7 +307,7 @@ async function claimReference(tx: Prisma.TransactionClient, accountId: string, r
   const settlement = await tx.paymentGatewaySettlement.findUnique({
     where: { bankAccountId_bankRef: { bankAccountId: accountId, bankRef: reference } },
   });
-  if (used || receipt || settlement)
+  if (used || receipt || settlement || (await hasRefundBankReference(tx, accountId, reference)))
     throw new ConflictException('این مرجع قطعی قبلاً ثبت شده است.');
 }
 

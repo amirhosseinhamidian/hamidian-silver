@@ -19,3 +19,14 @@ export function bankReference(value: string) {
   }
   return clean;
 }
+
+export function hasRefundBankReference(
+  tx: Prisma.TransactionClient,
+  accountId: string,
+  reference: string,
+) {
+  return tx.refundDisbursement.findUnique({
+    where: { referenceKey: `${accountId}:${reference}` },
+    select: { id: true },
+  });
+}

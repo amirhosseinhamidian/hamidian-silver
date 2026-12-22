@@ -140,7 +140,8 @@ function documentSource(value: string): CashDocumentSource {
     value === 'supplier-return' ||
     value === 'plating' ||
     value === 'expense' ||
-    value === 'journal'
+    value === 'journal' ||
+    value === 'refund-payout'
   )
     return value;
   throw new BadRequestException('This movement does not support financial documents.');

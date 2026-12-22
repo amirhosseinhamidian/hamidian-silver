@@ -13,7 +13,7 @@ const routes: FinanceRoute[] = [
   {
     method: 'GET',
     path: new RegExp(
-      `^documents/(supplier|supplier-return|plating|expense|journal)/${id}(?:/${id})?$`,
+      `^documents/(supplier|supplier-return|plating|expense|journal|refund-payout)/${id}(?:/${id})?$`,
       'i',
     ),
     permission: 'finance.documents.read',

@@ -33,6 +33,8 @@ import { ExpenseCategoriesService } from './expense-categories.service';
 import { FinanceCashFlowController } from './finance-cash-flow.controller';
 import { FinanceCashFlowService } from './finance-cash-flow.service';
 import { FinanceManualMovementsService } from './finance-manual-movements.service';
+import { RefundQueueController } from './refund-queue.controller';
+import { RefundQueueService } from './refund-queue.service';
 
 @Global()
 @Module({
@@ -52,6 +54,7 @@ import { FinanceManualMovementsService } from './finance-manual-movements.servic
     PlatingExpensesController,
     CurrentExpensesController,
     FinanceCashFlowController,
+    RefundQueueController,
   ],
   providers: [
     FinanceAccountsService,
@@ -67,6 +70,7 @@ import { FinanceManualMovementsService } from './finance-manual-movements.servic
     ExpenseCategoriesService,
     FinanceCashFlowService,
     FinanceManualMovementsService,
+    RefundQueueService,
     OrderFinanceService,
     PaymentRefundsService,
     SupplierCreditsService,

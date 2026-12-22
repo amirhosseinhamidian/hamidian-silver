@@ -3218,6 +3218,7 @@ model PaymentRefund {
   idempotencyKey                    String              @unique @db.VarChar(120)
   status                            PaymentRefundStatus @default(PENDING)
   amountToman                       Int
+  disbursedToman                    Int                 @default(0)
   providerSnapshot                  String?             @db.VarChar(64)
   originalProviderReferenceSnapshot String?             @db.VarChar(255)
   externalReference                 String?             @db.VarChar(255)
@@ -3233,6 +3234,7 @@ model PaymentRefund {
   payment                           Payment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   orderReturn                       OrderReturn?        @relation(fields: [orderReturnId], references: [id], onDelete: Restrict)
   campaignAdjustments               CampaignReturnAdjustment[]
+  disbursements                     RefundDisbursement[]
   requestedBy                       User?               @relation("PaymentRefundRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
   confirmedBy                       User?               @relation("PaymentRefundConfirmer", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
   cancelledBy                       User?               @relation("PaymentRefundCanceller", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
@@ -4178,6 +4180,7 @@ model FinanceAccount {
   manualMovementsFrom FinanceManualMovement[] @relation("FinanceManualFrom")
   manualMovementsTo   FinanceManualMovement[] @relation("FinanceManualTo")
   manualReferences    FinanceManualReference[]
+  refundDisbursements RefundDisbursement[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4201,6 +4204,8 @@ model FinanceDocument {
   supplierTransferId String?      @db.Uuid
   supplierTransfer   SupplierTransfer? @relation(fields: [supplierTransferId], references: [id], onDelete: Restrict)
   category    SupplierDocumentCategory?
+  refundDisbursementId String? @db.Uuid
+  refundDisbursement RefundDisbursement? @relation(fields: [refundDisbursementId], references: [id], onDelete: Restrict)
   currentExpenseId String? @db.Uuid
   currentExpense CurrentExpense? @relation(fields: [currentExpenseId], references: [id], onDelete: Restrict)
   platingExpenseId String? @db.Uuid
@@ -4217,6 +4222,7 @@ model FinanceDocument {
   @@unique([supplierTransferId, category, contentHash], map: "finance_docs_supplier_category_hash_key")
   @@unique([platingExpenseId, contentHash], map: "finance_docs_plating_hash_key")
   @@unique([currentExpenseId, contentHash], map: "finance_docs_current_expense_hash_key")
+  @@unique([refundDisbursementId, contentHash], map: "finance_docs_refund_disbursement_hash_key")
   @@map("finance_documents")
 }
 
@@ -4524,4 +4530,27 @@ model FinanceManualRevision {
 
   @@unique([movementId, version])
   @@map("finance_manual_revisions")
+}
+
+model RefundDisbursement {
+  id               String          @id @db.Uuid
+  refundId         String          @db.Uuid
+  refund           PaymentRefund   @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  accountId        String?         @db.Uuid
+  account          FinanceAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  paidDay          DateTime        @db.Date
+  amountToman      Int
+  reference        String?         @db.VarChar(120)
+  referenceKey     String?         @unique @db.VarChar(160)
+  receiptHash      String          @unique @db.Char(64)
+  note             String?         @db.VarChar(1000)
+  actorId          String          @db.Uuid
+  journalId        String?         @db.Uuid
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  documents        FinanceDocument[]
+
+  @@index([paidDay, id])
+  @@index([refundId, createdAt])
+  @@index([accountId, paidDay])
+  @@map("refund_disbursements")
 }

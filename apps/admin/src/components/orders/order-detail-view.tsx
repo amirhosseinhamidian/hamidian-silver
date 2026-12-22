@@ -477,7 +477,7 @@ export function OrderDetails({
 
           <Card title="بازپرداخت و مرجوعی">
             <div className="flex flex-wrap gap-2">
-              <ButtonLink href="/refunds" variant="outline" size="sm">
+              <ButtonLink href={`/refunds?orderId=${order.id}`} variant="outline" size="sm">
                 بازپرداخت‌ها
               </ButtonLink>
               <ButtonLink href="/returns" variant="outline" size="sm">

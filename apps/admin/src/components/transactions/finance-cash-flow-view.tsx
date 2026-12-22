@@ -428,7 +428,13 @@ function FlowDetails({
   const detail = useFinanceResource<Manual>(
     row.source === 'MANUAL' ? `${flowEndpoint}/manual/${row.id}` : null,
   );
-  const documentRoot = ['SUPPLIER', 'SUPPLIER_RETURN', 'PLATING', 'EXPENSE'].includes(row.source)
+  const documentRoot = [
+    'SUPPLIER',
+    'SUPPLIER_RETURN',
+    'PLATING',
+    'EXPENSE',
+    'REFUND_PAYOUT',
+  ].includes(row.source)
     ? `${flowEndpoint}/documents/${row.source.toLowerCase().replace('_', '-')}/${row.id}`
     : row.journalId
       ? `${flowEndpoint}/documents/journal/${row.journalId}`
@@ -554,6 +560,7 @@ function flowLink(row: Flow) {
       return '/plating-expenses';
     case 'EXPENSE':
       return '/current-expenses';
+    case 'REFUND_PAYOUT':
     case 'REFUND':
       return '/refunds';
     default:

@@ -11,6 +11,7 @@ export type FinanceRoute = {
   method: string;
   path: RegExp;
   permission?: AdminPermission;
+  additionalPermission?: AdminPermission;
   multipart?: boolean;
 };
 export const financeUuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
@@ -18,7 +19,8 @@ export const financeUuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export async function forwardFinanceResource(
   request: Request,
   segments: string[],
-  resource: 'supplier-transfers' | 'plating-expenses' | 'current-expenses' | 'cash-flow',
+  resource:
+    'supplier-transfers' | 'plating-expenses' | 'current-expenses' | 'cash-flow' | 'refund-queue',
   routes: readonly FinanceRoute[],
 ) {
   if (segments.some((segment) => !/^[a-z0-9-]+$/i.test(segment))) {
@@ -32,6 +34,7 @@ export async function forwardFinanceResource(
 
   const permissions: AdminPermission[] = ['finance.read'];
   if (route.permission) permissions.push(route.permission);
+  if (route.additionalPermission) permissions.push(route.additionalPermission);
   const access = evaluateAdminAccess(await getAdminCurrentUser(), permissions);
   if (access !== 'granted') {
     return Response.json(

@@ -103,7 +103,15 @@ export function cashFlow(query: FinanceCashRangeDto, recoveryIds: readonly strin
         NULL, 'CONFIRMED', 'OUT', NULL, NULL, p."orderId", NULL, r."externalReference",
         r."amountToman", r."amountToman", 0, 0, r."amountToman", 0
       FROM payment_refunds r JOIN payments p ON p.id = r."paymentId"
-      WHERE r.status = 'CONFIRMED' AND r."confirmedAt" >= ${start} AND r."confirmedAt" < ${stop}
+      WHERE r.status = 'CONFIRMED' AND r."disbursedToman" = 0 AND r."confirmedAt" >= ${start} AND r."confirmedAt" < ${stop}
+
+      UNION ALL
+      SELECT d.id, 'REFUND_PAYOUT', 'بازپرداخت به مشتری', d."paidDay", d."createdAt",
+        NULL, 'CONFIRMED', 'OUT', d."accountId", NULL, p."orderId", d."journalId", d.reference,
+        d."amountToman", d."amountToman", 0, 0, d."amountToman", 0
+      FROM refund_disbursements d JOIN payment_refunds r ON r.id = d."refundId"
+      JOIN payments p ON p.id = r."paymentId"
+      WHERE d."paidDay" BETWEEN ${a} AND ${b}
 
       UNION ALL
       SELECT r.id, 'RECONCILIATION_REFUND', 'استرداد بیرونی مغایرت', ${dateOf(Prisma.sql`r."resolvedAt"`)}, r."resolvedAt",

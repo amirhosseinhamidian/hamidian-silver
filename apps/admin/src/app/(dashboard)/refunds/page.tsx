@@ -1,3 +1,5 @@
+import { RefundQueueView } from '@/components/refunds/refund-queue-view';
+import { isSofAdminNavigationEnabled } from '@/lib/navigation/sof-admin-navigation';
 import { RefundManagementView } from '@/components/refunds/refund-management-view';
 import { Badge } from '@/components/ui/badge';
 import { requireAdminSession } from '@/lib/auth/session';
@@ -7,11 +9,27 @@ import { loadOrderReturns } from '@/lib/returns/returns-data';
 
 export const dynamic = 'force-dynamic';
 
-export default async function RefundsPage() {
+export default async function RefundsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ orderId?: string }>;
+}) {
   const user = await requireAdminSession({
     permissions: ['finance.read'],
     returnTo: '/refunds',
   });
+  if (isSofAdminNavigationEnabled()) {
+    const { orderId } = await searchParams;
+    const selected =
+      typeof orderId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(orderId)
+        ? orderId
+        : '';
+    return (
+      <main className="admin-container py-6 sm:py-8 lg:py-10">
+        <RefundQueueView permissions={user.permissions} orderId={selected} />
+      </main>
+    );
+  }
   const canWrite = user.permissions.includes('finance.write');
   const [data, returnData] = await Promise.all([
     loadRefundManagement(),
