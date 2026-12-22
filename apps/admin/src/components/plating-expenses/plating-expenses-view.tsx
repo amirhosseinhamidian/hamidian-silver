@@ -47,7 +47,13 @@ type Modal =
   | { mode: 'correct' | 'void'; expense: Expense };
 const number = new Intl.NumberFormat('fa-IR');
 
-export function PlatingExpensesView({ permissions }: { permissions: readonly AdminPermission[] }) {
+export function PlatingExpensesView({
+  permissions,
+  initialRecord,
+}: {
+  permissions: readonly AdminPermission[];
+  initialRecord?: string;
+}) {
   const can = (permission: AdminPermission) => permissions.includes(permission);
   const [preset, setPreset] = useState<Preset>('monthly');
   const [range, setRange] = useState(() => periodRange('monthly'));
@@ -58,7 +64,9 @@ export function PlatingExpensesView({ permissions }: { permissions: readonly Adm
   const [revision, refresh] = useState(0);
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
   const [accountError, setAccountError] = useState('');
-  const [modal, setModal] = useState<Modal>();
+  const [modal, setModal] = useState<Modal | undefined>(
+    initialRecord ? { mode: 'detail', id: initialRecord } : undefined,
+  );
 
   useEffect(() => {
     let active = true;

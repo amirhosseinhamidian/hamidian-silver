@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { strFromU8, unzipSync } from 'fflate';
 import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
@@ -15,6 +16,9 @@ import { CurrentExpensesController } from '../src/modules/finance/current-expens
 import { CurrentExpensesService } from '../src/modules/finance/current-expenses.service';
 import { ExpenseCategoriesService } from '../src/modules/finance/expense-categories.service';
 import { FinanceDocumentsService } from '../src/modules/finance/finance-documents.service';
+import { FinanceReportsV2Controller } from '../src/modules/finance/finance-reports-v2.controller';
+import { FinanceReportsV2Service } from '../src/modules/finance/finance-reports-v2.service';
+import { SupplierTransfersService } from '../src/modules/finance/supplier-transfers.service';
 import { FinanceJournalService } from '../src/modules/finance/finance-journal.service';
 import { PeriodAccountingController } from '../src/modules/finance/period-accounting.controller';
 import { PeriodAccountingService } from '../src/modules/finance/period-accounting.service';
@@ -30,8 +34,11 @@ const permissions = {
     'finance.correct',
     'finance.record',
     'finance.documents.read',
+    'finance.export',
+    'orders.read',
   ],
   reader: ['finance.read'],
+  exporter: ['finance.read', 'finance.export'],
   operations: ['orders.read'],
   approver: ['finance.read', 'finance.approve'],
   recorder: ['finance.read', 'finance.approve', 'finance.record'],
@@ -129,13 +136,19 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
       },
     });
     const module = await Test.createTestingModule({
-      controllers: [PeriodAccountingController, CurrentExpensesController],
+      controllers: [
+        PeriodAccountingController,
+        CurrentExpensesController,
+        FinanceReportsV2Controller,
+      ],
       providers: [
         PeriodAccountingService,
         FinanceJournalService,
         CurrentExpensesService,
         ExpenseCategoriesService,
         FinanceDocumentsService,
+        FinanceReportsV2Service,
+        SupplierTransfersService,
         { provide: PrismaService, useValue: db },
       ],
     }).compile();
@@ -621,5 +634,153 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
       ]),
     });
     await dashboard('2026-05-22', '2099-01-01').expect(400);
+  });
+
+  it('returns consistent performance, cash, ledger and file exports under separate permissions', async () => {
+    const reports = '/api/v1/finance/reports-v2';
+    const range = { from: '2026-05-22', to: '2026-06-21' };
+    const getReport = (path: string, query = {}, role = 'manager') =>
+      api()
+        .get(reports + '/' + path)
+        .set('x-test-role', role)
+        .query({ ...range, ...query });
+    const website = await getReport('performance', { channel: 'WEBSITE' }, 'reader').expect(200);
+    expect(website.body.total).toMatchObject({ netRevenueToman: '10000000', channel: 'WEBSITE' });
+    expect(website.body.channels).toHaveLength(1);
+    expect(website.body.channels[0].recognizedOrders).toBe(1);
+    const whatsApp = await getReport('performance', { channel: 'WHATSAPP' }).expect(200);
+    expect(whatsApp.body.total.netRevenueToman).toBe('5000000');
+    const flow = await getReport('cash').expect(200);
+    expect(flow.body).toMatchObject({ incomingToman: '200000', outgoingToman: '22000000' });
+    expect((await getReport('cash', { channel: 'WEBSITE' }).expect(200)).body.outgoingToman).toBe(
+      '0',
+    );
+    await getReport('ledger', {}, 'reader').expect(403);
+    const ledger = await getReport('ledger').expect(200);
+    const key = ledger.body.rows.find(
+      (row: { kind: string }) => row.kind === 'SALE_RECOGNITION',
+    ).id;
+    const detail = await api()
+      .get(reports + '/ledger/' + key)
+      .set('x-test-role', 'manager')
+      .expect(200);
+    expect(detail.body.postings).toHaveLength(2);
+    await getReport('export', { report: 'profit', format: 'xlsx' }, 'reader').expect(403);
+    await getReport('package', {}, 'exporter').expect(403);
+    await getReport('documents', {}, 'reader').expect(403);
+    const binary = (req: ReturnType<typeof getReport>) =>
+      req.buffer(true).parse((response, done) => {
+        const parts: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => parts.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(parts)));
+        response.on('error', done);
+      });
+    const xlsx = await binary(getReport('export', { report: 'cash', format: 'xlsx' }, 'exporter'))
+      .expect(200)
+      .expect('Cache-Control', /no-store/)
+      .expect('Content-Disposition', /\.xlsx/);
+    const excel = unzipSync(xlsx.body);
+    const sheet = Object.values(excel)
+      .map((value) => strFromU8(value))
+      .join('');
+    expect(sheet).toContain('22000000');
+    expect(sheet).toContain('200000');
+    expect(sheet).toContain('مبلغ گردش');
+    const pdf = await binary(
+      getReport('export', { report: 'profit', format: 'pdf', channel: 'WEBSITE' }),
+    )
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/);
+    expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.body.toString().includes('/FontFile2')).toBe(true);
+  });
+
+  it('lists missing documents and packages only selected files and an index', async () => {
+    const reports = '/api/v1/finance/reports-v2';
+    const range = { from: '2026-11-10', to: '2026-11-11' };
+    const result = () =>
+      api()
+        .get(reports + '/documents')
+        .set('x-test-role', 'manager');
+    const category = await db.expenseCategory.findUniqueOrThrow({
+      where: { nameKey: 'packing-fixture' },
+    });
+    const expenses = Array.from({ length: 27 }, () => randomUUID());
+    await db.currentExpense.createMany({
+      data: expenses.map((id) => ({
+        id,
+        categoryId: category.id,
+        description: 'Fixture receipt',
+        amountToman: 1000n,
+        paidDay: date(range.from),
+      })),
+    });
+    const valid = Buffer.from([255, 216, 255, 224, 0, 1, 34, 255, 217]);
+    await new FinanceDocumentsService(db).attachToCurrentExpense(expenses[0], actorId, [
+      { buffer: valid, size: valid.length, mimetype: 'image/jpeg' },
+    ]);
+    const first = await result()
+      .query({ ...range, page: 1 })
+      .expect(200);
+    expect(first.body).toMatchObject({ eligible: 27, present: 1, total: 27, limit: 25 });
+    expect(first.body.rows).toHaveLength(25);
+    const second = await result()
+      .query({ ...range, page: 2, documentStatus: 'missing' })
+      .expect(200);
+    expect(second.body).toMatchObject({ eligible: 27, present: 1, total: 26 });
+    expect(second.body.rows).toHaveLength(1);
+    expect(second.body.rows[0].files).toEqual([]);
+    const has = await result()
+      .query({ ...range, documentStatus: 'present' })
+      .expect(200);
+    expect(has.body.rows[0]).toMatchObject({
+      source: 'EXPENSE',
+      id: expenses[0],
+      files: [
+        expect.objectContaining({ owner: 'expense', ownerId: expenses[0], mimeType: 'image/jpeg' }),
+      ],
+    });
+    const zip = await api()
+      .get(reports + '/package')
+      .set('x-test-role', 'manager')
+      .query(range)
+      .buffer(true)
+      .parse((response, done) => {
+        const parts: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => parts.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(parts)));
+        response.on('error', done);
+      })
+      .expect(200)
+      .expect('Content-Type', /application\/zip/);
+    const unpacked = unzipSync(zip.body);
+    const index = JSON.parse(strFromU8(unpacked['manifest.json']));
+    expect(index.files).toEqual([expect.objectContaining({ subject: expenses[0] })]);
+    expect(index.owners.filter((record: { present: boolean }) => !record.present)).toHaveLength(26);
+    expect(Buffer.from(unpacked[index.files[0].path])).toEqual(valid);
+    expect(Object.keys(unpacked)).toHaveLength(2);
+    const missing = await api()
+      .get(reports + '/package')
+      .set('x-test-role', 'manager')
+      .query({ ...range, documentStatus: 'missing' })
+      .buffer(true)
+      .parse((response, done) => {
+        const parts: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => parts.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(parts)));
+        response.on('error', done);
+      })
+      .expect(200);
+    const missingArchive = unzipSync(missing.body);
+    expect(Object.keys(missingArchive)).toEqual(['manifest.json']);
+    expect(JSON.parse(strFromU8(missingArchive['manifest.json']))).toMatchObject({
+      documentStatus: 'missing',
+      files: [],
+      owners: expect.arrayContaining([expect.objectContaining({ present: false })]),
+    });
+    const channel = await result()
+      .query({ ...range, channel: 'BALE' })
+      .expect(200);
+    expect(channel.body).toMatchObject({ total: 0, eligible: 0, present: 0 });
   });
 });

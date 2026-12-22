@@ -9775,6 +9775,519 @@
         ]
       }
     },
+    "/api/v1/finance/reports-v2/performance": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_performance_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceReportPerformanceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
+    "/api/v1/finance/reports-v2/cash": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_cash_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceReportCashDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
+    "/api/v1/finance/reports-v2/suppliers": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_supplierReport_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplierTransferReportRowDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
+    "/api/v1/finance/reports-v2/documents": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_documents_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "documentStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "present",
+                "missing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceReportDocumentsDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
+    "/api/v1/finance/reports-v2/ledger": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_ledgerIndex_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceReportLedgerPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
+    "/api/v1/finance/reports-v2/ledger/{id}": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_ledger_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceReportLedgerDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
+    "/api/v1/finance/reports-v2/export": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_exportReport_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "report",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "profit",
+                "cash"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "pdf"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
+    "/api/v1/finance/reports-v2/package": {
+      "get": {
+        "operationId": "FinanceReportsV2Controller_documentPackage_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "INSTAGRAM",
+                "TELEGRAM",
+                "WHATSAPP",
+                "BALE"
+              ]
+            }
+          },
+          {
+            "name": "documentStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "present",
+                "missing"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceReportsV2"
+        ]
+      }
+    },
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
       "get": {
         "operationId": "PurchaseRewardJobsController_issuanceQueue_v1",
@@ -36802,6 +37315,390 @@
         "required": [
           "id",
           "journalId"
+        ]
+      },
+      "FinanceReportChannelDto": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "netRevenueToman": {
+            "type": "string"
+          },
+          "knownCostToman": {
+            "type": "string"
+          },
+          "estimatedCostToman": {
+            "type": "string"
+          },
+          "operatingExpenseToman": {
+            "type": "string"
+          },
+          "confirmedIncomeTaxToman": {
+            "type": "string"
+          },
+          "grossProfit": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          },
+          "beforeTax": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          },
+          "afterTax": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          },
+          "recognizedOrders": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "channel",
+          "netRevenueToman",
+          "knownCostToman",
+          "estimatedCostToman",
+          "operatingExpenseToman",
+          "confirmedIncomeTaxToman",
+          "grossProfit",
+          "beforeTax",
+          "afterTax",
+          "recognizedOrders"
+        ]
+      },
+      "FinanceReportPerformanceDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/AccountingPeriodTotalsDto"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceReportChannelDto"
+            }
+          },
+          "allocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountingPeriodLineDto"
+            }
+          },
+          "sourceLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "quality": {
+            "enum": [
+              "KNOWN",
+              "ESTIMATED",
+              "INCOMPLETE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "channels",
+          "allocations",
+          "sourceLabels",
+          "quality"
+        ]
+      },
+      "FinanceReportCashRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          },
+          "incomingToman": {
+            "type": "string"
+          },
+          "outgoingToman": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "journalId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "title",
+          "day",
+          "amountToman",
+          "incomingToman",
+          "outgoingToman",
+          "direction",
+          "orderNumber",
+          "reference",
+          "journalId"
+        ]
+      },
+      "FinanceReportCashDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "incomingToman": {
+            "type": "string"
+          },
+          "outgoingToman": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceReportCashRowDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "incomingToman",
+          "outgoingToman",
+          "rows"
+        ]
+      },
+      "FinanceReportDocumentFileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "owner",
+          "mimeType",
+          "category"
+        ]
+      },
+      "FinanceReportDocumentRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceReportDocumentFileDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "title",
+          "day",
+          "files"
+        ]
+      },
+      "FinanceReportDocumentsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "eligible": {
+            "type": "number"
+          },
+          "present": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceReportDocumentRowDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "eligible",
+          "present",
+          "rows"
+        ]
+      },
+      "FinanceReportLedgerRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sourceNamespace": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totalToman": {
+            "type": "string"
+          },
+          "evidenceRef": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "sourceNamespace",
+          "sourceId",
+          "effectiveAt",
+          "totalToman",
+          "evidenceRef"
+        ]
+      },
+      "FinanceReportLedgerPageDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceReportLedgerRowDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "rows"
+        ]
+      },
+      "FinanceReportPostingDto": {
+        "type": "object",
+        "properties": {
+          "accountRef": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountRef",
+          "side",
+          "amountToman"
+        ]
+      },
+      "FinanceReportLedgerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sourceNamespace": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totalToman": {
+            "type": "string"
+          },
+          "evidenceRef": {
+            "type": "string",
+            "nullable": true
+          },
+          "postings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceReportPostingDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "sourceNamespace",
+          "sourceId",
+          "effectiveAt",
+          "totalToman",
+          "evidenceRef",
+          "postings"
         ]
       },
       "IssuanceQueueEventDto": {

@@ -841,6 +841,16 @@ const SOF_NAVIGATION = [
         roadmapStage: 32,
         permissions: ['finance.read'],
       },
+      {
+        id: 'finance-reports-v2',
+        label: 'گزارش‌ها و اسناد مالی',
+        shortLabel: 'گزارش‌های مالی',
+        href: '/finance/reports',
+        icon: 'finance',
+        description: 'سود و زیان، گردش، تأمین‌کنندگان و مستندات',
+        roadmapStage: 37,
+        permissions: ['finance.read'],
+      },
     ],
   },
   {

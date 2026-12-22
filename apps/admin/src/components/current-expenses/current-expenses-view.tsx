@@ -44,7 +44,13 @@ type Modal =
   | { mode: 'detail'; id: string }
   | { mode: 'correct'; expense: Expense };
 
-export function CurrentExpensesView({ permissions }: { permissions: readonly AdminPermission[] }) {
+export function CurrentExpensesView({
+  permissions,
+  initialRecord,
+}: {
+  permissions: readonly AdminPermission[];
+  initialRecord?: string;
+}) {
   const can = (permission: AdminPermission) => permissions.includes(permission);
   const [kind, setKind] = useState<Expense['kind']>('OPERATING');
   const [range, setRange] = useState(() => periodRange('monthly'));
@@ -60,7 +66,9 @@ export function CurrentExpensesView({ permissions }: { permissions: readonly Adm
   const [categories, setCategories] = useState<Category[]>([]);
   const [accountError, setAccountError] = useState('');
   const [categoryError, setCategoryError] = useState('');
-  const [modal, setModal] = useState<Modal>();
+  const [modal, setModal] = useState<Modal | undefined>(
+    initialRecord ? { mode: 'detail', id: initialRecord } : undefined,
+  );
   const asset = kind === 'FIXED_ASSET';
 
   useEffect(() => {

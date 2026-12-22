@@ -50,6 +50,9 @@ export function FinanceDashboardView() {
           <Link className="underline" href="/finance?view=period">
             محاسبات و بستن دوره
           </Link>
+          <Link className="underline" href="/finance/reports">
+            گزارش‌ها و اسناد مالی
+          </Link>
           <Link className="underline" href="/finance?view=legacy">
             گزارش‌های مالی موجود
           </Link>

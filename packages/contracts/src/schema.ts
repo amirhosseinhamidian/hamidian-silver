@@ -3062,6 +3062,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/reports-v2/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_performance_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_cash_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_supplierReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_documents_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_ledgerIndex_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/ledger/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_ledger_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_exportReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_documentPackage_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -11228,6 +11356,102 @@ export interface components {
             id: string;
             /** Format: uuid */
             journalId: string | null;
+        };
+        FinanceReportChannelDto: {
+            channel: string;
+            netRevenueToman: string;
+            knownCostToman: string;
+            estimatedCostToman: string;
+            operatingExpenseToman: string;
+            confirmedIncomeTaxToman: string;
+            grossProfit: components["schemas"]["AccountingAmountDto"];
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+            afterTax: components["schemas"]["AccountingAmountDto"];
+            recognizedOrders: number;
+        };
+        FinanceReportPerformanceDto: {
+            total: components["schemas"]["AccountingPeriodTotalsDto"];
+            channels: components["schemas"]["FinanceReportChannelDto"][];
+            allocations: components["schemas"]["AccountingPeriodLineDto"][];
+            sourceLabels: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            quality: "KNOWN" | "ESTIMATED" | "INCOMPLETE";
+        };
+        FinanceReportCashRowDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            amountToman: string;
+            incomingToman: string;
+            outgoingToman: string;
+            direction: string;
+            orderNumber: string | null;
+            reference: string | null;
+            journalId: string | null;
+        };
+        FinanceReportCashDto: {
+            total: number;
+            limit: number;
+            incomingToman: string;
+            outgoingToman: string;
+            rows: components["schemas"]["FinanceReportCashRowDto"][];
+        };
+        FinanceReportDocumentFileDto: {
+            id: string;
+            ownerId: string;
+            owner: string;
+            mimeType: string;
+            category: string | null;
+        };
+        FinanceReportDocumentRowDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            files: components["schemas"]["FinanceReportDocumentFileDto"][];
+        };
+        FinanceReportDocumentsDto: {
+            total: number;
+            limit: number;
+            eligible: number;
+            present: number;
+            rows: components["schemas"]["FinanceReportDocumentRowDto"][];
+        };
+        FinanceReportLedgerRowDto: {
+            id: string;
+            kind: string;
+            sourceNamespace: string;
+            sourceId: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            totalToman: string;
+            evidenceRef: string | null;
+        };
+        FinanceReportLedgerPageDto: {
+            total: number;
+            limit: number;
+            rows: components["schemas"]["FinanceReportLedgerRowDto"][];
+        };
+        FinanceReportPostingDto: {
+            accountRef: string;
+            side: string;
+            amountToman: string;
+        };
+        FinanceReportLedgerDto: {
+            id: string;
+            kind: string;
+            sourceNamespace: string;
+            sourceId: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            totalToman: string;
+            evidenceRef: string | null;
+            postings: components["schemas"]["FinanceReportPostingDto"][];
         };
         IssuanceQueueEventDto: {
             /** @enum {string} */
@@ -21405,6 +21629,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountingPeriodEntryResultDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_performance_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportPerformanceDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_cash_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportCashDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_supplierReport_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferReportRowDto"][];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_documents_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                page?: components["schemas"]["Object"];
+                documentStatus?: "present" | "missing";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportDocumentsDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_ledgerIndex_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportLedgerPageDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_ledger_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportLedgerDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_exportReport_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                report: "profit" | "cash";
+                format: "xlsx" | "pdf";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_documentPackage_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                documentStatus?: "present" | "missing";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
         };

@@ -25,7 +25,8 @@ export async function forwardFinanceResource(
     | 'current-expenses'
     | 'cash-flow'
     | 'refund-queue'
-    | 'period-accounting',
+    | 'period-accounting'
+    | 'reports-v2',
   routes: readonly FinanceRoute[],
 ) {
   if (segments.some((segment) => !/^[a-z0-9-]+$/i.test(segment))) {

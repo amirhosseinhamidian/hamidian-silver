@@ -64,14 +64,19 @@ export class PeriodAccountingService {
   }
 
   async report(query: AccountingPeriodReportQueryDto) {
+    return this.prisma.$transaction((tx) => this.readReport(tx, query), {
+      isolationLevel: 'RepeatableRead',
+    });
+  }
+
+  async readReport(tx: Prisma.TransactionClient, query: AccountingPeriodReportQueryDto) {
     const { from, to } = range(query);
     const window = accountingMonth(query.from);
-    if (+from === +window.start && +to === +window.last)
-      return (await this.month(query.from)).report;
-    return this.prisma.$transaction(
-      (tx) => accountingReport(tx, from, to, { costReviewed: false, taxReviewed: false }, []),
-      { isolationLevel: 'RepeatableRead' },
-    );
+    if (+from === +window.start && +to === +window.last) {
+      const state = await tx.financePeriod.findUnique({ where: { startDay: window.start } });
+      return periodReport(tx, window, state);
+    }
+    return accountingReport(tx, from, to, { costReviewed: false, taxReviewed: false }, []);
   }
 
   async dashboard(query: AccountingPeriodReportQueryDto): Promise<FinanceDashboardDto> {

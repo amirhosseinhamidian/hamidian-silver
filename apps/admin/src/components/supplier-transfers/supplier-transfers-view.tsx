@@ -50,10 +50,12 @@ export function SupplierTransfersView({
   permissions,
   initialSupplier = '',
   initialCreate = false,
+  initialRecord,
 }: {
   permissions: readonly AdminPermission[];
   initialSupplier?: string;
   initialCreate?: boolean;
+  initialRecord?: string;
 }) {
   const [supplier, setSupplier] = useState(initialSupplier);
   const [preset, setPreset] = useState<Preset>('monthly');
@@ -66,7 +68,11 @@ export function SupplierTransfersView({
   const [page, setPage] = useState(1);
   const [revision, refresh] = useState(0);
   const [modal, setModal] = useState<DialogMode | undefined>(
-    initialCreate ? { kind: 'create' } : undefined,
+    initialRecord
+      ? { kind: 'detail', id: initialRecord }
+      : initialCreate
+        ? { kind: 'create' }
+        : undefined,
   );
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
   const [accountError, setAccountError] = useState('');

@@ -38,6 +38,9 @@ import { RefundQueueService } from './refund-queue.service';
 import { PeriodAccountingController } from './period-accounting.controller';
 import { PeriodAccountingService } from './period-accounting.service';
 
+import { FinanceReportsV2Service } from './finance-reports-v2.service';
+import { FinanceReportsV2Controller } from './finance-reports-v2.controller';
+
 @Global()
 @Module({
   imports: [DatabaseModule, WalletModule],
@@ -58,6 +61,7 @@ import { PeriodAccountingService } from './period-accounting.service';
     FinanceCashFlowController,
     RefundQueueController,
     PeriodAccountingController,
+    FinanceReportsV2Controller,
   ],
   providers: [
     FinanceAccountsService,
@@ -75,6 +79,7 @@ import { PeriodAccountingService } from './period-accounting.service';
     FinanceManualMovementsService,
     RefundQueueService,
     PeriodAccountingService,
+    FinanceReportsV2Service,
     OrderFinanceService,
     PaymentRefundsService,
     SupplierCreditsService,
