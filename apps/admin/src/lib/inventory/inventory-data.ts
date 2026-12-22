@@ -2,6 +2,7 @@ import 'server-only';
 
 import { cookies } from 'next/headers';
 
+import { isSofAdminNavigationEnabled } from '@/lib/navigation/sof-admin-navigation';
 import type { AdminPermission } from '@/lib/auth/access-control';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { requestAdminCatalog, readJsonResponse } from '@/lib/catalog/catalog-api';
@@ -38,6 +39,7 @@ export async function loadProductInventoryAccess(permissions: readonly AdminPerm
   return {
     warehouses: await loadInventoryWarehouses(),
     canWrite: permissions.includes('inventory.write'),
+    dedicatedEnabled: isSofAdminNavigationEnabled(),
   };
 }
 

@@ -4390,6 +4390,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/dedicated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/variants/{variantId}/lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryController_lots_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/lots/{lotId}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryController_movements_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DedicatedInventoryController_record_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/variants/{variantId}/preference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DedicatedInventoryController_setPreference_v1"];
+        trace?: never;
+    };
     "/api/v1/admin-order-notification-recipients": {
         parameters: {
             query?: never;
@@ -13405,6 +13485,95 @@ export interface components {
             /** Format: uuid */
             variantId: string;
             lowStockThreshold: number;
+        };
+        /** @enum {string} */
+        DedicatedSupplyPreference: "SUPPLIER" | "DEDICATED";
+        DedicatedStockRowDto: {
+            /** Format: uuid */
+            variantId: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            variantLabel: string;
+            sku: string;
+            canReceive: boolean;
+            preference: components["schemas"]["DedicatedSupplyPreference"];
+            existingOnHand: number;
+            existingReserved: number;
+            quantity: string;
+            availableQuantity: string;
+            heldQuantity: string;
+            weightGrams: string;
+            purchaseCostToman: string | null;
+        };
+        DedicatedStockPageDto: {
+            rows: components["schemas"]["DedicatedStockRowDto"][];
+            total: number;
+            limit: number;
+        };
+        /** @enum {string} */
+        DedicatedStockDisposition: "AVAILABLE" | "HELD";
+        DedicatedLotDto: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            quantity: number;
+            weightGrams: string;
+            purityPermille: number | null;
+            purchaseCostToman: string | null;
+            disposition: components["schemas"]["DedicatedStockDisposition"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DedicatedLotsPageDto: {
+            rows: components["schemas"]["DedicatedLotDto"][];
+            total: number;
+            limit: number;
+        };
+        /** @enum {string} */
+        DedicatedStockOperation: "RECEIPT" | "COUNT" | "CORRECTION";
+        DedicatedMovementDto: {
+            /** Format: uuid */
+            id: string;
+            operation: components["schemas"]["DedicatedStockOperation"];
+            before: components["schemas"]["DedicatedLotDto"] | null;
+            after: components["schemas"]["DedicatedLotDto"];
+            reason: string;
+            /** Format: uuid */
+            actorId: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        DedicatedMovementsPageDto: {
+            rows: components["schemas"]["DedicatedMovementDto"][];
+            total: number;
+            limit: number;
+        };
+        RecordDedicatedMovementDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            variantId: string;
+            operation: components["schemas"]["DedicatedStockOperation"];
+            /** Format: uuid */
+            lotId?: string;
+            expectedVersion?: number;
+            quantity: number;
+            /** @example 18.125 */
+            weightGrams: string;
+            purityPermille?: number;
+            purchaseCostToman?: string;
+            disposition: components["schemas"]["DedicatedStockDisposition"];
+            reason: string;
+        };
+        SetDedicatedPreferenceDto: {
+            preference: components["schemas"]["DedicatedSupplyPreference"];
+            expectedPreference: components["schemas"]["DedicatedSupplyPreference"];
+        };
+        DedicatedPreferenceDto: {
+            preference: components["schemas"]["DedicatedSupplyPreference"];
         };
         AdminMessageRecipientDto: {
             /** Format: uuid */
@@ -24387,6 +24556,127 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DedicatedInventoryController_list_v1: {
+        parameters: {
+            query: {
+                warehouseId: string;
+                page?: components["schemas"]["Object"];
+                productId?: string;
+                q?: string;
+                scope?: "all" | "registered";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_lots_v1: {
+        parameters: {
+            query: {
+                warehouseId: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedLotsPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_movements_v1: {
+        parameters: {
+            query: {
+                warehouseId: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                lotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedMovementsPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_record_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDedicatedMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedMovementDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_setPreference_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDedicatedPreferenceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedPreferenceDto"];
+                };
             };
         };
     };

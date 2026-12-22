@@ -1,5 +1,6 @@
 'use client';
 
+import { DedicatedInventoryView } from '@/components/inventory/dedicated-inventory-view';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type InputEvent, useId, useRef, useState } from 'react';
 
@@ -1051,6 +1052,16 @@ export function ProductVariantManager({ product, sizes, inventory }: ProductVari
           {...inventory}
         />
       ) : null}
+      {inventory?.dedicatedEnabled && (
+        <div id="product-dedicated-stock">
+          <DedicatedInventoryView
+            productId={product.id}
+            warehouses={inventory.warehouses}
+            canWrite={inventory.canWrite}
+            revision={product.variants.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join(',')}
+          />
+        </div>
+      )}
     </div>
   );
 }

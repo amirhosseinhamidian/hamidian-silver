@@ -22,6 +22,7 @@ import { formatAdminInteger, toAsciiDigits, toPersianDigits } from '@/lib/presen
 export type ProductInventoryAccess = Readonly<{
   warehouses: readonly AdminWarehouse[] | null;
   canWrite: boolean;
+  dedicatedEnabled?: boolean;
 }>;
 
 function StockBalances({

@@ -13909,6 +13909,263 @@
         ]
       }
     },
+    "/api/v1/inventory/dedicated": {
+      "get": {
+        "operationId": "DedicatedInventoryController_list_v1",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "registered"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedStockPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/variants/{variantId}/lots": {
+      "get": {
+        "operationId": "DedicatedInventoryController_lots_v1",
+        "parameters": [
+          {
+            "name": "variantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedLotsPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/lots/{lotId}/movements": {
+      "get": {
+        "operationId": "DedicatedInventoryController_movements_v1",
+        "parameters": [
+          {
+            "name": "lotId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedMovementsPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/movements": {
+      "post": {
+        "operationId": "DedicatedInventoryController_record_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDedicatedMovementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedMovementDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/dedicated/variants/{variantId}/preference": {
+      "patch": {
+        "operationId": "DedicatedInventoryController_setPreference_v1",
+        "parameters": [
+          {
+            "name": "variantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDedicatedPreferenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DedicatedPreferenceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DedicatedInventory"
+        ]
+      }
+    },
     "/api/v1/admin-order-notification-recipients": {
       "get": {
         "operationId": "AdminMessageRecipientsController_list_v1",
@@ -45658,6 +45915,372 @@
           "warehouseId",
           "variantId",
           "lowStockThreshold"
+        ]
+      },
+      "DedicatedSupplyPreference": {
+        "type": "string",
+        "enum": [
+          "SUPPLIER",
+          "DEDICATED"
+        ]
+      },
+      "DedicatedStockRowDto": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "variantLabel": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "canReceive": {
+            "type": "boolean"
+          },
+          "preference": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedSupplyPreference"
+              }
+            ]
+          },
+          "existingOnHand": {
+            "type": "number"
+          },
+          "existingReserved": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "availableQuantity": {
+            "type": "string"
+          },
+          "heldQuantity": {
+            "type": "string"
+          },
+          "weightGrams": {
+            "type": "string"
+          },
+          "purchaseCostToman": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "variantId",
+          "productId",
+          "productName",
+          "variantLabel",
+          "sku",
+          "canReceive",
+          "preference",
+          "existingOnHand",
+          "existingReserved",
+          "quantity",
+          "availableQuantity",
+          "heldQuantity",
+          "weightGrams",
+          "purchaseCostToman"
+        ]
+      },
+      "DedicatedStockPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DedicatedStockRowDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "DedicatedStockDisposition": {
+        "type": "string",
+        "enum": [
+          "AVAILABLE",
+          "HELD"
+        ]
+      },
+      "DedicatedLotDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "weightGrams": {
+            "type": "string"
+          },
+          "purityPermille": {
+            "type": "number",
+            "nullable": true
+          },
+          "purchaseCostToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "disposition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedStockDisposition"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "quantity",
+          "weightGrams",
+          "purityPermille",
+          "purchaseCostToman",
+          "disposition",
+          "createdAt"
+        ]
+      },
+      "DedicatedLotsPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DedicatedLotDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "DedicatedStockOperation": {
+        "type": "string",
+        "enum": [
+          "RECEIPT",
+          "COUNT",
+          "CORRECTION"
+        ]
+      },
+      "DedicatedMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedStockOperation"
+              }
+            ]
+          },
+          "before": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedLotDto"
+              }
+            ]
+          },
+          "after": {
+            "$ref": "#/components/schemas/DedicatedLotDto"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "operation",
+          "before",
+          "after",
+          "reason",
+          "actorId",
+          "recordedAt"
+        ]
+      },
+      "DedicatedMovementsPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DedicatedMovementDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "RecordDedicatedMovementDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedStockOperation"
+              }
+            ]
+          },
+          "lotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "weightGrams": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,11})(?:\\.\\d{1,3})?$",
+            "example": "18.125"
+          },
+          "purityPermille": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "purchaseCostToman": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,14})$"
+          },
+          "disposition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedStockDisposition"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "warehouseId",
+          "id",
+          "variantId",
+          "operation",
+          "quantity",
+          "weightGrams",
+          "disposition",
+          "reason"
+        ]
+      },
+      "SetDedicatedPreferenceDto": {
+        "type": "object",
+        "properties": {
+          "preference": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedSupplyPreference"
+              }
+            ]
+          },
+          "expectedPreference": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedSupplyPreference"
+              }
+            ]
+          }
+        },
+        "required": [
+          "preference",
+          "expectedPreference"
+        ]
+      },
+      "DedicatedPreferenceDto": {
+        "type": "object",
+        "properties": {
+          "preference": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DedicatedSupplyPreference"
+              }
+            ]
+          }
+        },
+        "required": [
+          "preference"
         ]
       },
       "AdminMessageRecipientDto": {

@@ -478,7 +478,14 @@ export class CatalogVariantsService {
             );
           }
           const stock = await transaction.inventory.findFirst({
-            where: { variantId, OR: [{ onHand: { not: 0 } }, { reserved: { not: 0 } }] },
+            where: {
+              variantId,
+              OR: [
+                { onHand: { not: 0 } },
+                { reserved: { not: 0 } },
+                { dedicatedLots: { some: { quantity: { gt: 0 } } } },
+              ],
+            },
             select: { variantId: true },
           });
           if (stock)
@@ -505,7 +512,14 @@ export class CatalogVariantsService {
           nextInventoryMode === VariantInventoryMode.COMPONENTS
         ) {
           const inventory = await transaction.inventory.findFirst({
-            where: { variantId, OR: [{ onHand: { not: 0 } }, { reserved: { not: 0 } }] },
+            where: {
+              variantId,
+              OR: [
+                { onHand: { not: 0 } },
+                { reserved: { not: 0 } },
+                { dedicatedLots: { some: { quantity: { gt: 0 } } } },
+              ],
+            },
             select: { variantId: true },
           });
           if (inventory) {

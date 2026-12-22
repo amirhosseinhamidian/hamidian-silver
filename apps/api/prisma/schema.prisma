@@ -1318,6 +1318,7 @@ model ProductVariant {
   campaignBasePriceToman         Int?
   isActive                       Boolean                         @default(true)
   inventoryMode                  VariantInventoryMode            @default(OWN)
+  supplyPreference DedicatedSupplyPreference @default(SUPPLIER)
   createdAt                      DateTime                        @default(now()) @db.Timestamptz(3)
   updatedAt                      DateTime                        @updatedAt @db.Timestamptz(3)
   deletedAt                      DateTime?                       @db.Timestamptz(3)
@@ -1420,6 +1421,8 @@ model Inventory {
   variant           ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Restrict)
   movements         InventoryMovement[]
 
+  dedicatedLots InventoryDedicatedLot[]
+
   @@unique([warehouseId, variantId])
   @@index([variantId])
   @@index([warehouseId, onHand])
@@ -1442,10 +1445,42 @@ model InventoryMovement {
   inventory     Inventory             @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
   actor         User?                 @relation("InventoryMovementActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
+  dedicatedLotId String? @db.Uuid
+  dedicatedLot InventoryDedicatedLot? @relation(fields: [dedicatedLotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  dedicatedSnapshot Json?
+
+  @@index([dedicatedLotId, createdAt(sort: Desc), id(sort: Desc)], map: "inventory_movements_dedicated_history_idx")
   @@index([inventoryId, createdAt])
   @@index([actorUserId])
   @@index([referenceType, referenceId])
   @@map("inventory_movements")
+}
+
+enum DedicatedStockDisposition {
+  AVAILABLE
+  HELD
+}
+
+enum DedicatedSupplyPreference {
+  SUPPLIER
+  DEDICATED
+}
+
+model InventoryDedicatedLot {
+  id                String                    @id @db.Uuid
+  inventoryId       String                    @db.Uuid
+  inventory         Inventory                 @relation(fields: [inventoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  quantity          Int
+  weightGrams       Decimal                   @db.Decimal(15, 3)
+  purityPermille    Int?
+  purchaseCostToman BigInt?
+  disposition       DedicatedStockDisposition
+  version           Int                       @default(1)
+  createdAt         DateTime                  @default(now()) @db.Timestamptz(3)
+  movements         InventoryMovement[]
+
+  @@index([inventoryId, createdAt(sort: Desc), id(sort: Desc)], map: "inventory_dedicated_lots_inventory_idx")
+  @@map("inventory_dedicated_lots")
 }
 
 enum SupplierCrawlerType {
