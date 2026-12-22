@@ -804,7 +804,7 @@ const SOF_NAVIGATION = [
     label: 'مالی و حسابداری',
     icon: 'finance',
     items: [
-      existing('finance'),
+      existing('finance', { label: 'داشبورد مالی' }),
       existing('transactions', {
         label: 'تراکنش‌ها و پرداخت‌ها',
         description: 'تراکنش، مغایرت، بازیابی پرداخت و تطبیق کیف پول',

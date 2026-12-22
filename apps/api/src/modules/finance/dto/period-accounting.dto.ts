@@ -320,3 +320,54 @@ export class AccountingPeriodHistoryDto {
   @ApiProperty()
   totalEntries!: number;
 }
+
+export class FinanceDashboardPointDto {
+  @ApiProperty({ format: 'date' })
+  from!: string;
+
+  @ApiProperty({ format: 'date' })
+  to!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  salesToman!: string | null;
+
+  @ApiProperty({ type: AccountingAmountDto })
+  beforeTax!: AccountingAmountDto;
+}
+
+export class FinanceDashboardActivityDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  source!: string;
+
+  @ApiProperty()
+  title!: string;
+
+  @ApiProperty({ format: 'date' })
+  day!: string;
+
+  @ApiProperty()
+  amountToman!: string;
+}
+
+export class FinanceDashboardDto {
+  @ApiProperty({ type: AccountingPeriodReportDto })
+  report!: AccountingPeriodReportDto;
+
+  @ApiProperty({ type: AccountingAmountDto })
+  beforeTax!: AccountingAmountDto;
+
+  @ApiProperty({ enum: ['DAY', 'WEEK', 'MONTH'], enumName: 'FinanceDashboardInterval' })
+  interval!: 'DAY' | 'WEEK' | 'MONTH';
+
+  @ApiProperty({ type: [FinanceDashboardPointDto] })
+  trend!: FinanceDashboardPointDto[];
+
+  @ApiProperty({ type: [FinanceDashboardActivityDto] })
+  activity!: FinanceDashboardActivityDto[];
+
+  @ApiProperty()
+  hasData!: boolean;
+}

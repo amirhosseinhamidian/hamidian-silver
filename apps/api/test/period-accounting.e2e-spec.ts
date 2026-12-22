@@ -32,6 +32,7 @@ const permissions = {
     'finance.documents.read',
   ],
   reader: ['finance.read'],
+  operations: ['orders.read'],
   approver: ['finance.read', 'finance.approve'],
   recorder: ['finance.read', 'finance.approve', 'finance.record'],
 } as const;
@@ -545,5 +546,80 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
         expect.objectContaining({ channel: 'BALE', basis: 'ITEM_COST', amountToman: '30000' }),
       ]),
     );
+  });
+
+  it('filters dashboard cards, activity, sales and covered profit consistently for the selected Tehran range', async () => {
+    const dashboard = (from: string, to: string, role = 'reader') =>
+      api()
+        .get(base + '/dashboard')
+        .query({ from, to })
+        .set('x-test-role', role);
+    await dashboard('2026-05-22', '2026-06-21', 'unknown').expect(401);
+    await dashboard('2026-05-22', '2026-06-21', 'operations').expect(403);
+    const empty = await dashboard('2026-04-04', '2026-04-07').expect(200);
+    expect(empty.body).toMatchObject({ hasData: false, activity: [], interval: 'DAY' });
+    expect(
+      empty.body.trend.every((point: { salesToman: string | null }) => point.salesToman === null),
+    ).toBe(true);
+    const exact = await dashboard('2026-05-22', '2026-06-21').expect(200);
+    expect(exact.body).toMatchObject({
+      hasData: true,
+      interval: 'MONTH',
+      report: { salesToman: '15000000', customerReceiptsToman: '200000' },
+      trend: [{ from: '2026-05-22', to: '2026-06-21', salesToman: '15000000' }],
+    });
+    expect(
+      exact.body.activity.every(
+        (row: { day: string }) => row.day >= '2026-05-22' && row.day <= '2026-06-21',
+      ),
+    ).toBe(true);
+    expect(exact.body.activity).not.toEqual([]);
+    const nextDay = await dashboard('2026-06-22', '2026-06-23').expect(200);
+    expect(nextDay.body).toMatchObject({
+      interval: 'DAY',
+      report: { salesToman: '7000000' },
+      trend: [
+        { from: '2026-06-22', salesToman: '7000000', beforeTax: { amountToman: null } },
+        { from: '2026-06-23', salesToman: null },
+      ],
+      beforeTax: { amountToman: null, quality: 'INCOMPLETE' },
+    });
+    await update(
+      'review',
+      change(1, { costReviewed: true, taxReviewed: true }, '2026-07-24'),
+    ).expect(201);
+    const loss = await dashboard('2026-07-23', '2026-08-22').expect(200);
+    expect(loss.body.beforeTax).toEqual({ amountToman: '-52000', quality: 'KNOWN' });
+    const long = await dashboard('2026-05-22', '2026-09-24').expect(200);
+    expect(long.body.interval).toBe('MONTH');
+    expect(long.body.trend).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ from: '2026-05-22', salesToman: '15000000' }),
+        expect.objectContaining({
+          from: '2026-07-23',
+          beforeTax: { amountToman: '-52000', quality: 'KNOWN' },
+        }),
+      ]),
+    );
+    expect(
+      long.body.trend.reduce(
+        (total: bigint, point: { salesToman: string | null }) =>
+          total + BigInt(point.salesToman ?? '0'),
+        0n,
+      ),
+    ).toBe(BigInt(long.body.report.salesToman));
+    const medium = await dashboard('2026-05-25', '2026-07-05').expect(200);
+    expect(medium.body).toMatchObject({
+      interval: 'WEEK',
+      trend: expect.arrayContaining([
+        {
+          from: '2026-05-25',
+          to: '2026-05-29',
+          salesToman: null,
+          beforeTax: { amountToman: null, quality: 'INCOMPLETE' },
+        },
+      ]),
+    });
+    await dashboard('2026-05-22', '2099-01-01').expect(400);
   });
 });

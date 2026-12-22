@@ -10,6 +10,11 @@ import {
   type PeriodWeight,
 } from './period-accounting-calculation';
 
+export const recognizedRevenue = Prisma.sql`
+  e.kind IN ('SALE_RECOGNITION', 'SALE_ADJUSTMENT')
+  AND p."accountRef" IN ('revenue:sales', 'revenue:shipping')
+`;
+
 type Review = { costReviewed: boolean; taxReviewed: boolean; reviewedAt?: Date | null };
 
 export async function accountingReport(
@@ -57,7 +62,7 @@ export async function accountingReport(
       FROM finance_journal_events e JOIN finance_journal_postings p ON p."eventId" = e.id
       LEFT JOIN orders o ON o.id = e."orderId"
       WHERE e."effectiveAt" >= ${start} AND e."effectiveAt" < ${stop} AND (
-        (e.kind IN ('SALE_RECOGNITION', 'SALE_ADJUSTMENT') AND p."accountRef" IN ('revenue:sales', 'revenue:shipping'))
+        (${recognizedRevenue})
         OR (e.kind = 'OPERATING_EXPENSE' AND p."accountRef" IN ('expense:gateway-fees', 'expense:depreciation', 'expense:income-tax'))
       )
       UNION ALL

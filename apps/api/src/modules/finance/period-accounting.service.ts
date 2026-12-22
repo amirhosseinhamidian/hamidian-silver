@@ -4,6 +4,8 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import type {
+  AccountingAmountDto,
+  FinanceDashboardDto,
   AccountingPeriodAllocationDto,
   AccountingPeriodChangeDto,
   AccountingPeriodCloseDto,
@@ -12,6 +14,12 @@ import type {
   AccountingPeriodReviewDto,
   AccountingPeriodReportQueryDto,
 } from './dto/period-accounting.dto';
+import {
+  dashboardSeries,
+  dashboardWindows,
+  incompleteProfit,
+  sumCoveredProfits,
+} from './finance-dashboard';
 import { FinanceJournalService } from './finance-journal.service';
 import {
   actualDay,
@@ -63,6 +71,56 @@ export class PeriodAccountingService {
     return this.prisma.$transaction(
       (tx) => accountingReport(tx, from, to, { costReviewed: false, taxReviewed: false }, []),
       { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  async dashboard(query: AccountingPeriodReportQueryDto): Promise<FinanceDashboardDto> {
+    const { from, to } = range(query);
+    if (query.to > todayAccountingDay())
+      throw new BadRequestException('The reporting range cannot end in the future.');
+    const { interval, windows } = dashboardWindows(from, to);
+    const first = accountingMonth(query.from);
+    return this.prisma.$transaction(
+      async (tx) => {
+        const periods = await tx.financePeriod.findMany({
+          where: { startDay: { gte: first.start, lte: to } },
+        });
+        const byStart = new Map(periods.map((period) => [+period.startDay, period]));
+        const summaries = new Map<number, AccountingPeriodReportDto>();
+        async function monthlyProfit(start: Date, end: Date): Promise<AccountingAmountDto> {
+          const window = accountingMonth(isoDay(start));
+          if (+start !== +window.start || +end !== +window.last) return incompleteProfit;
+          const state = byStart.get(+start);
+          if (!(state?.closedAt || state?.costReviewed)) return incompleteProfit;
+          const summary = summaries.get(+start) ?? (await periodReport(tx, window, state));
+          summaries.set(+start, summary);
+          return summary.total.beforeTax;
+        }
+        const exactMonth = +first.start === +from && +first.last === +to;
+        const report = exactMonth
+          ? await periodReport(tx, first, byStart.get(+first.start) ?? null)
+          : await accountingReport(tx, from, to, { costReviewed: false, taxReviewed: false }, []);
+        if (exactMonth) summaries.set(+from, report);
+        const { trend, activity } = await dashboardSeries(tx, from, to, windows, monthlyProfit);
+        const beforeTax =
+          !exactMonth && interval === 'MONTH'
+            ? sumCoveredProfits(trend.map((point) => point.beforeTax))
+            : report.total.beforeTax;
+        return {
+          report,
+          beforeTax,
+          interval,
+          trend,
+          activity,
+          hasData:
+            activity.length > 0 ||
+            trend.some((point) => point.salesToman !== null) ||
+            report.allocations.length > 0 ||
+            report.openOrderCount > 0 ||
+            trend.some((point) => point.beforeTax.amountToman !== null),
+        };
+      },
+      { isolationLevel: 'RepeatableRead', timeout: 15000 },
     );
   }
 

@@ -5,6 +5,7 @@ import type { AuthenticatedPrincipal } from '../authorization/authorization.type
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES as p } from '../authorization/rbac.constants';
 import {
+  FinanceDashboardDto,
   AccountingPeriodAllocationDto,
   AccountingPeriodChangeDto,
   AccountingPeriodCloseDto,
@@ -38,6 +39,14 @@ export class PeriodAccountingController {
   @ApiOkResponse({ type: AccountingPeriodReportDto })
   report(@Query() dto: AccountingPeriodReportQueryDto) {
     return this.periods.report(dto);
+  }
+
+  @Get('dashboard')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(p.FINANCE_READ)
+  @ApiOkResponse({ type: FinanceDashboardDto })
+  dashboard(@Query() dto: AccountingPeriodReportQueryDto) {
+    return this.periods.dashboard(dto);
   }
 
   @Get('history')

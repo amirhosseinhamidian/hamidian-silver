@@ -1,7 +1,7 @@
 import { forwardFinanceResource, type FinanceRoute } from '@/lib/finance/resource-bff';
 
 const routes: FinanceRoute[] = [
-  { method: 'GET', path: /^(|report)$/ },
+  { method: 'GET', path: /^(|report|dashboard)$/ },
   { method: 'GET', path: /^history$/, permission: 'finance.documents.read' },
   { method: 'POST', path: /^(review|allocate|close)$/, permission: 'finance.approve' },
   {

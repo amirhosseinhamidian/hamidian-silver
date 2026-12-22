@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { FinanceDashboardView } from '@/components/financial-reports/finance-dashboard-view';
 import { PeriodAccountingView } from '@/components/financial-reports/period-accounting-view';
 import { isSofAdminNavigationEnabled } from '@/lib/navigation/sof-admin-navigation';
 import { FinancialReportsView } from '@/components/financial-reports/financial-reports-view';
@@ -19,19 +19,11 @@ export default async function FinancialReportsPage({ searchParams }: FinancialRe
   if (enabled && query.view === 'period') {
     return <PeriodAccountingView permissions={user.permissions} />;
   }
+  if (enabled && query.view !== 'legacy' && query.period === undefined) return <FinanceDashboardView />;
   const period = parseFinancialReportPeriod(query.period);
   const data = await loadAdminFinancialReports(period);
 
   return (
-    <>
-      {enabled && (
-        <div className="admin-container pt-6">
-          <Link className="text-sm font-semibold underline" href="/finance?view=period">
-            محاسبات و بستن دوره
-          </Link>
-        </div>
-      )}
-      <FinancialReportsView data={data} canReadOrders={user.permissions.includes('orders.read')} />
-    </>
+    <FinancialReportsView data={data} canReadOrders={user.permissions.includes('orders.read')} />
   );
 }

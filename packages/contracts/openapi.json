@@ -9549,6 +9549,46 @@
         ]
       }
     },
+    "/api/v1/finance/period-accounting/dashboard": {
+      "get": {
+        "operationId": "PeriodAccountingController_dashboard_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceDashboardDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PeriodAccounting"
+        ]
+      }
+    },
     "/api/v1/finance/period-accounting/history": {
       "get": {
         "operationId": "PeriodAccountingController_history_v1",
@@ -36313,6 +36353,109 @@
           "costReviewed",
           "taxReviewed",
           "report"
+        ]
+      },
+      "FinanceDashboardInterval": {
+        "type": "string",
+        "enum": [
+          "DAY",
+          "WEEK",
+          "MONTH"
+        ]
+      },
+      "FinanceDashboardPointDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "salesToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "beforeTax": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "salesToman",
+          "beforeTax"
+        ]
+      },
+      "FinanceDashboardActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountToman": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "title",
+          "day",
+          "amountToman"
+        ]
+      },
+      "FinanceDashboardDto": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/AccountingPeriodReportDto"
+          },
+          "beforeTax": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          },
+          "interval": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FinanceDashboardInterval"
+              }
+            ]
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDashboardPointDto"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceDashboardActivityDto"
+            }
+          },
+          "hasData": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "report",
+          "beforeTax",
+          "interval",
+          "trend",
+          "activity",
+          "hasData"
         ]
       },
       "AccountingPeriodHistoryRowDto": {

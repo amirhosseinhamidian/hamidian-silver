@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
 import type { DateRange } from '@/lib/finance/report-period';
 
@@ -37,18 +38,25 @@ export function FinanceBars({
   title,
   entries,
   format,
+  action,
 }: {
   title: string;
   entries: { key: string; label: string; amount: bigint | null }[];
   format: (amount: bigint) => string;
+  action?: ReactNode;
 }) {
+  const magnitude = (amount: bigint) => (amount < BigInt(0) ? -amount : amount);
   const maximum = entries.reduce(
-    (highest, { amount }) => (amount !== null && amount > highest ? amount : highest),
+    (highest, { amount }) =>
+      amount !== null && magnitude(amount) > highest ? magnitude(amount) : highest,
     BigInt(0),
   );
   return (
     <section className="min-w-0 rounded-xl border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-4">
-      <h2 className="text-sm font-bold">{title}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-bold">{title}</h2>
+        {action}
+      </div>
       {!entries.length ? (
         <p className="mt-3 text-sm text-[var(--admin-color-muted)]">داده‌ای در این بازه نیست.</p>
       ) : (
@@ -61,9 +69,13 @@ export function FinanceBars({
               </div>
               <div className="h-2 rounded bg-[var(--admin-color-surface-muted)]" aria-hidden="true">
                 <div
-                  className="h-2 rounded bg-[var(--admin-color-primary)]"
+                  className={
+                    amount !== null && amount < BigInt(0)
+                      ? 'h-2 rounded bg-[var(--admin-color-danger)]'
+                      : 'h-2 rounded bg-[var(--admin-color-primary)]'
+                  }
                   style={{
-                    width: `${maximum && amount !== null ? Number((amount * BigInt(1000)) / maximum) / 10 : 0}%`,
+                    width: `${maximum && amount !== null ? Number((magnitude(amount) * BigInt(1000)) / maximum) / 10 : 0}%`,
                   }}
                 />
               </div>

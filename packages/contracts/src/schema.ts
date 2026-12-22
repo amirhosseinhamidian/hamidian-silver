@@ -2950,6 +2950,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/period-accounting/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_dashboard_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/period-accounting/history": {
         parameters: {
             query?: never;
@@ -11089,6 +11105,32 @@ export interface components {
             costReviewed: boolean;
             taxReviewed: boolean;
             report: components["schemas"]["AccountingPeriodReportDto"];
+        };
+        /** @enum {string} */
+        FinanceDashboardInterval: "DAY" | "WEEK" | "MONTH";
+        FinanceDashboardPointDto: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            salesToman: string | null;
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+        };
+        FinanceDashboardActivityDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            amountToman: string;
+        };
+        FinanceDashboardDto: {
+            report: components["schemas"]["AccountingPeriodReportDto"];
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+            interval: components["schemas"]["FinanceDashboardInterval"];
+            trend: components["schemas"]["FinanceDashboardPointDto"][];
+            activity: components["schemas"]["FinanceDashboardActivityDto"][];
+            hasData: boolean;
         };
         AccountingPeriodHistoryRowDto: {
             action: string;
@@ -21205,6 +21247,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountingPeriodReportDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_dashboard_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDashboardDto"];
                 };
             };
         };
