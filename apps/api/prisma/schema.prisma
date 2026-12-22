@@ -4185,6 +4185,7 @@ model FinanceAccount {
   manualMovementsTo   FinanceManualMovement[] @relation("FinanceManualTo")
   manualReferences    FinanceManualReference[]
   refundDisbursements RefundDisbursement[]
+  funds       FinanceFund[]
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -4686,4 +4687,59 @@ model MarketRateRefresh {
   attemptedAt DateTime @db.Timestamptz(3)
 
   @@map("market_rate_refresh")
+}
+
+enum FundAsset {
+  TOMAN
+  USD
+  GOLD_18
+  GOLD_24
+  SILVER_999
+  SILVER_990
+  SILVER_925
+  COIN_EMAMI
+  COIN_BAHAR
+  COIN_HALF
+  COIN_QUARTER
+}
+
+enum FundAllocationMode {
+  MANUAL
+  FIXED
+  PERCENT
+}
+
+model FinanceFund {
+  id              String            @id @db.Uuid
+  name            String            @db.VarChar(120)
+  description     String?           @db.VarChar(500)
+  goalAsset       FundAsset?
+  goalQuantity    Decimal?          @db.Decimal(21, 6)
+  goalDate        DateTime?         @db.Date
+  allocationMode  FundAllocationMode
+  allocationValue Decimal?          @db.Decimal(21, 6)
+  accountId       String?           @db.Uuid
+  account         FinanceAccount?   @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  location        String?           @db.VarChar(150)
+  createdById     String            @db.Uuid
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  archivedAt      DateTime?         @db.Timestamptz(3)
+  archivedById    String?           @db.Uuid
+  archiveReason   String?           @db.VarChar(500)
+  positions       FinanceFundPosition[]
+
+  @@index([archivedAt, createdAt(sort: Desc), id(sort: Desc)], map: "finance_funds_list_idx")
+  @@index([accountId])
+  @@map("finance_funds")
+}
+
+model FinanceFundPosition {
+  fundId         String      @db.Uuid
+  fund           FinanceFund @relation(fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  asset          FundAsset
+  quantity       Decimal     @db.Decimal(21, 6)
+  costBasisToman BigInt?
+
+  @@id([fundId, asset])
+  @@map("finance_fund_positions")
 }

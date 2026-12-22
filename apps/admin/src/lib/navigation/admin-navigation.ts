@@ -852,6 +852,16 @@ const SOF_NAVIGATION = [
         permissions: ['finance.read'],
       },
       {
+        id: 'finance-funds',
+        label: 'صندوق‌ها و اهداف مالی',
+        shortLabel: 'صندوق‌ها',
+        href: '/finance/funds',
+        icon: 'finance',
+        description: 'هدف، ماندهٔ دارایی، ارزش روز و بایگانی صندوق',
+        roadmapStage: 41,
+        permissions: ['finance.read'],
+      },
+      {
         id: 'market-rates',
         label: 'نرخ بازار',
         shortLabel: 'نرخ بازار',

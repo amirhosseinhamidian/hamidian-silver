@@ -3,7 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { attachHumanAuditEvent } from '../../audit/audit-event';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { MarketRateSymbol } from '../../../generated/prisma/enums';
-import type { MarketRateSnapshot } from '../../../generated/prisma/client';
+import type { MarketRateSnapshot, Prisma } from '../../../generated/prisma/client';
 import { requiredReason } from '../finance-movement';
 import { MarketRateProviders } from './market-rate-providers';
 import {
@@ -44,8 +44,10 @@ export class MarketRatesService {
     if (failed.length) this.logger.warn('Market rate providers unavailable: ' + failed.join(', '));
   }
 
-  async latest(): Promise<MarketRateDto[]> {
-    const rows = await this.db.$queryRaw<MarketRateSnapshot[]>`
+  async latest(
+    db: Pick<Prisma.TransactionClient, '$queryRaw'> = this.db,
+  ): Promise<MarketRateDto[]> {
+    const rows = await db.$queryRaw<MarketRateSnapshot[]>`
       SELECT latest.* FROM unnest(enum_range(NULL::"MarketRateSymbol")) AS symbols(symbol)
       CROSS JOIN unnest(enum_range(NULL::"MarketRateSource")) AS sources(source)
       CROSS JOIN LATERAL (

@@ -3238,6 +3238,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/funds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_list_v1"];
+        put?: never;
+        post: operations["FinanceFundsController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_get_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceFundsController_archive_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/wallet/admin/purchase-reward-jobs/issuance-queue": {
         parameters: {
             query?: never;
@@ -11532,6 +11580,74 @@ export interface components {
             id: string;
             /** @example 123456 */
             amountToman: string;
+            reason: string;
+        };
+        /** @enum {string} */
+        FundAsset: "TOMAN" | "USD" | "GOLD_18" | "GOLD_24" | "SILVER_999" | "SILVER_990" | "SILVER_925" | "COIN_EMAMI" | "COIN_BAHAR" | "COIN_HALF" | "COIN_QUARTER";
+        FinanceFundGoalDto: {
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            /** Format: date */
+            date: string | null;
+        };
+        /** @enum {string} */
+        FundAllocationMode: "MANUAL" | "FIXED" | "PERCENT";
+        FinanceFundPositionDto: {
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            costBasisToman: string | null;
+            marketValueToman: string | null;
+            rateStatus: components["schemas"]["MarketRateStatus"] | null;
+            rate: components["schemas"]["MarketRateSnapshotDto"] | null;
+        };
+        FinanceFundDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string | null;
+            goal: components["schemas"]["FinanceFundGoalDto"] | null;
+            progressPercent: string | null;
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            allocationValue: string | null;
+            allocationActive: boolean;
+            /** Format: uuid */
+            accountId: string | null;
+            accountLabel: string | null;
+            location: string | null;
+            valueToman: string | null;
+            valueUsd: string | null;
+            costBasisToman: string | null;
+            usdRate: components["schemas"]["MarketRateSnapshotDto"] | null;
+            positions: components["schemas"]["FinanceFundPositionDto"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+            archiveReason: string | null;
+        };
+        FinanceFundsPageDto: {
+            rows: components["schemas"]["FinanceFundDto"][];
+            total: number;
+            limit: number;
+        };
+        CreateFinanceFundDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description?: string;
+            goalAsset?: components["schemas"]["FundAsset"];
+            /** @example 100.250001 */
+            goalQuantity?: string;
+            /** Format: date */
+            goalDate?: string;
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            /** @example 15.5 */
+            allocationValue?: string;
+            /** Format: uuid */
+            accountId?: string;
+            location?: string;
+        };
+        ArchiveFinanceFundDto: {
             reason: string;
         };
         IssuanceQueueEventDto: {
@@ -21963,6 +22079,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketRateSnapshotDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_list_v1: {
+        parameters: {
+            query?: {
+                status?: "active" | "archived";
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundsPageDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFinanceFundDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_get_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_archive_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveFinanceFundDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
                 };
             };
         };
