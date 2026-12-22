@@ -57,7 +57,7 @@ export class FundMovementsService {
         });
         const total = await tx.financeFundMovement.count({ where });
         return {
-          rows: rows.map((row) => present(row, Boolean(row.reversedBy))),
+          rows: rows.map((row) => presentFundMovement(row, Boolean(row.reversedBy))),
           total,
           limit: pageSize,
         };
@@ -116,7 +116,7 @@ export class FundMovementsService {
         },
       });
       if (files.length) await this.documents.attachFundDocuments(tx, row.id, actor.userId, files);
-      return present(row);
+      return presentFundMovement(row);
     });
     return audited(result, 'گردش صندوق ثبت شد.');
   }
@@ -195,7 +195,7 @@ export class FundMovementsService {
           legs: legs.map((leg) => ({ ...leg })),
         },
       });
-      return present(row);
+      return presentFundMovement(row);
     });
     return audited(result, 'سند جبرانی گردش صندوق ثبت شد.');
   }
@@ -232,7 +232,7 @@ async function replay(tx: Tx, id: string, hash: string, actorId: string) {
   if (!row) return null;
   if (row.actorId !== actorId || row.requestHash !== hash)
     throw new ConflictException('This movement id already belongs to another request.');
-  return present(row, Boolean(row.reversedBy));
+  return presentFundMovement(row, Boolean(row.reversedBy));
 }
 
 async function lockFunds(tx: Tx, fundId: string, targetFundId: string | null) {
@@ -362,7 +362,7 @@ function requestHash(input: object) {
   return createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
 
-function present(
+export function presentFundMovement(
   row: FinanceFundMovement & { reversedBy?: { id: string } | null },
   reversed = false,
 ): FundMovementDto {

@@ -5,6 +5,7 @@ import type { MarketRateDto } from '../market-rates/market-rates.dto';
 import type { FinanceFundDto } from './finance-funds.dto';
 
 export const fundRelations = {
+  allocationRules: { orderBy: { sequence: 'desc' }, take: 1 },
   positions: { orderBy: { asset: 'asc' } },
   account: { select: { label: true, bank: { select: { bankName: true } } } },
 } as const satisfies Prisma.FinanceFundInclude;
@@ -16,8 +17,10 @@ export function fundAssetPrecision(asset: FundAsset) {
   return asset === 'TOMAN' || asset.startsWith('COIN_') ? 0 : 6;
 }
 
-export function presentFund(fund: Fund, rates: MarketRateDto[]): FinanceFundDto {
-  const holding = fund.positions.map((row) => {
+type Position = Pick<Fund['positions'][number], 'asset' | 'quantity' | 'costBasisToman'>;
+
+function valueHoldings(positions: Position[], rates: MarketRateDto[]) {
+  const holding = positions.map((row) => {
     const quantity = parseQuantity(row.quantity);
     const quote = rates.find(({ symbol }) => symbol === row.asset);
     const rate = usableRate(quote);
@@ -48,6 +51,42 @@ export function presentFund(fund: Fund, rates: MarketRateDto[]): FinanceFundDto 
         : null;
   const usdDenominator = otherValue === 0n ? 1n : fx;
 
+  return {
+    holding,
+    knownValue,
+    usdNumerator,
+    usdDenominator,
+    summary: {
+      valueToman: wholeToman(knownValue),
+      valueUsd:
+        usdNumerator !== null && usdDenominator
+          ? formatHundredths(round(usdNumerator * 100n, quantityScale * usdDenominator))
+          : null,
+      usdRate,
+      costBasisToman: totalCost?.toString() ?? null,
+      positions: holding.map(({ row, quote, value }) => ({
+        asset: row.asset,
+        quantity: row.quantity.toFixed(),
+        costBasisToman: row.costBasisToman?.toString() ?? null,
+        marketValueToman: wholeToman(value),
+        rateStatus: quote?.status ?? null,
+        rate: quote?.snapshot ?? null,
+      })),
+      changeToman:
+        knownValue === null || totalCost === null
+          ? null
+          : (round(knownValue, quantityScale) - totalCost).toString(),
+    },
+  };
+}
+
+export function fundHoldings(positions: Position[], rates: MarketRateDto[]) {
+  return valueHoldings(positions, rates).summary;
+}
+
+export function presentFund(fund: Fund, rates: MarketRateDto[]): FinanceFundDto {
+  const valuation = valueHoldings(fund.positions, rates);
+  const { holding, knownValue, usdNumerator, usdDenominator } = valuation;
   const goal =
     fund.goalAsset && fund.goalQuantity
       ? {
@@ -72,35 +111,22 @@ export function presentFund(fund: Fund, rates: MarketRateDto[]): FinanceFundDto 
     }
   }
 
+  const rule = fund.allocationRules[0] ?? fund;
   return {
     id: fund.id,
     name: fund.name,
     description: fund.description,
     goal,
     progressPercent,
-    allocationMode: fund.allocationMode,
-    allocationValue: fund.allocationValue?.toFixed() ?? null,
-    allocationActive: !fund.archivedAt && fund.allocationMode !== 'MANUAL',
+    allocationMode: rule.allocationMode,
+    allocationValue: rule.allocationValue?.toFixed() ?? null,
+    allocationActive: !fund.archivedAt && rule.allocationMode !== 'MANUAL',
     accountId: fund.accountId,
     accountLabel: fund.account
       ? (fund.account.label ?? fund.account.bank?.bankName ?? 'حساب مالی')
       : null,
     location: fund.location,
-    valueToman: wholeToman(knownValue),
-    valueUsd:
-      usdNumerator !== null && usdDenominator
-        ? formatHundredths(round(usdNumerator * 100n, quantityScale * usdDenominator))
-        : null,
-    usdRate,
-    costBasisToman: totalCost?.toString() ?? null,
-    positions: holding.map(({ row, quote, value }) => ({
-      asset: row.asset,
-      quantity: row.quantity.toFixed(),
-      costBasisToman: row.costBasisToman?.toString() ?? null,
-      marketValueToman: wholeToman(value),
-      rateStatus: quote?.status ?? null,
-      rate: quote?.snapshot ?? null,
-    })),
+    ...valuation.summary,
     createdAt: fund.createdAt.toISOString(),
     archivedAt: fund.archivedAt?.toISOString() ?? null,
     archiveReason: fund.archiveReason,

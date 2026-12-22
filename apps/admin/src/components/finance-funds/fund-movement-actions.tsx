@@ -224,7 +224,7 @@ function MovementHistory({
   );
 }
 
-function MovementDetail({
+export function MovementDetail({
   row,
   base,
   access,

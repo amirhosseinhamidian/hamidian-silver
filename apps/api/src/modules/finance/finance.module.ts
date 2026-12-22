@@ -47,6 +47,8 @@ import { MarketRatesService } from './market-rates/market-rates.service';
 
 import { FinanceFundsController } from './funds/finance-funds.controller';
 import { FinanceFundsService } from './funds/finance-funds.service';
+import { FundAllocationsService } from './funds/fund-allocations.service';
+import { FundOverviewService } from './funds/fund-overview.service';
 
 import { FundMovementsController } from './funds/fund-movements.controller';
 import { FundMovementsService } from './funds/fund-movements.service';
@@ -96,6 +98,8 @@ import { FundMovementsService } from './funds/fund-movements.service';
     MarketRateProviders,
     MarketRatesService,
     FinanceFundsService,
+    FundAllocationsService,
+    FundOverviewService,
     FundMovementsService,
     OrderFinanceService,
     PaymentRefundsService,

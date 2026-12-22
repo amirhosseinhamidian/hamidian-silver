@@ -10455,6 +10455,237 @@
         ]
       }
     },
+    "/api/v1/finance/funds/overview": {
+      "get": {
+        "operationId": "FinanceFundsController_overviewSummary_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "fundId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundOverviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceFunds"
+        ]
+      }
+    },
+    "/api/v1/finance/funds/history": {
+      "get": {
+        "operationId": "FinanceFundsController_history_v1",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "fundId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/FundHistoryKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundHistoryPageDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceFunds"
+        ]
+      }
+    },
+    "/api/v1/finance/funds/allocations": {
+      "get": {
+        "operationId": "FinanceFundsController_previewAllocation_v1",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "liquidityToman",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundAllocationPreviewDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceFunds"
+        ]
+      }
+    },
+    "/api/v1/finance/funds/allocations/approve": {
+      "post": {
+        "operationId": "FinanceFundsController_approveAllocation_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveFundAllocationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundAllocationApprovalDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceFunds"
+        ]
+      }
+    },
+    "/api/v1/finance/funds/{id}/allocation-rule": {
+      "post": {
+        "operationId": "FinanceFundsController_setAllocationRule_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFundAllocationRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceFundDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FinanceFunds"
+        ]
+      }
+    },
     "/api/v1/finance/funds/{id}": {
       "get": {
         "operationId": "FinanceFundsController_get_v1",
@@ -38509,6 +38740,10 @@
             "type": "string",
             "nullable": true
           },
+          "changeToman": {
+            "type": "string",
+            "nullable": true
+          },
           "usdRate": {
             "nullable": true,
             "type": "object",
@@ -38553,6 +38788,7 @@
           "valueToman",
           "valueUsd",
           "costBasisToman",
+          "changeToman",
           "usdRate",
           "positions",
           "createdAt",
@@ -38582,7 +38818,7 @@
           "limit"
         ]
       },
-      "CreateFinanceFundDto": {
+      "FundFilterOptionDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -38590,158 +38826,149 @@
             "format": "uuid"
           },
           "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "goalAsset": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/FundAsset"
-              }
-            ]
-          },
-          "goalQuantity": {
-            "type": "string",
-            "example": "100.250001"
-          },
-          "goalDate": {
-            "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-            "format": "date"
-          },
-          "allocationMode": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/FundAllocationMode"
-              }
-            ]
-          },
-          "allocationValue": {
-            "type": "string",
-            "example": "15.5"
-          },
-          "accountId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "location": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 150
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "name",
-          "allocationMode"
+          "name"
         ]
       },
-      "ArchiveFinanceFundDto": {
+      "FundValueDto": {
         "type": "object",
         "properties": {
-          "reason": {
+          "valueToman": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "nullable": true
+          },
+          "valueUsd": {
+            "type": "string",
+            "nullable": true
+          },
+          "costBasisToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "changeToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "usdRate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateSnapshotDto"
+              }
+            ]
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceFundPositionDto"
+            }
+          },
+          "allocatedToman": {
+            "type": "string"
           }
         },
         "required": [
-          "reason"
+          "valueToman",
+          "valueUsd",
+          "costBasisToman",
+          "changeToman",
+          "usdRate",
+          "positions",
+          "allocatedToman"
         ]
       },
-      "RecordFundMovementDto": {
+      "FundTrendPointDto": {
         "type": "object",
         "properties": {
-          "id": {
+          "valueToman": {
             "type": "string",
-            "format": "uuid"
+            "nullable": true
+          },
+          "valueUsd": {
+            "type": "string",
+            "nullable": true
+          },
+          "costBasisToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "changeToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "usdRate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketRateSnapshotDto"
+              }
+            ]
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceFundPositionDto"
+            }
+          },
+          "allocatedToman": {
+            "type": "string"
           },
           "day": {
             "type": "string",
             "format": "date"
-          },
-          "kind": {
-            "enum": [
-              "DEPOSIT",
-              "WITHDRAW",
-              "CONVERT",
-              "TRANSFER"
-            ],
-            "type": "string"
-          },
-          "asset": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/FundAsset"
-              }
-            ]
-          },
-          "quantity": {
-            "type": "string"
-          },
-          "targetFundId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "targetAsset": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/FundAsset"
-              }
-            ]
-          },
-          "targetQuantity": {
-            "type": "string"
-          },
-          "feeAsset": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/FundAsset"
-              }
-            ]
-          },
-          "feeQuantity": {
-            "type": "string"
-          },
-          "purchaseToman": {
-            "type": "string",
-            "pattern": "^[1-9]\\d{0,14}$"
-          },
-          "usdRateToman": {
-            "type": "string"
-          },
-          "accountId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "destination": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 150
-          },
-          "note": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
           }
         },
         "required": [
-          "id",
-          "day",
-          "kind",
-          "asset",
-          "quantity"
+          "valueToman",
+          "valueUsd",
+          "costBasisToman",
+          "changeToman",
+          "usdRate",
+          "positions",
+          "allocatedToman",
+          "day"
+        ]
+      },
+      "FundOverviewDto": {
+        "type": "object",
+        "properties": {
+          "funds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundFilterOptionDto"
+            }
+          },
+          "current": {
+            "$ref": "#/components/schemas/FundValueDto"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundTrendPointDto"
+            }
+          }
+        },
+        "required": [
+          "funds",
+          "current",
+          "trend"
+        ]
+      },
+      "FundHistoryKind": {
+        "type": "string",
+        "enum": [
+          "DEPOSIT",
+          "WITHDRAW",
+          "CONVERT",
+          "TRANSFER",
+          "REVERSAL",
+          "ALLOCATION"
         ]
       },
       "FundMovementKind": {
@@ -38940,6 +39167,481 @@
           "reversed",
           "legs",
           "recordedAt"
+        ]
+      },
+      "FundHistoryEntryDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fundName": {
+            "type": "string"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundHistoryKind"
+              }
+            ]
+          },
+          "amountToman": {
+            "type": "string",
+            "nullable": true
+          },
+          "asset": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "string",
+            "nullable": true
+          },
+          "month": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "movement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMovementDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "id",
+          "fundId",
+          "fundName",
+          "kind",
+          "amountToman",
+          "asset",
+          "quantity",
+          "month",
+          "movement"
+        ]
+      },
+      "FundHistoryPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundHistoryEntryDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "limit"
+        ]
+      },
+      "FundAllocationLineDto": {
+        "type": "object",
+        "properties": {
+          "fundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fundName": {
+            "type": "string"
+          },
+          "allocationMode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAllocationMode"
+              }
+            ]
+          },
+          "allocationValue": {
+            "type": "string"
+          },
+          "amountToman": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "fundId",
+          "fundName",
+          "allocationMode",
+          "allocationValue",
+          "amountToman"
+        ]
+      },
+      "FundAllocationBlocker": {
+        "type": "string",
+        "enum": [
+          "MONTH_OPEN",
+          "INCOMPLETE",
+          "NO_PROFIT",
+          "NO_PROPOSAL",
+          "PERCENT_LIMIT",
+          "PROFIT_LIMIT",
+          "LIQUIDITY_UNKNOWN",
+          "LIQUIDITY_LIMIT",
+          "LEDGER_UNAVAILABLE"
+        ]
+      },
+      "FundAllocationApprovalDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "profitToman": {
+            "type": "string"
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "liquidityToman": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "journalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundAllocationLineDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "profitToman",
+          "estimated",
+          "liquidityToman",
+          "evidence",
+          "actorId",
+          "journalId",
+          "recordedAt",
+          "lines"
+        ]
+      },
+      "FundAllocationPreviewDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousMonth": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "profit": {
+            "$ref": "#/components/schemas/AccountingAmountDto"
+          },
+          "totalPercent": {
+            "type": "string"
+          },
+          "totalToman": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundAllocationLineDto"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundAllocationBlocker"
+            }
+          },
+          "approval": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAllocationApprovalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "month",
+          "endDay",
+          "previousMonth",
+          "profit",
+          "totalPercent",
+          "totalToman",
+          "revision",
+          "lines",
+          "blockers",
+          "approval"
+        ]
+      },
+      "ApproveFundAllocationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "liquidityToman": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "revision",
+          "liquidityToman",
+          "evidence"
+        ]
+      },
+      "SetFundAllocationRuleDto": {
+        "type": "object",
+        "properties": {
+          "allocationMode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAllocationMode"
+              }
+            ]
+          },
+          "allocationValue": {
+            "type": "string",
+            "example": "15.5"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "allocationMode",
+          "reason"
+        ]
+      },
+      "CreateFinanceFundDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "goalAsset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "goalQuantity": {
+            "type": "string",
+            "example": "100.250001"
+          },
+          "goalDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date"
+          },
+          "allocationMode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAllocationMode"
+              }
+            ]
+          },
+          "allocationValue": {
+            "type": "string",
+            "example": "15.5"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "allocationMode"
+        ]
+      },
+      "ArchiveFinanceFundDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RecordFundMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "enum": [
+              "DEPOSIT",
+              "WITHDRAW",
+              "CONVERT",
+              "TRANSFER"
+            ],
+            "type": "string"
+          },
+          "asset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "targetFundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetAsset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "targetQuantity": {
+            "type": "string"
+          },
+          "feeAsset": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundAsset"
+              }
+            ]
+          },
+          "feeQuantity": {
+            "type": "string"
+          },
+          "purchaseToman": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,14}$"
+          },
+          "usdRateToman": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "day",
+          "kind",
+          "asset",
+          "quantity"
         ]
       },
       "FundMovementsPageDto": {

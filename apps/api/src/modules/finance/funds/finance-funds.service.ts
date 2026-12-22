@@ -119,6 +119,25 @@ function fundInput(dto: CreateFinanceFundDto) {
   if (Boolean(goalAsset) !== Boolean(goalQuantity) || (dto.goalDate && !goalAsset)) {
     throw new BadRequestException('Set both a goal asset and amount or leave the goal empty.');
   }
+
+  return {
+    name: requiredReason(dto.name),
+    description: optionalText(dto.description),
+    goalAsset,
+    goalQuantity:
+      goalAsset && goalQuantity
+        ? positiveDecimal(goalQuantity, fundAssetPrecision(goalAsset))
+        : null,
+    goalDate: dto.goalDate ? day(dto.goalDate) : null,
+    ...allocationRule(dto),
+    accountId: dto.accountId?.toLowerCase() ?? null,
+    location: optionalText(dto.location),
+  };
+}
+
+export function allocationRule(
+  dto: Pick<CreateFinanceFundDto, 'allocationMode' | 'allocationValue'>,
+) {
   const allocationValue = dto.allocationValue ?? null;
   if (dto.allocationMode === 'MANUAL' ? allocationValue !== null : allocationValue === null) {
     throw new BadRequestException('Enter an amount or percent for the selected allocation rule.');
@@ -131,20 +150,7 @@ function fundInput(dto: CreateFinanceFundDto) {
     throw new BadRequestException('Allocation percent cannot exceed 100.');
   }
 
-  return {
-    name: requiredReason(dto.name),
-    description: optionalText(dto.description),
-    goalAsset,
-    goalQuantity:
-      goalAsset && goalQuantity
-        ? positiveDecimal(goalQuantity, fundAssetPrecision(goalAsset))
-        : null,
-    goalDate: dto.goalDate ? day(dto.goalDate) : null,
-    allocationMode: dto.allocationMode,
-    allocationValue: allocation,
-    accountId: dto.accountId?.toLowerCase() ?? null,
-    location: optionalText(dto.location),
-  };
+  return { allocationMode: dto.allocationMode, allocationValue: allocation };
 }
 
 function optionalText(value?: string) {

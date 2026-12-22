@@ -105,7 +105,7 @@ class FinanceFundGoalDto {
   date!: string | null;
 }
 
-class FinanceFundPositionDto {
+export class FinanceFundPositionDto {
   @ApiProperty({ enum: FundAsset, enumName: 'FundAsset' })
   asset!: FundAsset;
 
@@ -167,6 +167,9 @@ export class FinanceFundDto {
 
   @ApiProperty({ type: String, nullable: true })
   costBasisToman!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  changeToman!: string | null;
 
   @ApiProperty({ type: MarketRateSnapshotDto, nullable: true })
   usdRate!: MarketRateSnapshotDto | null;

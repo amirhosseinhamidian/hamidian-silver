@@ -13,6 +13,7 @@ export type FinanceRoute = {
   permission?: AdminPermission;
   additionalPermission?: AdminPermission;
   multipart?: boolean;
+  managerOnly?: boolean;
 };
 export const financeUuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 
@@ -43,8 +44,9 @@ export async function forwardFinanceResource(
   const permissions: AdminPermission[] = ['finance.read'];
   if (route.permission) permissions.push(route.permission);
   if (route.additionalPermission) permissions.push(route.additionalPermission);
-  const access = evaluateAdminAccess(await getAdminCurrentUser(), permissions);
-  if (access !== 'granted') {
+  const user = await getAdminCurrentUser();
+  const access = evaluateAdminAccess(user, permissions);
+  if (access !== 'granted' || (route.managerOnly && !user?.roles.includes('MANAGER'))) {
     return Response.json(
       { message: 'دسترسی لازم را ندارید.' },
       { status: access === 'unauthenticated' ? 401 : 403 },

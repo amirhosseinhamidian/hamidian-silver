@@ -3254,6 +3254,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/funds/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_overviewSummary_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_previewAllocation_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/allocations/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceFundsController_approveAllocation_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{id}/allocation-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceFundsController_setAllocationRule_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/funds/{id}": {
         parameters: {
             query?: never;
@@ -11681,6 +11761,7 @@ export interface components {
             valueToman: string | null;
             valueUsd: string | null;
             costBasisToman: string | null;
+            changeToman: string | null;
             usdRate: components["schemas"]["MarketRateSnapshotDto"] | null;
             positions: components["schemas"]["FinanceFundPositionDto"][];
             /** Format: date-time */
@@ -11694,49 +11775,38 @@ export interface components {
             total: number;
             limit: number;
         };
-        CreateFinanceFundDto: {
+        FundFilterOptionDto: {
             /** Format: uuid */
             id: string;
             name: string;
-            description?: string;
-            goalAsset?: components["schemas"]["FundAsset"];
-            /** @example 100.250001 */
-            goalQuantity?: string;
-            /** Format: date */
-            goalDate?: string;
-            allocationMode: components["schemas"]["FundAllocationMode"];
-            /** @example 15.5 */
-            allocationValue?: string;
-            /** Format: uuid */
-            accountId?: string;
-            location?: string;
         };
-        ArchiveFinanceFundDto: {
-            reason: string;
+        FundValueDto: {
+            valueToman: string | null;
+            valueUsd: string | null;
+            costBasisToman: string | null;
+            changeToman: string | null;
+            usdRate: components["schemas"]["MarketRateSnapshotDto"] | null;
+            positions: components["schemas"]["FinanceFundPositionDto"][];
+            allocatedToman: string;
         };
-        RecordFundMovementDto: {
-            /** Format: uuid */
-            id: string;
+        FundTrendPointDto: {
+            valueToman: string | null;
+            valueUsd: string | null;
+            costBasisToman: string | null;
+            changeToman: string | null;
+            usdRate: components["schemas"]["MarketRateSnapshotDto"] | null;
+            positions: components["schemas"]["FinanceFundPositionDto"][];
+            allocatedToman: string;
             /** Format: date */
             day: string;
-            /** @enum {string} */
-            kind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER";
-            asset: components["schemas"]["FundAsset"];
-            quantity: string;
-            /** Format: uuid */
-            targetFundId?: string;
-            targetAsset?: components["schemas"]["FundAsset"];
-            targetQuantity?: string;
-            feeAsset?: components["schemas"]["FundAsset"];
-            feeQuantity?: string;
-            purchaseToman?: string;
-            usdRateToman?: string;
-            /** Format: uuid */
-            accountId?: string;
-            destination?: string;
-            note?: string;
-            reason?: string;
         };
+        FundOverviewDto: {
+            funds: components["schemas"]["FundFilterOptionDto"][];
+            current: components["schemas"]["FundValueDto"];
+            trend: components["schemas"]["FundTrendPointDto"][];
+        };
+        /** @enum {string} */
+        FundHistoryKind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER" | "REVERSAL" | "ALLOCATION";
         /** @enum {string} */
         FundMovementKind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER" | "REVERSAL";
         FundMovementLegDto: {
@@ -11783,6 +11853,127 @@ export interface components {
             legs: components["schemas"]["FundMovementLegDto"][];
             /** Format: date-time */
             recordedAt: string;
+        };
+        FundHistoryEntryDto: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fundId: string;
+            fundName: string;
+            kind: components["schemas"]["FundHistoryKind"];
+            amountToman: string | null;
+            asset: components["schemas"]["FundAsset"] | null;
+            quantity: string | null;
+            /** Format: date */
+            month: string | null;
+            movement: components["schemas"]["FundMovementDto"] | null;
+        };
+        FundHistoryPageDto: {
+            rows: components["schemas"]["FundHistoryEntryDto"][];
+            total: number;
+            limit: number;
+        };
+        FundAllocationLineDto: {
+            /** Format: uuid */
+            fundId: string;
+            fundName: string;
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            allocationValue: string;
+            amountToman: string | null;
+        };
+        /** @enum {string} */
+        FundAllocationBlocker: "MONTH_OPEN" | "INCOMPLETE" | "NO_PROFIT" | "NO_PROPOSAL" | "PERCENT_LIMIT" | "PROFIT_LIMIT" | "LIQUIDITY_UNKNOWN" | "LIQUIDITY_LIMIT" | "LEDGER_UNAVAILABLE";
+        FundAllocationApprovalDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            profitToman: string;
+            estimated: boolean;
+            liquidityToman: string;
+            evidence: string;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: uuid */
+            journalId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            lines: components["schemas"]["FundAllocationLineDto"][];
+        };
+        FundAllocationPreviewDto: {
+            /** Format: date */
+            month: string;
+            /** Format: date */
+            endDay: string;
+            /** Format: date */
+            previousMonth: string | null;
+            profit: components["schemas"]["AccountingAmountDto"];
+            totalPercent: string;
+            totalToman: string;
+            revision: string;
+            lines: components["schemas"]["FundAllocationLineDto"][];
+            blockers: components["schemas"]["FundAllocationBlocker"][];
+            approval: components["schemas"]["FundAllocationApprovalDto"] | null;
+        };
+        ApproveFundAllocationDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            revision: string;
+            liquidityToman: string;
+            evidence: string;
+        };
+        SetFundAllocationRuleDto: {
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            /** @example 15.5 */
+            allocationValue?: string;
+            reason: string;
+        };
+        CreateFinanceFundDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description?: string;
+            goalAsset?: components["schemas"]["FundAsset"];
+            /** @example 100.250001 */
+            goalQuantity?: string;
+            /** Format: date */
+            goalDate?: string;
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            /** @example 15.5 */
+            allocationValue?: string;
+            /** Format: uuid */
+            accountId?: string;
+            location?: string;
+        };
+        ArchiveFinanceFundDto: {
+            reason: string;
+        };
+        RecordFundMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER";
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            /** Format: uuid */
+            targetFundId?: string;
+            targetAsset?: components["schemas"]["FundAsset"];
+            targetQuantity?: string;
+            feeAsset?: components["schemas"]["FundAsset"];
+            feeQuantity?: string;
+            purchaseToman?: string;
+            usdRateToman?: string;
+            /** Format: uuid */
+            accountId?: string;
+            destination?: string;
+            note?: string;
+            reason?: string;
         };
         FundMovementsPageDto: {
             rows: components["schemas"]["FundMovementDto"][];
@@ -22261,6 +22452,124 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateFinanceFundDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_overviewSummary_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                fundId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundOverviewDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_history_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                fundId?: string;
+                page?: components["schemas"]["Object"];
+                kind?: components["schemas"]["FundHistoryKind"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundHistoryPageDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_previewAllocation_v1: {
+        parameters: {
+            query?: {
+                month?: string;
+                liquidityToman?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundAllocationPreviewDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_approveAllocation_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveFundAllocationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundAllocationApprovalDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_setAllocationRule_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFundAllocationRuleDto"];
             };
         };
         responses: {

@@ -4134,6 +4134,8 @@ model FinanceJournalEvent {
 
   periodEntries FinancePeriodEntry[]
 
+  fundAllocationApproval FinanceFundAllocationApproval?
+
   @@unique([sourceNamespace, sourceId, kind, occurrence], map: "finance_journal_events_source_key")
   @@index([effectiveAt])
   @@index([orderId])
@@ -4734,6 +4736,8 @@ model FinanceFund {
   positions       FinanceFundPosition[]
   movements       FinanceFundMovement[] @relation("FundMovementSource")
   incomingMovements FinanceFundMovement[] @relation("FundMovementDestination")
+  allocationRules FinanceFundAllocationRule[]
+  allocations FinanceFundAllocation[]
 
   @@index([archivedAt, createdAt(sort: Desc), id(sort: Desc)], map: "finance_funds_list_idx")
   @@index([accountId])
@@ -4798,4 +4802,51 @@ model FinanceFundMovement {
   @@index([targetFundId, day(sort: Desc), sequence(sort: Desc)], map: "fund_movements_target_history_idx")
   @@index([accountId])
   @@map("finance_fund_movements")
+}
+
+model FinanceFundAllocationRule {
+  sequence        BigInt             @id @default(autoincrement())
+  fundId          String             @db.Uuid
+  fund            FinanceFund        @relation(fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  effectiveMonth  DateTime           @db.Date
+  allocationMode  FundAllocationMode
+  allocationValue Decimal?           @db.Decimal(21, 6)
+  actorId         String             @db.Uuid
+  reason          String             @db.VarChar(500)
+  recordedAt      DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@index([fundId, effectiveMonth(sort: Desc), sequence(sort: Desc)], map: "fund_allocation_rule_history_idx")
+  @@map("finance_fund_allocation_rules")
+}
+
+model FinanceFundAllocationApproval {
+  month          DateTime             @id @db.Date
+  id             String               @unique @db.Uuid
+  revision       String               @db.Char(64)
+  profitToman    Decimal              @db.Decimal(30, 0)
+  estimated      Boolean
+  liquidityToman BigInt
+  evidence       String               @db.VarChar(500)
+  actorId        String               @db.Uuid
+  recordedAt     DateTime             @default(now()) @db.Timestamptz(3)
+  journalId      String               @unique @db.Uuid
+  journal        FinanceJournalEvent  @relation(fields: [journalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines          FinanceFundAllocation[]
+
+  @@index([recordedAt(sort: Desc), month], map: "fund_allocation_approval_date_idx")
+  @@map("finance_fund_allocation_approvals")
+}
+
+model FinanceFundAllocation {
+  month          DateTime                      @db.Date
+  approval       FinanceFundAllocationApproval @relation(fields: [month], references: [month], onDelete: Restrict, onUpdate: Restrict)
+  fundId         String                        @db.Uuid
+  fund           FinanceFund                   @relation(fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocationMode FundAllocationMode
+  allocationValue Decimal                      @db.Decimal(21, 6)
+  amountToman    BigInt
+
+  @@id([month, fundId])
+  @@index([fundId, month(sort: Desc)], map: "fund_allocation_history_idx")
+  @@map("finance_fund_allocations")
 }

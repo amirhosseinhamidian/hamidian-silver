@@ -57,14 +57,58 @@ export class MarketRatesService {
       ) latest
       ORDER BY "observedAt" DESC, "recordedAt" DESC, id DESC
     `;
-    const now = Date.now();
+    return this.select(rows, new Date());
+  }
+
+  async historical(db: Prisma.TransactionClient, days: string[]) {
+    if (days.length === 0) return new Map<string, MarketRateDto[]>();
+    const rows = await db.$queryRaw<
+      (MarketRateSnapshot & { day: string; cutoff: Date; opens: Date })[]
+    >`
+      SELECT ticks.day, ticks.cutoff, ticks.opens, latest.*
+      FROM (
+        SELECT days.day,
+          ((days.day::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran') AS cutoff,
+          (days.day::date::timestamp AT TIME ZONE 'Asia/Tehran') AS opens
+        FROM unnest(${days}::text[]) AS days(day)
+      ) ticks
+      CROSS JOIN unnest(enum_range(NULL::"MarketRateSymbol")) AS symbols(symbol)
+      CROSS JOIN unnest(enum_range(NULL::"MarketRateSource")) AS sources(source)
+      CROSS JOIN LATERAL (
+        SELECT * FROM market_rate_snapshots snapshot
+        WHERE snapshot.symbol = symbols.symbol AND snapshot.source = sources.source
+          AND "observedAt" < ticks.cutoff AND "recordedAt" < ticks.cutoff
+        ORDER BY "observedAt" DESC, "recordedAt" DESC, id DESC LIMIT 1
+      ) latest
+      ORDER BY ticks.day, "observedAt" DESC, "recordedAt" DESC, id DESC
+    `;
+    const grouped = new Map<string, typeof rows>();
+    for (const row of rows) {
+      const sameDay = grouped.get(row.day);
+      if (sameDay) sameDay.push(row);
+      else grouped.set(row.day, [row]);
+    }
+    return new Map(
+      days.map((day) => {
+        const matching = grouped.get(day) ?? [];
+        return [day, this.select(matching, matching[0]?.cutoff ?? new Date(0), matching[0]?.opens)];
+      }),
+    );
+  }
+
+  private select(rows: MarketRateSnapshot[], cutoff: Date, historicalOpen?: Date): MarketRateDto[] {
     return symbols.map((symbol) => {
       const matching = rows.filter((row) => row.symbol === symbol);
       const automatic = matching.find(
-        (row) => row.source !== 'MANUAL' && now - +row.observedAt <= automaticLifetime,
+        (row) =>
+          row.source !== 'MANUAL' &&
+          (historicalOpen
+            ? row.observedAt >= historicalOpen &&
+              +row.recordedAt - +row.observedAt <= automaticLifetime
+            : +cutoff - +row.observedAt <= automaticLifetime),
       );
       const manual = matching.find(
-        (row) => row.source === 'MANUAL' && now - +row.observedAt <= manualLifetime,
+        (row) => row.source === 'MANUAL' && +cutoff - +row.observedAt <= manualLifetime,
       );
       const latest = automatic ?? manual ?? matching[0];
       return {

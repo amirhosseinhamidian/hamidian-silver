@@ -3,6 +3,18 @@ import { financeUuid, forwardFinanceResource, type FinanceRoute } from '@/lib/fi
 const matches = (path: string) => new RegExp(`^${path}$`, 'i');
 const move = `${financeUuid}/movements/${financeUuid}`;
 const routes: FinanceRoute[] = [
+  { method: 'GET', path: matches('(?:overview|history|allocations)') },
+  {
+    method: 'POST',
+    path: matches('allocations/approve'),
+    permission: 'finance.approve',
+    managerOnly: true,
+  },
+  {
+    method: 'POST',
+    path: matches(`${financeUuid}/allocation-rule`),
+    permission: 'finance.approve',
+  },
   { method: 'GET', path: matches(`(?:${financeUuid}(?:/movements)?)?`) },
   { method: 'POST', path: matches(`(?:${financeUuid}/archive)?`), permission: 'finance.approve' },
   {
