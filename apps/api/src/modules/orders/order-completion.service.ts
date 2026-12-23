@@ -198,6 +198,8 @@ export class OrderCompletionService {
     const queues = buckets.map((bucket) => ({ AND: [...filters, bucket] }));
     return this.prisma.$transaction(
       async (tx) => {
+        // Compiling the queue's repeated relation filters can exhaust the read transaction.
+        await tx.$executeRaw`SET LOCAL jit = off`;
         const countActive = (where: Prisma.OrderWhereInput) =>
           tx.order.count({ where: { AND: [...summaries, where] } });
         const stats = {

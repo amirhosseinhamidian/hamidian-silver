@@ -39,11 +39,14 @@ test('applies multiple facets, preserves sort and restores results with browser 
     `<link rel="canonical" href="${new URL('/products', filteredDocument.url()).href}"`,
   );
 
-  await page.getByRole('combobox', { name: 'مرتب‌سازی محصولات' }).click();
+  const sort = page.getByRole('combobox', { name: 'مرتب‌سازی محصولات' });
+  await sort.click();
   await page.getByRole('option', { name: 'کمترین قیمت' }).click();
   await expect(page).toHaveURL(/sort=price-asc/);
+  await expect(sort).toHaveText('کمترین قیمت عادی');
   await page.goBack();
   await expect(page).not.toHaveURL(/sort=/);
+  await expect(sort).toHaveText('جدیدترین‌ها');
   await expect(page.getByRole('button', { name: 'حذف فیلتر آتلیه' })).toBeVisible();
   await page.getByRole('button', { name: 'پاک کردن همه فیلترها' }).click();
   await expect(page).toHaveURL(/\/products$/);
