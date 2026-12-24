@@ -263,6 +263,7 @@ describe('ShippingService', () => {
 
   it('enforces shipment status transitions', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue({
           id: shipmentId,

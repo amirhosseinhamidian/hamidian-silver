@@ -13,6 +13,7 @@ import { ShippingService } from './shipping.service';
 
 @Module({
   imports: [DatabaseModule, ShippingPricingModule],
+  exports: [ShippingService],
   controllers: [ShippingController, ShipmentTrackingViewController],
   providers: [
     ShippingService,

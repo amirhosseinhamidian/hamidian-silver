@@ -89,13 +89,25 @@ export function OrderOperations({
   const nextStatus = nextOrderStatuses[order.status];
   const transitionBlocker = nextStatus ? statusTransitionBlocker(order, nextStatus) : null;
   const returnEligible = order.status === 'SHIPPED' || order.status === 'DELIVERED';
+  const shipment = order.shipment;
+  const beforeHandoff =
+    !shipment ||
+    (!shipment.shippedAt &&
+      !shipment.deliveredAt &&
+      ['PENDING', 'READY', 'FAILED', 'CANCELLED'].includes(shipment.status));
+  const reviewInProgress =
+    order.payment?.status === 'AWAITING_REVIEW' || Boolean(order.payment?.receiptUnderReview);
   const canCancelOrder =
     canCancel &&
-    order.payment?.status !== 'AWAITING_REVIEW' &&
-    !order.payment?.receiptUnderReview &&
-    (order.status === 'PENDING_PAYMENT' ||
-      ((order.status === 'PAID' || order.status === 'PROCESSING') &&
-        (!order.shipment || order.shipment.status === 'CANCELLED')));
+    beforeHandoff &&
+    !reviewInProgress &&
+    ['PENDING_PAYMENT', 'PAID', 'PROCESSING'].includes(order.status);
+  const cancellationBlocker =
+    order.payment?.status === 'RECONCILIATION_REQUIRED'
+      ? 'ابتدا نتیجهٔ پرداخت را در بخش مغایرت‌ها تعیین تکلیف کنید.'
+      : shipment && ['IN_PROGRESS', 'UNKNOWN'].includes(shipment.providerCreationState)
+        ? 'ابتدا نتیجهٔ ساخت مرسوله را در گردش ارسال تعیین تکلیف کنید.'
+        : null;
   const hasAvailableAction =
     (canUpdateStatus && Boolean(nextStatus)) ||
     canCancelOrder ||
@@ -235,10 +247,16 @@ export function OrderOperations({
                   className="mt-3"
                   variant="danger"
                   size="sm"
+                  disabled={Boolean(cancellationBlocker)}
                   onClick={() => openAction('cancel')}
                 >
                   لغو سفارش
                 </Button>
+                {cancellationBlocker ? (
+                  <p className="mt-2 text-xs leading-6 text-[var(--admin-color-muted)]">
+                    {cancellationBlocker}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 
@@ -321,7 +339,14 @@ export function OrderOperations({
             ) : null}
             {action === 'cancel' ? (
               <Alert tone="danger" title="این عملیات برگشت‌پذیر نیست">
-                سفارش لغو و رزرو موجودی آن آزاد می‌شود.
+                سفارش لغو، موجودی اصلاح و ماندهٔ وجه تأییدشده برای بازگشت وجه ثبت می‌شود.
+                {shipment?.provider !== 'manual' &&
+                shipment?.providerShipmentId &&
+                shipment.status !== 'CANCELLED' ? (
+                  <p className="mt-2">
+                    اگر ثبت مرسوله نزد حامل فعال است، ابتدا آن را با شرکت حمل ابطال کنید.
+                  </p>
+                ) : null}
               </Alert>
             ) : null}
             {action === 'return-authorization' ? (

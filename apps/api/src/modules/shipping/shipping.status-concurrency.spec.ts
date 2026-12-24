@@ -15,6 +15,7 @@ describe('ShippingService status concurrency', () => {
     const shipmentId = '20000000-0000-4000-8000-000000000001';
     const actorUserId = '30000000-0000-4000-8000-000000000001';
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue({
           id: shipmentId,
@@ -86,6 +87,7 @@ describe('ShippingService status concurrency', () => {
     const shipmentId = '20000000-0000-4000-8000-000000000001';
     const actorUserId = '30000000-0000-4000-8000-000000000001';
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue({
           id: shipmentId,

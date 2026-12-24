@@ -10,5 +10,6 @@ import { PlatingService } from './plating.service';
   imports: [DatabaseModule, FinanceModule],
   controllers: [PlatingController, PlatingFulfillmentController],
   providers: [PlatingService, PlatingFulfillmentService],
+  exports: [PlatingFulfillmentService],
 })
 export class PlatingModule {}

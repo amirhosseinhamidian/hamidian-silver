@@ -1,3 +1,5 @@
+import { OrderCostsService } from '../src/modules/finance/order-costs.service';
+import { PlatingFulfillmentService } from '../src/modules/plating/plating-fulfillment.service';
 import { PeriodAccountingService } from '../src/modules/finance/period-accounting.service';
 import { OrderReturnsService } from '../src/modules/orders/order-returns.service';
 import { PaymentRefundsService } from '../src/modules/finance/payment-refunds.service';
@@ -172,6 +174,8 @@ describe('shared social and site orders', () => {
       undefined,
       undefined,
       saleRecognition,
+      shipping,
+      new PlatingFulfillmentService(db, new OrderCostsService(db)),
     );
     payments = new PaymentsService(
       db,
@@ -1377,6 +1381,11 @@ describe('shared social and site orders', () => {
       id: ready.id,
       status: 'HANDED_OVER',
     });
+    await api()
+      .post(`${base}/orders/${second}/cancel`)
+      .set('x-test-actor', 'intake-manager')
+      .send({ reason: 'درخواست مشتری پس از تحویل به حامل' })
+      .expect(409);
     expect(
       await db.notificationOutboxEvent.count({
         where: { aggregateId: second, type: 'ORDER_SHIPPED' },
@@ -1738,6 +1747,65 @@ describe('shared social and site orders', () => {
       { amountToman: 10_000, status: 'CONFIRMED' },
       { amountToman: 70_000, status: 'PENDING' },
     ]);
+  });
+
+  it('cancels a paid order before handoff with an open supplier payable and a prepared shipment', async () => {
+    const sale = payload('BALE', {
+      customer: { firstName: 'آزمون', lastName: 'لغو قبل از ارسال', phone: '09122001535' },
+    });
+    sale.items[0].unitSupplierPriceToman = 24_000;
+    const { body: order } = await intake(sale, 'intake-manager', {
+      accountId: bankId,
+      requestId: randomUUID(),
+      amountToman: 70_000,
+      receivedAt: new Date(Date.now() - 1500).toISOString(),
+      bankReference: 'SOF017-EARLY-CANCEL',
+    }).expect(201);
+
+    await orders.updateStatus(order.id, { status: 'PROCESSING' }, actorId);
+    const shipment = await shipping.createManualShipment(
+      order.id,
+      { serviceName: 'ارسال آزمایشی' },
+      actorId,
+    );
+    await db.orderPlatingFulfillment.create({ data: { orderId: order.id, status: 'IN_PROGRESS', startedAt: new Date() } });
+    const path = `${base}/orders/${order.id}/cancel`;
+    const reason = 'انصراف مشتری پیش از تحویل به حامل';
+    await api().post(path).set('x-test-actor', 'operator').send({ reason }).expect(403);
+    await api().post(path).set('x-test-actor', 'intake-manager').send({ reason: '  ' }).expect(400);
+    const cancel = () => api().post(path).set('x-test-actor', 'intake-manager').send({ reason });
+    await Promise.all([cancel().expect(201), cancel().expect(201)]);
+
+    expect(await db.order.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject({
+      status: 'CANCELLED',
+      cancelledAt: expect.any(Date),
+    });
+    expect(
+      await db.shipment.findUniqueOrThrow({
+        where: { id: shipment.id },
+        include: { statusHistory: { where: { toStatus: 'CANCELLED' } } },
+      }),
+    ).toMatchObject({
+      status: 'CANCELLED',
+      shippedAt: null,
+      statusHistory: [{ reason, actorUserId: actorId }],
+    });
+    expect(
+      await db.orderPlatingFulfillment.findUniqueOrThrow({ where: { orderId: order.id } }),
+    ).toMatchObject({
+      status: 'CANCELLED',
+      cancellationReason: reason,
+      cancelledByUserId: actorId,
+    });
+    expect(await db.supplierPayable.findMany({ where: { orderId: order.id } })).toMatchObject([
+      { status: 'OPEN', amountToman: 24_000 },
+    ]);
+    expect(
+      await db.paymentRefund.findMany({ where: { payment: { orderId: order.id } } }),
+    ).toMatchObject([{ amountToman: 70_000, status: 'PENDING', requestNote: reason }]);
+    await expect(
+      shipping.updateStatus(order.id, { status: 'HANDED_OVER' }, actorId),
+    ).rejects.toMatchObject({ code: 'SHIPMENT_INVALID_STATUS' });
   });
 
   it('removes only the selected sold line once and queues the net excess after prior refunds', async () => {

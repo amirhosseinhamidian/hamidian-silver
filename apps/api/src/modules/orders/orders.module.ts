@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../infrastructure/database/database.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { PlatingModule } from '../plating/plating.module';
+import { ShippingModule } from '../shipping/shipping.module';
 import { ShippingPricingModule } from '../shipping/shipping-pricing.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { PromotionsModule } from '../promotions/promotions.module';
@@ -36,6 +38,8 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
     NotificationsModule,
     CatalogModule,
     ShippingPricingModule,
+    ShippingModule,
+    PlatingModule,
     PromotionsModule,
     WalletModule,
   ],

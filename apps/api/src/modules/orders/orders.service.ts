@@ -1,9 +1,16 @@
+import { canCancelShipmentBeforeHandoff } from '../shipping/shipment-cancellation';
+import { ShippingService } from '../shipping/shipping.service';
+import { PlatingFulfillmentService } from '../plating/plating-fulfillment.service';
 import { priceOrderItemAdjustment } from './order-item-adjustment-pricing';
 import { isNonNegativeInt32 } from '../../common/int32';
 import type { SetOrderStockSourceDto } from './dto/set-order-stock-source.dto';
 import { createSupplierPayables } from '../finance/create-supplier-payables';
 import type { RemoveOrderItemDto, ReplaceOrderItemDto } from './dto/replace-order-item.dto';
-import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
+import {
+  enqueueOrderRefund,
+  orderCashReceived,
+  verifiedCashAttempts,
+} from '../finance/order-refund-queue';
 import { SaleRecognitionService } from '../finance/sale-recognition.service';
 import { restoreCommittedOrderStock, settleOrderReservations } from './committed-order-stock';
 import {
@@ -604,6 +611,8 @@ export class OrdersService {
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
     @Optional() private readonly cartRecovery?: CartRecoveryService,
     @Optional() private readonly saleRecognition?: SaleRecognitionService,
+    @Optional() private readonly shipping?: ShippingService,
+    @Optional() private readonly platingFulfillment?: PlatingFulfillmentService,
   ) {}
 
   async createOrder(userId: string, dto: CreateOrderDto) {
@@ -2541,7 +2550,9 @@ export class OrdersService {
     ownerUserId?: string,
   ) {
     const cancellationReason = ownerUserId ? 'لغو سفارش توسط مشتری' : dto.reason?.trim();
-    if (!cancellationReason) throw new BadRequestException('دلیل لغو سفارش الزامی است.');
+    if (!cancellationReason || cancellationReason.length < 3 || cancellationReason.includes('\0')) {
+      throw new BadRequestException('دلیل لغو سفارش باید دست‌کم سه نویسه باشد.');
+    }
 
     return this.prisma.$transaction(async (transaction) => {
       await lockOrderRowForUpdate(transaction, orderId);
@@ -2552,19 +2563,22 @@ export class OrdersService {
         },
         include: {
           items: { where: { removedAt: null } },
-          shipment: { select: { status: true } },
+          shipment: {
+            select: {
+              status: true,
+              providerCreationState: true,
+              shippedAt: true,
+              deliveredAt: true,
+            },
+          },
           platingFulfillment: { select: { status: true } },
-          supplierPayables: { take: 1, select: { id: true } },
           returns: { take: 1, select: { id: true } },
           payment: {
             select: {
               status: true,
               attempts: {
                 where: {
-                  OR: [
-                    { status: 'VERIFIED', receiptProof: { isNot: null } },
-                    { status: 'AWAITING_REVIEW' },
-                  ],
+                  OR: [verifiedCashAttempts, { status: 'AWAITING_REVIEW' }],
                 },
                 select: { id: true, status: true },
               },
@@ -2584,8 +2598,7 @@ export class OrdersService {
       if (!ownerUserId && order.status === OrderStatus.CANCELLED) return order;
       const paidBeforeShipment =
         !ownerUserId &&
-        (order.status === OrderStatus.PAID || order.status === OrderStatus.PROCESSING) &&
-        (!order.shipment || order.shipment.status === ShipmentStatus.CANCELLED);
+        (order.status === OrderStatus.PAID || order.status === OrderStatus.PROCESSING);
       if (order.status !== OrderStatus.PENDING_PAYMENT && !paidBeforeShipment) {
         throw new DomainException(
           ErrorCode.ORDER_CANNOT_CANCEL,
@@ -2593,12 +2606,13 @@ export class OrdersService {
         );
       }
       if (
-        paidBeforeShipment &&
-        ((order.platingFulfillment && order.platingFulfillment.status !== 'CANCELLED') ||
-          order.supplierPayables?.length ||
-          order.returns?.length)
+        !ownerUserId &&
+        (order.returns?.length ||
+          (order.shipment && !canCancelShipmentBeforeHandoff(order.shipment)))
       ) {
-        throw new ConflictException('پیش از لغو، وضعیت تأمین، آبکاری یا مرجوعی را بررسی کنید.');
+        throw new ConflictException(
+          'پس از تحویل مرسوله، یا تا تعیین وضعیت ثبت آن، سفارش قابل لغو نیست.',
+        );
       }
 
       if (
@@ -2615,7 +2629,13 @@ export class OrdersService {
       ) {
         throw new DomainException(
           ErrorCode.ORDER_CANNOT_CANCEL,
-          'Order cannot be cancelled while its payment receipt is under review.',
+          'برای لغو سفارش، ابتدا رسید در حال بررسی را تأیید یا رد کنید.',
+        );
+      }
+
+      if (!ownerUserId && order.payment?.status === PaymentStatus.RECONCILIATION_REQUIRED) {
+        throw new ConflictException(
+          'برای لغو سفارش، ابتدا نتیجهٔ پرداخت را در بخش مغایرت‌ها تعیین تکلیف کنید.',
         );
       }
 
@@ -2642,6 +2662,33 @@ export class OrdersService {
             'نتیجهٔ پرداخت در حال بررسی است. پس از مشخص شدن نتیجه می‌توانید سفارش را لغو کنید.',
           );
         }
+      }
+
+      if (!ownerUserId && order.shipment && order.shipment.status !== ShipmentStatus.CANCELLED) {
+        if (!this.shipping) throw new ConflictException('گردش مرسوله در دسترس نیست.');
+        await this.shipping.updateStatus(
+          orderId,
+          {
+            status: ShipmentStatus.CANCELLED,
+            reason: cancellationReason,
+            sendCustomerSms: false,
+          },
+          actorUserId,
+          transaction,
+        );
+      }
+      if (
+        !ownerUserId &&
+        (order.platingFulfillment?.status === 'PENDING' ||
+          order.platingFulfillment?.status === 'IN_PROGRESS')
+      ) {
+        if (!this.platingFulfillment) throw new ConflictException('گردش آبکاری در دسترس نیست.');
+        await this.platingFulfillment.cancel(
+          orderId,
+          actorUserId,
+          { reason: cancellationReason },
+          transaction,
+        );
       }
 
       const cancelledAt = new Date();
@@ -2697,7 +2744,7 @@ export class OrdersService {
         );
       }
       if (paidBeforeShipment || order.manualBalanceRequired) {
-        const correction = { actorUserId, reason: cancellationReason };
+        const correction = { actorUserId, reason: cancellationReason.slice(0, 250) };
         const cancellationKey = `checkout:cancel:${order.id}:${cancelledAt.toISOString()}`;
         if (order.walletAppliedToman) {
           await this.walletCheckout?.restore(

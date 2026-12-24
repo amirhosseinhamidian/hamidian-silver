@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { isNonNegativeInt32 } from '../../common/int32';
+import { canCancelShipmentBeforeHandoff } from './shipment-cancellation';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Prisma } from '../../generated/prisma/client';
@@ -731,6 +732,8 @@ export class ShippingService {
       throw new DomainException(ErrorCode.NOT_FOUND, 'Shipment was not found.');
     }
 
+    if (shipment.status === ShipmentStatus.CANCELLED) return shipment;
+
     if (shipment.provider !== this.provider.providerCode) {
       throw new DomainException(
         ErrorCode.SHIPMENT_NOT_READY,
@@ -754,6 +757,7 @@ export class ShippingService {
       where: {
         id: shipment.id,
         providerShipmentId,
+        status: { not: ShipmentStatus.CANCELLED },
         OR: [
           {
             trackingSyncToken: null,
@@ -791,6 +795,7 @@ export class ShippingService {
       const syncedAt = new Date();
 
       return await this.prisma.$transaction(async (transaction) => {
+        await lockOrderRowForUpdate(transaction, orderId);
         const current = await transaction.shipment.findUnique({
           where: {
             id: shipment.id,
@@ -1049,6 +1054,7 @@ export class ShippingService {
     within?: Prisma.TransactionClient,
   ) {
     const update = async (transaction: Prisma.TransactionClient) => {
+      await lockOrderRowForUpdate(transaction, orderId);
       const shipment = await transaction.shipment.findUnique({
         where: {
           orderId,
@@ -1079,7 +1085,12 @@ export class ShippingService {
         return shipment;
       }
 
-      if (!this.isAllowedTransition(shipment.status, dto.status)) {
+      const cancelling = dto.status === ShipmentStatus.CANCELLED;
+      if (
+        cancelling
+          ? !canCancelShipmentBeforeHandoff(shipment)
+          : !this.isAllowedTransition(shipment.status, dto.status)
+      ) {
         throw new DomainException(
           ErrorCode.SHIPMENT_INVALID_STATUS,
           'This shipment status transition is not allowed.',
@@ -1143,6 +1154,13 @@ export class ShippingService {
         where: {
           id: shipment.id,
           status: shipment.status,
+          ...(cancelling
+            ? {
+                shippedAt: null,
+                deliveredAt: null,
+                providerCreationState: shipment.providerCreationState,
+              }
+            : {}),
           ...(dto.status === ShipmentStatus.HANDED_OVER
             ? {
                 order: {
@@ -1157,6 +1175,7 @@ export class ShippingService {
         },
         data: {
           status: dto.status,
+          ...(cancelling ? { trackingSyncToken: null, trackingSyncStartedAt: null } : {}),
           trackingCode: dto.trackingCode,
           providerShipmentId: dto.providerShipmentId,
           providerCreationState: dto.providerShipmentId
@@ -1537,16 +1556,8 @@ export class ShippingService {
 
   private isAllowedTransition(current: ShipmentStatus, next: ShipmentStatus): boolean {
     const transitions: Record<ShipmentStatus, ShipmentStatus[]> = {
-      [ShipmentStatus.PENDING]: [
-        ShipmentStatus.READY,
-        ShipmentStatus.CANCELLED,
-        ShipmentStatus.FAILED,
-      ],
-      [ShipmentStatus.READY]: [
-        ShipmentStatus.HANDED_OVER,
-        ShipmentStatus.CANCELLED,
-        ShipmentStatus.FAILED,
-      ],
+      [ShipmentStatus.PENDING]: [ShipmentStatus.READY, ShipmentStatus.FAILED],
+      [ShipmentStatus.READY]: [ShipmentStatus.HANDED_OVER, ShipmentStatus.FAILED],
       [ShipmentStatus.HANDED_OVER]: [
         ShipmentStatus.IN_TRANSIT,
         ShipmentStatus.DELIVERED,
