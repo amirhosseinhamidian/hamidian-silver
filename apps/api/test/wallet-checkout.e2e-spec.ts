@@ -515,7 +515,65 @@ it('reserves once, restores credit on returns and reconciles a late payment with
     });
     await refunds.confirm(queued.id, user.id, { externalReference: randomUUID() });
     await expect(ledger.balance(user.id)).resolves.toMatchObject({ availableToman: 50_000 });
+
+    config.set('CAMPAIGN_PROMOTIONS_ENABLED', false);
+    const secondVariant = await db.productVariant.create({
+      data: { productId: product.id, sku: `${key}-ordinary` },
+    });
+    await db.inventory.create({
+      data: { warehouseId: warehouse.id, variantId: secondVariant.id, onHand: 5 },
+    });
+    const editable = {
+      ...body,
+      walletRequestedToman: 20_000,
+      items: [
+        { variantId, quantity: 1 },
+        { variantId: secondVariant.id, quantity: 1 },
+      ],
+    };
+    for (const captured of [false, true]) {
+      const offer = await orders.quotePrice(user.id, editable);
+      const edited = await orders.createOrder(user.id, {
+        ...editable,
+        quoteToken: offer.quoteToken,
+      });
+      if (captured) {
+        const attempt = await initiate(edited.id);
+        await payments.verifyCallback(attempt.attemptId, attempt.authority!);
+      }
+      const removed = await db.orderItem.findFirstOrThrow({
+        where: { orderId: edited.id, variantId },
+      });
+      const dto = { requestId: randomUUID(), reason: 'حذف سهم قلم از سفارش' };
+      await orders.removeOrderItem(edited.id, removed.id, user.id, dto);
+      await orders.removeOrderItem(edited.id, removed.id, user.id, dto);
+      expect(await db.order.findUniqueOrThrow({ where: { id: edited.id } })).toMatchObject({
+        walletAppliedToman: 10_000,
+        grandTotalToman: 10_000,
+      });
+      expect(
+        await db.orderItem.findFirstOrThrow({
+          where: { orderId: edited.id, removedAt: null },
+        }),
+      ).toMatchObject({ variantId: secondVariant.id, walletAppliedToman: 10_000 });
+      expect(await ledger.balance(user.id)).toMatchObject({
+        availableToman: 40_000,
+        reservedToman: captured ? 0 : 10_000,
+      });
+      if (captured) {
+        expect(
+          await db.paymentRefund.findUniqueOrThrow({
+            where: { idempotencyKey: `removal:${dto.requestId}` },
+          }),
+        ).toMatchObject({ amountToman: 10_000, status: 'PENDING' });
+      }
+      await orders.cancelOrder(edited.id, reason, user.id);
+      expect(await ledger.balance(user.id)).toMatchObject({
+        availableToman: 50_000,
+        reservedToman: 0,
+      });
+    }
   } finally {
     await close();
   }
-}, 120_000);
+}, 240_000);

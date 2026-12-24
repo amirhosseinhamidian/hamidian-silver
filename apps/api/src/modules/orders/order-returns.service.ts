@@ -211,7 +211,7 @@ export class OrderReturnsService {
           ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
         },
         include: {
-          items: true,
+          items: { where: { removedAt: null } },
         },
       });
 

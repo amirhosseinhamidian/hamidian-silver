@@ -248,6 +248,7 @@ export class AdminOrderNotificationWorker {
         shippingAddress: true,
 
         items: {
+          where: { removedAt: null },
           orderBy: { createdAt: 'asc' },
           select: {
             productNameSnapshot: true,

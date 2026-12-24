@@ -50,7 +50,7 @@ export function catalogRankingSql(sort?: PublicCatalogSort) {
             AND confirmed."paidAt" <= CURRENT_TIMESTAMP
             AND confirmed.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
             AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED')
-            AND line.quantity > line."returnedQuantity"
+            AND line."removedAt" IS NULL AND line.quantity > line."returnedQuantity"
           GROUP BY variant."productId"
           HAVING COUNT(DISTINCT confirmed.id) >= ${MINIMUM_BEST_SELLING_ORDERS}::int
         ),

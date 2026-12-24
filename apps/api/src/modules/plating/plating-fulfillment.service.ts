@@ -386,6 +386,7 @@ export class PlatingFulfillmentService {
       },
       items: {
         where: {
+          removedAt: null,
           platingType: {
             not: null,
           },

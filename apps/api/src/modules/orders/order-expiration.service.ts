@@ -44,6 +44,7 @@ export class OrderExpirationService {
     const dueOrders = await this.prisma.order.findMany({
       where: {
         status: OrderStatus.PENDING_PAYMENT,
+        manualBalanceRequired: false,
         reservationExpiresAt: {
           lte: now,
         },
@@ -117,6 +118,7 @@ export class OrderExpirationService {
 
   async expireOrder(orderId: string, now = new Date()): Promise<boolean> {
     return this.prisma.$transaction(async (transaction) => {
+      await lockOrderRowForUpdate(transaction, orderId);
       const order = await transaction.order.findUnique({
         where: {
           id: orderId,
@@ -130,6 +132,7 @@ export class OrderExpirationService {
           status: true,
           channel: true,
           reservationExpiresAt: true,
+          manualBalanceRequired: true,
           campaignQuotaRestricted: true,
           payment: {
             select: {
@@ -137,6 +140,7 @@ export class OrderExpirationService {
             },
           },
           items: {
+            where: { removedAt: null },
             select: {
               variantId: true,
               quantity: true,
@@ -149,6 +153,7 @@ export class OrderExpirationService {
       if (
         !order ||
         order.status !== OrderStatus.PENDING_PAYMENT ||
+        order.manualBalanceRequired ||
         order.reservationExpiresAt > now
       ) {
         return false;
@@ -173,11 +178,9 @@ export class OrderExpirationService {
         (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
         this.walletCheckout
       ) {
-        await lockOrderRowForUpdate(transaction, order.id);
         if (await this.walletCheckout.hasOpenPayment(transaction, order.id)) return false;
       }
       if (hasV2Funding) {
-        await lockOrderRowForUpdate(transaction, order.id);
         if (await hasOpenCampaignFundingAttempt(transaction, order.id)) return false;
       }
 
@@ -217,7 +220,7 @@ export class OrderExpirationService {
         order.items.some(({ stockSource }) => stockSource === 'DEDICATED');
       const items = usesDedicated
         ? await transaction.orderItem.findMany({
-            where: { orderId },
+            where: { orderId, removedAt: null },
             select: { variantId: true, quantity: true, stockSource: true },
           })
         : order.items;

@@ -1,6 +1,10 @@
 import Image from 'next/image';
 
-import { OrderItemReplacement, SupplementalReceipt } from '@/components/orders/order-adjustments';
+import {
+  OrderItemRemoval,
+  OrderItemReplacement,
+  SupplementalReceipt,
+} from '@/components/orders/order-adjustments';
 import { OrderStockSource } from '@/components/orders/order-stock-source';
 import { OrderOperations } from '@/components/orders/order-operations';
 import { OrderPaymentReconciliations } from '@/components/orders/order-payment-reconciliations';
@@ -290,6 +294,11 @@ export function OrderDetails({
         description={`${formatAdminInteger(order.items.length)} ردیف کالا`}
       >
         <div className="space-y-2">
+          {canCancel &&
+            order.items.length > 1 &&
+            ['PENDING_PAYMENT', 'PAID', 'PROCESSING'].includes(order.status) &&
+            (!order.shipment || order.shipment.status === 'CANCELLED') &&
+            !isAwaitingCardToCardReview && <OrderItemRemoval order={order} />}
           {order.items.map((item) => (
             <OrderItemCard
               key={item.id}
@@ -524,7 +533,7 @@ export function OrderDetails({
               ))}
           </Card>
         )}
-      {isSocial &&
+      {(isSocial || order.manualBalanceRequired) &&
         canWriteSocialOrders &&
         canSelectAccounts &&
         ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status) &&

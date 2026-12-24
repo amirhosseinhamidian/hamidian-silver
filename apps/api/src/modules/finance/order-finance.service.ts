@@ -189,7 +189,7 @@ export class OrderFinanceService {
       include: {
         order: {
           include: {
-            items: true,
+            items: { where: { removedAt: null } },
             supplierPayables: {
               orderBy: {
                 createdAt: 'asc',
@@ -234,7 +234,7 @@ export class OrderFinanceService {
         paidAt: 'asc',
       },
       include: {
-        items: true,
+        items: { where: { removedAt: null } },
       },
     });
 

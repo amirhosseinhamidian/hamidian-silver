@@ -5398,6 +5398,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{orderId}/items/{itemId}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_removeOrderItem_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{orderId}/items/{itemId}/replacement": {
         parameters: {
             query?: never;
@@ -14121,6 +14137,8 @@ export interface components {
         CustomerOrderDetailDto: {
             /** @enum {string} */
             channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            /** @description The remaining balance is collected through support. */
+            manualBalanceRequired?: boolean;
             /** @enum {string} */
             status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
             /** @description Wallet credit included in the order snapshot. */
@@ -14337,6 +14355,8 @@ export interface components {
         CustomerOrderSummaryDto: {
             /** @enum {string} */
             channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            /** @description The remaining balance is collected through support. */
+            manualBalanceRequired?: boolean;
             /** @enum {string} */
             status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
             /** @description Wallet credit included in the order snapshot. */
@@ -14424,6 +14444,23 @@ export interface components {
         };
         OrderStockSourceDto: {
             source: components["schemas"]["OrderStockSource"];
+        };
+        RemoveOrderItemDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+        };
+        OrderItemRemovalResultDto: {
+            /** @enum {string} */
+            kind: "REMOVAL";
+            id: string;
+            orderItemId: string;
+            actorUserId: string;
+            reason: string;
+            totalBefore: number;
+            totalAfter: number;
+            /** Format: date-time */
+            occurredAt: string;
         };
         ReplaceOrderItemDto: {
             /** Format: uuid */
@@ -26255,6 +26292,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderStockSourceDto"];
+                };
+            };
+        };
+    };
+    OrdersController_removeOrderItem_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveOrderItemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderItemRemovalResultDto"];
                 };
             };
         };

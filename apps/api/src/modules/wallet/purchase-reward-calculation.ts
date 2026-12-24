@@ -64,7 +64,7 @@ async function countRewardablePurchases(
       AND p.status IN ('PAID', 'PARTIALLY_REFUNDED')
       AND ${preceding}
       AND EXISTS (SELECT 1 FROM "order_items" item
-        WHERE item."orderId" = o.id AND item."returnedQuantity" + COALESCE((
+        WHERE item."orderId" = o.id AND item."removedAt" IS NULL AND item."returnedQuantity" + COALESCE((
           SELECT SUM(return_item.quantity)
           FROM "order_return_items" return_item
           JOIN "order_returns" registered ON registered.id = return_item."returnId"

@@ -413,6 +413,11 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
               title="پرداخت در حال بررسی"
               reason="تا مشخص شدن نتیجهٔ نهایی، پرداخت این سفارش را تکرار نکنید."
             />
+          ) : order.manualBalanceRequired && order.payment?.status !== 'AWAITING_REVIEW' ? (
+            <OrderReasonNotice
+              title="سفارش در انتظار مابه‌التفاوت"
+              reason="برای پرداخت ماندهٔ سفارش با پشتیبانی گالری هماهنگ کنید."
+            />
           ) : order.status === 'PENDING_PAYMENT' && order.payment?.status !== 'AWAITING_REVIEW' ? (
             <section
               aria-labelledby="order-payment-heading"

@@ -50,7 +50,10 @@ const orderSelect = {
   socialCustomerName: true,
   user: { select: { firstName: true, lastName: true } },
   paidAt: true,
-  items: { select: { supplierPreparationDaysSnapshot: true, supplierIdSnapshot: true } },
+  items: {
+    where: { removedAt: null },
+    select: { supplierPreparationDaysSnapshot: true, supplierIdSnapshot: true },
+  },
   payment: {
     select: {
       attempts: {

@@ -101,6 +101,9 @@ export class CustomerOrderSummaryDto {
   @ApiProperty({ enum: OrderChannel })
   channel!: OrderChannel;
 
+  @ApiPropertyOptional({ description: 'The remaining balance is collected through support.' })
+  manualBalanceRequired?: boolean;
+
   id!: string;
   orderNumber!: string;
 

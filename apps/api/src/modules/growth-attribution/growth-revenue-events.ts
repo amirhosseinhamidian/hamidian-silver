@@ -71,7 +71,7 @@ export function growthRevenueEvents(
         SELECT 1 FROM "order_items" item
         JOIN "product_variants" variant ON variant.id = item."variantId"
         JOIN products product ON product.id = variant."productId"
-        WHERE item."orderId" = orders.id ${growthCatalogConditions(scope)}
+        WHERE item."orderId" = orders.id AND item."removedAt" IS NULL ${growthCatalogConditions(scope)}
       )`
     : Prisma.empty;
   const device =
@@ -166,7 +166,7 @@ export function growthRevenueEvents(
         activity."orderId", activity.kind, activity."occurredAt", activity.provider,
         activity."awaitingReview" AND orders.status = 'PENDING_PAYMENT' AS "awaitingReview",
         attribution.source, attribution.medium, attribution.campaign, attribution."campaignId", attribution.content,
-        CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."customerTotalToman", activity.amount) ELSE activity.amount END AS "amountToman",
+        CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(payment."verifiedReceivedToman", finance."customerTotalToman", activity.amount) ELSE activity.amount END AS "amountToman",
         CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."merchandiseRevenueToman", orders."merchandiseTotalToman") END AS "merchandiseToman",
         CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."platingRevenueToman", orders."platingTotalToman") END AS "platingToman",
         CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."discountToman", orders."discountTotalToman") END AS "orderDiscountToman",
@@ -177,6 +177,7 @@ export function growthRevenueEvents(
         activity.kind = ${Kind.PURCHASE_CONFIRMED} AND finance."orderId" IS NULL AS "missingFinanceSnapshot"
       FROM activity
       JOIN "orders" AS orders ON orders.id = activity."orderId"
+      LEFT JOIN "payments" AS payment ON payment."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_finance_snapshots" AS finance ON finance."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_price_quotes" AS price_quote ON price_quote."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_attributions" AS attribution ON attribution."orderId" = orders.id

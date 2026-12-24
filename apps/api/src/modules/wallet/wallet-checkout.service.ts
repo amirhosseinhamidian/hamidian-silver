@@ -247,6 +247,32 @@ export class WalletCheckoutService {
     );
   }
 
+  async reduceOrderCredit(
+    tx: Prisma.TransactionClient,
+    order: WalletOrder,
+    amountToman: number,
+    revisionId: string,
+    captured: boolean,
+    correction: WalletCorrection,
+  ) {
+    const key = `checkout:item-adjustment:${revisionId}`;
+    if (captured) {
+      const restored = await this.restore(tx, order, amountToman, key, correction);
+      if (restored !== amountToman)
+        throw new ConflictException('سهم اعتبار قلم با ماندهٔ اعتبار تسویه‌شده مطابقت ندارد.');
+      return;
+    }
+    await this.ledger.lockAccount(tx, order.userId);
+    if (await this.reservation(tx, order, 'RESERVED')) {
+      await this.release(tx, order);
+      await this.reserve(
+        tx,
+        { ...order, walletAppliedToman: order.walletAppliedToman - amountToman },
+        key,
+      );
+    }
+  }
+
   async restore(
     tx: Prisma.TransactionClient,
     order: WalletOrder,
@@ -255,8 +281,12 @@ export class WalletCheckoutService {
     correction?: WalletCorrection,
   ) {
     if (!order.walletAppliedToman || !requestedToman) return;
-    const capture = await this.reservation(tx, order, 'CAPTURED');
-    if (!capture) throw new ConflictException('The original wallet capture could not be found.');
+    const capture = await tx.walletReservation.findFirst({
+      where: { orderId: order.id, userId: order.userId, status: 'CAPTURED' },
+      select: { id: true, amountToman: true },
+    });
+    if (!capture || capture.amountToman < order.walletAppliedToman)
+      throw new ConflictException('The original wallet capture could not be found.');
 
     await this.ledger.lockAccount(tx, order.userId);
     const priorOperation = await tx.walletOperation.findUnique({
@@ -270,7 +300,8 @@ export class WalletCheckoutService {
     });
     const amountToman = Math.min(
       requestedToman,
-      order.walletAppliedToman - (previous._sum.amountToman ?? 0),
+      order.walletAppliedToman,
+      capture.amountToman - (previous._sum.amountToman ?? 0),
     );
     if (amountToman <= 0) return;
     await this.ledger.reverseCapture(
@@ -283,6 +314,7 @@ export class WalletCheckoutService {
       },
       tx,
     );
+    return amountToman;
   }
 
   async adjustPurchaseReward(

@@ -58,6 +58,7 @@ export function expiredSaatYekIranDargahRedirect(now: Date): Prisma.PaymentAttem
         reservationExpiresAt: { lte: now },
         items: {
           some: {
+            removedAt: null,
             variant: {
               product: {
                 supplierImportDraft: {

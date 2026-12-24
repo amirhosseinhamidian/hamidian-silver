@@ -36,8 +36,15 @@ export function festivalFinance(catalogFiltered: boolean, disallowAdCost: boolea
         commitment."merchandiseDiscountToman" AS merchandise, commitment."shippingDiscountToman" AS shipping
       FROM original_commitments commitment JOIN paid_orders paid ON paid.id = commitment."orderId"
       UNION ALL
-      SELECT quote."orderId", quote."campaignId", quote."merchandiseDiscountToman", quote."shippingDiscountToman"
+      SELECT quote."orderId", quote."campaignId",
+        CASE WHEN EXISTS (
+          SELECT 1 FROM order_items item JOIN order_item_replacements revision ON revision."orderItemId" = item.id
+          WHERE item."orderId" = quote."orderId" AND revision.kind IN ('REMOVAL', 'REPLACEMENT')
+            AND revision."before" ? 'discountToman'
+        ) THEN parent."discountTotalToman" - parent."referralDiscountToman"
+        ELSE quote."merchandiseDiscountToman" END, quote."shippingDiscountToman"
       FROM paid_orders paid JOIN order_price_quotes quote ON quote."orderId" = paid.id
+      JOIN orders parent ON parent.id = paid.id
       JOIN related_offers offer ON offer.id = quote."campaignId"
       WHERE NOT EXISTS (SELECT 1 FROM original_commitments commitment
         WHERE commitment."orderId" = quote."orderId" AND commitment."campaignId" = quote."campaignId")
@@ -47,7 +54,7 @@ export function festivalFinance(catalogFiltered: boolean, disallowAdCost: boolea
         COALESCE(SUM(parent."walletAppliedToman"::bigint), 0) AS wallet,
         COALESCE(SUM(parent."referralDiscountToman"::bigint), 0) AS referral,
         CASE WHEN BOOL_AND(snapshot."orderId" IS NOT NULL AND NOT EXISTS (
-          SELECT 1 FROM order_items item WHERE item."orderId" = paid.id
+          SELECT 1 FROM order_items item WHERE item."orderId" = paid.id AND item."removedAt" IS NULL
             AND (item."unitSupplierPriceToman" IS NULL OR item."supplierIdSnapshot" IS NULL
               OR NULLIF(BTRIM(item."supplierNameSnapshot"), '') IS NULL)
         )) THEN SUM(snapshot."grossMarginBeforeServiceCostsToman"::bigint) END AS margin

@@ -245,6 +245,7 @@ describe('shared social and site orders', () => {
                     'finance.accounts.select',
                     'settings.write',
                     'orders.tracking.write',
+                    'orders.cancel',
                   ]
                 : fixture === 'supply-staff'
                   ? ['orders.read', 'orders.status.write']
@@ -1737,6 +1738,208 @@ describe('shared social and site orders', () => {
       { amountToman: 10_000, status: 'CONFIRMED' },
       { amountToman: 70_000, status: 'PENDING' },
     ]);
+  });
+
+  it('removes only the selected sold line once and queues the net excess after prior refunds', async () => {
+    const sale = payload('WHATSAPP', {
+      customer: { firstName: 'مدیر', lastName: 'حذف قلم', phone: '09122001530' },
+      items: [
+        { source: 'CATALOG', variantId, quantity: 1, unitSalePriceToman: 50_000 },
+        { source: 'CATALOG', variantId, quantity: 2, unitSalePriceToman: 52_000 },
+      ],
+    });
+    const before = await db.inventory.findUniqueOrThrow({ where: { id: inventoryId } });
+    const { body: order } = await intake(sale, 'intake-manager', {
+      accountId: bankId,
+      requestId: randomUUID(),
+      amountToman: 154_000,
+      receivedAt: new Date(Date.now() - 1500).toISOString(),
+      bankReference: 'SOF017-REMOVE-SALE',
+    }).expect(201);
+    const { body: extra } = await api()
+      .post(`${base}/payments/orders/${order.id}/social-receipt/supplemental`)
+      .set('x-test-actor', 'operator')
+      .field('idempotencyKey', randomUUID())
+      .field('accountId', bankId)
+      .field('amountToman', '6000')
+      .attach('file', receiptImage, { filename: 'extra.jpg', contentType: 'image/jpeg' })
+      .expect(201);
+    await api()
+      .post(`${base}/payments/attempts/${extra.attemptId}/receipt/confirm`)
+      .set('x-test-actor', 'approver')
+      .send({
+        accountId: bankId,
+        amountToman: 6_000,
+        receivedAt: new Date(Date.now() - 1500).toISOString(),
+        bankReference: 'SOF017-REMOVE-EXCESS',
+      })
+      .expect(201);
+    const [old, kept] = await db.orderItem.findMany({
+      where: { orderId: order.id },
+      orderBy: { quantity: 'asc' },
+    });
+    const path = `${base}/orders/${order.id}/items/${old.id}/removal`;
+    const dto = { requestId: randomUUID(), reason: 'درخواست مشتری قبل از ارسال' };
+    await api().post(path).set('x-test-actor', 'operator').send(dto).expect(403);
+    const changes = await Promise.all(
+      Array.from({ length: 2 }, () =>
+        api().post(path).set('x-test-actor', 'intake-manager').send(dto).expect(201),
+      ),
+    );
+    expect(changes[0].body).toMatchObject({
+      kind: 'REMOVAL',
+      actorUserId: actorId,
+      reason: dto.reason,
+      totalBefore: 154_000,
+      totalAfter: 104_000,
+    });
+    expect(changes[1].body).toEqual(changes[0].body);
+    expect(await db.orderItem.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({
+      removedAt: expect.any(Date),
+    });
+    expect(await db.inventory.findUniqueOrThrow({ where: { id: inventoryId } })).toMatchObject({
+      onHand: before.onHand - 2,
+      reserved: before.reserved,
+    });
+    expect(
+      await db.paymentRefund.findMany({
+        where: { payment: { orderId: order.id } },
+        orderBy: { amountToman: 'asc' },
+      }),
+    ).toMatchObject([{ amountToman: 6_000 }, { amountToman: 50_000 }]);
+    const login = await auth.verifyOtp(sale.customer.phone, '12345');
+    const customer = await api()
+      .get(`${base}/orders/me/${order.id}`)
+      .auth(login.accessToken, { type: 'bearer' })
+      .expect(200);
+    expect(customer.body).toMatchObject({
+      grandTotalToman: 104_000,
+      items: [{ id: kept.id, quantity: 2, unitSalePriceToman: 52_000 }],
+    });
+    await api()
+      .post(`${base}/orders/${order.id}/items/${kept.id}/removal`)
+      .set('x-test-actor', 'intake-manager')
+      .send({ ...dto, requestId: randomUUID() })
+      .expect(409);
+  });
+
+  it('holds a site replacement for the exact supplemental bank receipt and settles real cash once', async () => {
+    const warehouse = await db.warehouse.findFirstOrThrow({ where: { isDefault: true } });
+    const product = await db.product.create({
+      data: {
+        name: 'Site balance fixture',
+        slug: 'sof017-site-balance',
+        status: 'ACTIVE',
+        salePriceToman: 50_000,
+        variants: { create: { sku: 'SOF017-SITE-BALANCE', weightGrams: 4 } },
+      },
+      include: { variants: true },
+    });
+    const replacementVariantId = product.variants[0].id;
+    const stock = await db.inventory.create({
+      data: { warehouseId: warehouse.id, variantId: replacementVariantId, onHand: 5 },
+    });
+    const site = await orders.createOrder(outsiderId, {
+      items: [{ variantId: replacementVariantId, quantity: 1 }],
+      shippingAddress: address,
+      shippingCarrierId: carrierId,
+    });
+    const online = await payments.initiateOrderPayment(outsiderId, site.id, {
+      idempotencyKey: randomUUID(),
+    });
+    await payments.verifyCallback(online.attemptId, online.attemptId);
+    const old = await db.orderItem.findFirstOrThrow({ where: { orderId: site.id } });
+    await orders.replaceOrderItem(site.id, old.id, actorId, {
+      requestId: randomUUID(),
+      reason: 'تغییر مدل و مبلغ تأییدشده',
+      item: {
+        source: 'CATALOG',
+        variantId: replacementVariantId,
+        quantity: 2,
+        unitSalePriceToman: 55_000,
+      },
+    });
+    expect(await db.order.findUniqueOrThrow({ where: { id: site.id } })).toMatchObject({
+      orderNumber: site.orderNumber,
+      status: 'PENDING_PAYMENT',
+      grandTotalToman: site.grandTotalToman + 60_000,
+      manualBalanceRequired: true,
+    });
+    expect(await db.inventory.findUniqueOrThrow({ where: { id: stock.id } })).toMatchObject({
+      onHand: 5,
+      reserved: 2,
+    });
+    await expect(
+      payments.initiateOrderPayment(outsiderId, site.id, {
+        idempotencyKey: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(orders.cancelMyOrder(outsiderId, site.id, {})).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(
+      new OrderExpirationService(db).expireOrder(site.id, new Date(Date.now() + 30 * 86400_000)),
+    ).resolves.toBe(false);
+    const record = (amount: string, key = randomUUID()) =>
+      api()
+        .post(`${base}/payments/orders/${site.id}/social-receipt/supplemental`)
+        .set('x-test-actor', 'operator')
+        .field('idempotencyKey', key)
+        .field('accountId', bankId)
+        .field('amountToman', amount)
+        .attach('file', receiptImage, { filename: 'site.jpg', contentType: 'image/jpeg' });
+    await record('59000').expect(400);
+    await record('61000').expect(400);
+    const { body: rejected } = await record('60000').expect(201);
+    await api()
+      .post(`${base}/payments/attempts/${rejected.attemptId}/receipt/reject`)
+      .set('x-test-actor', 'approver')
+      .send({ reason: 'رسید برای این واریز نیست' })
+      .expect(201);
+
+    const receiptKey = randomUUID();
+    const { body: receipt } = await record('60000', receiptKey).expect(201);
+    const confirmation = {
+      accountId: bankId,
+      amountToman: 60_000,
+      receivedAt: new Date(Date.now() - 1_500).toISOString(),
+      bankReference: 'SOF017-WEBSITE-BALANCE',
+    };
+    const confirm = () =>
+      api()
+        .post(`${base}/payments/attempts/${receipt.attemptId}/receipt/confirm`)
+        .set('x-test-actor', 'approver')
+        .send(confirmation);
+    await confirm().expect(201);
+    await confirm().expect(201);
+    await record('60000', receiptKey).expect(201);
+    expect(
+      await db.payment.findUniqueOrThrow({
+        where: { orderId: site.id },
+        include: { refunds: true, attempts: { where: { status: 'VERIFIED' } } },
+      }),
+    ).toMatchObject({
+      status: 'PAID',
+      verifiedReceivedToman: site.grandTotalToman + 60_000,
+      refunds: [],
+      attempts: expect.arrayContaining([
+        expect.objectContaining({ id: online.attemptId, amountToman: site.grandTotalToman }),
+        expect.objectContaining({ id: receipt.attemptId, amountToman: 60_000 }),
+      ]),
+    });
+    expect(await db.order.findUniqueOrThrow({ where: { id: site.id } })).toMatchObject({
+      status: 'PAID',
+      manualBalanceRequired: false,
+    });
+    expect(await db.inventory.findUniqueOrThrow({ where: { id: stock.id } })).toMatchObject({
+      onHand: 3,
+      reserved: 0,
+    });
+    expect(
+      await db.financeJournalEvent.count({
+        where: { orderId: site.id, kind: 'SALE_RECOGNITION' },
+      }),
+    ).toBe(0);
   });
 
   it('restores sold stock once and reopens the same order with a cheaper manual replacement', async () => {

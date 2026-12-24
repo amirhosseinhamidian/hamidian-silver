@@ -171,6 +171,7 @@ export function isAdminOrderChannel(value: unknown): value is AdminOrderChannel 
 export type AdminOrder = Readonly<{
   channel?: AdminOrderChannel;
   customerSmsEnabled?: boolean;
+  manualBalanceRequired?: boolean;
   shippingPriority?: 'NORMAL' | 'URGENT';
   planning?: { supplyDay: string; dispatchDay: string | null };
   socialContact?: string | null;
@@ -625,6 +626,7 @@ function parseOrder(value: unknown): AdminOrder | null {
       ? { planning: { supplyDay, dispatchDay: date(plan?.dispatchDay)?.slice(0, 10) ?? null } }
       : {}),
     ...(isAdminOrderChannel(order.channel) ? { channel: order.channel } : {}),
+    ...(order.manualBalanceRequired === true ? { manualBalanceRequired: true } : {}),
     ...(typeof order.customerSmsEnabled === 'boolean'
       ? { customerSmsEnabled: order.customerSmsEnabled }
       : {}),

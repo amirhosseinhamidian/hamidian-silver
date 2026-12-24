@@ -147,7 +147,7 @@ export class SaleRecognitionService {
         walletAppliedToman: true,
         grandTotalToman: true,
         payment: { select: { id: true, refundedAmountToman: true } },
-        items: { where: { stockSource: 'DEDICATED' }, select: { id: true } },
+        items: { where: { stockSource: 'DEDICATED', removedAt: null }, select: { id: true } },
       },
     });
 
@@ -208,14 +208,22 @@ export class SaleRecognitionService {
         },
         select: { id: true, amountToman: true },
       });
-      if (!capture || BigInt(capture.amountToman) !== wallet) {
-        return this.referForReview(orderId, 'WALLET_CAPTURE_NOT_RECONCILED');
-      }
-      const restored = await tx.walletLedgerEntry.findFirst({
-        where: { reservationId: capture.id, fromBucket: 'CAPTURED' },
-        select: { id: true },
+      if (!capture) return this.referForReview(orderId, 'WALLET_CAPTURE_NOT_RECONCILED');
+      const restored = await tx.walletLedgerEntry.aggregate({
+        where: {
+          reservationId: capture.id,
+          fromBucket: 'CAPTURED',
+          operation: { recordedAt: { lte: effectiveAt } },
+        },
+        _sum: { amountToman: true },
       });
-      if (restored) return this.referForReview(orderId, 'WALLET_CAPTURE_ALREADY_RESTORED');
+      const restoredToman = restored._sum.amountToman ?? 0;
+      if (BigInt(capture.amountToman - restoredToman) !== wallet) {
+        return this.referForReview(
+          orderId,
+          restoredToman ? 'WALLET_CAPTURE_ALREADY_RESTORED' : 'WALLET_CAPTURE_NOT_RECONCILED',
+        );
+      }
     }
 
     const postings: PostFinanceJournalEvent['postings'] = [

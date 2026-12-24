@@ -115,14 +115,14 @@ export async function accountingReport(
       round(SUM(i."unitWeightGrams" * i.quantity) * 1000)::text AS weight,
       array_agg(DISTINCT COALESCE(i."variantId"::text, '')) AS variants
     FROM (${recognized}) r JOIN orders o ON o.id = r."orderId" JOIN order_items i ON i."orderId" = o.id
-    WHERE i."stockSource" IS DISTINCT FROM 'DEDICATED'
+    WHERE i."removedAt" IS NULL AND i."stockSource" IS DISTINCT FROM 'DEDICATED'
     GROUP BY o.channel, i."supplierIdSnapshot"
   `;
   const plating = await tx.$queryRaw<{ channel: OrderChannel; weight: string; types: string[] }[]>`
     SELECT o.channel, SUM(i.quantity)::text AS weight,
       array_agg(DISTINCT i."platingType"::text) AS types
     FROM (${recognized}) r JOIN orders o ON o.id = r."orderId" JOIN order_items i ON i."orderId" = o.id
-    WHERE i."platingType" IS NOT NULL
+    WHERE i."removedAt" IS NULL AND i."platingType" IS NOT NULL
     GROUP BY o.channel
   `;
   const activity = await accountingActivity(tx, query);
@@ -145,7 +145,7 @@ export async function accountingReport(
           AND (o."grandTotalToman" > 0 OR o."walletAppliedToman" > 0)
           AND NOT EXISTS (SELECT 1 FROM (${recognized}) r WHERE r."orderId" = o.id)) AS "salesMissing",
       (SELECT COUNT(*)::integer FROM (${recognized}) r JOIN order_items i ON i."orderId" = r."orderId"
-        WHERE i."stockSource" = 'DEDICATED' AND (
+        WHERE i."removedAt" IS NULL AND i."stockSource" = 'DEDICATED' AND (
           NOT EXISTS (SELECT 1 FROM order_dedicated_stock_allocations a WHERE a."orderItemId" = i.id
             AND a.revision = i."dedicatedStockRevision" AND a.state = 'SOLD')
           OR EXISTS (SELECT 1 FROM order_dedicated_stock_allocations a WHERE a."orderItemId" = i.id

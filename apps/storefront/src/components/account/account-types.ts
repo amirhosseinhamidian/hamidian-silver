@@ -65,6 +65,7 @@ export type CustomerOrderPayment = Readonly<{
 }>;
 
 export type CustomerOrder = Readonly<{
+  manualBalanceRequired?: boolean;
   channel?: components['schemas']['CustomerOrderSummaryDto']['channel'];
   id: string;
   orderNumber: string;

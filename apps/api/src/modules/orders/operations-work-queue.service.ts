@@ -90,6 +90,7 @@ export class OperationsWorkQueueService {
       },
       items: {
         where: {
+          removedAt: null,
           platingType: {
             not: null,
           },

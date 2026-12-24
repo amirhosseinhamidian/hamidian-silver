@@ -1938,6 +1938,7 @@ enum OrderShippingPriority {
 model Order {
   id                    String                        @id @default(uuid()) @db.Uuid
   channel               OrderChannel                  @default(WEBSITE)
+  manualBalanceRequired Boolean                       @default(false)
   customerSmsEnabled    Boolean                       @default(true)
   socialRequestId       String?                       @unique @db.Uuid
   socialRequestHash     String?                       @db.VarChar(64)
@@ -2971,6 +2972,7 @@ model OrderItem {
   unitWeightGrams         Decimal?          @db.Decimal(10, 3)
   lineTotalToman          Int
   walletAppliedToman      Int               @default(0)
+  removedAt               DateTime?         @db.Timestamptz(3)
   returnAllocatedQuantity Int               @default(0)
   returnedQuantity        Int               @default(0)
   createdAt               DateTime          @default(now()) @db.Timestamptz(3)
@@ -3023,6 +3025,7 @@ model OrderDedicatedStockAllocation {
 }
 
 enum OrderItemRevisionKind {
+  REMOVAL
   REPLACEMENT
   STOCK_SOURCE
 }

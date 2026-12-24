@@ -16452,6 +16452,54 @@
         ]
       }
     },
+    "/api/v1/orders/{orderId}/items/{itemId}/removal": {
+      "post": {
+        "operationId": "OrdersController_removeOrderItem_v1",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveOrderItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderItemRemovalResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/{orderId}/items/{itemId}/replacement": {
       "post": {
         "operationId": "OrdersController_replaceOrderItem_v1",
@@ -48417,6 +48465,10 @@
             ],
             "type": "string"
           },
+          "manualBalanceRequired": {
+            "type": "boolean",
+            "description": "The remaining balance is collected through support."
+          },
           "status": {
             "enum": [
               "PENDING_PAYMENT",
@@ -49328,6 +49380,10 @@
             ],
             "type": "string"
           },
+          "manualBalanceRequired": {
+            "type": "boolean",
+            "description": "The remaining balance is collected through support."
+          },
           "status": {
             "enum": [
               "PENDING_PAYMENT",
@@ -49677,6 +49733,67 @@
         },
         "required": [
           "source"
+        ]
+      },
+      "RemoveOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "requestId",
+          "reason"
+        ]
+      },
+      "OrderItemRemovalResultDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "REMOVAL"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderItemId": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "totalBefore": {
+            "type": "number"
+          },
+          "totalAfter": {
+            "type": "number"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "orderItemId",
+          "actorUserId",
+          "reason",
+          "totalBefore",
+          "totalAfter",
+          "occurredAt"
         ]
       },
       "ReplaceOrderItemDto": {

@@ -1,5 +1,9 @@
 import { OrderStockSourceDto, SetOrderStockSourceDto } from './dto/set-order-stock-source.dto';
-import { ReplaceOrderItemDto } from './dto/replace-order-item.dto';
+import {
+  OrderItemRemovalResultDto,
+  RemoveOrderItemDto,
+  ReplaceOrderItemDto,
+} from './dto/replace-order-item.dto';
 import {
   Body,
   Controller,
@@ -233,6 +237,18 @@ export class OrdersController {
     @CurrentPrincipal() principal: AuthenticatedPrincipal,
   ) {
     return this.ordersService.setOrderStockSource(orderId, itemId, principal.userId, dto);
+  }
+
+  @Post(':orderId/items/:itemId/removal')
+  @ApiCreatedResponse({ type: OrderItemRemovalResultDto })
+  @RequirePermissions(PERMISSION_CODES.ORDERS_CANCEL)
+  removeOrderItem(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @Param('itemId', new ParseUUIDPipe({ version: '4' })) itemId: string,
+    @Body() dto: RemoveOrderItemDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    return this.ordersService.removeOrderItem(orderId, itemId, principal.userId, dto);
   }
 
   @Post(':orderId/items/:itemId/replacement')

@@ -59,7 +59,7 @@ export function festivalReportScope(
     member_orders AS MATERIALIZED (
       SELECT DISTINCT parent.id
       FROM activity_orders activity JOIN orders parent ON parent.id = activity.id
-      JOIN order_items item ON item."orderId" = parent.id
+      JOIN order_items item ON item."orderId" = parent.id AND item."removedAt" IS NULL
       JOIN product_variants variant ON variant.id = item."variantId"
       JOIN published_members member ON member.id = variant."productId"
       WHERE parent."paidAt" IS NOT NULL AND parent."createdAt" >= member.starts AND parent."createdAt" < member.ends
@@ -144,7 +144,7 @@ export function festivalReportScope(
             GREATEST(0, offer.quantity - offer."merchandiseUnits") * COALESCE(offer."shippingOrdinary", 0)
         END AS "ordinaryDiscount",
         chosen_category.id AS "categoryId", chosen_category.name AS "categoryName", chosen_category.slug AS "categorySlug"
-      FROM candidates candidate JOIN order_items item ON item."orderId" = candidate.id
+      FROM candidates candidate JOIN order_items item ON item."orderId" = candidate.id AND item."removedAt" IS NULL
       JOIN product_variants variant ON variant.id = item."variantId"
       JOIN products product ON product.id = variant."productId"
       LEFT JOIN order_price_quotes quote ON quote."orderId" = candidate.id

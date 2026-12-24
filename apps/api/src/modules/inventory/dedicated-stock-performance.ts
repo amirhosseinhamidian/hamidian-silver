@@ -8,7 +8,7 @@ import type {
   DedicatedStockPerformanceQueryDto,
 } from './dto/dedicated-inventory-report.dto';
 
-const dedicated = { stockSource: 'DEDICATED' } as const;
+const dedicated = { stockSource: 'DEDICATED', removedAt: null } as const;
 const orderItem = {
   id: true,
   quantity: true,
@@ -44,7 +44,7 @@ export async function dedicatedStockPerformance(
       id: true,
       channel: true,
       purchaseRewardBasis: true,
-      items: { select: orderItem },
+      items: { where: { removedAt: null }, select: orderItem },
     },
   });
   const returns = await tx.orderReturn.findMany({

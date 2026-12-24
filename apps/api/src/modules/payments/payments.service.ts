@@ -5,7 +5,7 @@ import {
   type StockOrderItem,
 } from '../inventory/dedicated-order-stock';
 import { createSupplierPayables } from '../finance/create-supplier-payables';
-import { enqueueOrderRefund } from '../finance/order-refund-queue';
+import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
 import {
   customerOrderOwnership,
   isSocialOrderChannel,
@@ -760,7 +760,9 @@ export class PaymentsService {
           id: orderId,
           ...(websiteCustomer
             ? { ...websiteCustomer, channel: OrderChannel.WEBSITE }
-            : { channel: { in: [...socialOrderChannels] } }),
+            : intake
+              ? {}
+              : { channel: { in: [...socialOrderChannels] } }),
         },
         select: {
           id: true,
@@ -768,6 +770,8 @@ export class PaymentsService {
           status: true,
           grandTotalToman: true,
           reservationExpiresAt: true,
+          channel: true,
+          manualBalanceRequired: true,
           campaignQuotaRestricted: true,
           walletAppliedToman: true,
           referralCheckoutAttributionId: true,
@@ -778,6 +782,10 @@ export class PaymentsService {
 
       if (!order) {
         throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
+      }
+      const websiteBalance = order.channel === OrderChannel.WEBSITE && order.manualBalanceRequired;
+      if (websiteCustomer && websiteBalance) {
+        throw new ConflictException('مابه‌التفاوت این سفارش از طریق پشتیبانی ثبت می‌شود.');
       }
       if (intake) {
         const original = await transaction.paymentAttempt.findUnique({
@@ -813,6 +821,9 @@ export class PaymentsService {
             alreadySubmitted: true,
           };
         }
+        if (order.channel === OrderChannel.WEBSITE && !websiteBalance) {
+          throw new ConflictException('سفارش سایت در انتظار دریافت مابه‌التفاوت نیست.');
+        }
         const bank = await transaction.financeAccount.findFirst({
           where: {
             id: intake.accountId,
@@ -825,7 +836,8 @@ export class PaymentsService {
         });
         if (!bank) throw new BadRequestException('حساب بانکی مقصد فعال نیست.');
       }
-      const settledExtra = intake?.allowExcess === true && this.isSettledOrder(order.status);
+      const settledExtra =
+        !websiteBalance && intake?.allowExcess === true && this.isSettledOrder(order.status);
       if (order.status !== OrderStatus.PENDING_PAYMENT && !settledExtra) {
         throw new ConflictException('Order is not awaiting payment.');
       }
@@ -920,9 +932,12 @@ export class PaymentsService {
         };
       }
 
-      const remaining = websiteCustomer
-        ? payment.amountToman
-        : payment.amountToman - (await this.confirmedSocialReceipts(transaction, payment.id));
+      const cashHeld = websiteBalance
+        ? (await orderCashReceived(transaction, payment.id)) - payment.refundAllocatedToman
+        : websiteCustomer
+          ? 0
+          : await this.confirmedSocialReceipts(transaction, payment.id);
+      const remaining = payment.amountToman - cashHeld;
       if (
         !settledExtra &&
         order.reservationExpiresAt <= new Date() &&
@@ -931,6 +946,9 @@ export class PaymentsService {
         throw new ConflictException('Order inventory reservation has expired.');
       }
       const amountToman = intake?.amountToman ?? remaining;
+      if (websiteBalance && (remaining <= 0 || amountToman !== remaining)) {
+        throw new BadRequestException('مبلغ رسید باید دقیقاً برابر ماندهٔ سفارش سایت باشد.');
+      }
       if (
         !websiteCustomer &&
         (amountToman <= 0 ||
@@ -939,7 +957,7 @@ export class PaymentsService {
       ) {
         throw new BadRequestException('مبلغ رسید باید مثبت و در محدودهٔ ماندهٔ سفارش باشد.');
       }
-      if (!settledExtra) await this.prepareOrderFunding(transaction, order);
+      if (!settledExtra && !websiteBalance) await this.prepareOrderFunding(transaction, order);
       await transaction.paymentAttempt.updateMany({
         where: {
           paymentId: payment.id,
@@ -1160,6 +1178,7 @@ export class PaymentsService {
                     userId: true,
                     status: true,
                     channel: true,
+                    manualBalanceRequired: true,
                     campaignQuotaRestricted: true,
                     walletAppliedToman: true,
                     referralCheckoutAttributionId: true,
@@ -1174,6 +1193,7 @@ export class PaymentsService {
       if (
         attempt &&
         (isSocialOrderChannel(attempt.payment.order.channel) ||
+          attempt.payment.order.manualBalanceRequired ||
           attempt.payment.order.campaignQuotaRestricted ||
           attempt.payment.order.walletAppliedToman ||
           attempt.payment.order.referralCheckoutAttributionId)
@@ -1235,10 +1255,12 @@ export class PaymentsService {
           throw new ConflictException('Payment state changed during receipt rejection.');
         }
 
-        if (attempt.payment.order.campaignQuotaRestricted)
-          await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
-        await this.walletCheckout?.releaseAfterFailure(transaction, attempt.payment.order);
-        await releaseReferralCheckoutAfterFailure(transaction, attempt.payment.order);
+        if (!attempt.payment.order.manualBalanceRequired) {
+          if (attempt.payment.order.campaignQuotaRestricted)
+            await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
+          await this.walletCheckout?.releaseAfterFailure(transaction, attempt.payment.order);
+          await releaseReferralCheckoutAfterFailure(transaction, attempt.payment.order);
+        }
       }
 
       await this.outbox?.enqueueOrderEvent(transaction, {
@@ -1329,6 +1351,7 @@ export class PaymentsService {
           status: true,
           grandTotalToman: true,
           reservationExpiresAt: true,
+          manualBalanceRequired: true,
           createdAt: true,
           campaignQuotaRestricted: true,
           walletAppliedToman: true,
@@ -1340,6 +1363,10 @@ export class PaymentsService {
 
       if (!order) {
         throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
+      }
+
+      if (order.manualBalanceRequired) {
+        throw new ConflictException('مابه‌التفاوت این سفارش از طریق پشتیبانی ثبت می‌شود.');
       }
 
       if (order.status === OrderStatus.PAID) {
@@ -1538,7 +1565,7 @@ export class PaymentsService {
               include: {
                 order: {
                   include: {
-                    items: true,
+                    items: { where: { removedAt: null } },
                   },
                 },
               },
@@ -1573,6 +1600,7 @@ export class PaymentsService {
 
       const order = attempt.payment.order;
       const isSocial = isSocialOrderChannel(order.channel);
+      const websiteBalance = order.channel === OrderChannel.WEBSITE && order.manualBalanceRequired;
       if (!isManualReceipt && isSocial) {
         throw new DomainException(
           ErrorCode.PAYMENT_CALLBACK_INVALID,
@@ -1781,7 +1809,11 @@ export class PaymentsService {
         );
       }
 
-      if (order.campaignQuotaRestricted && (await hasV2OfferCommitment(transaction, order.id))) {
+      if (
+        !websiteBalance &&
+        order.campaignQuotaRestricted &&
+        (await hasV2OfferCommitment(transaction, order.id))
+      ) {
         const released = await transaction.campaignOfferCommitment.findFirst({
           where: { orderId: order.id, state: 'RELEASED' },
           select: { orderId: true },
@@ -1801,11 +1833,28 @@ export class PaymentsService {
         }
       }
 
+      const priorWebsiteCash = websiteBalance
+        ? await orderCashReceived(transaction, attempt.paymentId)
+        : 0;
       const remaining =
-        isSocial && isManualReceipt
-          ? attempt.payment.amountToman -
-            (await this.confirmedSocialReceipts(transaction, attempt.paymentId))
-          : attempt.payment.amountToman;
+        attempt.payment.amountToman -
+        (websiteBalance
+          ? priorWebsiteCash - attempt.payment.refundAllocatedToman
+          : isSocial && isManualReceipt
+            ? await this.confirmedSocialReceipts(transaction, attempt.paymentId)
+            : 0);
+      if (
+        websiteBalance &&
+        (!isManualReceipt ||
+          !this.paymentAccounting ||
+          !actorUserId ||
+          !bankEvidence ||
+          !attempt.receiptAccountId ||
+          remaining <= 0 ||
+          !isNonNegativeTomanInt(priorWebsiteCash + attempt.amountToman))
+      ) {
+        throw new ConflictException('تأیید مابه‌التفاوت به شاهد بانکی و تأییدکننده نیاز دارد.');
+      }
       const socialReceived =
         isSocial && isManualReceipt
           ? attempt.payment.amountToman - remaining + attempt.amountToman
@@ -1931,7 +1980,7 @@ export class PaymentsService {
       }
 
       if (
-        isSocial &&
+        (isSocial || websiteBalance) &&
         isManualReceipt &&
         attempt.receiptAccountId &&
         attempt.receiptAccountId.toLowerCase() !== bankEvidence?.accountId.toLowerCase()
@@ -1993,6 +2042,7 @@ export class PaymentsService {
         },
         data: {
           status: OrderStatus.PAID,
+          manualBalanceRequired: websiteBalance ? false : undefined,
           paidAt,
         },
       });
@@ -2010,8 +2060,10 @@ export class PaymentsService {
         );
       }
 
-      if (order.campaignQuotaRestricted) await captureCampaignQuota(transaction, order.id);
-      await this.walletCheckout?.capture(transaction, order);
+      if (!websiteBalance) {
+        if (order.campaignQuotaRestricted) await captureCampaignQuota(transaction, order.id);
+        await this.walletCheckout?.capture(transaction, order);
+      }
       await this.commitInventory(
         transaction,
         order.warehouseId,
@@ -2063,7 +2115,9 @@ export class PaymentsService {
         data: {
           status: PaymentStatus.PAID,
           paidAt,
-          verifiedReceivedToman: socialReceived,
+          verifiedReceivedToman: websiteBalance
+            ? priorWebsiteCash + attempt.amountToman
+            : socialReceived,
         },
       });
 

@@ -1,7 +1,8 @@
+import { priceOrderItemAdjustment } from './order-item-adjustment-pricing';
 import { isNonNegativeInt32 } from '../../common/int32';
 import type { SetOrderStockSourceDto } from './dto/set-order-stock-source.dto';
 import { createSupplierPayables } from '../finance/create-supplier-payables';
-import type { ReplaceOrderItemDto } from './dto/replace-order-item.dto';
+import type { RemoveOrderItemDto, ReplaceOrderItemDto } from './dto/replace-order-item.dto';
 import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
 import { SaleRecognitionService } from '../finance/sale-recognition.service';
 import { restoreCommittedOrderStock, settleOrderReservations } from './committed-order-stock';
@@ -21,7 +22,7 @@ import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { createHash, randomUUID } from 'node:crypto';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
 import { isNonNegativeTomanInt } from '../../common/toman';
-import { Prisma } from '../../generated/prisma/client';
+import { Prisma, type OrderItemReplacement } from '../../generated/prisma/client';
 import {
   NotificationOutboxEventType,
   NotificationOutboxStatus,
@@ -295,6 +296,7 @@ const CUSTOMER_ORDER_ITEM_SELECT = {
 const CUSTOMER_ORDER_LIST_SELECT = {
   id: true,
   channel: true,
+  manualBalanceRequired: true,
   orderNumber: true,
   status: true,
   merchandiseTotalToman: true,
@@ -346,6 +348,7 @@ const CUSTOMER_ORDER_LIST_SELECT = {
     },
   },
   items: {
+    where: { removedAt: null },
     select: CUSTOMER_ORDER_ITEM_SELECT,
   },
 } satisfies Prisma.OrderSelect;
@@ -423,6 +426,7 @@ const ADMIN_ORDER_LIST_INCLUDE = {
     },
   },
   items: {
+    where: { removedAt: null },
     include: {
       imageMedia: {
         select: { storageKey: true, mimeType: true, altText: true, width: true, height: true },
@@ -444,6 +448,7 @@ const ADMIN_ORDER_LIST_INCLUDE = {
       amountToman: true,
       verifiedReceivedToman: true,
       refundedAmountToman: true,
+      refundAllocatedToman: true,
       paidAt: true,
       createdAt: true,
       updatedAt: true,
@@ -1025,6 +1030,7 @@ export class OrdersService {
           select: {
             orderNumber: true,
             items: {
+              where: { removedAt: null },
               select: {
                 variantId: true,
                 productNameSnapshot: true,
@@ -2207,7 +2213,10 @@ export class OrdersService {
               },
               {
                 items: {
-                  some: { OR: [{ productNameSnapshot: contains }, { skuSnapshot: contains }] },
+                  some: {
+                    removedAt: null,
+                    OR: [{ productNameSnapshot: contains }, { skuSnapshot: contains }],
+                  },
                 },
               },
               { shipment: { is: { trackingCode: contains } } },
@@ -2282,7 +2291,9 @@ export class OrdersService {
     return orders.map(
       ({ socialRequestId: _requestId, socialRequestHash: _hash, payment, shipment, ...order }) => {
         const receivedToman =
-          payment && (access.finance || access.recordReceipt) && isSocialOrderChannel(order.channel)
+          payment &&
+          (access.finance || access.recordReceipt) &&
+          (isSocialOrderChannel(order.channel) || order.manualBalanceRequired)
             ? (payment.verifiedReceivedToman ??
               (payment.paidAt ? payment.amountToman : (amounts.get(payment.id) ?? 0)))
             : undefined;
@@ -2304,7 +2315,12 @@ export class OrdersService {
                     ? undefined
                     : order.status === OrderStatus.CANCELLED
                       ? 0
-                      : Math.max(0, order.grandTotalToman - receivedToman),
+                      : Math.max(
+                          0,
+                          order.grandTotalToman -
+                            receivedToman +
+                            (order.manualBalanceRequired ? payment.refundAllocatedToman : 0),
+                        ),
                 receiptUnderReview: payment.attempts.some(
                   ({ status }) => status === 'AWAITING_REVIEW',
                 ),
@@ -2528,45 +2544,35 @@ export class OrdersService {
     if (!cancellationReason) throw new BadRequestException('دلیل لغو سفارش الزامی است.');
 
     return this.prisma.$transaction(async (transaction) => {
-      const readOrder = () =>
-        transaction.order.findUnique({
-          where: {
-            id: orderId,
-            ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
-          },
-          include: {
-            items: true,
-            shipment: { select: { status: true } },
-            platingFulfillment: { select: { status: true } },
-            supplierPayables: { take: 1, select: { id: true } },
-            returns: { take: 1, select: { id: true } },
-            payment: {
-              select: {
-                status: true,
-                attempts: {
-                  where: {
-                    OR: [
-                      { status: 'VERIFIED', receiptProof: { isNot: null } },
-                      { status: 'AWAITING_REVIEW' },
-                    ],
-                  },
-                  select: { id: true, status: true },
+      await lockOrderRowForUpdate(transaction, orderId);
+      const order = await transaction.order.findUnique({
+        where: {
+          id: orderId,
+          ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
+        },
+        include: {
+          items: { where: { removedAt: null } },
+          shipment: { select: { status: true } },
+          platingFulfillment: { select: { status: true } },
+          supplierPayables: { take: 1, select: { id: true } },
+          returns: { take: 1, select: { id: true } },
+          payment: {
+            select: {
+              status: true,
+              attempts: {
+                where: {
+                  OR: [
+                    { status: 'VERIFIED', receiptProof: { isNot: null } },
+                    { status: 'AWAITING_REVIEW' },
+                  ],
                 },
+                select: { id: true, status: true },
               },
             },
           },
-        });
+        },
+      });
 
-      let order = await readOrder();
-      if (
-        order &&
-        (dedicatedStockEnabled() ||
-          order.items.some(({ stockSource }) => stockSource === 'DEDICATED') ||
-          (!ownerUserId && (order.paidAt || isSocialOrderChannel(order.channel))))
-      ) {
-        await lockOrderRowForUpdate(transaction, orderId);
-        order = await readOrder();
-      }
       if (!order) {
         throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
       }
@@ -2595,7 +2601,11 @@ export class OrdersService {
         throw new ConflictException('پیش از لغو، وضعیت تأمین، آبکاری یا مرجوعی را بررسی کنید.');
       }
 
-      if (ownerUserId && isSocialOrderChannel(order.channel) && order.payment?.attempts?.length) {
+      if (
+        ownerUserId &&
+        (order.manualBalanceRequired ||
+          (isSocialOrderChannel(order.channel) && order.payment?.attempts?.length))
+      ) {
         throw new ConflictException('سفارش دارای وجه تأییدشده باید در مسیر مالی تعیین تکلیف شود.');
       }
 
@@ -2614,7 +2624,6 @@ export class OrdersService {
         (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
         this.walletCheckout
       ) {
-        await lockOrderRowForUpdate(transaction, order.id);
         if (await this.walletCheckout.hasOpenPayment(transaction, order.id)) {
           throw new DomainException(
             ErrorCode.ORDER_CANNOT_CANCEL,
@@ -2627,7 +2636,6 @@ export class OrdersService {
         order.campaignQuotaRestricted &&
         (await hasV2OfferCommitment(transaction, order.id))
       ) {
-        await lockOrderRowForUpdate(transaction, order.id);
         if (await hasOpenCampaignFundingAttempt(transaction, order.id)) {
           throw new DomainException(
             ErrorCode.ORDER_CANNOT_CANCEL,
@@ -2658,6 +2666,7 @@ export class OrdersService {
         },
         data: {
           status: OrderStatus.CANCELLED,
+          ...(order.manualBalanceRequired ? { manualBalanceRequired: false } : {}),
           cancelledAt,
         },
       });
@@ -2686,6 +2695,8 @@ export class OrdersService {
           cancellationReason,
           supplierStockItems(order.items).some((item) => item.variantId !== null),
         );
+      }
+      if (paidBeforeShipment || order.manualBalanceRequired) {
         const correction = { actorUserId, reason: cancellationReason };
         const cancellationKey = `checkout:cancel:${order.id}:${cancelledAt.toISOString()}`;
         if (order.walletAppliedToman) {
@@ -2704,7 +2715,8 @@ export class OrdersService {
           true,
           correction,
         );
-      } else {
+      }
+      if (!paidBeforeShipment) {
         const quantitiesByVariant = await resolveVariantInventoryRequirements(
           transaction,
           supplierStockItems(order.items),
@@ -2763,7 +2775,10 @@ export class OrdersService {
         }
       }
 
-      if (!ownerUserId && (paidBeforeShipment || order.payment?.attempts?.length)) {
+      if (
+        !ownerUserId &&
+        (paidBeforeShipment || order.manualBalanceRequired || order.payment?.attempts?.length)
+      ) {
         await enqueueOrderRefund(transaction, {
           orderId: order.id,
           actorUserId,
@@ -2818,7 +2833,10 @@ export class OrdersService {
       const order = await tx.order.findUnique({
         where: { id: orderId },
         include: {
-          items: { where: { id: itemId }, include: { supplierPayable: { select: { id: true } } } },
+          items: {
+            where: { id: itemId, removedAt: null },
+            include: { supplierPayable: { select: { id: true } } },
+          },
           shipment: { select: { status: true } },
           platingFulfillment: { select: { status: true } },
           payment: {
@@ -2943,6 +2961,7 @@ export class OrdersService {
     actorUserId: string,
     reason: string,
     paid: boolean,
+    expected?: ReadonlyMap<string, number>,
   ) {
     for (const [variantId, quantity] of requirements) {
       const inventory = stock.find((row) => row.variantId === variantId);
@@ -2951,12 +2970,14 @@ export class OrdersService {
         where: { inventoryId: inventory.id, referenceType: 'ORDER', referenceId: orderId },
         _sum: { onHandDelta: true, reservedDelta: true },
       });
+      const recordedQuantity = paid ? -(_sum.onHandDelta ?? 0) : (_sum.reservedDelta ?? 0);
       const onHandDelta = paid ? quantity : 0;
       const reservedDelta = paid ? 0 : -quantity;
       const onHand = inventory.onHand + onHandDelta;
       const reserved = inventory.reserved + reservedDelta;
       if (
-        (paid ? -(_sum.onHandDelta ?? 0) : (_sum.reservedDelta ?? 0)) < quantity ||
+        recordedQuantity < quantity ||
+        (expected && recordedQuantity !== expected.get(variantId)) ||
         !isNonNegativeInt32(onHand) ||
         reserved < 0
       )
@@ -2979,46 +3000,81 @@ export class OrdersService {
     }
   }
 
-  async replaceOrderItem(
+  removeOrderItem(orderId: string, itemId: string, actorUserId: string, dto: RemoveOrderItemDto) {
+    return this.adjustOrderItem(orderId, itemId, actorUserId, dto, null);
+  }
+
+  replaceOrderItem(orderId: string, itemId: string, actorUserId: string, dto: ReplaceOrderItemDto) {
+    return this.adjustOrderItem(
+      orderId,
+      itemId,
+      actorUserId,
+      dto,
+      normalizeSocialOrderItem(dto.item),
+    );
+  }
+
+  private async adjustOrderItem(
     orderId: string,
     itemId: string,
     actorUserId: string,
-    dto: ReplaceOrderItemDto,
+    dto: RemoveOrderItemDto,
+    input: ReturnType<typeof normalizeSocialOrderItem> | null,
   ) {
     const reason = dto.reason.trim();
     if (reason.length < 3)
-      throw new BadRequestException('دلیل جایگزینی باید دست‌کم سه نویسه باشد.');
-    const input = normalizeSocialOrderItem(dto.item);
-    const request = JSON.stringify({ reason, item: input });
+      throw new BadRequestException('دلیل تغییر قلم باید دست‌کم سه نویسه باشد.');
+    const kind = input ? 'REPLACEMENT' : 'REMOVAL';
+    const request = JSON.stringify(input ? { reason, item: input } : { reason });
 
     return this.prisma.$transaction(async (tx) => {
       await lockOrderRowForUpdate(tx, orderId);
       const order = await tx.order.findUnique({
         where: { id: orderId },
         include: {
-          items: { include: { supplierPayable: { select: { id: true } } } },
+          items: {
+            where: { removedAt: null },
+            include: { supplierPayable: { select: { id: true } } },
+          },
           shipment: { select: { status: true } },
+          priceQuote: { select: { snapshot: true, shippingDiscountToman: true } },
           payment: true,
+          returns: { take: 1, select: { id: true } },
           platingFulfillment: { select: { status: true } },
         },
       });
-      const old = order?.items.find((item) => item.id === itemId);
-      if (!order || !old) throw new NotFoundException('قلم سفارش پیدا نشد.');
-      const previous = await tx.orderItemReplacement.findUnique({ where: { id: dto.requestId } });
+      if (!order) throw new NotFoundException('سفارش پیدا نشد.');
+      const previous = await tx.orderItemReplacement.findUnique({
+        where: { id: dto.requestId },
+        include: { item: { select: { orderId: true } } },
+      });
       if (previous) {
-        if (previous.orderItemId !== itemId || previous.request !== request) {
-          throw new ConflictException('شناسهٔ درخواست با جایگزینی دیگری ثبت شده است.');
+        const { item, ...revision } = previous;
+        if (
+          item.orderId !== orderId ||
+          revision.kind !== kind ||
+          revision.orderItemId !== itemId ||
+          revision.request !== request
+        ) {
+          throw new ConflictException('شناسهٔ درخواست برای تغییر دیگری ثبت شده است.');
         }
-        return previous;
+        return input ? revision : this.removalResponse(revision);
+      }
+      const old = order.items.find((item) => item.id === itemId);
+      if (!old) throw new NotFoundException('قلم فعال سفارش پیدا نشد.');
+      if (!input && (order.status === 'SHIPPED' || order.status === 'DELIVERED')) {
+        throw new ConflictException('تغییر قلم ارسال‌شده از مسیر مرجوعی پیگیری می‌شود.');
       }
 
       const paid = order.status === 'PAID' || order.status === 'PROCESSING';
       if (
-        (!paid && order.status !== 'PENDING_PAYMENT' && order.status !== 'CANCELLED') ||
+        (!paid && order.status !== 'PENDING_PAYMENT' && !(input && order.status === 'CANCELLED')) ||
         (order.shipment && order.shipment.status !== 'CANCELLED') ||
         (order.platingFulfillment && order.platingFulfillment.status !== 'CANCELLED') ||
         order.payment?.status === 'AWAITING_REVIEW' ||
         order.payment?.status === 'RECONCILIATION_REQUIRED' ||
+        (!input && order.supplyCompletedAt) ||
+        order.returns.length ||
         old.returnAllocatedQuantity ||
         old.supplierPayable
       ) {
@@ -3026,17 +3082,9 @@ export class OrdersService {
           'وضعیت ارسال، آبکاری، رسید، تأمین یا مرجوعی نیازمند تعیین تکلیف است.',
         );
       }
-      if (
-        order.campaignQuotaRestricted ||
-        order.discountTotalToman ||
-        order.walletAppliedToman ||
-        order.referralCheckoutAttributionId ||
-        order.taxTotalToman ||
-        old.campaignIdSnapshot
-      ) {
-        throw new ConflictException(
-          'جایگزینی این سفارشِ مشمول مزایا یا مالیات به بررسی مالی نیاز دارد.',
-        );
+
+      if (!input && order.items.length === 1) {
+        throw new ConflictException('برای آخرین قلم از مسیر لغو کامل سفارش استفاده کنید.');
       }
 
       if (
@@ -3051,28 +3099,76 @@ export class OrdersService {
       )
         throw new ConflictException('نتیجهٔ تلاش پرداخت باز را تعیین کنید.');
       const received = order.payment ? await orderCashReceived(tx, order.payment.id) : 0;
-      const refunded = order.payment?.refundedAmountToman ?? 0;
       const allocated = order.payment?.refundAllocatedToman ?? 0;
-      if (refunded || (allocated && order.status !== 'CANCELLED')) {
-        throw new ConflictException('ابتدا بازپرداخت موجود را تعیین تکلیف کنید.');
+      const reopening = order.status === 'CANCELLED';
+      if (reopening && order.payment?.refundedAmountToman) {
+        throw new ConflictException('ابتدا بازپرداخت سفارش لغوشده را تعیین تکلیف کنید.');
       }
 
-      const [replacement] = await this.prepareSocialOrderItems(tx, [input]);
-      const updatedTotal = order.grandTotalToman - old.lineTotalToman + replacement.lineTotalToman;
-      const merchandise =
-        order.merchandiseTotalToman -
-        old.quantity * old.unitSalePriceToman +
-        replacement.lineTotalToman;
-      const plating = order.platingTotalToman - old.quantity * old.unitPlatingPriceToman;
-      this.assertSafeTomanAmount(updatedTotal);
-      this.assertSafeTomanAmount(merchandise);
-      this.assertSafeTomanAmount(plating);
-      if (!replacement.lineTotalToman || !updatedTotal)
+      if (
+        input &&
+        order.channel === OrderChannel.WEBSITE &&
+        input.unitSalePriceToman === undefined
+      ) {
+        throw new BadRequestException('قیمت تأییدشدهٔ قلم جایگزین را وارد کنید.');
+      }
+      const [replacement] = input ? await this.prepareSocialOrderItems(tx, [input]) : [];
+      if (replacement && !replacement.lineTotalToman)
         throw new BadRequestException('مبلغ نهایی جایگزین باید مثبت باشد.');
-      if (paid && !received) throw new ConflictException('دریافت تأییدشدهٔ سفارش پیدا نشد.');
-      const fullyFunded = received >= updatedTotal;
-      if (!isSocialOrderChannel(order.channel) && !fullyFunded && (paid || received)) {
-        throw new ConflictException('دریافت مابه‌التفاوت این سفارش سایت به بررسی مالی نیاز دارد.');
+      const variant = replacement?.variantId
+        ? await tx.productVariant.findUniqueOrThrow({
+            where: { id: replacement.variantId },
+            select: {
+              productId: true,
+              product: {
+                select: {
+                  categories: {
+                    where: { category: { isActive: true, deletedAt: null } },
+                    select: { categoryId: true },
+                  },
+                },
+              },
+            },
+          })
+        : null;
+      const { basis, removedDiscountToman, ...totals } = priceOrderItemAdjustment(
+        order,
+        old,
+        replacement && variant && replacement.variantId
+          ? {
+              lineTotalToman: replacement.lineTotalToman,
+              variantId: replacement.variantId,
+              platingType: replacement.platingType ?? null,
+              productId: variant.productId,
+              categoryIds: variant.product.categories.map(({ categoryId }) => categoryId),
+              directDiscountToman: 0,
+            }
+          : (replacement ?? null),
+      );
+      const { grandTotalToman: updatedTotal } = totals;
+      for (const amount of Object.values(totals)) this.assertSafeTomanAmount(amount);
+      const reconciledTotal =
+        totals.merchandiseTotalToman +
+        totals.platingTotalToman +
+        order.shippingTotalToman +
+        order.taxTotalToman -
+        totals.discountTotalToman -
+        totals.walletAppliedToman;
+      if (updatedTotal !== reconciledTotal) {
+        throw new ConflictException('اجزای مبلغ سفارش با مبلغ نهایی مطابقت ندارند.');
+      }
+      if (!updatedTotal) {
+        throw new ConflictException('تسویهٔ سفارش با مبلغ صفر نیازمند بررسی مالی است.');
+      }
+      const retained = received - (reopening ? 0 : allocated);
+      if (retained < 0 || (paid && retained < Math.min(order.grandTotalToman, updatedTotal))) {
+        throw new ConflictException('وجه تأییدشدهٔ سفارش با ماندهٔ ثبت‌شده مطابقت ندارد.');
+      }
+      const fullyFunded = retained >= updatedTotal;
+      const website = order.channel === OrderChannel.WEBSITE;
+      const manualBalanceRequired = website && !fullyFunded && received > 0;
+      if (!website && allocated && !reopening && !fullyFunded) {
+        throw new ConflictException('پیش از افزایش مبلغ، استرداد قبلی سفارش را تعیین تکلیف کنید.');
       }
 
       if (order.status === 'CANCELLED' && allocated && order.payment) {
@@ -3107,7 +3203,24 @@ export class OrdersService {
           itemId,
         );
       }
-      if (paid) {
+      if (!replacement && old.variantId && old.stockSource !== 'DEDICATED') {
+        const requirements = await resolveVariantInventoryRequirements(tx, [old]);
+        const stock = await lockInventory(tx, order.warehouseId, [...requirements.keys()]);
+        const expected = await resolveVariantInventoryRequirements(
+          tx,
+          supplierStockItems(order.items),
+        );
+        await this.releaseSupplierLineStock(
+          tx,
+          stock,
+          requirements,
+          orderId,
+          actorUserId,
+          reason,
+          paid,
+          expected,
+        );
+      } else if (replacement && paid) {
         await restoreCommittedOrderStock(
           tx,
           orderId,
@@ -3115,61 +3228,94 @@ export class OrdersService {
           reason,
           supplierStockItems(order.items).some((item) => item.variantId !== null),
         );
-      } else if (order.status === 'PENDING_PAYMENT') {
+      } else if (replacement && order.status === 'PENDING_PAYMENT') {
         await settleOrderReservations(tx, orderId, actorUserId, reason, 'RELEASE');
       }
 
-      const nextItem = {
-        ...replacement,
-        variantNameSnapshot:
-          ('variantNameSnapshot' in replacement ? replacement.variantNameSnapshot : null) ?? null,
-        sizeLabelSnapshot: replacement.sizeLabelSnapshot ?? null,
-        supplierIdSnapshot: replacement.supplierIdSnapshot ?? null,
-        supplierNameSnapshot: replacement.supplierNameSnapshot ?? null,
-        supplierPreparationDaysSnapshot: replacement.supplierPreparationDaysSnapshot ?? null,
-        unitSupplierPriceToman: replacement.unitSupplierPriceToman ?? null,
-        unitWeightGrams: replacement.unitWeightGrams ?? null,
-        imageMediaId: ('imageMediaId' in replacement ? replacement.imageMediaId : null) ?? null,
-        platingType: replacement.platingType ?? null,
-        platingRateToman: null,
-        platingWeightGrams:
-          ('platingWeightGrams' in replacement ? replacement.platingWeightGrams : null) ?? null,
-        platingLeadTimeDays:
-          ('platingLeadTimeDays' in replacement ? replacement.platingLeadTimeDays : null) ?? null,
-        unitPlatingPriceToman: 0,
-      };
+      if (old.walletAppliedToman) {
+        if (!this.walletCheckout) throw new ConflictException('سرویس اعتبار سفارش در دسترس نیست.');
+        await this.walletCheckout.reduceOrderCredit(
+          tx,
+          order,
+          old.walletAppliedToman,
+          dto.requestId,
+          paid || order.manualBalanceRequired,
+          { actorUserId, reason: 'آزادسازی سهم اعتبار هنگام تغییر قلم سفارش' },
+        );
+      }
+
+      const removedAt = new Date();
+      const nextItem = replacement
+        ? {
+            ...replacement,
+            variantNameSnapshot:
+              ('variantNameSnapshot' in replacement ? replacement.variantNameSnapshot : null) ??
+              null,
+            sizeLabelSnapshot: replacement.sizeLabelSnapshot ?? null,
+            supplierIdSnapshot: replacement.supplierIdSnapshot ?? null,
+            supplierNameSnapshot: replacement.supplierNameSnapshot ?? null,
+            supplierPreparationDaysSnapshot: replacement.supplierPreparationDaysSnapshot ?? null,
+            unitSupplierPriceToman: replacement.unitSupplierPriceToman ?? null,
+            unitWeightGrams: replacement.unitWeightGrams ?? null,
+            imageMediaId: ('imageMediaId' in replacement ? replacement.imageMediaId : null) ?? null,
+            platingType: replacement.platingType ?? null,
+            platingRateToman: null,
+            platingWeightGrams:
+              ('platingWeightGrams' in replacement ? replacement.platingWeightGrams : null) ?? null,
+            platingLeadTimeDays:
+              ('platingLeadTimeDays' in replacement ? replacement.platingLeadTimeDays : null) ??
+              null,
+            unitPlatingPriceToman: 0,
+            walletAppliedToman: 0,
+            campaignIdSnapshot: null,
+            campaignNameSnapshot: null,
+          }
+        : null;
       const { supplierPayable: _payable, ...snapshot } = old;
       const revision = await tx.orderItemReplacement.create({
         data: {
           id: dto.requestId,
+          kind,
           orderItemId: itemId,
           actorUserId,
           reason,
           request,
-          before: JSON.parse(JSON.stringify({ ...snapshot, orderPaidAt: order.paidAt })),
-          after: JSON.parse(JSON.stringify(nextItem)),
+          before: JSON.parse(
+            JSON.stringify({
+              ...snapshot,
+              orderPaidAt: order.paidAt,
+              discountToman: removedDiscountToman,
+            }),
+          ),
+          after: JSON.parse(JSON.stringify(nextItem ?? { removedAt })),
           totalBefore: order.grandTotalToman,
           totalAfter: updatedTotal,
         },
       });
       await tx.orderItem.update({
         where: { id: itemId },
-        data: {
-          ...nextItem,
-          ...(usesDedicated || dedicatedStockEnabled()
-            ? { stockSource: null, stockSupplierSnapshot: Prisma.DbNull }
-            : {}),
-        },
+        data: nextItem
+          ? {
+              ...nextItem,
+              ...(usesDedicated || dedicatedStockEnabled()
+                ? { stockSource: null, stockSupplierSnapshot: Prisma.DbNull }
+                : {}),
+            }
+          : { removedAt },
       });
-      const newItems = order.items.map((line) => (line.id === itemId ? nextItem : line));
-      await this.reserveInventory(tx, order.warehouseId, order.id, newItems, actorUserId, {
-        onlyItemId: itemId,
-        reopen: order.status === 'CANCELLED' && usesDedicated,
-        forced:
-          dedicatedStockEnabled() && input.supplierId ? new Map([[itemId, 'SUPPLIER']]) : undefined,
-        usesDedicated,
-      });
-      if (fullyFunded) {
+      if (nextItem) {
+        const newItems = order.items.map((line) => (line.id === itemId ? nextItem : line));
+        await this.reserveInventory(tx, order.warehouseId, order.id, newItems, actorUserId, {
+          onlyItemId: itemId,
+          reopen: reopening && usesDedicated,
+          forced:
+            dedicatedStockEnabled() && input?.supplierId
+              ? new Map([[itemId, 'SUPPLIER']])
+              : undefined,
+          usesDedicated,
+        });
+      }
+      if (fullyFunded && (nextItem || !paid)) {
         await settleOrderReservations(tx, orderId, actorUserId, reason, 'SALE');
         if (usesDedicated || dedicatedStockEnabled()) {
           await settleDedicatedOrder(
@@ -3177,14 +3323,16 @@ export class OrdersService {
             { id: orderId, type: 'DEDICATED_ORDER', actorId: actorUserId },
             'SALE',
           );
-          const resolved = await tx.orderItem.findUniqueOrThrow({ where: { id: itemId } });
-          await createSupplierPayables(tx, orderId, [resolved]);
-        } else {
-          await createSupplierPayables(tx, orderId, [{ ...nextItem, id: itemId }]);
         }
+        const items = await tx.orderItem.findMany({ where: { orderId, removedAt: null } });
+        await createSupplierPayables(tx, orderId, items);
       }
 
-      const status = fullyFunded ? OrderStatus.PAID : OrderStatus.PENDING_PAYMENT;
+      const status = fullyFunded
+        ? paid
+          ? order.status
+          : OrderStatus.PAID
+        : OrderStatus.PENDING_PAYMENT;
       const paidAt = fullyFunded ? (order.paidAt ?? new Date()) : null;
       await tx.order.update({
         where: { id: orderId },
@@ -3192,14 +3340,15 @@ export class OrdersService {
           status,
           cancelledAt: null,
           paidAt,
-          grandTotalToman: updatedTotal,
-          merchandiseTotalToman: merchandise,
-          platingTotalToman: plating,
+          ...totals,
+          manualBalanceRequired,
           supplyCompletedAt: null,
           supplyCompletedById: null,
           supplyRevision: { increment: 1 },
-          reservationExpiresAt: new Date(Date.now() + STANDARD_ORDER_RESERVATION_MS),
-          purchaseRewardBasis: order.channel === OrderChannel.WEBSITE ? Prisma.DbNull : undefined,
+          reservationExpiresAt: input
+            ? new Date(Date.now() + STANDARD_ORDER_RESERVATION_MS)
+            : undefined,
+          purchaseRewardBasis: website && basis ? basis : undefined,
         },
       });
       if (order.payment) {
@@ -3213,19 +3362,27 @@ export class OrdersService {
           },
         });
       }
-      if (status !== order.status)
+      if (status !== order.status) {
         await tx.orderStatusHistory.create({
           data: { orderId, actorUserId, fromStatus: order.status, toStatus: status, reason },
         });
+        if (fullyFunded) {
+          await this.outbox?.enqueueOrderEvent(tx, {
+            type: NotificationOutboxEventType.PAYMENT_VERIFIED,
+            orderId,
+            deduplicationKey: `order:${orderId}:payment-verified`,
+          });
+        }
+      }
       await enqueueOrderRefund(tx, {
         orderId,
         actorUserId,
-        key: `replacement:${dto.requestId}`,
+        key: `${kind === 'REMOVAL' ? 'removal' : 'replacement'}:${dto.requestId}`,
         retainedToman: updatedTotal,
         note: reason,
       });
-      return attachHumanAuditEvent(revision, {
-        title: `جایگزینی قلم سفارش ${order.orderNumber}`,
+      return attachHumanAuditEvent(input ? revision : this.removalResponse(revision), {
+        title: `${kind === 'REMOVAL' ? 'حذف' : 'جایگزینی'} قلم سفارش ${order.orderNumber}`,
         operationType: 'UPDATE',
         entityName: order.orderNumber,
         changes: [
@@ -3238,6 +3395,24 @@ export class OrdersService {
         ],
       });
     });
+  }
+
+  private removalResponse(
+    revision: Pick<
+      OrderItemReplacement,
+      | 'id'
+      | 'kind'
+      | 'orderItemId'
+      | 'actorUserId'
+      | 'reason'
+      | 'totalBefore'
+      | 'totalAfter'
+      | 'occurredAt'
+    >,
+  ) {
+    const { id, kind, orderItemId, actorUserId, reason, totalBefore, totalAfter, occurredAt } =
+      revision;
+    return { id, kind, orderItemId, actorUserId, reason, totalBefore, totalAfter, occurredAt };
   }
 
   private async resolveShippingAddress(
@@ -3409,7 +3584,7 @@ export class OrdersService {
     let legacyItems = items;
     if (!options.direct && (dedicatedStockEnabled() || options.usesDedicated)) {
       const saved = await transaction.orderItem.findMany({
-        where: { orderId },
+        where: { orderId, removedAt: null },
         select: { id: true, variantId: true, quantity: true, stockSource: true },
       });
       legacyItems = await selectOrderStock(

@@ -96,7 +96,7 @@ export class GiftPerformanceService {
             AND EXISTS (
               SELECT 1 FROM "order_items" item
               JOIN "product_variants" variant ON variant.id = item."variantId"
-              WHERE item."orderId" = orders.id AND variant."productId" = (event.gift ->> 'selectedProductId')::uuid
+              WHERE item."orderId" = orders.id AND item."removedAt" IS NULL AND variant."productId" = (event.gift ->> 'selectedProductId')::uuid
             )
           ORDER BY COALESCE(event."occurredAt", event."recordedAt") DESC, event.id DESC LIMIT 1
         ) selected ON TRUE

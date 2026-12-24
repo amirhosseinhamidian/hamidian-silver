@@ -157,7 +157,12 @@ export class CartRecoveryService {
         },
         take: 25,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { items: { select: { variantId: true, quantity: true, platingType: true } } },
+        select: {
+          items: {
+            where: { removedAt: null },
+            select: { variantId: true, quantity: true, platingType: true },
+          },
+        },
       });
       if (
         pending.some(

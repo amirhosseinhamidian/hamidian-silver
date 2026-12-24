@@ -35,7 +35,7 @@ function fixture() {
     walletReservation: {
       findFirst: jest.fn().mockResolvedValue({ id: 'wallet', amountToman: 5000 }),
     },
-    walletLedgerEntry: { findFirst: jest.fn().mockResolvedValue(null) },
+    walletLedgerEntry: { aggregate: jest.fn().mockResolvedValue({ _sum: { amountToman: null } }) },
   };
   const journal = { post: jest.fn() };
   const service = new SaleRecognitionService(journal as unknown as FinanceJournalService);
@@ -104,10 +104,25 @@ describe('sale recognition at delivery', () => {
     );
   });
 
+  it('recognizes the retained credit from a partially reversed pre-delivery capture', async () => {
+    const { recognize, tx, journal } = fixture();
+    tx.walletReservation.findFirst.mockResolvedValue({ id: 'wallet', amountToman: 8_000 });
+    tx.walletLedgerEntry.aggregate.mockResolvedValue({ _sum: { amountToman: 3_000 } });
+    await recognize();
+    expect(journal.post).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        postings: expect.arrayContaining([
+          { accountRef: 'customer:wallet-clearing', side: 'DEBIT', amountToman: 5_000n },
+        ]),
+      }),
+    );
+  });
+
   it('defers an order whose captured club credit was already restored', async () => {
     const warning = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const { recognize, journal, tx } = fixture();
-    tx.walletLedgerEntry.findFirst.mockResolvedValue({ id: 'restored-credit' });
+    tx.walletLedgerEntry.aggregate.mockResolvedValue({ _sum: { amountToman: 10_000 } });
     await recognize();
     expect(journal.post).not.toHaveBeenCalled();
     expect(warning).toHaveBeenCalledWith(

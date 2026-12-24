@@ -107,7 +107,15 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
   }
 
   return (
-    <Card title={excess ? 'اضافه‌دریافت' : 'دریافت تکمیلی'}>
+    <Card
+      title={
+        order.manualBalanceRequired
+          ? 'مابه‌التفاوت سفارش سایت'
+          : excess
+            ? 'اضافه‌دریافت'
+            : 'دریافت تکمیلی'
+      }
+    >
       <p className="mb-3 text-sm">ماندهٔ قابل پرداخت {formatAdminToman(balance)}</p>
       {notice && <Alert tone="success">{notice}</Alert>}
       <BottomSheet
@@ -131,6 +139,7 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
                 <MoneyInput
                   {...control}
                   value={amount}
+                  readOnly={order.manualBalanceRequired}
                   onChange={(event) => setAmount(event.target.value)}
                   required
                 />
@@ -302,5 +311,101 @@ export function OrderItemReplacement({
         </BottomSheetContent>
       </BottomSheet>
     </Card>
+  );
+}
+
+export function OrderItemRemoval({ order }: { order: AdminOrder }) {
+  const router = useRouter();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [itemId, setItemId] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const requestId = useRef<string>(null);
+  const posting = useRef(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (posting.current || !itemId) return;
+    const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim();
+    if (reason.length < 3) {
+      setError('دلیل حذف را با دست‌کم سه نویسه وارد کنید.');
+      return;
+    }
+
+    posting.current = true;
+    setPending(true);
+    setError('');
+    try {
+      await postOrderChange(
+        `/api/orders/${order.id}/items/${itemId}/removal`,
+        JSON.stringify({
+          requestId: (requestId.current ??= globalThis.crypto.randomUUID()),
+          reason,
+        }),
+      );
+      requestId.current = null;
+      setItemId('');
+      setOpen(false);
+      router.refresh();
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'حذف قلم انجام نشد.');
+    } finally {
+      posting.current = false;
+      setPending(false);
+    }
+  }
+
+  return (
+    <BottomSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (posting.current) return;
+        if (next) setError('');
+        setOpen(next);
+      }}
+    >
+      <BottomSheetTrigger asChild>
+        <Button variant="outline">حذف قلم از سفارش</Button>
+      </BottomSheetTrigger>
+      <BottomSheetContent
+        title="حذف قلم از سفارش"
+        description="قلم و دلیل حذف را ثبت کنید. مازاد وجه تأییدشده برای بازگشت وجه در صف قرار می‌گیرد."
+      >
+        <form onSubmit={(event) => void submit(event)} className="space-y-4">
+          {error && <Alert tone="danger">{error}</Alert>}
+          <FormField id={`${id}-item`} label="قلم سفارش" required>
+            {(control) => (
+              <Select
+                {...control}
+                value={itemId}
+                onValueChange={(next) => {
+                  requestId.current = null;
+                  setItemId(next);
+                }}
+                options={order.items.map((item) => ({ value: item.id, label: item.productName }))}
+              />
+            )}
+          </FormField>
+          <FormField id={`${id}-reason`} label="دلیل حذف" required>
+            {(control) => (
+              <Textarea
+                {...control}
+                name="reason"
+                onChange={() => {
+                  requestId.current = null;
+                }}
+                required
+                minLength={3}
+                maxLength={500}
+              />
+            )}
+          </FormField>
+          <Button type="submit" variant="danger" loading={pending} disabled={!itemId}>
+            تأیید حذف قلم
+          </Button>
+        </form>
+      </BottomSheetContent>
+    </BottomSheet>
   );
 }

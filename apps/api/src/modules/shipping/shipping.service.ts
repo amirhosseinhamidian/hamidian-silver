@@ -544,7 +544,7 @@ export class ShippingService {
           shipment: true,
           shippingAddress: true,
           platingFulfillment: { select: { status: true } },
-          items: { select: { quantity: true, unitWeightGrams: true } },
+          items: { where: { removedAt: null }, select: { quantity: true, unitWeightGrams: true } },
         },
       });
       if (!order) throw new DomainException(ErrorCode.NOT_FOUND, 'Order was not found.');
@@ -1408,6 +1408,7 @@ export class ShippingService {
             },
           },
           items: {
+            where: { removedAt: null },
             select: {
               quantity: true,
               unitWeightGrams: true,

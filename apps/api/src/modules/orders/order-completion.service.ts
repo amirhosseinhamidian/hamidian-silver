@@ -81,7 +81,7 @@ const select = {
     select: { status: true, shippedAt: true, providerShipmentId: true, providerServiceName: true },
   },
   shippingCarrierNameSnapshot: true,
-  items: { select: { quantity: true } },
+  items: { where: { removedAt: null }, select: { quantity: true } },
 } satisfies Prisma.OrderSelect;
 type CompletionOrder = Prisma.OrderGetPayload<{ select: typeof select }>;
 

@@ -37,9 +37,24 @@ export const purchaseRewardOrderSelect = {
   deliveredAt: true,
   discountTotalToman: true,
   purchaseRewardBasis: true,
-  payment: { select: { status: true, refundedAmountToman: true } },
+  payment: {
+    select: {
+      status: true,
+      refundedAmountToman: true,
+      refunds: {
+        where: {
+          OR: [
+            { idempotencyKey: { startsWith: 'removal:' } },
+            { idempotencyKey: { startsWith: 'replacement:' } },
+          ],
+        },
+        select: { amountToman: true, disbursedToman: true, status: true },
+      },
+    },
+  },
   priceQuote: { select: { snapshot: true, shippingDiscountToman: true } },
   items: {
+    where: { removedAt: null },
     orderBy: { id: 'asc' },
     select: {
       variantId: true,
@@ -163,7 +178,17 @@ export function rewardLinesForOrder(order: PurchaseRewardOrder, basis: PurchaseR
       return { ...item, ...line, ...segment, returnedQuantity: returned };
     });
   });
-  return purchaseRewardLines(lines, order.payment?.refundedAmountToman ?? 0);
+  // Order edits already changed the recorded merchandise and its discounts.
+  const editRefunds =
+    order.payment?.refunds?.reduce(
+      (sum, refund) =>
+        sum + (refund.status === 'CONFIRMED' ? refund.amountToman : refund.disbursedToman),
+      0,
+    ) ?? 0;
+  return purchaseRewardLines(
+    lines,
+    Math.max(0, (order.payment?.refundedAmountToman ?? 0) - editRefunds),
+  );
 }
 
 export function purchaseRewardLines(

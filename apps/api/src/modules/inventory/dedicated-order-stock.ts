@@ -340,7 +340,7 @@ export async function dedicateLatePayment(
 ) {
   const rows = await lockOrderAllocations(tx, orderId, ['RELEASED'], undefined, dryRun);
   const items = await tx.orderItem.findMany({
-    where: { orderId, stockSource: 'DEDICATED' },
+    where: { orderId, removedAt: null, stockSource: 'DEDICATED' },
     select: { variantId: true, quantity: true },
   });
   const requirements = await resolveVariantInventoryRequirements(tx, items, {
@@ -476,7 +476,7 @@ async function lockOrderAllocations(
   const where = {
     state: { in: state },
     orderItemId: itemId,
-    orderItem: { orderId, stockSource: 'DEDICATED' as const },
+    orderItem: { orderId, removedAt: null, stockSource: 'DEDICATED' as const },
   };
   const read = async () =>
     (

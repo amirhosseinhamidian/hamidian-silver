@@ -11,7 +11,7 @@ describe('OrderExpirationService payment concurrency', () => {
   function createService(transaction: Record<string, unknown>) {
     const prisma = {
       $transaction: jest.fn(async (callback: (client: typeof transaction) => Promise<unknown>) =>
-        callback(transaction),
+        callback({ ...transaction, $queryRaw: jest.fn().mockResolvedValue([]) }),
       ),
     };
 
