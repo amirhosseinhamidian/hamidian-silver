@@ -19,7 +19,8 @@ export default async function FinancialReportsPage({ searchParams }: FinancialRe
   if (enabled && query.view === 'period') {
     return <PeriodAccountingView permissions={user.permissions} />;
   }
-  if (enabled && query.view !== 'legacy' && query.period === undefined) return <FinanceDashboardView />;
+  if (enabled && query.view !== 'legacy' && query.period === undefined)
+    return <FinanceDashboardView />;
   const period = parseFinancialReportPeriod(query.period);
   const data = await loadAdminFinancialReports(period);
 

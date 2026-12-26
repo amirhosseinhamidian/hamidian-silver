@@ -1808,7 +1808,9 @@ describe('shared social and site orders', () => {
       { serviceName: 'ارسال آزمایشی' },
       actorId,
     );
-    await db.orderPlatingFulfillment.create({ data: { orderId: order.id, status: 'IN_PROGRESS', startedAt: new Date() } });
+    await db.orderPlatingFulfillment.create({
+      data: { orderId: order.id, status: 'IN_PROGRESS', startedAt: new Date() },
+    });
     const path = `${base}/orders/${order.id}/cancel`;
     const reason = 'انصراف مشتری پیش از تحویل به حامل';
     await api().post(path).set('x-test-actor', 'operator').send({ reason }).expect(403);

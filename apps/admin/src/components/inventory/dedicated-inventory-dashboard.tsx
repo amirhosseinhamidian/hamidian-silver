@@ -127,7 +127,10 @@ function CurrentStock({ canWrite }: { canWrite: boolean }) {
     >
       <dl className="grid grid-cols-2 gap-2 xl:grid-cols-4">
         {metrics.map(([label, amount]) => (
-          <div className="min-w-0 rounded-lg bg-[var(--admin-color-surface-subtle)] p-3" key={label}>
+          <div
+            className="min-w-0 rounded-lg bg-[var(--admin-color-surface-subtle)] p-3"
+            key={label}
+          >
             <dt className="text-sm">{label}</dt>
             <dd className="mt-1 break-words text-base font-bold">{amount}</dd>
           </div>
