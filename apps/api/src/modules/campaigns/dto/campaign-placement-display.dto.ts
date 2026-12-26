@@ -1,5 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class CampaignPlacementDisplayDto {
   @IsOptional() @IsBoolean() useTheme?: boolean;
@@ -37,4 +47,22 @@ export class CampaignPlacementDisplayDto {
   @IsOptional() @IsString() @Length(1, 220) ctaPath?: string;
   @IsOptional() @IsString() @Length(1, 64) ctaLabel?: string;
   @IsOptional() @IsBoolean() showCountdown?: boolean;
+  @IsOptional() @IsBoolean() showText?: boolean;
+  @IsOptional() @IsBoolean() showCta?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  homePosition?: number;
+
+  @IsOptional() @IsString() @Matches(/^#[0-9a-f]{6}$/i) textBackgroundColor?: string;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 100 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  textBackgroundOpacity?: number;
 }

@@ -1,3 +1,9 @@
+export type ProductSourcingInput = Readonly<{
+  supplierIds: readonly string[];
+  preferredSupplierId: string | null;
+  preparationDays: string;
+}>;
+
 export type AdminSupplierCrawlerType =
   'GENERIC_HTML' | 'JSON_LD' | 'CUSTOM_ADAPTER' | 'API' | 'CSV' | 'XML';
 
@@ -28,12 +34,26 @@ export type AdminSupplierSource = Readonly<{
   lastRun: AdminSupplierCrawlRun | null;
 }>;
 
+export type SupplierPurchasePriceMode = 'FIXED' | 'WEIGHTED' | 'ESTIMATED';
+
+export const supplierPriceModes = [
+  { value: 'FIXED', label: 'ثابت' },
+  { value: 'WEIGHTED', label: 'وزنی (تومان به‌ازای هر گرم)' },
+  { value: 'ESTIMATED', label: 'تخمینی' },
+] as const;
+
 export type AdminSupplier = Readonly<{
   id: string;
   code: string;
   name: string;
   contactName: string | null;
   phone: string | null;
+  city?: string | null;
+  address?: string | null;
+  website?: string | null;
+  preparationDays?: number | null;
+  workingDays?: readonly number[];
+  pausedUntil?: string | null;
   active: boolean;
   sources: readonly AdminSupplierSource[];
   createdAt: string;
@@ -45,7 +65,8 @@ export type AdminProductSupplier = Readonly<{
   supplierName: string;
   supplierCode: string;
   supplierActive: boolean;
-  supplierPriceToman: number;
+  supplierPriceToman: number | null;
+  priceMode?: SupplierPurchasePriceMode;
   markupPercent: number | null;
   preferred: boolean;
   active: boolean;
@@ -177,7 +198,7 @@ function parseSupplierSource(value: unknown): AdminSupplierSource | null {
   };
 }
 
-function parseSupplier(value: unknown): AdminSupplier | null {
+export function parseSupplier(value: unknown): AdminSupplier | null {
   const item = record(value);
   const id = text(item?.id);
   const code = text(item?.code);
@@ -196,6 +217,16 @@ function parseSupplier(value: unknown): AdminSupplier | null {
     name,
     contactName: text(item?.contactName),
     phone: text(item?.phone),
+    city: text(item?.city),
+    address: text(item?.address),
+    website: text(item?.website),
+    preparationDays: number(item?.preparationDays),
+    workingDays: Array.isArray(item?.workingDays)
+      ? item.workingDays.filter(
+          (day): day is number => Number.isInteger(day) && day >= 1 && day <= 7,
+        )
+      : [],
+    pausedUntil: text(item?.pausedUntil)?.slice(0, 10) ?? null,
     active: item?.isActive !== false,
     sources,
     createdAt,
@@ -203,7 +234,7 @@ function parseSupplier(value: unknown): AdminSupplier | null {
   };
 }
 
-function parseProductSupplier(value: unknown): AdminProductSupplier | null {
+export function parseProductSupplier(value: unknown): AdminProductSupplier | null {
   const item = record(value);
   const supplier = record(item?.supplier);
   const supplierId = text(item?.supplierId);
@@ -211,13 +242,22 @@ function parseProductSupplier(value: unknown): AdminProductSupplier | null {
   const supplierCode = text(supplier?.code);
   const price = number(item?.supplierPriceToman);
   const updatedAt = text(item?.updatedAt);
-  if (!supplierId || !supplierName || !supplierCode || price === null || !updatedAt) return null;
+  if (
+    !supplierId ||
+    !supplierName ||
+    !supplierCode ||
+    !updatedAt ||
+    (item?.supplierPriceToman != null && price === null)
+  )
+    return null;
   return {
     supplierId,
     supplierName,
     supplierCode,
     supplierActive: supplier?.isActive !== false,
     supplierPriceToman: price,
+    priceMode:
+      item?.priceMode === 'WEIGHTED' || item?.priceMode === 'ESTIMATED' ? item.priceMode : 'FIXED',
     markupPercent: number(item?.markupPercent),
     preferred: item?.isPreferred === true,
     active: item?.isActive !== false,

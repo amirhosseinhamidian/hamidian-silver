@@ -12,10 +12,31 @@ export type AdminIconName =
   | 'user'
   | 'pulse'
   | 'more'
-  | 'clock'
-  | 'gift';
+  | 'clock';
 
 const iconPaths: Record<AdminIconName, ReactNode> = {
+  megaphone: (
+    <>
+      <path d="M4 10h4l11-5v14l-11-5H4v-4Zm4 4 2 6h3l-2-5M22 10v4" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="4" y="5" width="16" height="16" rx="2" />
+      <path d="M8 3v4m8-4v4M4 10h16m-11 4h2m2 0h2m-6 3h2" />
+    </>
+  ),
+  clipboard: (
+    <>
+      <path d="M8 5H5v16h14V5h-3M8 4h8v4H8zM8 12h8m-8 4h6" />
+    </>
+  ),
+  tracking: (
+    <>
+      <path d="M18 10c0 4.5-6 10-6 10s-6-5.5-6-10a6 6 0 0 1 12 0Z" />
+      <circle cx="12" cy="10" r="2" />
+    </>
+  ),
   dashboard: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, type MouseEvent } from 'react';
 
 import { ButtonLink } from '@/components/ui/button';
+import { campaignsPath } from '@/lib/campaigns/campaign-routes';
 import {
   festivalStep,
   festivalStepHref,
@@ -21,20 +22,22 @@ export function FestivalDraftLink({
   accountId,
   id,
   name,
+  listQuery,
 }: {
   accountId: string;
   id: string;
   name: string;
+  listQuery?: Record<string, string>;
 }) {
   const router = useRouter();
-  const initial = festivalStepHref(id, 'basics');
+  const initial = festivalStepHref(id, 'basics', listQuery);
   function resume(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     try {
       const saved = festivalStep(window.localStorage.getItem(resumeKey(accountId, id)));
       if (!saved || saved === 'basics') return;
       event.preventDefault();
-      router.push(festivalStepHref(id, saved));
+      router.push(festivalStepHref(id, saved, listQuery));
     } catch {
       // The link remains usable when browser storage is unavailable.
     }
@@ -57,16 +60,18 @@ export function FestivalWizardNavigation({
   name,
   step,
   remember = false,
+  listQuery,
 }: {
   id?: string;
   accountId: string;
   name: string;
-  step: FestivalStep;
+  step?: FestivalStep;
   remember?: boolean;
+  listQuery?: Record<string, string>;
 }) {
   const index = festivalSteps.findIndex(({ id: key }) => key === step);
   useEffect(() => {
-    if (!id || !remember) return;
+    if (!id || !remember || !step) return;
     try {
       window.localStorage.setItem(resumeKey(accountId, id), step);
     } catch {
@@ -77,7 +82,7 @@ export function FestivalWizardNavigation({
   return (
     <div className="min-w-0 space-y-3">
       <nav aria-label="مسیر جشنواره" className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-        <Link href="/campaigns?view=festivals" className="underline">
+        <Link href={campaignsPath('festivals', listQuery)} className="underline">
           جشنواره‌های فروش
         </Link>
         <span aria-hidden="true">‹</span>
@@ -107,7 +112,7 @@ export function FestivalWizardNavigation({
                 {id ? (
                   <Link
                     className={`${classes} outline-none focus-visible:shadow-[var(--admin-focus-ring)]`}
-                    href={festivalStepHref(id, key)}
+                    href={festivalStepHref(id, key, listQuery)}
                     aria-current={current ? 'step' : undefined}
                   >
                     {content}
@@ -126,13 +131,13 @@ export function FestivalWizardNavigation({
           })}
         </ol>
       </nav>
-      {id && remember && index >= 0 && (
+      {id && index >= 0 && (
         <div className="flex flex-wrap gap-2">
           {index > 0 && (
             <ButtonLink
               size="sm"
               variant="outline"
-              href={festivalStepHref(id, festivalSteps[index - 1].id)}
+              href={festivalStepHref(id, festivalSteps[index - 1].id, listQuery)}
             >
               مرحلهٔ قبل
             </ButtonLink>
@@ -141,14 +146,11 @@ export function FestivalWizardNavigation({
             <ButtonLink
               size="sm"
               variant="outline"
-              href={festivalStepHref(id, festivalSteps[index + 1].id)}
+              href={festivalStepHref(id, festivalSteps[index + 1].id, listQuery)}
             >
-              مرحلهٔ بعد
+              {step === 'marketing' && remember ? 'عبور و بازبینی' : 'مرحلهٔ بعد'}
             </ButtonLink>
           )}
-          <p className="w-full text-xs text-[var(--admin-color-muted)]">
-            برای نگه داشتن تغییرات، همین مرحله را پیش از جابه‌جایی ذخیره کنید.
-          </p>
         </div>
       )}
     </div>

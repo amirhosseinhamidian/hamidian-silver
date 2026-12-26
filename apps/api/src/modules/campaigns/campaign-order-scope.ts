@@ -1,18 +1,33 @@
 import { Prisma, type Campaign } from '../../generated/prisma/client';
 import { confirmedGrowthOrders } from '../growth-attribution/growth-revenue-events';
 
-export function scopedCampaignOrders({ id, trackingId }: Pick<Campaign, 'id' | 'trackingId'>) {
+export function scopedCampaignOrders(
+  { id, trackingId }: Pick<Campaign, 'id' | 'trackingId'>,
+  source: 'legacy' | 'offer' | 'festival' = 'legacy',
+  options: { members?: Prisma.Sql; attributed?: Prisma.Sql } = {},
+) {
+  const discountOrders =
+    source === 'legacy'
+      ? Prisma.sql`SELECT "orderId" AS id FROM "order_price_quotes" WHERE "campaignId" = ${id}::uuid`
+      : source === 'offer'
+        ? Prisma.sql`SELECT "orderId" AS id FROM "campaign_offer_commitments" WHERE "campaignId" = ${id}::uuid`
+        : Prisma.sql`SELECT DISTINCT commitment."orderId" AS id
+          FROM "campaigns" offer
+          JOIN "campaign_offer_commitments" commitment ON commitment."campaignId" = offer.id
+          WHERE offer.id = ${id}::uuid OR (
+            offer."salesFestivalId" = ${id}::uuid AND offer."managementPurpose" = 'SALES'
+            AND offer."activityVersion" = 2
+          ) UNION SELECT "orderId" AS id FROM "order_price_quotes" WHERE "campaignId" = ${id}::uuid`;
+  const attributed =
+    options.attributed ??
+    Prisma.sql`SELECT "orderId" AS id FROM "order_attributions" WHERE "campaignId" = ${trackingId}`;
   return Prisma.sql`
-    WITH campaign_orders AS (
-      SELECT "orderId" AS id, TRUE AS "discountApplied"
-        FROM "order_price_quotes" WHERE "campaignId" = ${id}::uuid
-      UNION ALL
-      SELECT attribution."orderId", FALSE
-        FROM "order_attributions" attribution
-        WHERE attribution."campaignId" = ${trackingId} AND NOT EXISTS (
-          SELECT 1 FROM "order_price_quotes" quote
-          WHERE quote."orderId" = attribution."orderId" AND quote."campaignId" = ${id}::uuid
-        )
+    WITH discount_orders AS (${discountOrders}), order_scope AS (
+      SELECT id, TRUE AS "discountApplied" FROM discount_orders
+      UNION ALL SELECT id, FALSE FROM (${attributed}) attribution
+      ${options.members ? Prisma.sql`UNION ALL SELECT id, FALSE FROM (${options.members}) member` : Prisma.empty}
+    ), campaign_orders AS (
+      SELECT id, BOOL_OR("discountApplied") AS "discountApplied" FROM order_scope GROUP BY id
     ), confirmed_orders AS NOT MATERIALIZED (${confirmedGrowthOrders}),
     classified AS (
       SELECT o.id, o."orderNumber" AS number, o."createdAt", o."reservationExpiresAt",
@@ -38,7 +53,7 @@ export function scopedCampaignOrders({ id, trackingId }: Pick<Campaign, 'id' | '
           p.id IS NULL OR p.status IN ('PENDING', 'CANCELLED')
         ) AS "waitingForPayment"
       FROM campaign_orders
-      JOIN "orders" o ON o.id = campaign_orders.id
+      JOIN "orders" o ON o.id = campaign_orders.id AND o.channel = 'WEBSITE'
       LEFT JOIN "payments" p ON p."orderId" = o.id
       LEFT JOIN confirmed_orders confirmed ON confirmed.id = o.id
       LEFT JOIN LATERAL (

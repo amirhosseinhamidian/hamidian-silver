@@ -8,13 +8,14 @@ export const CampaignAction = {
   RESUME: 'RESUME',
   REOPEN: 'REOPEN',
   END: 'END',
+  EXTEND: 'EXTEND',
   ARCHIVE: 'ARCHIVE',
 } as const;
 
 export type CampaignAction = (typeof CampaignAction)[keyof typeof CampaignAction];
 
 const transitions: Record<
-  Exclude<CampaignAction, 'ARCHIVE'>,
+  Exclude<CampaignAction, 'ARCHIVE' | 'EXTEND'>,
   { from: readonly CampaignStatus[]; to: CampaignStatus }
 > = {
   APPROVE: { from: ['DRAFT'], to: 'APPROVED' },
@@ -28,7 +29,7 @@ const transitions: Record<
 
 export function campaignTransition(
   current: CampaignStatus,
-  action: Exclude<CampaignAction, 'ARCHIVE'>,
+  action: Exclude<CampaignAction, 'ARCHIVE' | 'EXTEND'>,
 ) {
   const { from, to } = transitions[action];
   return current === to || from.includes(current) ? to : null;

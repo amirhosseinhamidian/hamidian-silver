@@ -1,3 +1,4 @@
+import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import {
   BadRequestException,
   ConflictException,
@@ -66,6 +67,7 @@ export class PlatingFulfillmentService {
 
   async start(orderId: string, actorUserId: string, dto: StartPlatingFulfillmentDto) {
     return this.prisma.$transaction(async (transaction) => {
+      await lockOrderRowForUpdate(transaction, orderId);
       const order = await transaction.order.findUnique({
         where: {
           id: orderId,
@@ -160,6 +162,7 @@ export class PlatingFulfillmentService {
     }
 
     return this.prisma.$transaction(async (transaction) => {
+      await lockOrderRowForUpdate(transaction, orderId);
       const fulfillment = await transaction.orderPlatingFulfillment.findUnique({
         where: {
           orderId,
@@ -265,8 +268,14 @@ export class PlatingFulfillmentService {
     });
   }
 
-  async cancel(orderId: string, actorUserId: string, dto: CancelPlatingFulfillmentDto) {
-    return this.prisma.$transaction(async (transaction) => {
+  async cancel(
+    orderId: string,
+    actorUserId: string,
+    dto: CancelPlatingFulfillmentDto,
+    within?: Prisma.TransactionClient,
+  ) {
+    const cancel = async (transaction: Prisma.TransactionClient) => {
+      await lockOrderRowForUpdate(transaction, orderId);
       const fulfillment = await transaction.orderPlatingFulfillment.findUnique({
         where: {
           orderId,
@@ -326,7 +335,8 @@ export class PlatingFulfillmentService {
       }
 
       return this.loadOperationalFulfillment(transaction, fulfillment.id);
-    });
+    };
+    return within ? cancel(within) : this.prisma.$transaction(cancel);
   }
 
   private statusWhere(status?: PlatingFulfillmentStatus): Prisma.OrderWhereInput {
@@ -386,6 +396,7 @@ export class PlatingFulfillmentService {
       },
       items: {
         where: {
+          removedAt: null,
           platingType: {
             not: null,
           },

@@ -17,16 +17,29 @@ const trends = {
   confirmedOrders: 'خرید تأییدشده',
   newCustomers: 'خریدار جدید',
   orderDiscountToman: 'تخفیف خرید قطعی',
+  recordedSpendToman: 'هزینهٔ تبلیغات ثبت‌شده',
   walletAppliedToman: 'اعتبار مصرف‌شده',
   campaignAttributedOrders: 'خرید منتسب به کمپین',
 } satisfies Record<keyof Omit<GrowthDashboardDay, 'day'>, string>;
 
 const selectClass =
   'rounded-md border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-2';
+const persianDay = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  dateStyle: 'short',
+  timeZone: 'UTC',
+});
 
-export function GrowthDashboardTrend({ daily }: { daily: readonly GrowthDashboardDay[] }) {
+export function GrowthDashboardTrend({
+  daily,
+  overview = false,
+}: {
+  daily: readonly GrowthDashboardDay[];
+  overview?: boolean;
+}) {
   const [interval, setInterval] = useState<keyof typeof intervals>('day');
-  const [metric, setMetric] = useState<keyof typeof trends>('collectedToman');
+  const [metric, setMetric] = useState<keyof typeof trends>(
+    overview ? 'netCollectedToman' : 'collectedToman',
+  );
   const points = growthTrendPoints(daily, interval, metric);
   const values = points.map(({ value }) => value ?? 0);
   const low = Math.min(0, ...values);
@@ -34,9 +47,16 @@ export function GrowthDashboardTrend({ daily }: { daily: readonly GrowthDashboar
   const range = high - low || 1;
   const zero = (-low / range) * 100;
   const format = metric.endsWith('Toman') ? formatAdminToman : formatAdminInteger;
-  const show = (value: number | null) => (value === null ? 'پوشش ناقص' : format(value));
+  const show = (value: number | null) =>
+    value === null
+      ? metric === 'recordedSpendToman'
+        ? 'هزینه‌ای ثبت نشده'
+        : 'پوشش ناقص'
+      : format(value);
+  const dateValue = (day: string) =>
+    overview ? persianDay.format(new Date(`${day}T00:00:00Z`)) : toPersianDigits(day);
   const dateLabel = (from: string, to: string) =>
-    from === to ? toPersianDigits(from) : `${toPersianDigits(from)} تا ${toPersianDigits(to)}`;
+    from === to ? dateValue(from) : `${dateValue(from)} تا ${dateValue(to)}`;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3 text-sm">
@@ -57,7 +77,13 @@ export function GrowthDashboardTrend({ daily }: { daily: readonly GrowthDashboar
             value={metric}
             onValueChange={(value) => setMetric(value as keyof typeof trends)}
             aria-label="شاخص روند"
-            options={Object.entries(trends).map(([key, name]) => ({ value: key, label: name }))}
+            options={Object.entries(trends)
+              .filter(
+                ([key]) =>
+                  !overview ||
+                  ['netCollectedToman', 'orderDiscountToman', 'recordedSpendToman'].includes(key),
+              )
+              .map(([key, name]) => ({ value: key, label: name }))}
           />
         </label>
       </div>
@@ -98,9 +124,11 @@ export function GrowthDashboardTrend({ daily }: { daily: readonly GrowthDashboar
         </div>
       ) : (
         <p className="text-sm">
-          {points.some(({ value }) => value === null)
-            ? 'پوشش این شاخص برای نمایش روند کامل نیست.'
-            : 'در این بازه حرکتی برای این شاخص ثبت نشده است.'}
+          {points.every(({ value }) => value === null) && metric === 'recordedSpendToman'
+            ? 'در این بازه هزینهٔ تبلیغات ثبت نشده است.'
+            : points.some(({ value }) => value === null) && metric !== 'recordedSpendToman'
+              ? 'پوشش این شاخص برای نمایش روند کامل نیست.'
+              : 'در این بازه حرکتی برای این شاخص ثبت نشده است.'}
         </p>
       )}
       <details className="space-y-2 text-sm">

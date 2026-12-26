@@ -281,6 +281,7 @@ describe('OrderReturnsService', () => {
       orderReturn: {
         findUnique: jest.fn().mockResolvedValue({
           id: returnId,
+          orderId,
           status: OrderReturnStatus.REQUESTED,
           order: {
             id: orderId,
@@ -308,6 +309,8 @@ describe('OrderReturnsService', () => {
           status: OrderReturnStatus.RECEIVED,
         }),
       },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: orderId }]),
+      order: { findUniqueOrThrow: jest.fn().mockResolvedValue({ items: [] }) },
       orderItem: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -364,6 +367,7 @@ describe('OrderReturnsService', () => {
       orderReturn: {
         findUnique: jest.fn().mockResolvedValue({
           id: returnId,
+          orderId,
           status: OrderReturnStatus.REQUESTED,
           order: {
             id: orderId,
@@ -391,6 +395,8 @@ describe('OrderReturnsService', () => {
           status: OrderReturnStatus.RECEIVED,
         }),
       },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: orderId }]),
+      order: { findUniqueOrThrow: jest.fn().mockResolvedValue({ items: [] }) },
       orderItem: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -449,6 +455,7 @@ describe('OrderReturnsService', () => {
         findUnique: jest.fn().mockResolvedValue({
           id: returnId,
           status: OrderReturnStatus.REQUESTED,
+          order: { campaignQuotaRestricted: false },
           items: [
             {
               id: returnItemId,

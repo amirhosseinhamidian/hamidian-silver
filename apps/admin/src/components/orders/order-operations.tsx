@@ -17,6 +17,7 @@ type OrderOperationsProps = Readonly<{
   order: AdminOrder;
   canUpdateStatus: boolean;
   canCancel: boolean;
+  quick?: boolean;
 }>;
 
 type OrderAction = 'status' | 'cancel' | 'return-authorization';
@@ -72,7 +73,12 @@ function mutationErrorMessage(status: number): string {
   return 'عملیات سفارش انجام نشد. دوباره تلاش کنید.';
 }
 
-export function OrderOperations({ order, canUpdateStatus, canCancel }: OrderOperationsProps) {
+export function OrderOperations({
+  order,
+  canUpdateStatus,
+  canCancel,
+  quick = false,
+}: OrderOperationsProps) {
   const router = useRouter();
   const [action, setAction] = useState<OrderAction | null>(null);
   const [reason, setReason] = useState('');
@@ -83,14 +89,32 @@ export function OrderOperations({ order, canUpdateStatus, canCancel }: OrderOper
   const nextStatus = nextOrderStatuses[order.status];
   const transitionBlocker = nextStatus ? statusTransitionBlocker(order, nextStatus) : null;
   const returnEligible = order.status === 'SHIPPED' || order.status === 'DELIVERED';
-  const canCancelPendingOrder =
-    canCancel && order.status === 'PENDING_PAYMENT' && order.payment?.status !== 'AWAITING_REVIEW';
+  const shipment = order.shipment;
+  const beforeHandoff =
+    !shipment ||
+    (!shipment.shippedAt &&
+      !shipment.deliveredAt &&
+      ['PENDING', 'READY', 'FAILED', 'CANCELLED'].includes(shipment.status));
+  const reviewInProgress =
+    order.payment?.status === 'AWAITING_REVIEW' || Boolean(order.payment?.receiptUnderReview);
+  const canCancelOrder =
+    canCancel &&
+    beforeHandoff &&
+    !reviewInProgress &&
+    ['PENDING_PAYMENT', 'PAID', 'PROCESSING'].includes(order.status);
+  const cancellationBlocker =
+    order.payment?.status === 'RECONCILIATION_REQUIRED'
+      ? 'ابتدا نتیجهٔ پرداخت را در بخش مغایرت‌ها تعیین تکلیف کنید.'
+      : shipment && ['IN_PROGRESS', 'UNKNOWN'].includes(shipment.providerCreationState)
+        ? 'ابتدا نتیجهٔ ساخت مرسوله را در گردش ارسال تعیین تکلیف کنید.'
+        : null;
   const hasAvailableAction =
     (canUpdateStatus && Boolean(nextStatus)) ||
-    canCancelPendingOrder ||
+    canCancelOrder ||
     (canUpdateStatus && returnEligible && !order.returnAuthorization);
 
   if (!hasAvailableAction && !order.returnAuthorization) return null;
+  if (quick && (!canUpdateStatus || !nextStatus || transitionBlocker)) return null;
 
   function openAction(nextAction: OrderAction) {
     setAction(nextAction);
@@ -173,86 +197,101 @@ export function OrderOperations({ order, canUpdateStatus, canCancel }: OrderOper
 
   return (
     <>
-      <Card
-        title="عملیات سفارش"
-        description="تغییرات پس از تأیید در تاریخچه عملیاتی سفارش ثبت می‌شوند."
-      >
-        <div className="space-y-3">
-          {success ? <Alert tone="success">{success}</Alert> : null}
-
-          {canUpdateStatus && nextStatus ? (
-            <div className="rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] p-3">
-              <p className="text-sm font-bold">مرحله بعد: {orderStatusLabels[nextStatus]}</p>
-              {transitionBlocker ? (
-                <p className="mt-1 text-xs leading-6 text-[var(--admin-color-warning)]">
-                  {transitionBlocker}
-                </p>
-              ) : (
-                <p className="mt-1 text-xs leading-6 text-[var(--admin-color-muted)]">
-                  این تغییر برگشت‌پذیر نیست و با نام مدیر فعلی ثبت می‌شود.
-                </p>
-              )}
-              <Button
-                className="mt-3"
-                size="sm"
-                disabled={Boolean(transitionBlocker)}
-                onClick={() => openAction('status')}
-              >
-                {statusActionLabel(nextStatus)}
-              </Button>
-            </div>
-          ) : null}
-
-          {canCancelPendingOrder ? (
-            <div className="rounded-[var(--admin-radius-md)] border border-red-200 bg-red-50/50 p-3">
-              <p className="text-sm font-bold text-[var(--admin-color-danger)]">
-                لغو مدیریتی سفارش
-              </p>
-              <p className="mt-1 text-xs leading-6 text-[var(--admin-color-muted)]">
-                موجودی رزروشده آزاد می‌شود و دلیل لغو در تاریخچه ثبت خواهد شد.
-              </p>
-              <Button
-                className="mt-3"
-                variant="danger"
-                size="sm"
-                onClick={() => openAction('cancel')}
-              >
-                لغو سفارش
-              </Button>
-            </div>
-          ) : null}
-
-          {order.returnAuthorization ? (
-            <Alert tone="success" title="مجوز مرجوعی استثنایی فعال است">
-              <p>
-                {toPersianDigits(order.returnAuthorization.actor)} ·{' '}
-                {formatAdminDateTime(order.returnAuthorization.authorizedAt)}
-              </p>
-              {order.returnAuthorization.reason ? (
-                <p className="mt-1">{toPersianDigits(order.returnAuthorization.reason)}</p>
-              ) : null}
-            </Alert>
-          ) : canUpdateStatus && returnEligible ? (
-            <div className="rounded-[var(--admin-radius-md)] border border-amber-200 bg-amber-50/50 p-3">
-              <p className="text-sm font-bold text-[var(--admin-color-warning)]">
-                مرجوعی فقط با تأیید استثنایی
-              </p>
-              <p className="mt-1 text-xs leading-6 text-[var(--admin-color-muted)]">
-                فقط پس از بررسی ارسال اشتباه یا مشکل بحرانی، امکان درخواست مرجوعی را برای مشتری فعال
-                کنید.
-              </p>
-              <Button
-                className="mt-3"
-                variant="outline"
-                size="sm"
-                onClick={() => openAction('return-authorization')}
-              >
-                بررسی و فعال‌کردن مجوز
-              </Button>
-            </div>
-          ) : null}
+      {quick && nextStatus ? (
+        <div className="space-y-2">
+          {success && <Alert tone="success">{success}</Alert>}
+          <Button size="sm" onClick={() => openAction('status')}>
+            {statusActionLabel(nextStatus)}
+          </Button>
         </div>
-      </Card>
+      ) : (
+        <Card
+          title="عملیات سفارش"
+          description="تغییرات پس از تأیید در تاریخچه عملیاتی سفارش ثبت می‌شوند."
+        >
+          <div className="space-y-3">
+            {success ? <Alert tone="success">{success}</Alert> : null}
+
+            {canUpdateStatus && nextStatus ? (
+              <div className="rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] p-3">
+                <p className="text-sm font-bold">مرحله بعد: {orderStatusLabels[nextStatus]}</p>
+                {transitionBlocker ? (
+                  <p className="mt-1 text-xs leading-6 text-[var(--admin-color-warning)]">
+                    {transitionBlocker}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs leading-6 text-[var(--admin-color-muted)]">
+                    این تغییر برگشت‌پذیر نیست و با نام مدیر فعلی ثبت می‌شود.
+                  </p>
+                )}
+                <Button
+                  className="mt-3"
+                  size="sm"
+                  disabled={Boolean(transitionBlocker)}
+                  onClick={() => openAction('status')}
+                >
+                  {statusActionLabel(nextStatus)}
+                </Button>
+              </div>
+            ) : null}
+
+            {canCancelOrder ? (
+              <div className="rounded-[var(--admin-radius-md)] border border-red-200 bg-red-50/50 p-3">
+                <p className="text-sm font-bold text-[var(--admin-color-danger)]">
+                  لغو مدیریتی سفارش
+                </p>
+                <p className="mt-1 text-xs leading-6 text-[var(--admin-color-muted)]">
+                  موجودی سفارش اصلاح می‌شود و وجه قابل بازگشت وارد صف استرداد خواهد شد.
+                </p>
+                <Button
+                  className="mt-3"
+                  variant="danger"
+                  size="sm"
+                  disabled={Boolean(cancellationBlocker)}
+                  onClick={() => openAction('cancel')}
+                >
+                  لغو سفارش
+                </Button>
+                {cancellationBlocker ? (
+                  <p className="mt-2 text-xs leading-6 text-[var(--admin-color-muted)]">
+                    {cancellationBlocker}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {order.returnAuthorization ? (
+              <Alert tone="success" title="مجوز مرجوعی استثنایی فعال است">
+                <p>
+                  {toPersianDigits(order.returnAuthorization.actor)} ·{' '}
+                  {formatAdminDateTime(order.returnAuthorization.authorizedAt)}
+                </p>
+                {order.returnAuthorization.reason ? (
+                  <p className="mt-1">{toPersianDigits(order.returnAuthorization.reason)}</p>
+                ) : null}
+              </Alert>
+            ) : canUpdateStatus && returnEligible ? (
+              <div className="rounded-[var(--admin-radius-md)] border border-amber-200 bg-amber-50/50 p-3">
+                <p className="text-sm font-bold text-[var(--admin-color-warning)]">
+                  مرجوعی فقط با تأیید استثنایی
+                </p>
+                <p className="mt-1 text-xs leading-6 text-[var(--admin-color-muted)]">
+                  فقط پس از بررسی ارسال اشتباه یا مشکل بحرانی، امکان درخواست مرجوعی را برای مشتری
+                  فعال کنید.
+                </p>
+                <Button
+                  className="mt-3"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openAction('return-authorization')}
+                >
+                  بررسی و فعال‌کردن مجوز
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </Card>
+      )}
 
       <Dialog
         open={action !== null}
@@ -300,7 +339,14 @@ export function OrderOperations({ order, canUpdateStatus, canCancel }: OrderOper
             ) : null}
             {action === 'cancel' ? (
               <Alert tone="danger" title="این عملیات برگشت‌پذیر نیست">
-                سفارش لغو و رزرو موجودی آن آزاد می‌شود.
+                سفارش لغو، موجودی اصلاح و ماندهٔ وجه تأییدشده برای بازگشت وجه ثبت می‌شود.
+                {shipment?.provider !== 'manual' &&
+                shipment?.providerShipmentId &&
+                shipment.status !== 'CANCELLED' ? (
+                  <p className="mt-2">
+                    اگر ثبت مرسوله نزد حامل فعال است، ابتدا آن را با شرکت حمل ابطال کنید.
+                  </p>
+                ) : null}
               </Alert>
             ) : null}
             {action === 'return-authorization' ? (

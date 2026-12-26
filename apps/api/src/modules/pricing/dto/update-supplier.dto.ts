@@ -1,6 +1,8 @@
 import { IsBoolean, IsOptional, IsString, Length, Matches } from 'class-validator';
 
-export class UpdateSupplierDto {
+import { SupplierProfileDto } from './supplier-profile.dto';
+
+export class UpdateSupplierDto extends SupplierProfileDto {
   @IsOptional()
   @IsString()
   @Length(1, 64)

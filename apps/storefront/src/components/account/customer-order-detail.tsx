@@ -248,9 +248,11 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
   }
 
   const { order } = state;
+  const fromSocial = Boolean(order.channel && order.channel !== 'WEBSITE');
   const address = order.shippingAddress;
   const trackingCode = order.status !== 'DELIVERED' ? order.trackingCode : null;
   const courierInTransit = order.status === 'SHIPPED' && order.shippingDeliveryType === 'COURIER';
+  const invoiceHref = `/api/orders/${encodeURIComponent(orderId)}/invoice`;
 
   return (
     <main id="main-content" className="sf-container pb-[var(--sf-section-space)] pt-8 sm:pt-10">
@@ -277,6 +279,15 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
           {customerOrderStatusLabel(order)}
         </span>
       </header>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        <ButtonLink href={invoiceHref} prefetch={false} target="_blank" rel="noopener" size="sm">
+          مشاهده و چاپ فاکتور
+        </ButtonLink>
+        <ButtonLink href={`${invoiceHref}?download=1`} prefetch={false} download size="sm">
+          دانلود فاکتور PDF
+        </ButtonLink>
+      </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
@@ -412,6 +423,11 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
               title="پرداخت در حال بررسی"
               reason="تا مشخص شدن نتیجهٔ نهایی، پرداخت این سفارش را تکرار نکنید."
             />
+          ) : order.manualBalanceRequired && order.payment?.status !== 'AWAITING_REVIEW' ? (
+            <OrderReasonNotice
+              title="سفارش در انتظار مابه‌التفاوت"
+              reason="برای پرداخت ماندهٔ سفارش با پشتیبانی گالری هماهنگ کنید."
+            />
           ) : order.status === 'PENDING_PAYMENT' && order.payment?.status !== 'AWAITING_REVIEW' ? (
             <section
               aria-labelledby="order-payment-heading"
@@ -421,12 +437,16 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
                 پرداخت سفارش
               </h2>
               <p className="mb-4 mt-2 text-sm leading-7 text-[var(--sf-color-muted)]">
-                این سفارش هنوز پرداخت نشده است و تا پایان مهلت رزرو امکان پرداخت دارد.
+                {fromSocial
+                  ? 'پرداخت این سفارش از طریق همان کانال ثبت سفارش پیگیری می‌شود.'
+                  : 'این سفارش هنوز پرداخت نشده است و تا پایان مهلت رزرو امکان پرداخت دارد.'}
               </p>
-              <RetryOrderPaymentButton
-                orderId={order.id}
-                reservationExpiresAt={order.reservationExpiresAt}
-              />
+              {!fromSocial && (
+                <RetryOrderPaymentButton
+                  orderId={order.id}
+                  reservationExpiresAt={order.reservationExpiresAt}
+                />
+              )}
               <div className="mt-3 border-t border-[var(--sf-color-border)] pt-3">
                 <CancelPendingOrder
                   orderId={order.id}

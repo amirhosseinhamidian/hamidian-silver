@@ -38,10 +38,9 @@ export function GrowthCostForm({ defaults }: Readonly<{ defaults: Defaults }>) {
     if (
       !/^-?\d+$/.test(rawAmount) ||
       !Number.isInteger(amountToman) ||
-      amountToman === 0 ||
       Math.abs(amountToman) > 2147483647
     ) {
-      setError('مبلغ را به تومان و به‌صورت عدد صحیحِ غیرصفر وارد کنید.');
+      setError('مبلغ را به تومان و به‌صورت عدد صحیح وارد کنید.');
       return;
     }
     const values = {
@@ -65,7 +64,11 @@ export function GrowthCostForm({ defaults }: Readonly<{ defaults: Defaults }>) {
         body: JSON.stringify(input),
       });
       if (response.status === 400) {
-        setError('شناسهٔ کمپین موجود، روز، منبع، کانال و مبلغ را بررسی کنید.');
+        setError(
+          amountToman === 0
+            ? 'ثبت هزینهٔ صفر برای کمپین بازاریابی اختصاصی در دسترس است. شناسهٔ کمپین را بررسی کنید.'
+            : 'شناسهٔ کمپین موجود، روز، منبع، کانال و مبلغ را بررسی کنید.',
+        );
         return;
       }
       if (!response.ok) throw new Error('Cost could not be saved.');
@@ -115,6 +118,9 @@ export function GrowthCostForm({ defaults }: Readonly<{ defaults: Defaults }>) {
         <label className="text-sm">
           مبلغ به تومان
           <Input name="amountToman" dir="ltr" inputMode="text" maxLength={16} required />
+          <span className="text-xs text-[var(--admin-color-muted)]">
+            برای ثبت کمپین بازاریابی بدون هزینه، صفر وارد کنید.
+          </span>
         </label>
         <label className="text-sm">
           یادداشت

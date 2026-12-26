@@ -123,6 +123,13 @@ a {
   }
 }
 
+@keyframes admin-market-rate-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.65rem);
+  }
+}
+
 @keyframes admin-menu-in {
   from {
     opacity: 0;
@@ -263,6 +270,75 @@ a {
 
 .admin-spinner {
   animation: admin-spin 700ms linear infinite;
+}
+
+/* The server-selected presentation also applies to Radix portals outside the shell. */
+@media (max-width: 639px) {
+  body:has([data-sof-navigation]) .admin-dialog-content {
+    inset: auto 0 0;
+    max-height: 90dvh;
+    translate: none;
+    overscroll-behavior: contain;
+    border-bottom: 0;
+    border-radius: var(--admin-radius-lg) var(--admin-radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  body:has([data-sof-navigation]) .admin-dialog-content[data-state='open'] {
+    animation-name: admin-bottom-sheet-in;
+  }
+
+  body:has([data-sof-navigation]) .admin-dialog-content[data-state='closed'] {
+    animation-name: admin-bottom-sheet-out;
+  }
+
+  body:has([data-sof-navigation]) .admin-dialog-footer {
+    position: sticky;
+    bottom: 0;
+  }
+}
+
+@media (min-width: 640px) {
+  body:has([data-sof-navigation]) .admin-bottom-sheet-content {
+    inset: 50% auto auto 50%;
+    width: calc(100% - 3rem);
+    height: auto;
+    max-height: calc(100dvh - 1.5rem);
+    translate: -50% -50%;
+    border-bottom-width: 1px;
+    border-radius: var(--admin-radius-lg);
+  }
+
+  body:has([data-sof-navigation]) .admin-bottom-sheet-content[data-state='open'] {
+    animation-name: admin-dialog-in;
+  }
+
+  body:has([data-sof-navigation]) .admin-bottom-sheet-content[data-state='closed'] {
+    animation-name: admin-content-out;
+  }
+
+  body:has([data-sof-navigation]) .admin-sheet-handle {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .admin-drawer-content[data-sof-mobile-menu] {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: calc(100dvh - 1rem);
+    border-radius: var(--admin-radius-lg) var(--admin-radius-lg) 0 0;
+    border: 1px solid var(--color-slate-800);
+    border-bottom: 0;
+  }
+
+  .admin-drawer-content[data-sof-mobile-menu][data-state='open'] {
+    animation-name: admin-bottom-sheet-in;
+  }
+
+  .admin-drawer-content[data-sof-mobile-menu][data-state='closed'] {
+    animation-name: admin-bottom-sheet-out;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

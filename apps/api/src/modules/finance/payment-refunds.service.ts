@@ -14,17 +14,21 @@ import {
   PaymentStatus,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { hasV2OfferCommitment } from '../campaigns/campaign-quota';
+import { adjustCampaignCapacityForReturn } from '../campaigns/campaign-return-adjustment';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { CancelPaymentRefundDto } from './dto/cancel-payment-refund.dto';
 import { ConfirmPaymentRefundDto } from './dto/confirm-payment-refund.dto';
 import { CreatePaymentRefundDto } from './dto/create-payment-refund.dto';
 import { ListPaymentRefundsQueryDto } from './dto/list-payment-refunds-query.dto';
+import { FinanceJournalService } from './finance-journal.service';
 
 @Injectable()
 export class PaymentRefundsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
+    @Optional() private readonly journal?: FinanceJournalService,
   ) {}
 
   list(query: ListPaymentRefundsQueryDto) {
@@ -109,7 +113,11 @@ export class PaymentRefundsService {
         });
 
         if (existing) {
-          if (existing.paymentId !== payment.id || existing.amountToman !== dto.amountToman) {
+          if (
+            existing.paymentId !== payment.id ||
+            existing.amountToman !== dto.amountToman ||
+            (existing.orderReturnId ?? null) !== (dto.orderReturnId ?? null)
+          ) {
             throw new ConflictException('Refund idempotency key is already in use.');
           }
 
@@ -129,7 +137,8 @@ export class PaymentRefundsService {
           throw new ConflictException('Payment is not refundable from its current status.');
         }
 
-        const remainingAllocatable = payment.amountToman - payment.refundAllocatedToman;
+        const capacity = payment.verifiedReceivedToman ?? payment.amountToman;
+        const remainingAllocatable = capacity - payment.refundAllocatedToman;
 
         if (dto.amountToman > remainingAllocatable) {
           throw new ConflictException(
@@ -145,6 +154,32 @@ export class PaymentRefundsService {
           );
         }
 
+        if (dto.orderReturnId) {
+          await lockOrderRowForUpdate(transaction, dto.orderId);
+          const orderReturn = await transaction.orderReturn.findFirst({
+            where: {
+              id: dto.orderReturnId,
+              orderId: dto.orderId,
+              status: { in: ['REQUESTED', 'RECEIVED'] },
+            },
+            select: { id: true },
+          });
+          if (!orderReturn || !(await hasV2OfferCommitment(transaction, dto.orderId)))
+            throw new ConflictException('مرجوعی معتبر مرتبط با پیشنهاد فروش این سفارش پیدا نشد.');
+          const linked = await transaction.paymentRefund.findFirst({
+            where: {
+              orderReturnId: orderReturn.id,
+              status: { in: ['PENDING', 'CONFIRMED'] },
+            },
+          });
+          if (
+            linked?.idempotencyKey === dto.idempotencyKey &&
+            linked.amountToman === dto.amountToman
+          )
+            return linked;
+          if (linked) throw new ConflictException('برای اقلام این مرجوعی بازپرداخت ثبت شده است.');
+        }
+
         const claimed = await transaction.payment.updateMany({
           where: {
             id: payment.id,
@@ -152,7 +187,7 @@ export class PaymentRefundsService {
               in: [PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED],
             },
             refundAllocatedToman: {
-              lte: payment.amountToman - dto.amountToman,
+              lte: capacity - dto.amountToman,
             },
           },
           data: {
@@ -174,6 +209,7 @@ export class PaymentRefundsService {
             providerSnapshot: verifiedAttempt.provider,
             originalProviderReferenceSnapshot: verifiedAttempt.providerReference,
             requestNote: dto.note,
+            ...(dto.orderReturnId ? { orderReturnId: dto.orderReturnId } : {}),
             requestedByUserId: actorUserId,
           },
           include: this.refundInclude(),
@@ -206,7 +242,8 @@ export class PaymentRefundsService {
       if (
         !payment ||
         existing.paymentId !== payment.id ||
-        existing.amountToman !== dto.amountToman
+        existing.amountToman !== dto.amountToman ||
+        (existing.orderReturnId ?? null) !== (dto.orderReturnId ?? null)
       ) {
         throw new ConflictException('Refund idempotency key is already in use.');
       }
@@ -217,6 +254,7 @@ export class PaymentRefundsService {
 
   async confirm(refundId: string, actorUserId: string, dto: ConfirmPaymentRefundDto) {
     return this.prisma.$transaction(async (transaction) => {
+      await this.lockRefundOrder(transaction, refundId);
       const refund = await transaction.paymentRefund.findUnique({
         where: {
           id: refundId,
@@ -227,6 +265,8 @@ export class PaymentRefundsService {
               id: true,
               status: true,
               amountToman: true,
+              verifiedReceivedToman: true,
+              order: { select: { status: true, grandTotalToman: true } },
               refundedAmountToman: true,
               refundAllocatedToman: true,
               orderId: true,
@@ -256,26 +296,53 @@ export class PaymentRefundsService {
 
       if (
         refund.payment.status !== PaymentStatus.PAID &&
-        refund.payment.status !== PaymentStatus.PARTIALLY_REFUNDED
+        refund.payment.status !== PaymentStatus.PARTIALLY_REFUNDED &&
+        !(
+          refund.payment.status === PaymentStatus.PENDING &&
+          refund.payment.order?.status === OrderStatus.CANCELLED &&
+          refund.payment.verifiedReceivedToman
+        )
       ) {
         throw new ConflictException('Payment is not refundable from its current status.');
       }
 
+      if (
+        refund.disbursedToman > 0 ||
+        refund.idempotencyKey?.startsWith('manual-refund:') ||
+        (this.journal &&
+          (await transaction.financeOpening.findUnique({ where: { id: 1 }, select: { id: true } })))
+      ) {
+        throw new ConflictException(
+          'برای ثبت بازپرداخت، مبلغ واقعی، تاریخ و تصویر رسید را در صف بازگشت وجه ثبت کنید.',
+        );
+      }
+
+      const capacity = refund.payment.verifiedReceivedToman ?? refund.payment.amountToman;
       const nextRefundedAmountToman = refund.payment.refundedAmountToman + refund.amountToman;
 
       if (
         nextRefundedAmountToman > refund.payment.refundAllocatedToman ||
-        nextRefundedAmountToman > refund.payment.amountToman
+        nextRefundedAmountToman > capacity
       ) {
         throw new ConflictException('Payment refund totals are inconsistent.');
       }
 
       const nextPaymentStatus =
-        nextRefundedAmountToman === refund.payment.amountToman
+        nextRefundedAmountToman === capacity
           ? PaymentStatus.REFUNDED
-          : PaymentStatus.PARTIALLY_REFUNDED;
+          : refund.payment.status === PaymentStatus.PENDING
+            ? PaymentStatus.PENDING
+            : refund.payment.verifiedReceivedToman != null &&
+                refund.payment.order?.status !== OrderStatus.CANCELLED &&
+                capacity - nextRefundedAmountToman >= refund.payment.order?.grandTotalToman
+              ? PaymentStatus.PAID
+              : PaymentStatus.PARTIALLY_REFUNDED;
       const confirmedAt = new Date();
-      if (this.walletCheckout) {
+      if (
+        this.walletCheckout ||
+        refund.orderReturnId ||
+        refund.payment.verifiedReceivedToman != null
+      ) {
         await lockOrderRowForUpdate(transaction, refund.payment.orderId);
       }
       let claimed: { count: number };
@@ -345,6 +412,14 @@ export class PaymentRefundsService {
         throw new ConflictException('Payment refund totals changed; reload and retry.');
       }
 
+      if (refund.orderReturnId && (await hasV2OfferCommitment(transaction, refund.payment.orderId)))
+        await adjustCampaignCapacityForReturn(
+          transaction,
+          refund.payment.orderId,
+          refund.orderReturnId,
+          refund.id,
+        );
+
       if (this.walletCheckout) {
         const order = await transaction.order.findUniqueOrThrow({
           where: { id: refund.payment.orderId },
@@ -384,6 +459,7 @@ export class PaymentRefundsService {
 
   async cancel(refundId: string, actorUserId: string, dto: CancelPaymentRefundDto) {
     return this.prisma.$transaction(async (transaction) => {
+      await this.lockRefundOrder(transaction, refundId);
       const refund = await transaction.paymentRefund.findUnique({
         where: {
           id: refundId,
@@ -394,6 +470,7 @@ export class PaymentRefundsService {
               id: true,
               status: true,
               amountToman: true,
+              verifiedReceivedToman: true,
               refundedAmountToman: true,
               refundAllocatedToman: true,
             },
@@ -418,12 +495,17 @@ export class PaymentRefundsService {
         throw new ConflictException('Only pending payment refunds can be cancelled.');
       }
 
+      if (refund.disbursedToman > 0) {
+        throw new ConflictException('درخواست دارای پرداخت ثبت‌شده را نمی‌توان لغو کرد.');
+      }
+
       const nextRefundAllocatedToman = refund.payment.refundAllocatedToman - refund.amountToman;
 
       if (
         nextRefundAllocatedToman < 0 ||
         nextRefundAllocatedToman < refund.payment.refundedAmountToman ||
-        nextRefundAllocatedToman > refund.payment.amountToman
+        nextRefundAllocatedToman >
+          (refund.payment.verifiedReceivedToman ?? refund.payment.amountToman)
       ) {
         throw new ConflictException('Payment refund allocation is inconsistent.');
       }
@@ -487,6 +569,15 @@ export class PaymentRefundsService {
         include: this.refundInclude(),
       });
     });
+  }
+
+  private async lockRefundOrder(tx: Prisma.TransactionClient, id: string) {
+    if (!this.journal) return;
+    const row = await tx.paymentRefund.findUnique({
+      where: { id },
+      select: { payment: { select: { orderId: true } } },
+    });
+    if (row) await lockOrderRowForUpdate(tx, row.payment.orderId);
   }
 
   private assertConfirmationReferenceMatches(

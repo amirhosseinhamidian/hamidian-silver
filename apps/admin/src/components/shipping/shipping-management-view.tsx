@@ -170,12 +170,16 @@ function ShipmentDetails({ order }: Readonly<{ order: AdminOrder }>) {
           <DetailRows
             rows={[
               ['سرویس', shipment.serviceName ?? shipment.serviceCode],
-              [
-                'هزینه ثبت‌شده',
-                shipment.shippingCostToman === 0
-                  ? 'رایگان'
-                  : formatAdminToman(shipment.shippingCostToman),
-              ],
+              ...(shipment.shippingCostToman === null
+                ? []
+                : [
+                    [
+                      'هزینه ثبت‌شده',
+                      shipment.shippingCostToman === 0
+                        ? 'رایگان'
+                        : formatAdminToman(shipment.shippingCostToman),
+                    ] as const,
+                  ]),
               ['وزن', `${decimalFormatter.format(shipment.totalWeightGrams)} گرم`],
               [
                 'زمان تقریبی',

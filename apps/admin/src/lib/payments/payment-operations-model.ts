@@ -37,6 +37,7 @@ export type PaymentReconciliation = Readonly<{
   providerReference: string;
   amountToman: number;
   detectedOrderStatus: string;
+  duplicateReceipt?: boolean;
   reason: string;
   status: 'OPEN' | 'RESOLVED';
   resolution: string | null;
@@ -71,6 +72,7 @@ export type PaymentReconciliation = Readonly<{
 export function isReconciledOrderRecoveryCandidate(row: PaymentReconciliation): boolean {
   return (
     row.status === 'OPEN' &&
+    !row.duplicateReceipt &&
     row.provider === 'irandargah' &&
     row.detectedOrderStatus === 'EXPIRED' &&
     row.paymentAttempt.payment.order.status === 'EXPIRED'
@@ -290,6 +292,7 @@ function parseReconciliation(value: unknown): PaymentReconciliation | null {
       updatedAt: string;
     }),
     status,
+    ...(source?.duplicateReceipt === true ? { duplicateReceipt: true } : {}),
     resolution: nullableText(source?.resolution),
     externalReference: nullableText(source?.externalReference),
     resolutionNote: nullableText(source?.resolutionNote),

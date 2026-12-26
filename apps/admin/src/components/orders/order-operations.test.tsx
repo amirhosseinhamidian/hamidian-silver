@@ -106,13 +106,30 @@ describe('OrderOperations', () => {
 
   it('requires a reason before privileged cancellation', async () => {
     const fetchMock = vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 201 }));
-    const pendingOrder = makeOrder({
-      status: 'PENDING_PAYMENT',
-      payment: null,
-      paidAt: null,
+    const processedOrder = makeOrder({
+      status: 'PROCESSING',
+      shipment: {
+        id: 'shipment-1',
+        provider: 'manual',
+        serviceCode: 'POST',
+        serviceName: null,
+        status: 'READY',
+        providerCreationState: 'CREATED',
+        shippingCostToman: 0,
+        totalWeightGrams: 10,
+        estimatedDeliveryDays: null,
+        providerShipmentId: null,
+        trackingCode: null,
+        deliveryType: 'POST',
+        shippedAt: null,
+        deliveredAt: null,
+        createdAt: '2026-09-07T12:05:00.000Z',
+        updatedAt: '2026-09-07T12:05:00.000Z',
+        timeline: [],
+      },
     });
 
-    render(<OrderOperations order={pendingOrder} canUpdateStatus={false} canCancel />);
+    render(<OrderOperations order={processedOrder} canUpdateStatus={false} canCancel />);
     fireEvent.click(screen.getByRole('button', { name: 'لغو سفارش' }));
     fireEvent.click(screen.getByRole('button', { name: 'تأیید لغو سفارش' }));
     expect(screen.getByText('دلیل عملیات باید حداقل ۳ نویسه باشد.')).toBeInTheDocument();

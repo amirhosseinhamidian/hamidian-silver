@@ -3,7 +3,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { AdminProfileCompletionGate } from '@/components/auth/admin-profile-completion-gate';
 import { AdminSessionMonitor } from '@/components/auth/admin-session-monitor';
@@ -11,6 +11,7 @@ import { AdminBrand } from '@/components/layout/admin-brand';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { AdminNavigationList } from '@/components/layout/admin-navigation-list';
 import { AdminSidebarBrand } from '@/components/layout/admin-sidebar-brand';
+import { MarketRatesProvider } from '@/components/market-rates/market-rates';
 import { Button, IconButton } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import {
@@ -43,6 +44,8 @@ type AdminShellProps = Readonly<{
   account: AdminShellAccount;
   navigation: readonly AdminNavigationGroup[];
   profile: AdminProfileIdentity | null;
+  sofNavigation?: boolean;
+  marketRatesEnabled?: boolean;
 }>;
 
 const MOBILE_QUICK_LINK_IDS = ['dashboard', 'orders', 'inventory', 'alerts'] as const;
@@ -107,10 +110,25 @@ function OperationalStatus() {
   );
 }
 
-export function AdminShell({ children, account, navigation, profile }: AdminShellProps) {
+export function AdminShell(props: AdminShellProps) {
+  return (
+    <MarketRatesProvider enabled={props.marketRatesEnabled ?? false}>
+      <AdminShellLayout {...props} />
+    </MarketRatesProvider>
+  );
+}
+
+function AdminShellLayout({
+  children,
+  account,
+  navigation,
+  profile,
+  sofNavigation = false,
+}: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const mobileMenuInvoker = useRef<HTMLButtonElement>(null);
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [logoutError, setLogoutError] = useState('');
@@ -118,7 +136,32 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
   const inClub = navigation
     .find(({ id }) => id === 'customer-club')
     ?.items.some(({ id }) => id === currentItem?.id && id !== 'customer-club');
+  const marketing = navigation.find(({ id }) => id === 'marketing');
+  const inMarketing = marketing?.items.some(
+    ({ id }) => id === currentItem?.id && id !== 'campaigns',
+  );
+  const parentLabel = inClub ? 'باشگاه مشتریان' : inMarketing ? marketing?.label : undefined;
+  const parentHref = inClub
+    ? '/customer-club'
+    : inMarketing
+      ? marketing?.items.find(({ id }) => id === 'campaigns')?.href
+      : undefined;
+  const parentCrumb = parentHref ? (
+    <Link
+      href={parentHref}
+      className="shrink-0 rounded text-[var(--admin-color-muted)] hover:underline focus-visible:shadow-[var(--admin-focus-ring)]"
+    >
+      {parentLabel}
+    </Link>
+  ) : (
+    <span className="shrink-0 text-[var(--admin-color-muted)]">{parentLabel}</span>
+  );
   const mobileQuickLinks = getMobileQuickLinks(navigation);
+
+  function openMobileMenu(button: HTMLButtonElement) {
+    mobileMenuInvoker.current = button;
+    setMobileNavigationOpen(true);
+  }
 
   async function logout() {
     if (logoutPending) return;
@@ -148,7 +191,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
   }
 
   return (
-    <div data-app-shell="admin" className="min-h-dvh bg-[var(--admin-color-canvas)] lg:pr-72">
+    <div
+      data-app-shell="admin"
+      data-sof-navigation={sofNavigation || undefined}
+      className="min-h-dvh bg-[var(--admin-color-canvas)] lg:pr-72"
+    >
       <a href="#admin-main-content" className="admin-skip-link">
         پرش به محتوای اصلی
       </a>
@@ -177,7 +224,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
             <IconButton
               label="بازکردن منوی مدیریت"
               variant="ghost"
-              onClick={() => setMobileNavigationOpen(true)}
+              onClick={(event) => openMobileMenu(event.currentTarget)}
               className="shrink-0 lg:hidden"
             >
               <AdminIcon name="menu" />
@@ -204,16 +251,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
                     پنل مدیریت
                   </Link>
                   <AdminIcon name="chevron-left" className="size-4 text-slate-400" />
-                  {inClub && (
-                    <>
-                      <Link
-                        href="/customer-club"
-                        className="shrink-0 text-sm text-[var(--admin-color-muted)] hover:underline"
-                      >
-                        باشگاه مشتریان
-                      </Link>
+                  {parentLabel && (
+                    <span className="flex items-center gap-2 text-sm">
+                      {parentCrumb}
                       <AdminIcon name="chevron-left" className="size-4 shrink-0 text-slate-400" />
-                    </>
+                    </span>
                   )}
                   <span
                     aria-current="page"
@@ -276,17 +318,12 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           tabIndex={-1}
           className="min-w-0 flex-1 scroll-mt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))] outline-none lg:pb-0"
         >
-          {inClub && (
+          {parentLabel && (
             <nav
               aria-label="مسیر صفحه"
-              className="admin-container flex items-center gap-2 pt-4 text-xs lg:hidden"
+              className="admin-container flex flex-wrap items-center gap-2 pt-4 text-xs lg:hidden"
             >
-              <Link
-                href="/customer-club"
-                className="text-[var(--admin-color-muted)] hover:underline"
-              >
-                باشگاه مشتریان
-              </Link>
+              {parentCrumb}
               <AdminIcon name="chevron-left" className="size-4 text-[var(--admin-color-muted)]" />
               <span aria-current="page" className="font-semibold">
                 {currentItem?.label}
@@ -328,7 +365,7 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           <button
             type="button"
             aria-label="نمایش همه بخش‌های مدیریت"
-            onClick={() => setMobileNavigationOpen(true)}
+            onClick={(event) => openMobileMenu(event.currentTarget)}
             className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[0.65rem] font-bold text-[var(--admin-color-muted)] outline-none transition-colors hover:bg-[var(--admin-color-surface-hover)] focus-visible:shadow-[var(--admin-focus-ring)]"
           >
             <AdminIcon name="more" className="size-5" />
@@ -342,6 +379,11 @@ export function AdminShell({ children, account, navigation, profile }: AdminShel
           <DialogPrimitive.Overlay className="admin-drawer-overlay fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] lg:hidden" />
           <DialogPrimitive.Content
             aria-describedby="admin-mobile-navigation-description"
+            data-sof-mobile-menu={sofNavigation || undefined}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              mobileMenuInvoker.current?.focus();
+            }}
             className="admin-drawer-content fixed inset-y-0 right-0 z-[51] flex w-[min(88vw,22rem)] flex-col border-l border-slate-800 bg-slate-950 text-white shadow-[var(--admin-shadow-lg)] outline-none lg:hidden"
           >
             <header className="relative shrink-0 border-b border-white/10 bg-[radial-gradient(ellipse_at_top_right,var(--color-slate-700),transparent_70%)] px-4 py-4">

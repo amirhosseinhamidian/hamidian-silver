@@ -23,6 +23,7 @@ model User {
   sessions                            AuthSession[]
   inventoryMovements                  InventoryMovement[]              @relation("InventoryMovementActor")
   priceChanges                        ProductPriceHistory[]            @relation("ProductPriceHistoryActor")
+  campaignBasePriceChanges            CampaignBasePriceHistory[]
   platingRateChanges                  PlatingRateHistory[]             @relation("PlatingRateHistoryActor")
   orders                              Order[]
   savedCarts                         SavedCart[]
@@ -303,6 +304,7 @@ enum SeoRedirectEntityType {
   CATEGORY
   BRAND
   GUIDE_ARTICLE
+  CAMPAIGN_LANDING
 }
 
 model SeoRedirect {
@@ -444,6 +446,7 @@ model Media {
   brandHeroMobileImages   Brand[]        @relation("BrandHeroMobileImage")
   countryImages           Country[]      @relation("CountryImage")
   productMedia            ProductMedia[]
+  orderItemImages         OrderItem[]     @relation("OrderItemImage")
   siteSettingsCatalogHero SiteSettings[] @relation("SiteSettingsCatalogHero")
   siteSettingsCatalogHeroMobile SiteSettings[] @relation("SiteSettingsCatalogHeroMobile")
   siteSettingsSeoDefaultOg        SiteSettings[] @relation("SiteSettingsSeoDefaultOg")
@@ -560,6 +563,13 @@ model SiteSettings {
   giftFinderConfiguration Json?
   giftFinderRevision Int @default(0)
   homepageGiftFinder Json?
+  orderPlanningWorkingDays Int[] @default([])
+  orderPlanningHolidays String[] @default([])
+  orderPlanningSupplyDays Int?
+  orderPlanningDispatchDays Int?
+  orderPlanningCalendarRevision Int @default(0)
+  dedicatedStockGoalGrams Decimal? @db.Decimal(15, 3)
+  dedicatedStockGoalVersion Int @default(0)
   updatedByUserId     String?  @db.Uuid
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime @updatedAt @db.Timestamptz(3)
@@ -845,6 +855,7 @@ model Product {
   status           ProductStatus         @default(DRAFT)
   kind             ProductKind?
   purchaseMode     ProductPurchaseMode    @default(SIMPLE)
+  supplierPreparationDays Int?
   sizeMode         SizeMode              @default(NONE)
   defaultPlatingType PlatingType?
   brandId          String?               @db.Uuid
@@ -852,6 +863,7 @@ model Product {
   primaryCategoryId String?               @db.Uuid
   salePriceToman               Int?
   compareAtPriceToman          Int?
+  campaignBasePriceToman       Int?
   createdAt        DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime              @updatedAt @db.Timestamptz(3)
   deletedAt        DateTime?             @db.Timestamptz(3)
@@ -866,6 +878,7 @@ model Product {
   typedAttributeValues CatalogProductAttributeValue[]
   suppliers        ProductSupplier[]
   priceHistory     ProductPriceHistory[]
+  campaignBasePriceHistory CampaignBasePriceHistory[]
   stockNotificationSubscriptions StockNotificationSubscription[]
   homepagePopularFeature HomepagePopularProduct?
   catalogMerchandising CatalogMerchandisingEntry?
@@ -1304,8 +1317,10 @@ model ProductVariant {
   lengthMm                       Int?
   salePriceToman                 Int?
   compareAtPriceToman            Int?
+  campaignBasePriceToman         Int?
   isActive                       Boolean                         @default(true)
   inventoryMode                  VariantInventoryMode            @default(OWN)
+  supplyPreference DedicatedSupplyPreference @default(SUPPLIER)
   createdAt                      DateTime                        @default(now()) @db.Timestamptz(3)
   updatedAt                      DateTime                        @updatedAt @db.Timestamptz(3)
   deletedAt                      DateTime?                       @db.Timestamptz(3)
@@ -1315,11 +1330,14 @@ model ProductVariant {
   platingEligible                Boolean                         @default(false)
   platingOptions                 ProductPlatingOption[]
   orderItems                     OrderItem[]
+  campaignBasePriceHistory       CampaignBasePriceHistory[]
+  campaignQuotas                 CampaignQuota[]
   stockNotificationSubscriptions StockNotificationSubscription[]
   bundleComponents               ProductVariantComponent[]       @relation("BundleVariantComponents")
   componentOf                    ProductVariantComponent[]       @relation("ComponentVariantUsages")
 
   @@unique([productId, sizeId])
+  @@unique([id, productId])
   @@index([productId, isActive])
   @@index([sizeId])
   @@index([deletedAt])
@@ -1405,6 +1423,8 @@ model Inventory {
   variant           ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Restrict)
   movements         InventoryMovement[]
 
+  dedicatedLots InventoryDedicatedLot[]
+
   @@unique([warehouseId, variantId])
   @@index([variantId])
   @@index([warehouseId, onHand])
@@ -1427,10 +1447,45 @@ model InventoryMovement {
   inventory     Inventory             @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
   actor         User?                 @relation("InventoryMovementActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
+  dedicatedLotId String? @db.Uuid
+  dedicatedLot InventoryDedicatedLot? @relation(fields: [dedicatedLotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  dedicatedSnapshot Json?
+
+  @@index([dedicatedLotId, createdAt(sort: Desc), id(sort: Desc)], map: "inventory_movements_dedicated_history_idx")
   @@index([inventoryId, createdAt])
   @@index([actorUserId])
   @@index([referenceType, referenceId])
   @@map("inventory_movements")
+}
+
+enum DedicatedStockDisposition {
+  AVAILABLE
+  HELD
+}
+
+enum DedicatedSupplyPreference {
+  SUPPLIER
+  DEDICATED
+}
+
+model InventoryDedicatedLot {
+  id                String                    @id @db.Uuid
+  inventoryId       String                    @db.Uuid
+  inventory         Inventory                 @relation(fields: [inventoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  quantity          Int
+  reserved          Int                       @default(0)
+  weightGrams       Decimal                   @db.Decimal(15, 3)
+  purityPermille    Int?
+  purchaseCostToman BigInt?
+  disposition       DedicatedStockDisposition
+  version           Int                       @default(1)
+  createdAt         DateTime                  @default(now()) @db.Timestamptz(3)
+  movements         InventoryMovement[]
+
+  orderAllocations OrderDedicatedStockAllocation[]
+
+  @@index([inventoryId, createdAt(sort: Desc), id(sort: Desc)], map: "inventory_dedicated_lots_inventory_idx")
+  @@map("inventory_dedicated_lots")
 }
 
 enum SupplierCrawlerType {
@@ -1477,18 +1532,33 @@ enum SupplierProductSourceChangeType {
   AVAILABILITY
 }
 
+enum SupplierPurchasePriceMode {
+  FIXED
+  WEIGHTED
+  ESTIMATED
+}
+
 model Supplier {
   id          String            @id @default(uuid()) @db.Uuid
   code        String            @unique @db.VarChar(64)
   name        String            @db.VarChar(150)
   contactName String?           @db.VarChar(150)
   phone       String?           @db.VarChar(20)
+  city        String?           @db.VarChar(100)
+  address     String?           @db.VarChar(500)
+  website     String?           @db.VarChar(2048)
+  preparationDays Int?
+  workingDays Int[]             @default([])
+  pausedUntil DateTime?         @db.Date
   isActive    Boolean           @default(true)
   createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
   deletedAt   DateTime?         @db.Timestamptz(3)
   products    ProductSupplier[]
   sources     SupplierSource[]
+  transfers   SupplierTransfer[]
+
+  periodEntries FinancePeriodEntry[]
 
   @@index([isActive])
   @@index([deletedAt])
@@ -1694,7 +1764,8 @@ model SupplierCrawlIssue {
 model ProductSupplier {
   productId          String   @db.Uuid
   supplierId         String   @db.Uuid
-  supplierPriceToman Int
+  supplierPriceToman Int?
+  priceMode          SupplierPurchasePriceMode @default(FIXED)
   markupPercent      Decimal? @db.Decimal(7, 3)
   isPreferred        Boolean  @default(false)
   isActive           Boolean  @default(true)
@@ -1725,6 +1796,26 @@ model ProductPriceHistory {
   @@index([productId, createdAt])
   @@index([changedByUserId])
   @@map("product_price_history")
+}
+
+model CampaignBasePriceHistory {
+  id            String          @id @default(uuid()) @db.Uuid
+  productId     String          @db.Uuid
+  variantId     String?         @db.Uuid
+  actorUserId   String          @db.Uuid
+  previousToman Int?
+  newToman      Int?
+  ordinaryToman Int?
+  reason        String          @db.VarChar(500)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  product       Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant       ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  actor         User            @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@index([variantId])
+  @@index([actorUserId])
+  @@map("campaign_base_price_history")
 }
 
 enum PlatingType {
@@ -1826,8 +1917,34 @@ enum OrderStatus {
   EXPIRED
 }
 
+enum OrderChannel {
+  WEBSITE
+  INSTAGRAM
+  TELEGRAM
+  WHATSAPP
+  BALE
+}
+
+enum OrderItemSource {
+  CATALOG
+  MANUAL
+}
+
+enum OrderShippingPriority {
+  NORMAL
+  URGENT
+}
+
 model Order {
   id                    String                        @id @default(uuid()) @db.Uuid
+  channel               OrderChannel                  @default(WEBSITE)
+  manualBalanceRequired Boolean                       @default(false)
+  customerSmsEnabled    Boolean                       @default(true)
+  socialRequestId       String?                       @unique @db.Uuid
+  socialRequestHash     String?                       @db.VarChar(64)
+  socialContact         String?                       @db.VarChar(160)
+  socialCustomerName    String?                       @db.VarChar(201)
+  shippingPriority      OrderShippingPriority         @default(NORMAL)
   orderNumber           String                        @unique @db.VarChar(32)
   userId                String                        @db.Uuid
   warehouseId           String                        @db.Uuid
@@ -1862,6 +1979,12 @@ model Order {
   shippingAddress       OrderAddress?
   items                 OrderItem[]
   statusHistory         OrderStatusHistory[]
+  supplyCompletedAt      DateTime?                     @db.Timestamptz(3)
+  supplyCompletedById    String?                       @db.Uuid
+  supplyIssueReason      String?                       @db.VarChar(500)
+  supplyIssueFollowUpDay DateTime?                     @db.Date
+  supplyRevision         Int                           @default(0)
+  fulfillmentPlan       OrderFulfillmentPlan?
   payment               Payment?
   shipment              Shipment?
   supplierPayables      SupplierPayable[]
@@ -1895,6 +2018,8 @@ model Order {
   campaignQuotaAllocations CampaignQuotaAllocation[]
 
   @@index([userId, createdAt])
+  @@index([channel, createdAt])
+  @@index([status, supplyCompletedAt])
   @@index([status, createdAt])
   @@index([createdAt])
   @@index([paidAt])
@@ -1905,6 +2030,38 @@ model Order {
   @@index([shippingCarrierLogoMediaIdSnapshot])
   @@index([giftFinderVisitId, createdAt])
   @@map("orders")
+}
+
+model OrderFulfillmentPlan {
+  orderId       String   @id @db.Uuid
+  supplyDay     DateTime @db.Date
+  dispatchDay   DateTime? @db.Date
+  supplyOwnerId String?  @db.Uuid
+  dispatchOwnerId String? @db.Uuid
+  revision      Int
+  order         Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  history       OrderFulfillmentPlanChange[]
+
+  @@index([supplyDay])
+  @@index([dispatchDay])
+  @@index([supplyOwnerId])
+  @@index([dispatchOwnerId])
+  @@map("order_fulfillment_plans")
+}
+
+model OrderFulfillmentPlanChange {
+  orderId    String @db.Uuid
+  revision   Int
+  actorId    String @db.Uuid
+  mode       String @db.VarChar(12)
+  reason     String? @db.VarChar(500)
+  before     Json?
+  after      Json
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  plan       OrderFulfillmentPlan @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+
+  @@id([orderId, revision])
+  @@map("order_fulfillment_plan_changes")
 }
 
 enum AttributionModel {
@@ -1947,6 +2104,11 @@ enum CampaignManagementPurpose {
   SALES
 }
 
+enum CampaignSalesScopeMode {
+  FIXED
+  DYNAMIC
+}
+
 model Campaign {
   id                      String               @id @default(uuid()) @db.Uuid
   slug                    String               @unique @db.VarChar(64)
@@ -1957,6 +2119,8 @@ model Campaign {
   trackingId              String               @unique @db.VarChar(64)
   kind                    CampaignKind         @default(LEGACY)
   managementPurpose       CampaignManagementPurpose?
+  activityVersion         Int?
+  salesScopeMode          CampaignSalesScopeMode?
   status                  CampaignStatus       @default(DRAFT)
   archivedAt              DateTime?            @db.Timestamptz(3)
   allProducts             Boolean
@@ -1969,6 +2133,7 @@ model Campaign {
   marketingDestinationPath String? @db.VarChar(1000)
   relatedFestivalId       String? @db.Uuid
   relatedSalesCampaignId  String? @db.Uuid
+  salesFestivalId         String? @db.Uuid
   audience                CampaignAudience     @default(ALL_CUSTOMERS)
   message                 String               @db.VarChar(500)
   bannerEnabled           Boolean              @default(false)
@@ -1985,17 +2150,22 @@ model Campaign {
   revisions               CampaignRevision[]
   promotion               CampaignPromotion?
   orderQuotes             OrderPriceQuote[]
+  offerCommitments        CampaignOfferCommitment[]
   landing                 CampaignLanding?
   relatedFestival         Campaign? @relation("MarketingFestival", fields: [relatedFestivalId], references: [id], onDelete: SetNull)
   festivalMarketing       Campaign[] @relation("MarketingFestival")
   relatedSalesCampaign    Campaign? @relation("MarketingSales", fields: [relatedSalesCampaignId], references: [id], onDelete: SetNull)
   salesMarketing          Campaign[] @relation("MarketingSales")
+  salesFestival           Campaign? @relation("FestivalSales", fields: [salesFestivalId], references: [id], onDelete: Restrict)
+  festivalSales           Campaign[] @relation("FestivalSales")
   quotas CampaignQuota[]
+  publishedMembers FestivalPublishedMember[]
 
   @@index([status, startsAt])
   @@index([status, endsAt])
   @@index([relatedFestivalId])
   @@index([relatedSalesCampaignId])
+  @@index([salesFestivalId])
   @@map("campaigns")
 }
 
@@ -2005,6 +2175,7 @@ enum PromotionKind {
   THRESHOLD
   BUNDLE
   FREE_SHIPPING
+  FIXED_PRICE
 }
 
 enum CampaignLandingMode {
@@ -2023,6 +2194,8 @@ enum CampaignBannerSlot {
   PRODUCT
   COUNTDOWN
   NAVIGATION
+  HOME_HERO
+  CATALOG
 }
 
 enum CampaignNavigationEffect {
@@ -2042,12 +2215,27 @@ model CampaignLanding {
   manualProductIds String[]               @default([]) @db.Uuid
   design           Json?
   publication      Json?
+  seoTitle         String?                @db.VarChar(150)
+  seoDescription   String?                @db.VarChar(320)
+  shareImageId     String?                @db.Uuid
+  prelaunchEnabled Boolean                @default(false)
+  seoApprovedRevision Int?
   updatedAt        DateTime               @updatedAt @db.Timestamptz(3)
   campaign         Campaign               @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   placements       CampaignPlacement[]
 
   @@index([slug, seoMode])
   @@map("campaign_landings")
+}
+
+model FestivalPublishedMember {
+  campaignId String   @db.Uuid
+  revision   Int
+  productId  String   @db.Uuid
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, revision, productId])
+  @@map("festival_published_members")
 }
 
 model FestivalDesignAsset {
@@ -2129,6 +2317,7 @@ model CampaignPromotion {
   bundleProductIds     String[]      @default([]) @db.Uuid
   couponCode           String?       @unique @db.VarChar(32)
   maxUses              Int?
+  v2PricingPolicy      Json?
   version              Int           @default(1)
   actorUserId          String        @db.Uuid
   updatedAt            DateTime      @updatedAt @db.Timestamptz(3)
@@ -2174,6 +2363,7 @@ model OrderPriceQuote {
   snapshot                Json
   order                   Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
   campaign                Campaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  offerCommitments        CampaignOfferCommitment[]
 
   @@index([campaignId])
   @@map("order_price_quotes")
@@ -2185,19 +2375,38 @@ enum CampaignQuotaAllocationState {
   RELEASED
 }
 
+model CampaignOfferCommitment {
+  orderId                   String                       @db.Uuid
+  campaignId                String                       @db.Uuid
+  merchandiseDiscountToman Int
+  shippingDiscountToman     Int
+  reversedMerchandiseToman  Int                          @default(0)
+  reversedShippingToman     Int                          @default(0)
+  fullyReversedAt           DateTime?                    @db.Timestamptz(3)
+  state                     CampaignQuotaAllocationState @default(RESERVED)
+  quote                     OrderPriceQuote              @relation(fields: [orderId], references: [orderId], onDelete: Restrict)
+  campaign                  Campaign                     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, campaignId])
+  @@index([campaignId, state])
+  @@map("campaign_offer_commitments")
+}
+
 model CampaignQuota {
   id            String                    @id @default(uuid()) @db.Uuid
   campaignId    String                    @db.Uuid
   productId     String                    @db.Uuid
+  variantId     String?                   @db.Uuid
   limit         Int
   manualSold    Int                       @default(0)
   revision      Int                       @default(1)
   campaign      Campaign                  @relation(fields: [campaignId], references: [id], onDelete: Restrict)
   product       Product                   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant       ProductVariant?           @relation(fields: [variantId, productId], references: [id, productId], onDelete: Restrict)
   allocations   CampaignQuotaAllocation[]
   changes       CampaignQuotaChange[]
 
-  @@unique([campaignId, productId])
+  @@unique([campaignId, productId, variantId])
   @@index([productId])
   @@map("campaign_quotas")
 }
@@ -2206,6 +2415,7 @@ model CampaignQuotaAllocation {
   quotaId  String                        @db.Uuid
   orderId  String                        @db.Uuid
   quantity Int
+  returnedQuantity Int                   @default(0)
   state    CampaignQuotaAllocationState  @default(RESERVED)
   quota    CampaignQuota                 @relation(fields: [quotaId], references: [id], onDelete: Restrict)
   order    Order                         @relation(fields: [orderId], references: [id], onDelete: Restrict)
@@ -2221,12 +2431,16 @@ model CampaignQuotaChange {
   revision    Int
   limit       Int
   manualSold  Int
+  manualDelta Int?
+  reason      String?       @db.VarChar(500)
+  requestId   String?       @db.Uuid
   actorUserId String        @db.Uuid
   recordedAt  DateTime      @default(now()) @db.Timestamptz(3)
   quota       CampaignQuota @relation(fields: [quotaId], references: [id], onDelete: Restrict)
   actor       User          @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
 
   @@id([quotaId, revision])
+  @@unique([quotaId, requestId])
   @@map("campaign_quota_changes")
 }
 
@@ -2735,7 +2949,9 @@ model OrderAddress {
 model OrderItem {
   id                      String            @id @default(uuid()) @db.Uuid
   orderId                 String            @db.Uuid
-  variantId               String            @db.Uuid
+  variantId               String?           @db.Uuid
+  source                  OrderItemSource   @default(CATALOG)
+  imageMediaId            String?           @db.Uuid
   quantity                Int
   productNameSnapshot     String            @db.VarChar(200)
   campaignIdSnapshot      String?           @db.Uuid
@@ -2747,6 +2963,7 @@ model OrderItem {
   unitSupplierPriceToman  Int?
   supplierIdSnapshot      String?           @db.Uuid
   supplierNameSnapshot    String?           @db.VarChar(150)
+  supplierPreparationDaysSnapshot Int?
   platingType             PlatingType?
   platingWeightGrams      Decimal?          @db.Decimal(10, 3)
   platingRateToman        Int?
@@ -2755,11 +2972,18 @@ model OrderItem {
   unitWeightGrams         Decimal?          @db.Decimal(10, 3)
   lineTotalToman          Int
   walletAppliedToman      Int               @default(0)
+  removedAt               DateTime?         @db.Timestamptz(3)
   returnAllocatedQuantity Int               @default(0)
   returnedQuantity        Int               @default(0)
   createdAt               DateTime          @default(now()) @db.Timestamptz(3)
   order                   Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variant                 ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  variant                 ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  imageMedia              Media?            @relation("OrderItemImage", fields: [imageMediaId], references: [id], onDelete: Restrict)
+  stockSource OrderStockSource?
+  stockSupplierSnapshot Json?
+  dedicatedStockRevision Int @default(0)
+  dedicatedAllocations OrderDedicatedStockAllocation[]
+  replacements            OrderItemReplacement[]
   supplierPayable         SupplierPayable?
   returnItems             OrderReturnItem[]
   supplierCredits         SupplierCredit[]
@@ -2767,6 +2991,61 @@ model OrderItem {
   @@index([orderId])
   @@index([variantId])
   @@map("order_items")
+}
+
+enum OrderStockSource {
+  SUPPLIER
+  DEDICATED
+}
+
+enum OrderDedicatedStockState {
+  RESERVED
+  RELEASED
+  SOLD
+  RESTORED
+}
+
+model OrderDedicatedStockAllocation {
+  id              String                   @id @default(uuid()) @db.Uuid
+  orderItemId     String                   @db.Uuid
+  orderItem       OrderItem                @relation(fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lotId           String                   @db.Uuid
+  lot             InventoryDedicatedLot    @relation(fields: [lotId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision        Int
+  quantity        Int
+  weightGrams     Decimal                  @db.Decimal(15, 3)
+  costToman       BigInt?
+  state           OrderDedicatedStockState @default(RESERVED)
+  accountedReturn Int                      @default(0)
+  createdAt       DateTime                 @default(now()) @db.Timestamptz(3)
+
+  @@index([orderItemId, state, createdAt, id], map: "order_dedicated_allocations_item_idx")
+  @@index([lotId, state], map: "order_dedicated_allocations_lot_idx")
+  @@map("order_dedicated_stock_allocations")
+}
+
+enum OrderItemRevisionKind {
+  REMOVAL
+  REPLACEMENT
+  STOCK_SOURCE
+}
+
+model OrderItemReplacement {
+  kind           OrderItemRevisionKind @default(REPLACEMENT)
+  id             String    @id @db.Uuid
+  orderItemId    String    @db.Uuid
+  actorUserId    String    @db.Uuid
+  reason         String    @db.VarChar(500)
+  request        Json
+  before         Json
+  after          Json
+  totalBefore    Int
+  totalAfter     Int
+  occurredAt     DateTime  @default(now()) @db.Timestamptz(3)
+  item           OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@index([orderItemId, occurredAt])
+  @@map("order_item_replacements")
 }
 
 model OrderStatusHistory {
@@ -2795,6 +3074,7 @@ enum OrderReturnStatus {
 enum OrderReturnDisposition {
   RESTOCK
   RETURN_TO_SUPPLIER
+  RECEIVED_NO_RESTOCK
 }
 
 enum SupplierCreditStatus {
@@ -2825,6 +3105,8 @@ model OrderReturn {
   updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
   order             Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
   items             OrderReturnItem[]
+  campaignAdjustment CampaignReturnAdjustment?
+  paymentRefunds     PaymentRefund[]
   requestedBy       User?             @relation("OrderReturnRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
   receivedBy        User?             @relation("OrderReturnReceiver", fields: [receivedByUserId], references: [id], onDelete: SetNull)
   cancelledBy       User?             @relation("OrderReturnCanceller", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
@@ -2836,6 +3118,17 @@ model OrderReturn {
   @@index([receivedByUserId])
   @@index([cancelledByUserId])
   @@map("order_returns")
+}
+
+model CampaignReturnAdjustment {
+  returnId      String        @id @db.Uuid
+  paymentRefundId String?      @db.Uuid
+  allocations   Json
+  recordedAt    DateTime      @default(now()) @db.Timestamptz(3)
+  orderReturn   OrderReturn   @relation(fields: [returnId], references: [id], onDelete: Restrict)
+  paymentRefund PaymentRefund? @relation(fields: [paymentRefundId], references: [id], onDelete: Restrict)
+
+  @@map("campaign_return_adjustments")
 }
 
 model OrderReturnItem {
@@ -2886,6 +3179,7 @@ model SupplierCredit {
 }
 
 enum NotificationOutboxEventType {
+  SOCIAL_ORDER_REGISTERED
   PAYMENT_VERIFIED
   PAYMENT_RECEIPT_SUBMITTED
   PAYMENT_RECEIPT_REJECTED
@@ -2989,6 +3283,7 @@ model Payment {
   orderId              String           @unique @db.Uuid
   status               PaymentStatus    @default(PENDING)
   amountToman          Int
+  verifiedReceivedToman Int?
   refundedAmountToman  Int              @default(0)
   refundAllocatedToman Int              @default(0)
   paidAt               DateTime?        @db.Timestamptz(3)
@@ -3005,9 +3300,11 @@ model Payment {
 model PaymentRefund {
   id                                String              @id @default(uuid()) @db.Uuid
   paymentId                         String              @db.Uuid
+  orderReturnId                     String?             @db.Uuid
   idempotencyKey                    String              @unique @db.VarChar(120)
   status                            PaymentRefundStatus @default(PENDING)
   amountToman                       Int
+  disbursedToman                    Int                 @default(0)
   providerSnapshot                  String?             @db.VarChar(64)
   originalProviderReferenceSnapshot String?             @db.VarChar(255)
   externalReference                 String?             @db.VarChar(255)
@@ -3021,11 +3318,15 @@ model PaymentRefund {
   createdAt                         DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt                         DateTime            @updatedAt @db.Timestamptz(3)
   payment                           Payment             @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  orderReturn                       OrderReturn?        @relation(fields: [orderReturnId], references: [id], onDelete: Restrict)
+  campaignAdjustments               CampaignReturnAdjustment[]
+  disbursements                     RefundDisbursement[]
   requestedBy                       User?               @relation("PaymentRefundRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
   confirmedBy                       User?               @relation("PaymentRefundConfirmer", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
   cancelledBy                       User?               @relation("PaymentRefundCanceller", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
 
   @@index([paymentId, createdAt])
+  @@index([orderReturnId])
   @@index([status, createdAt])
   @@index([confirmedAt])
   @@index([requestedByUserId])
@@ -3055,6 +3356,8 @@ model PaymentAttempt {
   receiptRejectedAt                  DateTime?              @db.Timestamptz(3)
   receiptVerifiedAt                  DateTime?              @db.Timestamptz(3)
   receiptVerifiedByUserId            String?                @db.Uuid
+  receiptAccountId                   String?                @db.Uuid
+  receiptAccount                     FinanceAccount?        @relation(fields: [receiptAccountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   initiationRecoveryResolution       String?                @db.VarChar(32)
   initiationRecoveryNote             String?                @db.VarChar(400)
   initiationRecoveryResolvedByUserId String?                @db.Uuid
@@ -3066,12 +3369,14 @@ model PaymentAttempt {
   payment                            Payment                @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   reconciliation                     PaymentReconciliation?
   gatewayInquiries                   PaymentGatewayInquiry[]
+  receiptProof                       PaymentReceiptProof?
   initiationRecoveryResolvedBy       User?                  @relation("PaymentInitiationRecoveryResolver", fields: [initiationRecoveryResolvedByUserId], references: [id], onDelete: Restrict)
   receiptVerifiedBy                  User?                  @relation("PaymentReceiptVerifier", fields: [receiptVerifiedByUserId], references: [id], onDelete: Restrict)
 
   @@unique([provider, authority])
   @@index([paymentId, createdAt])
   @@index([status, createdAt])
+  @@index([verifiedAt])
   @@index([receiptUploadedAt])
   @@index([receiptRejectedAt])
   @@index([receiptVerifiedByUserId])
@@ -3116,6 +3421,7 @@ model PaymentReconciliation {
   provider            String                           @db.VarChar(64)
   providerReference   String                           @db.VarChar(255)
   amountToman         Int
+  duplicateReceipt    Boolean                          @default(false)
   detectedOrderStatus OrderStatus
   reason              String                           @db.VarChar(500)
   status              PaymentReconciliationStatus      @default(OPEN)
@@ -3536,7 +3842,12 @@ model PaymentGatewaySetting {
 
 model CardToCardAccount {
   id              String   @id @default(uuid()) @db.Uuid
-  cardNumber      String   @unique @db.VarChar(16)
+  cardNumber      String?  @unique @db.VarChar(16)
+  accountNumber   String?  @db.VarChar(34)
+  accountBankKey  String?  @db.VarChar(100)
+  isCheckoutCard  Boolean   @default(true)
+  archivedAt      DateTime? @db.Timestamptz(3)
+  financeAccount  FinanceAccount?
   ibanNumber      String?  @unique @db.VarChar(24)
   holderName      String   @db.VarChar(150)
   bankName        String   @db.VarChar(100)
@@ -3546,6 +3857,7 @@ model CardToCardAccount {
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
   updatedBy       User?    @relation("CardToCardAccountUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
+  @@unique([accountBankKey, accountNumber])
   @@index([isActive])
   @@index([updatedByUserId])
   @@map("card_to_card_accounts")
@@ -3850,4 +4162,776 @@ model SeoOpportunityEvent {
   @@index([opportunityId, recordedAt], map: "seo_opportunity_events_recent_idx")
   @@index([actorId])
   @@map("seo_opportunity_events")
+}
+
+enum FinanceJournalKind {
+  CUSTOMER_RECEIPT
+  UNALLOCATED_CUSTOMER_RECEIPT
+  RECEIPT_ALLOCATION
+  SALE_RECOGNITION
+  WALLET_MOVEMENT
+  GATEWAY_SETTLEMENT
+  SALE_ADJUSTMENT
+  CUSTOMER_REFUND
+  SUPPLIER_PAYMENT
+  SUPPLIER_REFUND
+  OPERATING_EXPENSE
+  INVENTORY_MOVEMENT
+  COST_OF_SALES
+  INTERNAL_TRANSFER
+  OWNER_WITHDRAWAL
+  NON_OPERATING_RECEIPT
+  FUND_MOVEMENT
+  OPENING_BALANCE
+  PLATING_EXPENSE
+  FIXED_ASSET_PURCHASE
+}
+
+enum FinanceJournalSide {
+  DEBIT
+  CREDIT
+}
+
+model FinanceJournalEvent {
+  fundMovement FinanceFundMovement?
+  id              String                  @id @default(uuid()) @db.Uuid
+  sourceNamespace String                  @db.VarChar(64)
+  sourceId        String                  @db.VarChar(160)
+  kind            FinanceJournalKind
+  occurrence      Int                     @default(1)
+  eventVersion    Int                     @default(1)
+  effectiveAt     DateTime                @db.Timestamptz(3)
+  recordedAt      DateTime                @default(now()) @db.Timestamptz(3)
+  paidAt          DateTime?               @db.Timestamptz(3)
+  actorId         String?                 @db.Uuid
+  orderId         String?                 @db.Uuid
+  evidenceRef     String?                 @db.VarChar(160)
+  reason          String?                 @db.VarChar(500)
+  totalToman      BigInt
+  postingCount    Int
+  reversalOfId    String?                 @unique @db.Uuid
+  reversalOf      FinanceJournalEvent?    @relation("FinanceJournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversal        FinanceJournalEvent?    @relation("FinanceJournalReversal")
+  postings        FinanceJournalPosting[]
+
+  documents       FinanceDocument[]
+
+  periodEntries FinancePeriodEntry[]
+
+  fundAllocationApproval FinanceFundAllocationApproval?
+
+  @@unique([sourceNamespace, sourceId, kind, occurrence], map: "finance_journal_events_source_key")
+  @@index([effectiveAt])
+  @@index([orderId])
+  @@map("finance_journal_events")
+}
+
+model FinanceJournalPosting {
+  eventId     String             @db.Uuid
+  position    Int
+  accountRef  String             @db.VarChar(160)
+  side        FinanceJournalSide
+  amountToman BigInt
+  event       FinanceJournalEvent @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([eventId, position])
+  @@index([accountRef])
+  @@map("finance_journal_postings")
+}
+
+enum FinanceAccountKind {
+  BANK
+  CASH
+  GATEWAY
+}
+
+enum FinanceAccountPurpose {
+  SOCIAL_RECEIPT
+  PAYOUT
+  REFUND
+}
+
+model FinanceAccount {
+  id          String                  @id @default(uuid()) @db.Uuid
+  kind        FinanceAccountKind
+  label       String?                 @db.VarChar(150)
+  cashKey     String?                 @unique @db.VarChar(150)
+  gatewayCode String?                 @unique @db.VarChar(64)
+  isActive    Boolean                 @default(true)
+  bankId      String?                 @unique @db.Uuid
+  bank        CardToCardAccount?      @relation(fields: [bankId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  defaults    FinanceAccountDefault[]
+  receiptProofs PaymentReceiptProof[]
+  receiptAttempts PaymentAttempt[]
+  gatewaySettlements PaymentGatewaySettlement[]
+  supplierTransfers  SupplierTransfer[]
+  supplierReturns    SupplierTransferReturn[]
+  platingExpenses    PlatingExpense[]
+  currentExpenses    CurrentExpense[]
+  manualMovementsFrom FinanceManualMovement[] @relation("FinanceManualFrom")
+  manualMovementsTo   FinanceManualMovement[] @relation("FinanceManualTo")
+  manualReferences    FinanceManualReference[]
+  refundDisbursements RefundDisbursement[]
+  funds       FinanceFund[]
+  fundMovements FinanceFundMovement[]
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
+
+  @@index([isActive, kind])
+  @@map("finance_accounts")
+}
+
+model FinanceAccountDefault {
+  purpose   FinanceAccountPurpose @id
+  accountId String                @db.Uuid
+  account   FinanceAccount        @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([accountId])
+  @@map("finance_account_defaults")
+}
+
+model FinanceDocument {
+  fundMovementId String? @db.Uuid
+  fundMovement FinanceFundMovement? @relation(fields: [fundMovementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  id          String              @id @default(uuid()) @db.Uuid
+  eventId     String?             @db.Uuid
+  event       FinanceJournalEvent? @relation(fields: [eventId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplierTransferId String?      @db.Uuid
+  supplierTransfer   SupplierTransfer? @relation(fields: [supplierTransferId], references: [id], onDelete: Restrict)
+  category    SupplierDocumentCategory?
+  refundDisbursementId String? @db.Uuid
+  refundDisbursement RefundDisbursement? @relation(fields: [refundDisbursementId], references: [id], onDelete: Restrict)
+  currentExpenseId String? @db.Uuid
+  currentExpense CurrentExpense? @relation(fields: [currentExpenseId], references: [id], onDelete: Restrict)
+  platingExpenseId String? @db.Uuid
+  platingExpense PlatingExpense? @relation(fields: [platingExpenseId], references: [id], onDelete: Restrict)
+  actorId     String              @db.Uuid
+  mimeType    String              @db.VarChar(40)
+  sizeBytes   Int
+  contentHash String              @db.Char(64)
+  data        Bytes               @db.ByteA
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@unique([eventId, contentHash])
+  @@index([eventId, createdAt])
+  @@unique([supplierTransferId, category, contentHash], map: "finance_docs_supplier_category_hash_key")
+  @@unique([platingExpenseId, contentHash], map: "finance_docs_plating_hash_key")
+  @@unique([currentExpenseId, contentHash], map: "finance_docs_current_expense_hash_key")
+  @@unique([refundDisbursementId, contentHash], map: "finance_docs_refund_disbursement_hash_key")
+  @@unique([fundMovementId, contentHash], map: "finance_docs_fund_movement_hash_key")
+  @@map("finance_documents")
+}
+
+model FinanceOpeningPreview {
+  actorId  String   @id @db.Uuid
+  token    String   @unique @db.Uuid
+  startDay String   @db.VarChar(10)
+  startAt  DateTime @db.Timestamptz(3)
+  rows     Json
+  transition Json?
+
+  @@map("finance_opening_previews")
+}
+
+model FinanceOpening {
+  id          Int                        @id
+  startDay    String                     @db.VarChar(10)
+  startAt     DateTime                   @db.Timestamptz(3)
+  actorId     String                     @db.Uuid
+  confirmedAt DateTime                   @default(now()) @db.Timestamptz(3)
+  rows        Json
+  adjustments FinanceOpeningAdjustment[]
+
+  @@map("finance_openings")
+}
+
+model FinanceOpeningAdjustment {
+  id                  String         @id @db.Uuid
+  sequence            Int            @unique @default(autoincrement())
+  openingId           Int
+  opening             FinanceOpening @relation(fields: [openingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  rowId               String         @db.VarChar(64)
+  previousAmountToman BigInt?
+  amountToman         BigInt
+  evidenceRef         String         @db.VarChar(160)
+  reason              String         @db.VarChar(500)
+  actorId             String         @db.Uuid
+  effectiveAt         DateTime       @db.Timestamptz(3)
+  recordedAt          DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([openingId, rowId, sequence])
+  @@map("finance_opening_adjustments")
+}
+
+model PaymentReceiptProof {
+  attemptId       String                    @id @db.Uuid
+  attempt         PaymentAttempt            @relation(fields: [attemptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  issuer          String                    @db.VarChar(96)
+  reference       String                    @db.VarChar(255)
+  accountId       String?                   @db.Uuid
+  account         FinanceAccount?           @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  amountToman     Int
+  feeToman        Int?
+  effectiveAt     DateTime                  @db.Timestamptz(3)
+  journaled       Boolean                   @default(false)
+  unallocated     Boolean                   @default(false)
+  settlementId    String?                   @db.Uuid
+  settlement      PaymentGatewaySettlement? @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([issuer, reference])
+  @@index([settlementId])
+  @@index([effectiveAt])
+  @@index([accountId, journaled, effectiveAt])
+  @@map("payment_receipt_proofs")
+}
+
+model PaymentGatewaySettlement {
+  id              String                @id @default(uuid()) @db.Uuid
+  provider        String                @db.VarChar(64)
+  reference       String                @db.VarChar(160)
+  bankRef         String                @db.VarChar(120)
+  bankAccountId   String                @db.Uuid
+  bankAccount     FinanceAccount        @relation(fields: [bankAccountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  grossToman      BigInt
+  netToman        BigInt
+  feeToman        BigInt
+  priorFeeToman   BigInt
+  settledAt       DateTime              @db.Timestamptz(3)
+  recordedAt      DateTime              @default(now()) @db.Timestamptz(3)
+  actorId         String                @db.Uuid
+  evidenceRef     String                @db.VarChar(160)
+  receipts        PaymentReceiptProof[]
+
+  @@unique([provider, reference])
+  @@unique([bankAccountId, bankRef])
+  @@index([settledAt])
+  @@map("payment_gateway_settlements")
+}
+
+enum SupplierTransferNature {
+  PURCHASE
+  ADVANCE
+  INVENTORY
+}
+
+enum SupplierDocumentCategory {
+  RECEIPT
+  INVOICE
+}
+
+model SupplierTransfer {
+  id            String                 @id @db.Uuid
+  supplierId    String                 @db.Uuid
+  supplier      Supplier               @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  accountId     String?                @db.Uuid
+  account       FinanceAccount?        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  paidDay       DateTime               @db.Date
+  amountToman   BigInt
+  purchaseDay   DateTime?              @db.Date
+  purchaseToman BigInt?
+  nature        SupplierTransferNature @default(PURCHASE)
+  note          String?                @db.VarChar(500)
+  journalId     String?                @db.Uuid
+  version       Int                    @default(1)
+  createdAt     DateTime               @default(now()) @db.Timestamptz(3)
+  revisions     SupplierTransferRevision[]
+  returns       SupplierTransferReturn[]
+  documents     FinanceDocument[]
+
+  @@index([paidDay, id])
+  @@index([supplierId, paidDay, id])
+  @@index([accountId, paidDay])
+  @@map("supplier_transfers")
+}
+
+model SupplierTransferRevision {
+  id          String           @id @db.Uuid
+  transferId  String           @db.Uuid
+  transfer    SupplierTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  version     Int
+  actorId     String           @db.Uuid
+  reason      String?          @db.VarChar(500)
+  values      Json
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@unique([transferId, version])
+  @@map("supplier_transfer_revisions")
+}
+
+model SupplierTransferReturn {
+  id          String           @id @db.Uuid
+  transferId  String           @db.Uuid
+  transfer    SupplierTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  accountId   String?          @db.Uuid
+  account     FinanceAccount?  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  returnedDay DateTime         @db.Date
+  amountToman BigInt
+  reason      String           @db.VarChar(500)
+  actorId     String           @db.Uuid
+  journalId   String?          @db.Uuid
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([returnedDay, transferId])
+  @@index([transferId, returnedDay])
+  @@map("supplier_transfer_returns")
+}
+
+enum PlatingExpensePurpose {
+  SUPPLY
+  OPERATING
+}
+
+model PlatingExpense {
+  id           String                @id @db.Uuid
+  accountId    String?               @db.Uuid
+  account      FinanceAccount?       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  paidDay      DateTime              @db.Date
+  serviceDay   DateTime?             @db.Date
+  amountToman  BigInt
+  productCount Int?
+  purpose      PlatingExpensePurpose @default(SUPPLY)
+  note         String?               @db.VarChar(500)
+  journalId    String?               @db.Uuid
+  version      Int                   @default(1)
+  voidedAt     DateTime?             @db.Timestamptz(3)
+  createdAt    DateTime              @default(now()) @db.Timestamptz(3)
+  revisions    PlatingExpenseRevision[]
+  documents    FinanceDocument[]
+
+  @@index([paidDay, id])
+  @@index([accountId, paidDay])
+  @@map("plating_expenses")
+}
+
+model PlatingExpenseRevision {
+  id        String         @id @db.Uuid
+  expenseId String         @db.Uuid
+  expense   PlatingExpense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  version   Int
+  actorId   String         @db.Uuid
+  action    String         @db.VarChar(8)
+  reason    String?        @db.VarChar(500)
+  values    Json
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([expenseId, version])
+  @@map("plating_expense_revisions")
+}
+
+enum CurrentExpenseKind {
+  OPERATING
+  FIXED_ASSET
+}
+
+model ExpenseCategory {
+  id        String   @id @db.Uuid
+  name      String   @db.VarChar(100)
+  nameKey   String   @unique @db.VarChar(100)
+  isActive  Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expenses  CurrentExpense[]
+
+  @@map("expense_categories")
+}
+
+model CurrentExpense {
+  id           String             @id @db.Uuid
+  categoryId   String             @db.Uuid
+  category     ExpenseCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  kind         CurrentExpenseKind @default(OPERATING)
+  accountId    String?            @db.Uuid
+  account      FinanceAccount?    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  externalSource String?          @db.VarChar(150)
+  paidDay      DateTime           @db.Date
+  expenseDay   DateTime?          @db.Date
+  reminderDay  DateTime?          @db.Date
+  amountToman  BigInt
+  description  String             @db.VarChar(500)
+  journalId    String?            @db.Uuid
+  version      Int                @default(1)
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  revisions    CurrentExpenseRevision[]
+  documents    FinanceDocument[]
+
+  @@index([kind, paidDay, id])
+  @@index([categoryId, paidDay, id])
+  @@index([accountId, paidDay])
+  @@index([reminderDay, id])
+  @@map("current_expenses")
+}
+
+model CurrentExpenseRevision {
+  id        String         @id @db.Uuid
+  expenseId String         @db.Uuid
+  expense   CurrentExpense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  version   Int
+  actorId   String         @db.Uuid
+  reason    String?        @db.VarChar(500)
+  values    Json
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([expenseId, version])
+  @@map("current_expense_revisions")
+}
+
+enum FinanceManualKind {
+  TRANSFER
+  NON_OPERATING_RECEIPT
+  OWNER_WITHDRAWAL
+}
+
+model FinanceManualMovement {
+  id            String            @id @db.Uuid
+  kind          FinanceManualKind
+  fromAccountId String?           @db.Uuid
+  fromAccount   FinanceAccount?   @relation("FinanceManualFrom", fields: [fromAccountId], references: [id], onDelete: Restrict)
+  toAccountId   String?           @db.Uuid
+  toAccount     FinanceAccount?   @relation("FinanceManualTo", fields: [toAccountId], references: [id], onDelete: Restrict)
+  paidDay       DateTime          @db.Date
+  amountToman   BigInt
+  reason        String            @db.VarChar(500)
+  journalId     String            @db.Uuid
+  version       Int               @default(1)
+  voidedAt      DateTime?         @db.Timestamptz(3)
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  reference     FinanceManualReference?
+  revisions     FinanceManualRevision[]
+
+  @@index([paidDay, id])
+  @@index([fromAccountId, paidDay])
+  @@index([toAccountId, paidDay])
+  @@map("finance_manual_movements")
+}
+
+model FinanceManualReference {
+  movementId String                @id @db.Uuid
+  movement   FinanceManualMovement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  accountId  String                @db.Uuid
+  account    FinanceAccount        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  reference  String                @db.VarChar(120)
+
+  @@unique([accountId, reference])
+  @@map("finance_manual_references")
+}
+
+model FinanceManualRevision {
+  id         String                @id @db.Uuid
+  movementId String                @db.Uuid
+  movement   FinanceManualMovement @relation(fields: [movementId], references: [id], onDelete: Restrict)
+  version    Int
+  actorId    String                @db.Uuid
+  action     String                @db.VarChar(8)
+  values     Json
+  createdAt  DateTime              @default(now()) @db.Timestamptz(3)
+
+  @@unique([movementId, version])
+  @@map("finance_manual_revisions")
+}
+
+model RefundDisbursement {
+  id               String          @id @db.Uuid
+  refundId         String          @db.Uuid
+  refund           PaymentRefund   @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  accountId        String?         @db.Uuid
+  account          FinanceAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  paidDay          DateTime        @db.Date
+  amountToman      Int
+  reference        String?         @db.VarChar(120)
+  referenceKey     String?         @unique @db.VarChar(160)
+  receiptHash      String          @unique @db.Char(64)
+  note             String?         @db.VarChar(1000)
+  actorId          String          @db.Uuid
+  journalId        String?         @db.Uuid
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  documents        FinanceDocument[]
+
+  @@index([paidDay, id])
+  @@index([refundId, createdAt])
+  @@index([accountId, paidDay])
+  @@map("refund_disbursements")
+}
+
+enum FinancePeriodEntryKind {
+  PURCHASE_COST
+  ADVANCE_USED
+  OTHER_PERIOD
+  REMAINING_STOCK
+  PURCHASE_RETURN
+  COST_ESTIMATE
+  DEPRECIATION
+  INCOME_TAX
+  TAX_ESTIMATE
+}
+
+enum FinancePeriodAllocationMethod {
+  DIRECT
+  DRIVER
+  NET_SALES
+}
+
+model FinancePeriod {
+  startDay     DateTime  @id @db.Date
+  endDay       DateTime  @db.Date
+  version      Int       @default(0)
+  closedAt     DateTime? @db.Timestamptz(3)
+  snapshot     Json?
+  costReviewed Boolean   @default(false)
+  reviewedAt   DateTime? @db.Timestamptz(3)
+  taxReviewed  Boolean   @default(false)
+
+  revisions   FinancePeriodRevision[]
+  entries     FinancePeriodEntry[]
+  allocations FinancePeriodAllocation[]
+
+  @@map("finance_periods")
+}
+
+model FinancePeriodRevision {
+  id        String   @id @db.Uuid
+  startDay  DateTime @db.Date
+  version   Int
+  action    String   @db.VarChar(12)
+  reason    String   @db.VarChar(500)
+  actorId   String   @db.Uuid
+  review    Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  period FinancePeriod @relation(fields: [startDay], references: [startDay], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([startDay, version], map: "finance_period_revisions_startday_version_key")
+  @@map("finance_period_revisions")
+}
+
+model FinancePeriodEntry {
+  id                String                 @id @db.Uuid
+  effectiveDay      DateTime               @db.Date
+  originalPeriodDay DateTime?              @db.Date
+  kind              FinancePeriodEntryKind
+  supplierId        String?                @db.Uuid
+  amountToman       BigInt
+  evidence          String                 @db.VarChar(160)
+  reason            String                 @db.VarChar(500)
+  actorId           String                 @db.Uuid
+  journalId         String?                @db.Uuid
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+
+  originalPeriod FinancePeriod?       @relation(fields: [originalPeriodDay], references: [startDay], onDelete: Restrict, onUpdate: NoAction)
+  supplier       Supplier?            @relation(fields: [supplierId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  journal        FinanceJournalEvent? @relation(fields: [journalId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([kind, evidence])
+  @@index([effectiveDay, id], map: "finance_period_entries_effectiveday_id_idx")
+  @@map("finance_period_entries")
+}
+
+model FinancePeriodAllocation {
+  startDay DateTime                      @db.Date
+  source   String                        @db.VarChar(70)
+  method   FinancePeriodAllocationMethod
+  weights  Json
+  evidence String                        @db.VarChar(160)
+  actorId  String                        @db.Uuid
+
+  period FinancePeriod @relation(fields: [startDay], references: [startDay], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([startDay, source])
+  @@map("finance_period_allocations")
+}
+
+enum MarketRateSymbol {
+  USD
+  GOLD_18
+  GOLD_24
+  SILVER_999
+  SILVER_990
+  SILVER_925
+  COIN_EMAMI
+  COIN_BAHAR
+  COIN_HALF
+  COIN_QUARTER
+}
+
+enum MarketRateSource {
+  NERKHARA
+  GTA_SILVER
+  MANUAL
+}
+
+model MarketRateSnapshot {
+  id          String           @id @default(uuid()) @db.Uuid
+  symbol      MarketRateSymbol
+  source      MarketRateSource
+  amountToman BigInt
+  observedAt  DateTime         @db.Timestamptz(3)
+  recordedAt  DateTime         @default(now()) @db.Timestamptz(3)
+  actorId     String?          @db.Uuid
+  reason      String?          @db.VarChar(500)
+
+  @@unique([symbol, source, observedAt, amountToman])
+  @@index([symbol, source, observedAt(sort: Desc), recordedAt(sort: Desc), id(sort: Desc)], map: "market_rate_snapshots_latest_idx")
+  @@index([symbol, observedAt(sort: Desc), recordedAt(sort: Desc), id(sort: Desc)], map: "market_rate_snapshots_history_idx")
+  @@map("market_rate_snapshots")
+}
+
+model MarketRateRefresh {
+  id          Int      @id
+  attemptedAt DateTime @db.Timestamptz(3)
+
+  @@map("market_rate_refresh")
+}
+
+enum FundAsset {
+  TOMAN
+  USD
+  GOLD_18
+  GOLD_24
+  SILVER_999
+  SILVER_990
+  SILVER_925
+  COIN_EMAMI
+  COIN_BAHAR
+  COIN_HALF
+  COIN_QUARTER
+}
+
+enum FundAllocationMode {
+  MANUAL
+  FIXED
+  PERCENT
+}
+
+model FinanceFund {
+  id              String            @id @db.Uuid
+  name            String            @db.VarChar(120)
+  description     String?           @db.VarChar(500)
+  goalAsset       FundAsset?
+  goalQuantity    Decimal?          @db.Decimal(21, 6)
+  goalDate        DateTime?         @db.Date
+  allocationMode  FundAllocationMode
+  allocationValue Decimal?          @db.Decimal(21, 6)
+  accountId       String?           @db.Uuid
+  account         FinanceAccount?   @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  location        String?           @db.VarChar(150)
+  createdById     String            @db.Uuid
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  archivedAt      DateTime?         @db.Timestamptz(3)
+  archivedById    String?           @db.Uuid
+  archiveReason   String?           @db.VarChar(500)
+  positions       FinanceFundPosition[]
+  movements       FinanceFundMovement[] @relation("FundMovementSource")
+  incomingMovements FinanceFundMovement[] @relation("FundMovementDestination")
+  allocationRules FinanceFundAllocationRule[]
+  allocations FinanceFundAllocation[]
+
+  @@index([archivedAt, createdAt(sort: Desc), id(sort: Desc)], map: "finance_funds_list_idx")
+  @@index([accountId])
+  @@map("finance_funds")
+}
+
+model FinanceFundPosition {
+  fundId         String      @db.Uuid
+  fund           FinanceFund @relation(fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  asset          FundAsset
+  quantity       Decimal     @db.Decimal(21, 6)
+  costBasisToman BigInt?
+
+  @@id([fundId, asset])
+  @@map("finance_fund_positions")
+}
+
+enum FundMovementKind {
+  DEPOSIT
+  WITHDRAW
+  CONVERT
+  TRANSFER
+  REVERSAL
+}
+
+model FinanceFundMovement {
+  id                 String                @id @db.Uuid
+  fundId             String                @db.Uuid
+  fund               FinanceFund           @relation("FundMovementSource", fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  targetFundId       String?               @db.Uuid
+  targetFund         FinanceFund?          @relation("FundMovementDestination", fields: [targetFundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  accountId          String?               @db.Uuid
+  account            FinanceAccount?       @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  kind               FundMovementKind
+  day                DateTime              @db.Date
+  asset              FundAsset
+  quantity           Decimal               @db.Decimal(21, 6)
+  targetAsset        FundAsset?
+  targetQuantity     Decimal?              @db.Decimal(21, 6)
+  feeAsset           FundAsset?
+  feeQuantity        Decimal?              @db.Decimal(21, 6)
+  sourceCostToman    BigInt?
+  targetCostToman    BigInt?
+  feeCostToman       BigInt?
+  transactionRate    Decimal?              @db.Decimal(58, 24)
+  destination        String?               @db.VarChar(150)
+  note               String?               @db.VarChar(500)
+  reason             String?               @db.VarChar(500)
+  actorId            String                @db.Uuid
+  requestHash        String                @db.Char(64)
+  legs               Json
+  journalId          String?               @unique @db.Uuid
+  journal            FinanceJournalEvent?  @relation(fields: [journalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversalOfId       String?               @unique @db.Uuid
+  reversalOf         FinanceFundMovement?  @relation("FundMovementReversal", fields: [reversalOfId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy         FinanceFundMovement?  @relation("FundMovementReversal")
+  documents          FinanceDocument[]
+  recordedAt         DateTime              @default(now()) @db.Timestamptz(3)
+  sequence           BigInt                @unique @default(autoincrement())
+
+  @@index([fundId, day(sort: Desc), sequence(sort: Desc)], map: "fund_movements_source_history_idx")
+  @@index([targetFundId, day(sort: Desc), sequence(sort: Desc)], map: "fund_movements_target_history_idx")
+  @@index([accountId])
+  @@map("finance_fund_movements")
+}
+
+model FinanceFundAllocationRule {
+  sequence        BigInt             @id @default(autoincrement())
+  fundId          String             @db.Uuid
+  fund            FinanceFund        @relation(fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  effectiveMonth  DateTime           @db.Date
+  allocationMode  FundAllocationMode
+  allocationValue Decimal?           @db.Decimal(21, 6)
+  actorId         String             @db.Uuid
+  reason          String             @db.VarChar(500)
+  recordedAt      DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@index([fundId, effectiveMonth(sort: Desc), sequence(sort: Desc)], map: "fund_allocation_rule_history_idx")
+  @@map("finance_fund_allocation_rules")
+}
+
+model FinanceFundAllocationApproval {
+  month          DateTime             @id @db.Date
+  id             String               @unique @db.Uuid
+  revision       String               @db.Char(64)
+  profitToman    Decimal              @db.Decimal(30, 0)
+  estimated      Boolean
+  liquidityToman BigInt
+  evidence       String               @db.VarChar(500)
+  actorId        String               @db.Uuid
+  recordedAt     DateTime             @default(now()) @db.Timestamptz(3)
+  journalId      String               @unique @db.Uuid
+  journal        FinanceJournalEvent  @relation(fields: [journalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lines          FinanceFundAllocation[]
+
+  @@index([recordedAt(sort: Desc), month], map: "fund_allocation_approval_date_idx")
+  @@map("finance_fund_allocation_approvals")
+}
+
+model FinanceFundAllocation {
+  month          DateTime                      @db.Date
+  approval       FinanceFundAllocationApproval @relation(fields: [month], references: [month], onDelete: Restrict, onUpdate: Restrict)
+  fundId         String                        @db.Uuid
+  fund           FinanceFund                   @relation(fields: [fundId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  allocationMode FundAllocationMode
+  allocationValue Decimal                      @db.Decimal(21, 6)
+  amountToman    BigInt
+
+  @@id([month, fundId])
+  @@index([fundId, month(sort: Desc)], map: "fund_allocation_history_idx")
+  @@map("finance_fund_allocations")
 }

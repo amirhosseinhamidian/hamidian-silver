@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const HOST = '127.0.0.1';
@@ -9,12 +10,99 @@ const OTP_CODE = '12345';
 const PHONE = '09123456789';
 const ADMIN_SMOKE = process.env.PLAYWRIGHT_UI_SMOKE === '1';
 const ADMIN_TOKEN = 'e2e-admin-token';
+const ADMIN_REPORTS_TOKEN = 'e2e-admin-reports-token';
+const ADMIN_READ_TOKEN = 'e2e-admin-read-token';
+const ADMIN_MARKETING_ID = '70000000-0000-4000-8000-000000000016';
+const ADMIN_FESTIVAL_ID = '70000000-0000-4000-8000-000000000017';
+const ADMIN_OPERATIONS_FESTIVAL_ID = '70000000-0000-4000-8000-000000000025';
+const ADMIN_OPERATIONS_OFFER_ID = '70000000-0000-4000-8000-000000000026';
+const ADMIN_LIVE_ID = '70000000-0000-4000-8000-000000000018';
+const ADMIN_DRAFT_ID = '70000000-0000-4000-8000-000000000020';
+const ADMIN_ENDED_ID = '70000000-0000-4000-8000-000000000021';
+const salesWizardDrafts = new Map();
+const festivalWizardDrafts = new Map();
+const festivalMarketingDrafts = new Map();
+const festivalPreset = {
+  name: 'تم نمونه',
+  theme: {
+    background: '#18121e',
+    surface: '#222230',
+    foreground: '#fefefe',
+    accent: '#ecacd5',
+    decoration: 'NONE',
+    motion: 'STILL',
+  },
+};
+const festivalLibraryPresets = [
+  { name: 'بلک فرایدی', theme: { ...festivalPreset.theme, decoration: 'LINES' } },
+  {
+    name: 'یلدا',
+    theme: {
+      ...festivalPreset.theme,
+      background: '#fff3f5',
+      surface: '#ffffff',
+      foreground: '#37111a',
+      decoration: 'DOTS',
+    },
+  },
+  {
+    name: 'نوروز',
+    theme: {
+      ...festivalPreset.theme,
+      background: '#eff7ed',
+      surface: '#ffffff',
+      foreground: '#16372c',
+      decoration: 'DOTS',
+    },
+  },
+  {
+    name: 'مناسبت ویژه',
+    theme: {
+      ...festivalPreset.theme,
+      background: '#f6f3ee',
+      surface: '#ffffff',
+      foreground: '#2a2021',
+    },
+  },
+];
+const festivalLibraryThemes = new Map();
+const salesWizardRules = new Map();
+const salesWizardQuotas = new Map();
+const salesWizardPages = new Map();
+const wizardSize = '90000000-0000-4000-8000-000000000052';
+const salesWizardProducts = Array.from({ length: 72 }, (_, index) => ({
+  id: randomUUID(),
+  slug: `wizard-ring-${index + 1}`,
+  name: `انگشتر آزمون ${index + 1}`,
+  defaultPriceToman: 500000,
+  festivalPriceToman: null,
+  quotaRemaining: null,
+  availableQuantity: index % 2 === 0 ? 2 : 0,
+  categories: ['انگشتر'],
+  imageUrl: `${MOCK_API_ORIGIN}/media/silver-ring.png`,
+  imageAlt: 'انگشتر نمونه',
+  variantCount: 1,
+  variantPreview: [{ sku: `WIZARD-RING-${index + 1}`, name: 'سایز ۵۲' }],
+}));
 const adminUser = {
   id: '80000000-0000-4000-8000-000000000002',
   phone: '09120000001',
   roles: ['ADMIN'],
-  permissions: ['inventory.read'],
+  permissions: ['inventory.read', 'settings.read', 'settings.write'],
 };
+const adminReportsUser = {
+  ...adminUser,
+  phone: '09120000002',
+  permissions: [...adminUser.permissions, 'finance.read', 'orders.read', 'cms.write'],
+};
+const adminAccounts = [
+  { token: ADMIN_TOKEN, user: adminUser },
+  { token: ADMIN_REPORTS_TOKEN, user: adminReportsUser },
+  {
+    token: ADMIN_READ_TOKEN,
+    user: { ...adminUser, phone: '09120000003', permissions: ['settings.read'] },
+  },
+];
 const ORDER_ID = '30000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '40000000-0000-4000-8000-000000000001';
 const PRODUCT_ID = '10000000-0000-4000-8000-000000000001';
@@ -32,9 +120,38 @@ let orderCreated = false;
 let receiptSubmitted = false;
 let apiUnavailable = false;
 let campaignPlacements = false;
+let cartCampaignEnabled = false;
+let campaignPlacementEndsAt = null;
 let homepageGift = {};
-let giftSettingsReads = 0;
 let festivalHeader = null;
+
+function mockFestivalHeaderPlacement(slot) {
+  return festivalHeader?.state === 'active'
+    ? {
+        campaignId: festivalHeader.sameFestival ? 'festival-nowruz' : 'festival-header',
+        name: 'جشنوارهٔ آزمایشی',
+        message: 'پیشنهاد ویژهٔ جشنواره',
+        ctaPath: slot === 'COUNTDOWN' ? '/products' : '/campaigns/festival-nowruz',
+        ctaLabel: 'دیدن پیشنهادها',
+        media: null,
+        endsAt: festivalHeader.endsAt,
+        countdownEndsAt: festivalHeader.countdownEndsAt,
+        textColor: '#fff5dc',
+        display: {
+          title: 'پیشنهاد نوروز',
+          backgroundColor: '#20162e',
+          gradientColor: '#50385d',
+          motion: 'EMPHASIS',
+          icon: 'STAR',
+          ctaStyle: 'SOLID',
+          showCountdown: festivalHeader.showCountdown,
+          textBackgroundColor: '#002244',
+          textBackgroundOpacity: 0,
+        },
+      }
+    : null;
+}
+
 const measuredStages = new Set();
 const measurements = [];
 
@@ -105,6 +222,65 @@ const product = {
   ],
   attributes: [],
 };
+
+function festivalOfferProduct() {
+  const endsAt = new Date(Date.now() + 3_600_000).toISOString();
+  const campaign = { campaignId: 'festival-nowruz', name: 'جشنوارهٔ نوروز', endsAt };
+  const offer = {
+    ...campaign,
+    conditions: [],
+    minimumToman: null,
+    countdownEndsAt: endsAt,
+    price: {
+      regularToman: 800_000,
+      discountToman: 80_000,
+      finalToman: 720_000,
+      discountPercent: 10,
+    },
+  };
+  return {
+    ...product,
+    id: '10000000-0000-4000-8000-000000000033',
+    name: 'انگشتر پیشنهاد جشنواره',
+    slug: 'festival-offer-ring',
+    seoCanonicalPath: '/products/festival-offer-ring',
+    compareAtPriceToman: null,
+    variants: [
+      {
+        name: 'طرح دارای سهمیه',
+        campaignOffer: offer,
+        campaignQuota: { ...campaign, limit: 3, sold: 1, remaining: 2, exhausted: false },
+      },
+      {
+        name: 'طرح سهمیه‌تمام',
+        campaignOffer: null,
+        campaignQuota: { ...campaign, limit: 3, sold: 3, remaining: 0, exhausted: true },
+      },
+      {
+        name: 'طرح بدون موجودی',
+        availableQuantity: 0,
+        isAvailable: false,
+        campaignOffer: null,
+        campaignQuota: null,
+      },
+      {
+        name: 'طرح کوپنی',
+        campaignOffer: {
+          ...offer,
+          conditions: ['COUPON'],
+          price: null,
+          countdownEndsAt: null,
+        },
+        campaignQuota: null,
+      },
+    ].map((variant, index) => ({
+      ...product.variants[0],
+      id: `20000000-0000-4000-8000-00000000003${index}`,
+      salePriceToman: 800_000,
+      ...variant,
+    })),
+  };
+}
 
 const smokeWarehouse = {
   id: '60000000-0000-4000-8000-000000000001',
@@ -638,6 +814,86 @@ async function body(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
+function wizardPricePreview(campaign, input) {
+  const rule = input.draft ?? salesWizardRules.get(campaign.id);
+  const selected = input.productSlugs.map((slug) =>
+    salesWizardProducts.find((item) => item.slug === slug),
+  );
+  const prices = new Map(
+    (rule?.v2Policy?.specialPrices ?? []).map((entry) => [entry.productId, entry]),
+  );
+  if (input.adjustment) {
+    const { kind, value } = input.adjustment;
+    const priceToman =
+      600_000 - (kind === 'PERCENT' ? Math.floor((600_000 * value) / 10_000) : value);
+    for (const product of selected)
+      prices.set(product.id, { productId: product.id, variantId: null, priceToman });
+  }
+  return {
+    items: selected.map((product) => {
+      const specialPriceToman = prices.get(product.id)?.priceToman ?? null;
+      const conditions = [
+        ...(rule?.couponCode ? ['COUPON'] : []),
+        ...(rule?.minSubtotalToman ? ['MINIMUM'] : []),
+      ];
+      return {
+        productId: product.id,
+        slug: product.slug,
+        name: product.name,
+        inScope: true,
+        prices: [
+          {
+            variantId: null,
+            label: 'قیمت پیش‌فرض',
+            active: true,
+            regularToman: 500_000,
+            campaignBasePriceToman: 600_000,
+            ...(specialPriceToman ? { specialPriceToman, specialPriceStatus: 'VALID' } : {}),
+            offer: specialPriceToman
+              ? {
+                  campaignId: campaign.id,
+                  name: campaign.name,
+                  endsAt: campaign.endsAt,
+                  conditions,
+                  minimumToman: rule?.minSubtotalToman || null,
+                  price: conditions.length
+                    ? null
+                    : {
+                        regularToman: 500_000,
+                        discountToman: 500_000 - specialPriceToman,
+                        discountPercent: (500_000 - specialPriceToman) / 5_000,
+                        finalToman: specialPriceToman,
+                      },
+                }
+              : null,
+          },
+        ],
+      };
+    }),
+    ...(input.adjustment ? { specialPrices: [...prices.values()] } : {}),
+  };
+}
+
+function wizardQuota(campaignId, slug, variantId) {
+  const key = `${campaignId}/${slug}/${variantId ?? ''}`;
+  if (salesWizardQuotas.has(key)) return salesWizardQuotas.get(key);
+  const product = salesWizardProducts.find((item) => item.slug === slug);
+  return {
+    slug,
+    variantId: variantId ?? null,
+    name: product.name,
+    mode: 'UNCONFIGURED',
+    limit: 0,
+    manualSold: 0,
+    siteSold: 0,
+    reserved: 0,
+    remaining: 0,
+    sellableStock: 8,
+    revision: 0,
+    variantOptions: [{ id: wizardSize, label: 'سایز ۵۲', active: true }],
+  };
+}
+
 function authenticated(request) {
   return request.headers.authorization === `Bearer ${ACCESS_TOKEN}`;
 }
@@ -672,15 +928,1027 @@ function gateway(response, attemptId) {
 
 async function handler(request, response) {
   const url = new URL(request.url ?? '/', MOCK_API_ORIGIN);
+  const adminAccount =
+    ADMIN_SMOKE &&
+    adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
 
   if (
-    ADMIN_SMOKE &&
-    request.method === 'GET' &&
-    request.headers.authorization === `Bearer ${ADMIN_TOKEN}`
+    adminAccount &&
+    request.method === 'POST' &&
+    url.pathname === '/api/v1/festival-themes/contrast'
   ) {
-    if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminUser);
+    const theme = await body(request);
+    const issues =
+      theme.foreground === theme.background
+        ? [{ area: 'PAGE_TEXT', severity: 'BLOCKER' }]
+        : theme.card?.border && theme.card.border === (theme.card?.surface ?? theme.surface)
+          ? [{ area: 'CARD_BORDER', severity: 'WARNING' }]
+          : [];
+    return json(response, 200, { issues });
+  }
+
+  if (adminAccount && /^\/api\/v1\/festival-themes(\/(history|archive))?$/.test(url.pathname)) {
+    if (request.method === 'GET') {
+      if (url.pathname.endsWith('/history')) {
+        const entry = festivalLibraryThemes.get(url.searchParams.get('name'));
+        return entry
+          ? json(response, 200, {
+              template: entry.template,
+              items: entry.history,
+              page: 1,
+              hasMore: false,
+            })
+          : json(response, 404, {});
+      }
+      const q = url.searchParams.get('q') ?? '';
+      const archived = url.searchParams.get('status') === 'archived';
+      return json(response, 200, {
+        presets: archived ? [] : festivalLibraryPresets.filter(({ name }) => name.includes(q)),
+        items: [...festivalLibraryThemes.values()]
+          .map(({ template }) => template)
+          .filter(({ name, archivedAt }) => name.includes(q) && Boolean(archivedAt) === archived),
+        page: 1,
+        hasMore: false,
+      });
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { name, expectedVersion, expectedUpdatedAt, theme, description } = await body(request);
+    if (festivalLibraryPresets.some((preset) => preset.name === name))
+      return json(response, 400, {});
+    const entry = festivalLibraryThemes.get(name);
+    if (expectedVersion ? entry?.template.version !== expectedVersion : entry)
+      return json(response, 409, {});
+    const updatedAt = new Date().toISOString();
+    if (request.method === 'DELETE') {
+      if (entry.template.updatedAt !== expectedUpdatedAt) return json(response, 409, {});
+      festivalLibraryThemes.delete(name);
+      return json(response, 200, { name });
+    }
+    if (url.pathname.endsWith('/archive')) {
+      entry.template = { ...entry.template, archivedAt: updatedAt, updatedAt };
+      return json(response, 200, entry.template);
+    }
+    const version = (expectedVersion ?? 0) + 1;
+    const template = { name, version, theme, description, updatedAt, archivedAt: null };
+    const history = [
+      { name, version, theme, description, createdAt: updatedAt },
+      ...(entry?.history ?? []),
+    ];
+    festivalLibraryThemes.set(name, { template, history });
+    return json(response, 200, template);
+  }
+
+  const wizardId = url.pathname.match(/^\/api\/v1\/(campaigns|promotions)\/([^/]+)$/)?.[2];
+  const festivalPath = url.pathname.match(
+    /^\/api\/v1\/(campaigns|promotions)\/([^/]+)(?:\/(landing|design|relationships))?$/,
+  );
+  const festivalDraft = festivalPath && festivalWizardDrafts.get(festivalPath[2]);
+  if (adminAccount && festivalDraft) {
+    const [, domain, , view] = festivalPath;
+    const { campaign } = festivalDraft;
+    const editor = () => ({ revision: campaign.revision, landing: festivalDraft.landing });
+    const design = () => ({
+      revision: campaign.revision,
+      design: festivalDraft.design,
+      media: [],
+      history: [],
+      presets: [festivalPreset],
+    });
+    if (request.method === 'GET') {
+      if (domain === 'promotions') return json(response, 200, { rule: null });
+      if (view === 'landing') return json(response, 200, editor());
+      if (view === 'design') return json(response, 200, design());
+      if (view === 'relationships') {
+        const role = url.searchParams.get('role');
+        const available = url.searchParams.get('selection') === 'available';
+        const sales = [...salesWizardDrafts.values()].filter(
+          (item) => item.salesFestivalId === campaign.id,
+        );
+        const marketing = [...festivalMarketingDrafts.values()].filter(
+          (item) => item.marketing.relatedFestivalId === campaign.id,
+        );
+        const q = url.searchParams.get('q') ?? '';
+        const items = available
+          ? role === 'SALES'
+            ? [...salesWizardDrafts.values()].filter(
+                (item) => !item.salesFestivalId && item.status === 'DRAFT',
+              )
+            : []
+          : role === 'SALES'
+            ? sales
+            : role === 'MARKETING'
+              ? marketing
+              : [...sales, ...marketing];
+        return json(response, 200, {
+          items: items
+            .filter((item) => item.name.includes(q))
+            .map((item) => ({
+              ...item,
+              relationships: available
+                ? []
+                : item.kind === 'MARKETING'
+                  ? ['DIRECT_MARKETING']
+                  : ['SALES_OFFER'],
+            })),
+          page: 1,
+          hasMore: false,
+          ...(!available
+            ? {
+                totals: {
+                  salesBudgetToman: sales.reduce((total, item) => total + item.budgetToman, 0),
+                  plannedMarketingCostToman: marketing.reduce(
+                    (total, item) => total + item.budgetToman,
+                    0,
+                  ),
+                },
+              }
+            : {}),
+        });
+      }
+      return json(response, 200, campaign);
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { expectedRevision, festivalPage, ...input } = await body(request);
+    if (expectedRevision !== campaign.revision)
+      return json(response, 409, { message: 'The campaign changed. Reload it before submitting.' });
+    campaign.revision += 1;
+    if (view === 'landing') {
+      festivalDraft.landing = input;
+      return json(response, 200, editor());
+    }
+    if (view === 'design') {
+      const { saveThemeAs, ...savedDesign } = input;
+      if (saveThemeAs) {
+        const updatedAt = new Date().toISOString();
+        const template = {
+          name: saveThemeAs,
+          theme: savedDesign.theme,
+          version: 1,
+          description: null,
+          archivedAt: null,
+          updatedAt,
+        };
+        festivalLibraryThemes.set(saveThemeAs, {
+          template,
+          history: [{ ...template, createdAt: updatedAt }],
+        });
+      }
+      festivalDraft.design = savedDesign;
+      return json(response, 200, design());
+    }
+    Object.assign(campaign, input);
+    if (festivalPage) Object.assign(festivalDraft.landing, festivalPage);
+    return json(response, 200, campaign);
+  }
+  if (adminAccount && request.method === 'PATCH' && festivalPath?.[3] === 'relationships') {
+    const activity =
+      salesWizardDrafts.get(festivalPath[2]) ?? festivalMarketingDrafts.get(festivalPath[2]);
+    if (activity) {
+      if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+      const { expectedRevision, salesFestivalId, relatedFestivalId } = await body(request);
+      if (expectedRevision !== activity.revision) return json(response, 409, {});
+      if (activity.kind === 'MARKETING') activity.marketing.relatedFestivalId = relatedFestivalId;
+      else activity.salesFestivalId = salesFestivalId;
+      activity.revision += 1;
+      return json(response, 200, activity);
+    }
+  }
+  const festivalCommand = url.pathname.match(
+    /^\/api\/v1\/campaigns\/([^/]+)\/(publication-gate|transitions)$/,
+  );
+  const festivalDocument = festivalCommand && festivalWizardDrafts.get(festivalCommand[1]);
+  if (adminAccount && festivalDocument) {
+    const { campaign, landing } = festivalDocument;
+    const stockBlocked = (landing.filters.minimumQuantity ?? 1) > 2;
+    const action = url.searchParams.get('action');
+    if (festivalCommand[2] === 'publication-gate' && request.method === 'GET') {
+      const fixtureBlockers = [];
+      if (stockBlocked)
+        fixtureBlockers.push({
+          step: 'products',
+          severity: 'BLOCKER',
+          message: 'The collection has no sellable products.',
+        });
+      if (action === 'PUBLISH_NOW' && campaign.status !== 'ACTIVE')
+        fixtureBlockers.push({
+          step: 'basics',
+          severity: 'BLOCKER',
+          message: 'The campaign start time has not arrived.',
+        });
+      const warning = 'A linked activity has no remaining time within the festival window.';
+      return json(response, 200, {
+        revision: campaign.revision,
+        ready: !fixtureBlockers.length,
+        blockers: fixtureBlockers.map(({ message }) => message),
+        warnings: [warning],
+        festivalIssues: [
+          ...fixtureBlockers,
+          { step: 'marketing', severity: 'WARNING', message: warning },
+        ],
+      });
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const input = await body(request);
+    if (input.expectedRevision !== campaign.revision) return json(response, 409, {});
+    if (stockBlocked) return json(response, 400, {});
+    if (input.action === 'APPROVE' && campaign.status === 'DRAFT') campaign.status = 'APPROVED';
+    else if (input.action === 'SCHEDULE' && campaign.status === 'APPROVED')
+      campaign.status = 'SCHEDULED';
+    else return json(response, 409, {});
+    campaign.revision += 1;
+    return json(response, 200, campaign);
+  }
+  if (adminAccount && url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/publication-gate`)
+    return json(response, 200, {
+      revision: 3,
+      ready: true,
+      blockers: [],
+      warnings: [],
+      festivalIssues: [],
+    });
+  const wizardDraft = salesWizardDrafts.get(wizardId);
+  const wizardEndpoint = url.pathname.match(
+    /^\/api\/v1\/(?:campaigns|promotions)\/([^/]+)\/(price-preview|product-preview|quota|quotas|sales-page|publication-gate|transitions)$/,
+  );
+  const wizardCampaign = wizardEndpoint && salesWizardDrafts.get(wizardEndpoint[1]);
+  if (adminAccount && wizardCampaign) {
+    const [, id, endpoint] = wizardEndpoint;
+    if (endpoint === 'product-preview') {
+      const slug = url.searchParams.get('slug');
+      if (!salesWizardProducts.some((item) => item.slug === slug)) return json(response, 404, {});
+      const { items } = wizardPricePreview(wizardCampaign, { productSlugs: [slug] });
+      return json(response, 200, items[0]);
+    }
+    if (endpoint === 'publication-gate') {
+      const blockers = salesWizardRules.has(id)
+        ? []
+        : ['Configure an explicit scope for the version 2 sales offer.'];
+      return json(response, 200, {
+        revision: wizardCampaign.revision,
+        ready: blockers.length === 0,
+        blockers,
+        warnings: blockers.length
+          ? []
+          : [
+              'Another sales offer overlaps this period and product scope. Checkout applies the eligible combination.',
+            ],
+      });
+    }
+    if (endpoint === 'sales-page' && request.method === 'GET') {
+      return json(response, 200, {
+        revision: wizardCampaign.revision,
+        page: salesWizardPages.get(id) ?? null,
+      });
+    }
+    if (endpoint === 'sales-page' || endpoint === 'transitions') {
+      if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+      const input = await body(request);
+      if (wizardCampaign.revision !== input.expectedRevision) return json(response, 409, {});
+      wizardCampaign.revision++;
+      if (endpoint === 'sales-page') {
+        const page = input.page ? { ...input.page, banner: null } : null;
+        salesWizardPages.set(id, page);
+        return json(response, 200, { revision: wizardCampaign.revision, page });
+      }
+      if (!salesWizardRules.has(id)) return json(response, 400, {});
+      wizardCampaign.status = input.action === 'SCHEDULE' ? 'SCHEDULED' : 'ACTIVE';
+      wizardCampaign.history = [
+        {
+          version: wizardCampaign.revision,
+          recordedAt: new Date().toISOString(),
+          action: input.action,
+          actorName: 'مدیر آزمایشی',
+          snapshot: {},
+          displayChanges: [
+            {
+              label: 'وضعیت',
+              before: 'پیش‌نویس',
+              after: wizardCampaign.status === 'ACTIVE' ? 'فعال' : 'زمان‌بندی‌شده',
+            },
+          ],
+        },
+      ];
+      return json(response, 200, wizardCampaign);
+    }
+    if (endpoint === 'price-preview') {
+      const input = await body(request);
+      if (!Array.isArray(input.productSlugs)) return json(response, 400, {});
+      return json(response, 200, wizardPricePreview(wizardCampaign, input));
+    }
+    if (endpoint === 'quota')
+      return json(
+        response,
+        200,
+        wizardQuota(id, url.searchParams.get('slug'), url.searchParams.get('variantId')),
+      );
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { items } = await body(request);
+    return json(response, 200, {
+      items: items.map((item) => {
+        const quota = wizardQuota(id, item.slug, item.variantId);
+        const updated = {
+          ...quota,
+          limit: item.limit,
+          manualSold: item.manualSold,
+          revision: quota.revision + 1,
+          mode: item.variantId ? 'VARIANT' : 'SHARED',
+        };
+        salesWizardQuotas.set(`${id}/${item.slug}/${item.variantId ?? ''}`, updated);
+        return updated;
+      }),
+    });
+  }
+  if (adminAccount && wizardDraft && url.pathname.startsWith('/api/v1/promotions/')) {
+    if (request.method === 'GET')
+      return json(response, 200, { rule: salesWizardRules.get(wizardId) ?? null });
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const input = await body(request);
+    const rule = { ...input, expectedVersion: input.expectedVersion + 1 };
+    salesWizardRules.set(wizardId, rule);
+    return json(response, 200, { rule });
+  }
+  if (
+    adminAccount &&
+    (wizardDraft || (url.pathname === '/api/v1/campaigns' && request.method === 'POST'))
+  ) {
+    if (request.method === 'GET') {
+      return json(response, 200, wizardDraft);
+    }
+    if (!adminAccount.user.permissions.includes('settings.write')) return json(response, 403, {});
+    const { expectedRevision, festivalPage, ...input } = await body(request);
+    if (input.kind === 'FESTIVAL' && !wizardDraft) {
+      if (!festivalPage?.title || !festivalPage.story || festivalPage.slug !== input.slug)
+        return json(response, 400, { message: 'Unexpected public festival identity.' });
+      const campaign = {
+        ...input,
+        id: randomUUID(),
+        archivedAt: null,
+        status: 'DRAFT',
+        ownerId: adminAccount.user.id,
+        trackingId: input.slug,
+        trackingLabel: input.slug,
+        startsAt: '2026-12-15T09:30:00Z',
+        endsAt: '2026-12-16T09:30:00Z',
+        revision: 1,
+        historyPage: 1,
+        hasMoreHistory: false,
+        history: [],
+        plannedChannelCostToman: null,
+        budget: {
+          blockers: [],
+          warnings: [],
+          discountBudgetToman: 0,
+          committedDiscountToman: 0,
+          remainingDiscountToman: 0,
+          usedOrders: 0,
+          remainingUses: null,
+        },
+      };
+      festivalWizardDrafts.set(campaign.id, {
+        campaign,
+        landing: {
+          ...festivalPage,
+          collectionMode: 'FILTERED',
+          filters: { minimumQuantity: 1 },
+          manualProductSlugs: [],
+          placements: [],
+          festivalMembership:
+            input.activityVersion === 2
+              ? {
+                  mode: 'ALL',
+                  stability: 'DYNAMIC',
+                  includeSlugs: [],
+                  excludeSlugs: [],
+                  showOutOfStock: false,
+                }
+              : undefined,
+        },
+        design: null,
+      });
+      return json(response, 201, campaign);
+    }
+    if (input.kind === 'MARKETING' && !wizardDraft) {
+      const item = { ...input, id: randomUUID(), status: 'DRAFT', revision: 1 };
+      festivalMarketingDrafts.set(item.id, item);
+      return json(response, 201, item);
+    }
+    if (
+      !wizardDraft &&
+      (input.activityVersion !== 2 || input.allProducts || input.salesScopeMode !== null)
+    )
+      return json(response, 400, { message: 'Unexpected sales draft scope.' });
+    if (wizardDraft && expectedRevision !== wizardDraft.revision)
+      return json(response, 409, { message: 'The campaign changed. Reload it before submitting.' });
+    const id = wizardDraft?.id ?? randomUUID();
+    const item = {
+      kind: 'LEGACY',
+      archivedAt: null,
+      status: 'DRAFT',
+      trackingId: input.slug,
+      startsAt: '2026-12-15T09:30:00Z',
+      endsAt: '2026-12-16T09:30:00Z',
+      ownerId: adminAccount.user.id,
+      mayDiscardDraft: true,
+      historyPage: 1,
+      hasMoreHistory: false,
+      history: [],
+      ...wizardDraft,
+      ...input,
+      id,
+      revision: (wizardDraft?.revision ?? 0) + 1,
+      budget: {
+        blockers: [],
+        warnings: [],
+        discountBudgetToman: input.budgetToman,
+        committedDiscountToman: 0,
+      },
+      salesDetails: {
+        allProducts: input.allProducts,
+        selectedProducts: input.productSlugs.length,
+        selectedCategories: input.categorySlugs.length,
+        quotaProducts: 0,
+        discountBudgetToman: input.budgetToman,
+      },
+    };
+    salesWizardDrafts.set(id, item);
+    return json(response, wizardDraft ? 200 : 201, item);
+  }
+
+  if (adminAccount && url.pathname === '/api/v1/campaigns/selection-taxonomy') {
+    return json(response, 200, {
+      categories: [
+        {
+          id: 'wizard-rings',
+          slug: 'wizard-rings',
+          name: 'انگشتر',
+          parentId: null,
+          directProductCount: 72,
+          subtreeProductCount: 72,
+        },
+      ],
+      brands: [{ id: 'wizard-brand', slug: 'wizard-brand', name: 'برند آزمون' }],
+    });
+  }
+  if (adminAccount && url.pathname === '/api/v1/campaigns/collection-options') {
+    return json(response, 200, {
+      items: [{ id: ADMIN_FESTIVAL_ID, slug: 'fixture-festival', name: 'مجموعهٔ نمونه' }],
+      page: 1,
+      hasMore: false,
+    });
+  }
+  if (adminAccount && url.pathname === '/api/v1/campaigns/product-options') {
+    if (request.method === 'POST') {
+      const { selected } = await body(request);
+      return json(response, 200, {
+        items: salesWizardProducts.filter(({ slug }) => selected.includes(slug)),
+        page: 1,
+        hasMore: false,
+      });
+    }
+    const members = url.searchParams.get('scope') === 'festival-members';
+    const selected = url.searchParams.get('selected');
+    const variantPage = Number(url.searchParams.get('variantPage') ?? 1);
+    if (members && selected) {
+      return json(response, 200, {
+        items: salesWizardProducts.slice(0, 15).filter(({ slug }) => slug === selected),
+        page: variantPage,
+        hasMore: false,
+      });
+    }
+    const page = Number(url.searchParams.get('page') ?? 1);
+    const query = url.searchParams.get('q') ?? '';
+    const stock = url.searchParams.get('stock');
+    const matches = (members ? salesWizardProducts.slice(0, 15) : salesWizardProducts).filter(
+      ({ name, availableQuantity }) =>
+        name.includes(query) && (!stock || (stock === 'in-stock') === Boolean(availableQuantity)),
+    );
+    return json(response, 200, {
+      items: matches.slice((page - 1) * 12, page * 12),
+      page,
+      hasMore: matches.length > page * 12,
+    });
+  }
+
+  if (
+    adminAccount &&
+    request.method === 'POST' &&
+    url.pathname === '/api/v1/growth-attribution/campaign-links'
+  ) {
+    const { destination, campaignId, campaign, source, medium, content } = await body(request);
+    if (destination !== '/products' || !campaignId || !campaign || !source || !medium)
+      return json(response, 400, { message: 'Unexpected link fixture.' });
+    const link = new URL(destination, STOREFRONT_ORIGIN);
+    link.search = new URLSearchParams({
+      utm_source: source,
+      utm_medium: medium,
+      utm_campaign: campaign,
+      utm_id: campaignId,
+      ...(content ? { utm_content: content } : {}),
+    });
+    return json(response, 201, { url: link.href, campaignId, campaign });
+  }
+
+  if (
+    adminAccount &&
+    url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/public-page`
+  ) {
+    const initial = {
+      slug: 'approved-spring',
+      recurring: true,
+      canRename: true,
+      canApproveIndexing: true,
+      indexApproved: false,
+      prelaunchEnabled: false,
+      updatedAt: CREATED_AT,
+      seoTitle: null,
+      seoDescription: null,
+      shareImageId: null,
+      shareImage: null,
+      defaultTitle: 'جشنوارهٔ بهار',
+      defaultDescription: 'معرفی جشنوارهٔ بهار گالری حمیدیان',
+    };
+    if (request.method === 'GET') return json(response, 200, initial);
+    if (request.method === 'PUT') {
+      if (!adminAccount.user.permissions.includes('cms.write')) return json(response, 403, {});
+      const { slug, prelaunchEnabled, approveIndexing, seoTitle, seoDescription } =
+        await body(request);
+      return json(response, 200, {
+        ...initial,
+        slug,
+        prelaunchEnabled,
+        indexApproved: approveIndexing,
+        seoTitle,
+        seoDescription,
+      });
+    }
+  }
+
+  if (adminAccount && request.method === 'GET') {
+    if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminAccount.user);
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/analytics`) {
+      if (!adminAccount.user.permissions.includes('finance.read')) return json(response, 403, {});
+      const section = url.searchParams.get('section');
+      const comparison = {
+        id: ADMIN_FESTIVAL_ID,
+        name: 'جشنوارهٔ بهار',
+        activityType: 'FESTIVAL',
+      };
+      const day = {
+        day: '2026-12-10',
+        confirmedOrders: 1,
+        collectedToman: 4600000,
+        refundedToman: 0,
+      };
+      const variant = {
+        key: 'report-variant',
+        label: url.searchParams.get('product') === 'csv-formula' ? '=SUM(1,2)' : 'سایز آزمایشی',
+        sku: 'REPORT-RING-52',
+        slug: 'silver-ring',
+        orders: 1,
+        units: 2,
+        amountToman: 3000000,
+      };
+      return json(response, 200, {
+        campaignId: ADMIN_OPERATIONS_FESTIVAL_ID,
+        name: 'جشنوارهٔ آزمایشی',
+        defaultPeriodCapped: false,
+        audience: { newCustomers: 1, returningCustomers: 0, cacToman: null, roas: null },
+        comparisonOptions: [comparison],
+        comparison:
+          url.searchParams.get('compare') === comparison.id
+            ? {
+                ...comparison,
+                period: { from: '2026-12-09', to: '2026-12-09', timezone: 'Asia/Tehran' },
+                confirmedOrders: 1,
+                collectedToman: 2500000,
+                refundedToman: 0,
+                discountToman: 200000,
+                daily: [{ ...day, day: '2026-12-09', collectedToman: 2500000 }],
+              }
+            : null,
+        checkedAt: '2026-12-19T13:00:00Z',
+        period: { from: '2026-12-10', to: '2026-12-19', timezone: 'Asia/Tehran' },
+        totals: {
+          orders: 1,
+          confirmedOrders: 1,
+          units: 2,
+          collectedToman: 4600000,
+          discountToman: 300000,
+          averageOrderToman: 4600000,
+          orderConfirmationPercent: null,
+        },
+        breakdown: {
+          membershipBasis: 'FIXED',
+          memberOrders: 1,
+          memberUnits: 2,
+          memberMerchandiseToman: 3000000,
+          offerOrders: 1,
+          offerUnits: 2,
+          offerMerchandiseToman: 3000000,
+          attributedOrders: 0,
+          attributedMerchandiseToman: 0,
+          relatedMerchandiseToman: 3000000,
+          wholeOrderMerchandiseToman: 5000000,
+        },
+        finance: {
+          ordinaryDiscountToman: null,
+          extraMerchandiseDiscountToman: 300000,
+          shippingDiscountToman: 0,
+          walletAppliedToman: 100000,
+          referralDiscountToman: 0,
+          purchaseRewardIssuedToman: 0,
+          referralRewardIssuedToman: 0,
+          refundedToman: 125000,
+          netCollectedToman: 4475000,
+          returnedUnits: 1,
+          advertisingCostToman: 0,
+          grossMarginBeforeServiceCostsToman: null,
+        },
+        daily: [
+          day,
+          {
+            ...day,
+            day: '2026-12-19',
+            confirmedOrders: 0,
+            collectedToman: 0,
+            refundedToman: 125000,
+          },
+        ],
+        topProducts: [],
+        topCategories: [],
+        topSources: [],
+        funnel: null,
+        states: [],
+        groups: section === 'variants' ? [variant] : [],
+        orders:
+          section === 'orders'
+            ? [
+                {
+                  id: ORDER_ID,
+                  number: 'HS-T39-001',
+                  state: 'CONFIRMED',
+                  occurredAt: '2026-12-10T09:05:00Z',
+                  collectedToman: 4600000,
+                  relatedMerchandiseToman: 3000000,
+                  wholeMerchandiseToman: 5000000,
+                },
+              ]
+            : [],
+        adjustments:
+          section === 'adjustments'
+            ? [
+                {
+                  id: ORDER_ID,
+                  orderId: ORDER_ID,
+                  number: 'HS-T39-001',
+                  kind: 'REFUND',
+                  occurredAt: '2026-12-12T10:00:00Z',
+                  amountToman: 125000,
+                  units: null,
+                },
+              ]
+            : [],
+        quota: { products: 0, limit: 0, siteSold: 0, reserved: 0, manualSold: 0, remaining: 0 },
+        budget: { discountBudgetToman: 0, remainingDiscountToman: 0, committedDiscountToman: 0 },
+        quotaItems: [],
+        page: 1,
+        hasMore: url.searchParams.get('product') === 'csv-too-many',
+      });
+    }
     if (url.pathname === '/api/v1/profile') {
       return json(response, 200, { firstName: 'مدیر', lastName: 'آزمایشی' });
+    }
+    if (url.pathname === '/api/v1/campaigns/overview') {
+      const festival = {
+        id: ADMIN_FESTIVAL_ID,
+        name: 'جشنوارهٔ آزمایشی',
+        kind: 'FESTIVAL',
+        managementPurpose: null,
+      };
+      const sale = {
+        id: ADMIN_ENDED_ID,
+        name: 'پیشنهاد پایان‌یافته',
+        kind: 'LEGACY',
+        managementPurpose: 'SALES',
+      };
+      const view = url.searchParams.get('view');
+      const status = url.searchParams.get('status');
+      const startsTehran = '1405/09/24 13:00';
+      const endsTehran = '1405/09/25 13:00';
+      return json(response, 200, {
+        activities:
+          (!view || view === 'festivals') &&
+          (!status || status === 'PAUSED') &&
+          url.searchParams.get('fromTehran') < endsTehran &&
+          url.searchParams.get('toTehran') > startsTehran
+            ? [{ ...festival, startsTehran, endsTehran, status: 'PAUSED', related: [sale] }]
+            : [],
+        hasMore: false,
+        alerts: [{ kind: 'PUBLICATION_BLOCKED', activity: festival }],
+        recentlyEnded: [{ activity: sale, endedAt: '2026-12-15T10:00:00Z' }],
+      });
+    }
+    if (
+      url.pathname === '/api/v1/growth-attribution/dashboard' &&
+      url.searchParams.get('limit') === '1'
+    ) {
+      if (!adminAccount.user.permissions.includes('finance.read')) return json(response, 403, {});
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      if (from === '2026-10-01') return json(response, 503, {});
+      const cost = from === '2026-10-02' ? null : 0;
+      return json(response, 200, {
+        period: { from, to, timezone: 'Asia/Tehran' },
+        totals: {
+          confirmedOrders: 2,
+          campaignAttributedOrders: 1,
+          netCollectedToman: 200000,
+          orderDiscountToman: 12000,
+          recordedSpendToman: cost,
+        },
+        daily: [
+          {
+            day: to,
+            netCollectedToman: 200000,
+            orderDiscountToman: 12000,
+            recordedSpendToman: cost,
+          },
+        ],
+      });
+    }
+    if (url.pathname === '/api/v1/campaigns') {
+      const view = url.searchParams.get('view');
+      const rows = [
+        ['festivals', ADMIN_FESTIVAL_ID, 'جشنوارهٔ آزمایشی', 'FESTIVAL', 'PAUSED'],
+        ['sales', '70000000-0000-4000-8000-000000000019', 'پیشنهاد نقره', 'LEGACY', 'ACTIVE'],
+        ['sales', ADMIN_DRAFT_ID, 'پیش‌نویس بدون وابستگی', 'LEGACY', 'DRAFT'],
+        ['sales', ADMIN_ENDED_ID, 'پیشنهاد پایان‌یافته', 'LEGACY', 'ENDED'],
+        ['marketing', ADMIN_LIVE_ID, 'بازاریابی آزمایشی', 'MARKETING', 'ACTIVE'],
+      ];
+      const q = url.searchParams.get('q') ?? '';
+      const state = url.searchParams.get('status');
+      const from = url.searchParams.get('fromTehran');
+      const to = url.searchParams.get('toTehran');
+      if (q === 'خطای آزمایشی') return json(response, 503, { message: 'Fixture unavailable.' });
+      if (from && to && from >= to)
+        return json(response, 400, { message: 'Invalid fixture dates.' });
+      const startsTehran = '1405/09/24 13:00';
+      const endsTehran = '1405/09/25 13:00';
+      const items = rows
+        .filter(
+          ([section, , name, , status]) =>
+            (!view || view === section) &&
+            name.includes(q) &&
+            (!state || state === status) &&
+            (!from || endsTehran > from) &&
+            (!to || startsTehran < to),
+        )
+        .map(([section, id, name, kind, status]) => ({
+          id,
+          name,
+          kind,
+          status,
+          revision: 3,
+          archivedAt: null,
+          startsTehran,
+          endsTehran,
+          mayDiscardDraft: id === ADMIN_DRAFT_ID,
+          ...(section === 'marketing' ? { activityRole: 'MARKETING' } : {}),
+          ...(section === 'sales' ? { managementPurpose: 'SALES' } : {}),
+        }));
+      if (!view || view === 'sales') {
+        items.push(
+          ...[...salesWizardDrafts.values()].filter(
+            (item) =>
+              item.name.includes(q) &&
+              (!state || item.status === state) &&
+              (!from || item.endsTehran > from) &&
+              (!to || item.startsTehran < to),
+          ),
+        );
+      }
+      if (!view || view === 'festivals') {
+        items.push(
+          ...[...festivalWizardDrafts.values()]
+            .map(({ campaign }) => campaign)
+            .filter(
+              (item) =>
+                item.name.includes(q) &&
+                (!state || item.status === state) &&
+                (!from || item.endsTehran > from) &&
+                (!to || item.startsTehran < to),
+            ),
+        );
+      }
+      return json(response, 200, {
+        items,
+        page: Number(url.searchParams.get('page') ?? 1),
+        hasMore: false,
+        counts: {
+          total: items.length,
+          active: items.filter(({ status }) => status === 'ACTIVE').length,
+          drafts: items.filter(({ status }) => status === 'DRAFT').length,
+        },
+      });
+    }
+    if (url.pathname === '/api/v1/cart-recovery/admin/report') {
+      return json(response, 200, {
+        saved: 0,
+        abandoned: 0,
+        restored: 0,
+        ordered: 0,
+        paid: 0,
+        policy: { remindersEnabled: false, idleHours: 24, retentionDays: 30 },
+      });
+    }
+    if (
+      [ADMIN_FESTIVAL_ID, ADMIN_OPERATIONS_FESTIVAL_ID].some(
+        (id) => url.pathname === `/api/v1/campaigns/${id}/landing`,
+      )
+    ) {
+      return json(response, 200, {
+        revision: 3,
+        landing: {
+          slug: 'fixture-festival',
+          title: 'جشنوارهٔ آزمایشی',
+          story: 'معرفی جشنواره',
+          seoMode: 'RECURRING',
+          collectionMode: 'FILTERED',
+          filters: { minimumQuantity: 1 },
+          manualProductSlugs: [],
+          placements: [],
+        },
+      });
+    }
+    if (
+      [ADMIN_FESTIVAL_ID, ADMIN_OPERATIONS_FESTIVAL_ID].some(
+        (id) => url.pathname === `/api/v1/campaigns/${id}/design`,
+      )
+    ) {
+      return json(response, 200, {
+        revision: 3,
+        design: null,
+        media: [],
+        history: [],
+        presets: [festivalPreset],
+      });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_FESTIVAL_ID}/relationships`) {
+      return json(response, 200, { items: [], page: 1, hasMore: false });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/relationships`) {
+      return json(response, 200, {
+        items:
+          url.searchParams.get('role') === 'SALES'
+            ? [
+                {
+                  id: ADMIN_OPERATIONS_OFFER_ID,
+                  name: 'پیشنهاد متصل آزمایشی',
+                  status: 'ACTIVE',
+                  revision: 3,
+                  relationships: ['SALES_OFFER'],
+                },
+              ]
+            : [],
+        page: 1,
+        hasMore: false,
+      });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/operations/health`) {
+      if (!adminAccount.user.permissions.includes('orders.read')) return json(response, 403, {});
+      return json(response, 200, {
+        checkedAt: new Date().toISOString(),
+        canReadBudget: adminAccount.user.permissions.includes('finance.read'),
+        alerts: [
+          { code: 'RECONCILIATION', severity: 'CRITICAL', count: 1 },
+          { code: 'QUOTA_LOW', severity: 'BUSINESS', count: 2, offerId: ADMIN_OPERATIONS_OFFER_ID },
+        ],
+      });
+    }
+    if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/operations`) {
+      if (!adminAccount.user.permissions.includes('orders.read')) return json(response, 403, {});
+      return json(response, 200, {
+        checkedAt: '2026-12-15T09:30:00Z',
+        publication: 'LIVE',
+        landingSlug: 'fixture-festival',
+        salesRuleConfigured: false,
+        festival: {
+          version: 3,
+          navigation: true,
+          announcement: false,
+          publicationError: null,
+          stockShortfallProducts: 0,
+          missingDefaultPriceProducts: 0,
+        },
+        orders: {
+          registered: 1,
+          confirmed: 1,
+          pending: 0,
+          awaitingReceipt: 0,
+          rejectedReceipt: 0,
+          cancelled: 0,
+          reconciliation: 0,
+          paymentFailed: 0,
+          overdueReservations: 0,
+          expired: 0,
+        },
+        orderItems: [
+          {
+            id: ORDER_ID,
+            number: 'HS-T37-001',
+            createdAt: '2026-12-15T09:25:00Z',
+            state: 'CONFIRMED',
+            discountApplied: true,
+          },
+        ],
+        orderPage: 1,
+        hasMoreOrders: false,
+        quota: { products: 0, limit: 0, siteSold: 0, manualSold: 0, reserved: 0, remaining: 0 },
+        quotaItems: [],
+        quotaPage: 1,
+        hasMoreQuotas: false,
+        finance: null,
+      });
+    }
+    if (
+      [ADMIN_FESTIVAL_ID, ADMIN_OPERATIONS_OFFER_ID].some(
+        (id) => url.pathname === `/api/v1/promotions/${id}`,
+      )
+    ) {
+      return json(response, 200, { rule: null });
+    }
+    if (
+      [
+        ADMIN_MARKETING_ID,
+        ADMIN_FESTIVAL_ID,
+        ADMIN_LIVE_ID,
+        ADMIN_OPERATIONS_FESTIVAL_ID,
+        ADMIN_OPERATIONS_OFFER_ID,
+      ].some((id) => url.pathname === `/api/v1/campaigns/${id}`)
+    ) {
+      const operationsFestival = url.pathname.endsWith(ADMIN_OPERATIONS_FESTIVAL_ID);
+      const operationsOffer = url.pathname.endsWith(ADMIN_OPERATIONS_OFFER_ID);
+      const festival = operationsFestival || url.pathname.endsWith(ADMIN_FESTIVAL_ID);
+      const live = url.pathname.endsWith(ADMIN_LIVE_ID);
+      return json(response, 200, {
+        id: url.pathname.split('/').at(-1),
+        kind: festival ? 'FESTIVAL' : operationsOffer ? 'LEGACY' : 'MARKETING',
+        status: festival ? 'PAUSED' : live || operationsOffer ? 'ACTIVE' : 'APPROVED',
+        slug: festival ? 'fixture-festival' : 'fixture-marketing',
+        name: festival
+          ? 'جشنوارهٔ آزمایشی'
+          : operationsOffer
+            ? 'پیشنهاد متصل آزمایشی'
+            : 'بازاریابی آزمایشی',
+        ...(operationsFestival ? { activityVersion: 2 } : {}),
+        ...(operationsOffer
+          ? {
+              activityVersion: 2,
+              managementPurpose: 'SALES',
+              salesFestivalId: ADMIN_OPERATIONS_FESTIVAL_ID,
+            }
+          : {}),
+        revision: 3,
+        startsAt: '2026-12-15T09:30:00Z',
+        endsAt: operationsOffer
+          ? new Date(Date.now() + 86400000).toISOString()
+          : '2026-12-16T09:30:00Z',
+        startsTehran: '1405/09/24 13:00',
+        endsTehran: '1405/09/25 13:00',
+        ownerId: adminUser.id,
+        goal: '',
+        message: 'پیام نمونه',
+        allProducts: true,
+        productSlugs: [],
+        categorySlugs: [],
+        budgetToman: 0,
+        budget: { blockers: [], warnings: [], discountBudgetToman: 0, committedDiscountToman: 0 },
+        channel: 'email',
+        trackingId: 'fixture-marketing',
+        historyPage: 1,
+        hasMoreHistory: false,
+        ...(festival
+          ? {
+              history: [
+                {
+                  version: 3,
+                  action: 'PUBLICATION_BLOCKED',
+                  actorUserId: adminUser.id,
+                  actorName: 'مدیر آزمایشی',
+                  recordedAt: '2026-12-15T09:30:00Z',
+                  displayChanges: [{ label: 'وضعیت', before: 'زمان‌بندی‌شده', after: 'متوقف' }],
+                  snapshot: {
+                    technicalOnly: 'شناسه فنی آزمایشی',
+                    publicationError:
+                      'Another festival uses the same period. Choose a different time window.',
+                  },
+                },
+              ],
+            }
+          : operationsOffer
+            ? { history: [] }
+            : { marketing: { destinationPath: '/products' }, history: [] }),
+      });
     }
     if (url.pathname === '/api/v1/inventory/warehouses') {
       return json(response, 200, [smokeWarehouse]);
@@ -704,6 +1972,8 @@ async function handler(request, response) {
     receiptSubmitted = false;
     apiUnavailable = false;
     campaignPlacements = false;
+    cartCampaignEnabled = false;
+    campaignPlacementEndsAt = null;
     homepageGift = {};
     festivalHeader = null;
     measuredStages.clear();
@@ -721,21 +1991,35 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/__e2e/campaign-placements') {
     campaignPlacements = Boolean((await body(request)).enabled);
+    campaignPlacementEndsAt = campaignPlacements
+      ? new Date(Date.now() + 90_000).toISOString()
+      : null;
     return json(response, 200, { campaignPlacements });
+  }
+
+  if (request.method === 'POST' && url.pathname === '/__e2e/cart-campaign') {
+    cartCampaignEnabled = Boolean((await body(request)).enabled);
+    return json(response, 200, { enabled: cartCampaignEnabled });
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/v1/promotions/public') {
+    return json(response, 200, { available: cartCampaignEnabled, items: [] });
   }
 
   if (url.pathname === '/__e2e/homepage-gift') {
     if (request.method === 'POST') homepageGift = await body(request);
-    return json(response, 200, { giftSettingsReads });
+    return json(response, 200, {});
   }
 
   if (request.method === 'POST' && url.pathname === '/__e2e/festival-header') {
-    const { state, showCountdown } = await body(request);
+    const { state, showCountdown, sameFestival, endsAt } = await body(request);
     festivalHeader = state
       ? {
           state,
           showCountdown: showCountdown !== false,
-          endsAt: festivalHeader?.endsAt ?? new Date(Date.now() + 5 * 60_000).toISOString(),
+          sameFestival: sameFestival === true,
+          endsAt:
+            endsAt ?? festivalHeader?.endsAt ?? new Date(Date.now() + 5 * 60_000).toISOString(),
           countdownEndsAt:
             festivalHeader?.countdownEndsAt ?? new Date(Date.now() + 130 * 60_000).toISOString(),
         }
@@ -745,14 +2029,26 @@ async function handler(request, response) {
 
   if (request.method === 'GET' && url.pathname === '/api/v1/campaigns/public/sitemap') {
     return json(response, 200, {
-      entries: campaignPlacements ? [{ slug: 'nowruz', updatedAt: CREATED_AT }] : [],
+      entries: [
+        { slug: 'approved-spring', updatedAt: CREATED_AT },
+        ...(campaignPlacements ? [{ slug: 'nowruz', updatedAt: CREATED_AT }] : []),
+      ],
+    });
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/v1/campaigns/public/header') {
+    return json(response, 200, {
+      navigation: mockFestivalHeaderPlacement('NAVIGATION'),
+      countdown: mockFestivalHeaderPlacement('COUNTDOWN'),
     });
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/campaigns/public/activity') {
     return json(response, 200, {
       activeIds: [
-        'festival-nowruz',
+        ...(festivalHeader?.sameFestival && festivalHeader.state !== 'active'
+          ? []
+          : ['festival-nowruz']),
         ...(festivalHeader?.state === 'active' ? ['festival-header'] : []),
       ],
     });
@@ -764,32 +2060,32 @@ async function handler(request, response) {
   ) {
     const slug = url.searchParams.get('slug');
     const slot = url.searchParams.get('slot');
-    if (slot === 'NAVIGATION' || slot === 'COUNTDOWN') {
+    if (slot === 'HOME_HERO' || slot === 'CATALOG') {
       return json(response, 200, {
-        banner:
-          festivalHeader?.state === 'active'
-            ? {
-                campaignId: 'festival-header',
-                name: 'جشنوارهٔ آزمایشی',
-                message: 'پیشنهاد ویژهٔ جشنواره',
-                ctaPath: slot === 'COUNTDOWN' ? '/products' : '/campaigns/festival-nowruz',
-                ctaLabel: 'دیدن پیشنهادها',
-                media: null,
-                endsAt: festivalHeader.endsAt,
-                countdownEndsAt: festivalHeader.countdownEndsAt,
-                textColor: '#fff5dc',
-                display: {
-                  title: 'پیشنهاد نوروز',
-                  backgroundColor: '#20162e',
-                  gradientColor: '#50385d',
-                  motion: 'EMPHASIS',
-                  icon: 'STAR',
-                  ctaStyle: 'SOLID',
-                  showCountdown: festivalHeader.showCountdown,
-                },
-              }
-            : null,
+        banner: campaignPlacements
+          ? {
+              campaignId: 'festival-nowruz',
+              name: 'جشنوارهٔ نوروز',
+              message: 'پیشنهاد ویژهٔ نوروز',
+              endsAt: campaignPlacementEndsAt,
+              ctaPath: '/campaigns/festival-nowruz',
+              ctaLabel: 'دیدن جشنوارهٔ نوروز',
+              media: { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png` },
+              mobileMedia: { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-mobile.png` },
+              textColor: '#ffffff',
+              display: {
+                title: slot === 'HOME_HERO' ? 'اسلاید اختصاصی نوروز' : 'پیشنهاد کاتالوگ نوروز',
+                homePosition: 2,
+                backgroundColor: '#20162e',
+                textBackgroundColor: '#002244',
+                textBackgroundOpacity: 50,
+              },
+            }
+          : null,
       });
+    }
+    if (slot === 'NAVIGATION' || slot === 'COUNTDOWN') {
+      return json(response, 200, { banner: mockFestivalHeaderPlacement(slot) });
     }
     const matches =
       url.pathname.endsWith('/banner') ||
@@ -810,11 +2106,117 @@ async function handler(request, response) {
     });
   }
 
+  if (
+    request.method === 'GET' &&
+    url.pathname.startsWith('/api/v1/campaigns/public/landing-redirect/')
+  ) {
+    if (['spring-2025', 'spring-old'].includes(url.pathname.split('/').at(-1)))
+      return json(response, 200, {
+        destinationPath: '/campaigns/approved-spring',
+        permanent: true,
+      });
+    return json(response, 404, {});
+  }
+
   if (request.method === 'GET' && url.pathname.startsWith('/api/v1/campaigns/public/landing/')) {
     const slug = url.pathname.split('/').at(-1);
     const page = Number(url.searchParams.get('page') ?? '1');
-    const liveFestival = slug === 'festival-nowruz';
-    const endedFestival = slug === 'festival-ended';
+    if (['festival-history', 'festival-history-paused'].includes(slug)) {
+      if (page > 2 || url.searchParams.has('productsOnly')) return json(response, 404, {});
+      const items =
+        page === 1
+          ? [
+              { ...product, salePriceToman: 925_000, compareAtPriceToman: null },
+              {
+                ...product,
+                id: 'history-sold-out',
+                slug: 'history-sold-out',
+                name: 'نقرهٔ ناموجود',
+                availableQuantity: 0,
+                isAvailable: false,
+              },
+            ]
+          : [{ ...product, id: 'history-chain', slug: 'history-chain', name: 'زنجیر دورهٔ پیشین' }];
+      return json(response, 200, {
+        slug,
+        title: 'جشنوارهٔ بهار پیشین',
+        story: 'معرفی دورهٔ پیشین',
+        isFestival: true,
+        active: false,
+        historicalStatus: slug.endsWith('-paused') ? 'PAUSED' : 'ENDED',
+        seoMode: 'RECURRING',
+        media: null,
+        ctaPath: '/products',
+        ctaLabel: 'مشاهدهٔ محصولات فروشگاه',
+        products: { items, total: 25, totalPages: 2, page, pageSize: 24 },
+      });
+    }
+    if (['approved-spring', 'spring-upcoming'].includes(slug)) {
+      const active = slug === 'approved-spring';
+      if (page > 1 || (!active && url.searchParams.has('productsOnly')))
+        return json(response, 404, {});
+      return json(response, 200, {
+        slug,
+        title: 'جشنوارهٔ بهار',
+        story: 'معرفی مجموعهٔ بهاری گالری حمیدیان',
+        seoMode: 'RECURRING',
+        isFestival: true,
+        active,
+        media: null,
+        ...(!active ? { upcomingStartsAt: '2027-03-20T08:30:00Z' } : {}),
+        seo: {
+          title: 'مجموعهٔ بهار نقره',
+          description: 'معرفی مجموعهٔ اختصاصی بهار',
+          indexable: active,
+          shareImage: { ...media, url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png` },
+        },
+        ctaPath: '/products',
+        ctaLabel: 'مشاهدهٔ محصولات فروشگاه',
+        products: {
+          items: active ? [product] : [],
+          total: active ? 1 : 0,
+          totalPages: active ? 1 : 0,
+          page: 1,
+          pageSize: 24,
+        },
+      });
+    }
+    const sales = [...salesWizardPages.entries()].find(([, landing]) => landing?.slug === slug);
+    if (sales) {
+      const [id, landing] = sales;
+      const campaign = salesWizardDrafts.get(id);
+      const rule = salesWizardRules.get(id);
+      if (campaign?.status !== 'ACTIVE' || page !== 1) return json(response, 404, {});
+      return json(response, 200, {
+        slug,
+        title: landing.title,
+        story: landing.story,
+        salesOffer: {
+          showCountdown: landing.showCountdown,
+          conditions: rule?.couponCode ? ['COUPON', 'MINIMUM'] : [],
+          minimumToman: rule?.minSubtotalToman || null,
+        },
+        seoMode: 'TEMPORARY',
+        campaignId: id,
+        active: true,
+        endsAt: new Date(Date.now() + 3600000).toISOString(),
+        media: null,
+        ctaPath: '/products',
+        ctaLabel: 'مشاهدهٔ محصولات فروشگاه',
+        products: {
+          items: [{ ...product, campaignOffer: null }],
+          total: 1,
+          totalPages: 1,
+          page: 1,
+          pageSize: 24,
+        },
+      });
+    }
+    const sameFestival = slug === 'festival-nowruz' && festivalHeader?.sameFestival;
+    const liveFestival =
+      slug === 'festival-nowruz' && (!sameFestival || festivalHeader.state === 'active');
+    const endedFestival =
+      slug === 'festival-ended' || (sameFestival && festivalHeader.state === 'ended');
     const festival = liveFestival || endedFestival;
     if (
       ![
@@ -837,9 +2239,26 @@ async function handler(request, response) {
       mobileMedia: null,
       stillMedia: null,
     };
-    const endsAt = '2099-03-22T12:00:00.000Z';
+    const endsAt =
+      sameFestival && liveFestival
+        ? festivalHeader.endsAt
+        : new Date(Date.now() + 3 * 86_400_000 + 720_000).toISOString();
+    const festivalHero = {
+      media: {
+        ...media,
+        altText: 'تصویر دسکتاپ جشنواره',
+        url: `${MOCK_API_ORIGIN}/media/gift-intro-desktop.png`,
+      },
+      mobileMedia: {
+        ...media,
+        altText: 'تصویر موبایل جشنواره',
+        url: `${MOCK_API_ORIGIN}/media/gift-intro-mobile.png`,
+      },
+      stillMedia: null,
+    };
     const festivalRing = {
       ...product,
+      secondaryMedia: festivalHero.mobileMedia,
       campaignOffer: {
         campaignId: slug,
         name: 'جشنوارهٔ نوروز',
@@ -879,7 +2298,7 @@ async function handler(request, response) {
                 foreground: '#ffffff',
                 accent: '#f0acd6',
                 decoration: 'NONE',
-                motion: 'STILL',
+                motion: 'SOFT',
                 card: {
                   surface: '#21162d',
                   border: '#f0acd6',
@@ -897,6 +2316,50 @@ async function handler(request, response) {
               filterCategories: [{ label: 'انگشتر', value: 'rings', count: 2 }],
               filterBrands: [],
               sections: [
+                {
+                  kind: 'HERO',
+                  title: 'اسلایدهای جشنواره',
+                  layout: 'GRID',
+                  slides: [
+                    {
+                      ...festivalHero,
+                      title: 'جشنوارهٔ فروش نقره',
+                      subtitle: 'زیورآلات نقره با پیشنهادهای جشنواره',
+                      overlay: 'STRONG',
+                      actionLabel: 'دیدن همهٔ محصولات',
+                      actionPath: '#campaign-products',
+                    },
+                    {
+                      ...festivalHero,
+                      title: 'تصویر دارای متن',
+                      subtitle: 'متن تکرارشونده',
+                      overlay: 'NONE',
+                      showText: false,
+                      showAction: false,
+                    },
+                  ],
+                },
+                { kind: 'COUNTDOWN', title: 'زمان باقی‌مانده تا پایان جشنواره', layout: 'GRID' },
+                {
+                  kind: 'CATEGORIES',
+                  title: 'دسته‌های جشنواره',
+                  layout: 'GRID',
+                  categories: [{ name: 'انگشتر', slug: 'rings', media }],
+                },
+                {
+                  kind: 'BUDGET',
+                  title: 'خرید بر اساس بودجه',
+                  layout: 'GRID',
+                  entries: [{ title: 'هدیهٔ اقتصادی', maxPriceToman: 900000 }],
+                },
+                {
+                  kind: 'DISCOUNTS',
+                  title: 'تخفیف‌های بزرگ جشنواره',
+                  description: 'پیشنهادهای ویژهٔ محصولات منتخب',
+                  layout: 'GRID',
+                  highlighted: true,
+                },
+
                 {
                   kind: 'HIGHLIGHTS',
                   title: 'مزایای جشنواره',
@@ -969,7 +2432,6 @@ async function handler(request, response) {
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/gift-finder') {
-    giftSettingsReads++;
     return json(response, 200, {
       enabled: !homepageGift.disabled,
       options: {
@@ -1103,6 +2565,15 @@ async function handler(request, response) {
               subtitle: null,
               actionHref: '/campaigns/nowruz',
               actionLabel: 'مشاهدهٔ جشنواره',
+              contentColor: '#FFFFFF',
+              media,
+              mobileMedia: null,
+            },
+            {
+              title: 'اسلاید عادی دوم',
+              subtitle: null,
+              actionHref: '/products',
+              actionLabel: 'خرید نقره',
               contentColor: '#FFFFFF',
               media,
               mobileMedia: null,
@@ -1265,6 +2736,10 @@ async function handler(request, response) {
     });
   }
 
+  if (request.method === 'POST' && url.pathname === '/api/v1/catalog/public/complements') {
+    return json(response, 200, []);
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/v1/catalog/public/wishlist-review') {
     const { productIds } = await body(request);
     return json(response, 200, {
@@ -1306,6 +2781,13 @@ async function handler(request, response) {
           }
         : product,
     );
+  }
+
+  if (
+    request.method === 'GET' &&
+    url.pathname === '/api/v1/catalog/public/products/festival-offer-ring'
+  ) {
+    return json(response, 200, festivalOfferProduct());
   }
 
   if (
@@ -1376,7 +2858,10 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/request') {
     const payload = await body(request);
-    if (payload.phone !== PHONE && !(ADMIN_SMOKE && payload.phone === adminUser.phone)) {
+    if (
+      payload.phone !== PHONE &&
+      !(ADMIN_SMOKE && adminAccounts.some(({ user }) => user.phone === payload.phone))
+    ) {
       return json(response, 400, { message: 'Invalid test phone.' });
     }
     return json(response, 202, {
@@ -1387,15 +2872,18 @@ async function handler(request, response) {
 
   if (request.method === 'POST' && url.pathname === '/api/v1/auth/otp/verify') {
     const payload = await body(request);
-    const adminLogin = ADMIN_SMOKE && payload.phone === adminUser.phone;
+    const adminLogin =
+      ADMIN_SMOKE && adminAccounts.find(({ user }) => user.phone === payload.phone);
     if ((!adminLogin && payload.phone !== PHONE) || payload.code !== OTP_CODE) {
       return json(response, 401, { message: 'Invalid test OTP.' });
     }
     return json(response, 200, {
       tokenType: 'Bearer',
-      accessToken: adminLogin ? ADMIN_TOKEN : ACCESS_TOKEN,
+      accessToken: adminLogin ? adminLogin.token : ACCESS_TOKEN,
       expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-      user: adminLogin ? adminUser : { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
+      user: adminLogin
+        ? adminLogin.user
+        : { id: '80000000-0000-4000-8000-000000000001', phone: PHONE },
     });
   }
 
@@ -1519,6 +3007,16 @@ async function handler(request, response) {
     if (!requireAuthentication(request, response)) return;
     if (!orderCreated) return json(response, 404, { message: 'Order not found.' });
     return json(response, 200, order());
+  }
+
+  if (request.method === 'GET' && url.pathname === `/api/v1/orders/me/${ORDER_ID}/invoice`) {
+    if (!requireAuthentication(request, response)) return;
+    if (!orderCreated) return json(response, 404, { message: 'Order not found.' });
+    response.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': 'inline; filename="invoice-HS-E2E-1001.pdf"',
+    });
+    return response.end('%PDF-1.4\n% E2E response fixture\n%%EOF\n');
   }
 
   return json(response, 404, { message: `No E2E fixture for ${request.method} ${url.pathname}` });

@@ -19,6 +19,16 @@ function responseMessage(payload: unknown): string {
   return 'آپلود تصویر انجام نشد.';
 }
 
+const mediaFrame = {
+  wide: 'aspect-[16/7]',
+  'page-desktop': 'aspect-[1942/809]',
+  mobile: 'mx-auto aspect-[3/4] max-h-80',
+  card: 'aspect-[4/3]',
+  'festival-desktop': 'aspect-[3/1]',
+  'festival-hero-desktop': 'aspect-video',
+  'festival-hero-mobile': 'aspect-[4/5]',
+};
+
 export function SiteMediaField({
   label,
   media,
@@ -26,6 +36,8 @@ export function SiteMediaField({
   disabled = false,
   uploadUrl = '/api/site-settings/media',
   aspect = 'wide',
+  displayFit = 'cover',
+  previewMedia = media,
   allowCampaignGif = false,
   hint,
   onUploaded,
@@ -37,7 +49,9 @@ export function SiteMediaField({
   altText: string;
   disabled?: boolean;
   uploadUrl?: string;
-  aspect?: 'wide' | 'page-desktop' | 'mobile' | 'card';
+  aspect?: keyof typeof mediaFrame;
+  displayFit?: 'cover' | 'contain';
+  previewMedia?: SiteMedia | null;
   allowCampaignGif?: boolean;
   hint?: string;
   onUploaded: (media: SiteMedia) => void;
@@ -90,23 +104,17 @@ export function SiteMediaField({
     <div className="space-y-3">
       <div
         className={`relative overflow-hidden rounded-[var(--admin-radius-md)] border border-dashed border-[var(--admin-color-border-strong)] bg-[var(--admin-color-surface-subtle)] ${
-          aspect === 'mobile'
-            ? 'mx-auto aspect-[3/4] max-h-80'
-            : aspect === 'card'
-              ? 'aspect-[4/3]'
-              : aspect === 'page-desktop'
-                ? 'aspect-[1942/809]'
-                : 'aspect-[16/7]'
+          mediaFrame[aspect]
         }`}
       >
-        {media?.url ? (
+        {previewMedia?.url ? (
           <Image
-            src={media.url}
-            alt={media.altText ?? ''}
+            src={previewMedia.url}
+            alt={previewMedia.altText ?? ''}
             fill
             unoptimized
             sizes="(min-width: 1024px) 34vw, 100vw"
-            className="object-cover"
+            className={displayFit === 'contain' ? 'object-contain' : 'object-cover'}
           />
         ) : (
           <div className="grid h-full place-items-center p-6 text-center text-xs text-[var(--admin-color-muted)]">

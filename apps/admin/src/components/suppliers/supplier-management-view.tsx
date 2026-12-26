@@ -1,8 +1,12 @@
 'use client';
 
+import { apiError, requestJson } from '@/lib/suppliers/supplier-mutation';
+import { SupplierForm, SupplierSheet, workingDays } from './supplier-sheet';
+
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useId, useMemo, useState } from 'react';
 
+import { SupplierTransferProfile } from '@/components/supplier-transfers/supplier-transfer-profile';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
@@ -19,6 +23,9 @@ import { ResponsiveDataView } from '@/components/ui/responsive-data-view';
 import { Select } from '@/components/ui/select';
 import {
   preferredSupplier,
+  supplierPriceModes,
+  type SupplierPurchasePriceMode,
+  type AdminProductSupplier,
   type AdminSupplier,
   type AdminSupplierCrawlerType,
   type AdminSupplierProduct,
@@ -34,47 +41,12 @@ import {
 } from '@/lib/presentation/formatters';
 
 type SupplierManagementViewProps = Readonly<{
+  showTransfers?: boolean;
   suppliers: readonly AdminSupplier[];
   products: readonly AdminSupplierProduct[];
   failed: boolean;
   canWrite: boolean;
 }>;
-
-function apiError(payload: unknown): string {
-  const translations: Record<string, string> = {
-    'Another supplier already uses this code.': 'این کد قبلاً برای تأمین‌کننده دیگری ثبت شده است.',
-    'Supplier was not found.': 'تأمین‌کننده پیدا نشد یا دیگر در دسترس نیست.',
-    'Product was not found.': 'محصول پیدا نشد یا دیگر در دسترس نیست.',
-    'Supplier fields cannot be blank.': 'فیلدهای مشخصات تأمین‌کننده نمی‌توانند خالی باشند.',
-    'Supplier source was not found.': 'وب‌سایت تأمین‌کننده پیدا نشد یا دیگر در دسترس نیست.',
-    'Supplier source name is required.': 'نام وب‌سایت تأمین‌کننده الزامی است.',
-    'This supplier already has a source for the same hostname.':
-      'این دامنه قبلاً برای همین تأمین‌کننده ثبت شده است.',
-    'Custom crawler sources require an adapter key.': 'کلید آداپتر اختصاصی الزامی است.',
-    'Supplier source URL is invalid.': 'نشانی سایت معتبر نیست.',
-    'Supplier source must use a public HTTP or HTTPS hostname.':
-      'نشانی سایت باید یک دامنه عمومی معتبر با HTTP یا HTTPS باشد.',
-  };
-  if (typeof payload === 'object' && payload !== null) {
-    const value = payload as Record<string, unknown>;
-    if (typeof value.message === 'string') return translations[value.message] ?? value.message;
-    if (Array.isArray(value.message)) return value.message.join('، ');
-    const nested = value.error as Record<string, unknown> | undefined;
-    if (typeof nested?.message === 'string') return translations[nested.message] ?? nested.message;
-  }
-  return 'عملیات تأمین‌کننده انجام نشد. دوباره تلاش کنید.';
-}
-
-async function requestJson(path: string, method: 'POST' | 'PATCH' | 'PUT', body: unknown) {
-  const response = await fetch(path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const payload = (await response.json().catch(() => null)) as unknown;
-  if (!response.ok) throw new Error(apiError(payload));
-  return payload;
-}
 
 function normalizeNumericInput(value: string, decimal = false): string {
   const ascii = toAsciiDigits(value)
@@ -136,161 +108,12 @@ function crawlRunStatus(source: AdminSupplierSource) {
   return <Badge tone="info">{status === 'RUNNING' ? 'در حال اجرا' : 'در صف'}</Badge>;
 }
 
-function SupplierForm({
-  formId,
-  supplier,
-  onSaved,
-  onPendingChange,
-}: Readonly<{
-  formId: string;
-  supplier?: AdminSupplier;
-  onSaved: () => void;
-  onPendingChange: (pending: boolean) => void;
-}>) {
-  const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const code = toAsciiDigits(String(formData.get('code') ?? ''))
-      .trim()
-      .toUpperCase();
-    const name = String(formData.get('name') ?? '').trim();
-    const contactName = String(formData.get('contactName') ?? '').trim();
-    const phone = toAsciiDigits(String(formData.get('phone') ?? '')).replace(/[\s-]/g, '');
-    if (!code || !name) return setError('نام و کد تأمین‌کننده الزامی است.');
-    if (phone && !/^\+?\d{5,20}$/.test(phone)) return setError('شماره تماس معتبر نیست.');
-    setError(null);
-    onPendingChange(true);
-    try {
-      await requestJson(
-        supplier ? `/api/pricing/suppliers/${supplier.id}` : '/api/pricing/suppliers',
-        supplier ? 'PATCH' : 'POST',
-        {
-          code,
-          name,
-          contactName: contactName || (supplier ? null : undefined),
-          phone: phone || (supplier ? null : undefined),
-          isActive: formData.get('isActive') === 'on',
-        },
-      );
-      onSaved();
-      router.refresh();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : apiError(null));
-    } finally {
-      onPendingChange(false);
-    }
-  }
-
-  return (
-    <form id={formId} onSubmit={(event) => void submit(event)} className="space-y-4">
-      {error ? (
-        <Alert tone="danger" title="ذخیره تأمین‌کننده ناموفق بود">
-          {error}
-        </Alert>
-      ) : null}
-      {supplier?.active ? null : supplier ? (
-        <Alert tone="warning">تأمین‌کننده غیرفعال برای قیمت‌گذاری جدید قابل انتخاب نیست.</Alert>
-      ) : null}
-      <FormField id={`${formId}-name`} label="نام تأمین‌کننده" required>
-        {(props) => (
-          <Input
-            {...props}
-            name="name"
-            defaultValue={supplier?.name}
-            placeholder="مثلاً نقره‌سازی پارس"
-            required
-          />
-        )}
-      </FormField>
-      <FormField id={`${formId}-code`} label="کد تأمین‌کننده" hint="شناسه کوتاه و یکتا" required>
-        {(props) => (
-          <Input
-            {...props}
-            name="code"
-            defaultValue={supplier ? toPersianDigits(supplier.code) : ''}
-            placeholder="مثلاً SUP-01"
-            dir="ltr"
-            maxLength={64}
-            required
-          />
-        )}
-      </FormField>
-      <FormField id={`${formId}-contact`} label="نام مسئول ارتباط">
-        {(props) => (
-          <Input
-            {...props}
-            name="contactName"
-            defaultValue={supplier?.contactName ?? ''}
-            placeholder="نام و نام خانوادگی"
-          />
-        )}
-      </FormField>
-      <FormField id={`${formId}-phone`} label="شماره تماس">
-        {(props) => (
-          <Input
-            {...props}
-            name="phone"
-            defaultValue={supplier?.phone ? toPersianDigits(supplier.phone) : ''}
-            placeholder="مثلاً ۰۹۱۲۱۲۳۴۵۶۷"
-            inputMode="tel"
-            dir="ltr"
-            onChange={(event) => {
-              event.currentTarget.value = toPersianDigits(toAsciiDigits(event.currentTarget.value));
-            }}
-          />
-        )}
-      </FormField>
-      <Checkbox
-        id={`${formId}-active`}
-        name="isActive"
-        label="تأمین‌کننده فعال باشد"
-        description="با غیرفعال‌سازی، اتصال‌های فعال و وضعیت منتخب محصولات نیز غیرفعال می‌شوند."
-        defaultChecked={supplier?.active ?? true}
-      />
-    </form>
-  );
-}
-
-function SupplierSheet({
-  supplier,
-  triggerLabel,
-}: Readonly<{ supplier?: AdminSupplier; triggerLabel: string }>) {
-  const formId = useId();
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
-  return (
-    <BottomSheet open={open} onOpenChange={setOpen}>
-      <BottomSheetTrigger asChild>
-        <Button variant={supplier ? 'outline' : 'primary'} size="sm">
-          {triggerLabel}
-        </Button>
-      </BottomSheetTrigger>
-      <BottomSheetContent
-        title={supplier ? `ویرایش ${supplier.name}` : 'افزودن تأمین‌کننده'}
-        description="مشخصات ارتباطی و وضعیت همکاری را ثبت کنید."
-        footer={
-          <>
-            <Button variant="outline" disabled={pending} onClick={() => setOpen(false)}>
-              انصراف
-            </Button>
-            <Button type="submit" form={formId} loading={pending}>
-              ذخیره تأمین‌کننده
-            </Button>
-          </>
-        }
-      >
-        <SupplierForm
-          formId={formId}
-          supplier={supplier}
-          onSaved={() => setOpen(false)}
-          onPendingChange={setPending}
-        />
-      </BottomSheetContent>
-    </BottomSheet>
-  );
+function purchasePrice(link: AdminProductSupplier | null) {
+  if (link?.supplierPriceToman == null) return 'ثبت نشده';
+  const amount = formatAdminToman(link.supplierPriceToman);
+  if (link.priceMode === 'WEIGHTED') return `${amount} / گرم`;
+  if (link.priceMode === 'ESTIMATED') return `${amount} (تخمینی)`;
+  return amount;
 }
 
 function SupplierSourceForm({
@@ -653,7 +476,10 @@ function ProductSupplierForm({
   const initialSupplierId = initialLink?.supplierId ?? selectableSuppliers[0]?.id ?? '';
   const [supplierId, setSupplierId] = useState(initialSupplierId);
   const [price, setPrice] = useState(
-    initialLink ? toPersianDigits(initialLink.supplierPriceToman) : '',
+    initialLink?.supplierPriceToman == null ? '' : toPersianDigits(initialLink.supplierPriceToman),
+  );
+  const [priceMode, setPriceMode] = useState<SupplierPurchasePriceMode>(
+    initialLink?.priceMode ?? 'FIXED',
   );
   const [markup, setMarkup] = useState(
     initialLink?.markupPercent === null || initialLink?.markupPercent === undefined
@@ -667,7 +493,8 @@ function ProductSupplierForm({
   function selectSupplier(value: string) {
     setSupplierId(value);
     const link = product.suppliers.find((item) => item.supplierId === value);
-    setPrice(link ? toPersianDigits(link.supplierPriceToman) : '');
+    setPrice(link?.supplierPriceToman == null ? '' : toPersianDigits(link.supplierPriceToman));
+    setPriceMode(link?.priceMode ?? 'FIXED');
     setMarkup(
       link?.markupPercent === null || link?.markupPercent === undefined
         ? ''
@@ -683,7 +510,13 @@ function ProductSupplierForm({
     const parsedPrice = parseNumber(price);
     const parsedMarkup = parseNumber(markup);
     if (!supplierId) return setError('یک تأمین‌کننده انتخاب کنید.');
-    if (parsedPrice === null || !Number.isInteger(parsedPrice) || parsedPrice < 0)
+    if (
+      price &&
+      (parsedPrice === null ||
+        !Number.isInteger(parsedPrice) ||
+        parsedPrice < 0 ||
+        parsedPrice > 2_147_483_647)
+    )
       return setError('قیمت خرید باید یک عدد صحیح صفر یا بزرگ‌تر باشد.');
     if (markup && (parsedMarkup === null || parsedMarkup < 0 || parsedMarkup > 10000))
       return setError('درصد افزایش باید بین صفر تا ۱۰٬۰۰۰ باشد.');
@@ -692,6 +525,7 @@ function ProductSupplierForm({
     try {
       await requestJson(`/api/pricing/products/${product.id}/suppliers/${supplierId}`, 'PUT', {
         supplierPriceToman: parsedPrice,
+        priceMode,
         markupPercent: markup ? parsedMarkup : null,
         isPreferred: active && preferred,
         isActive: active,
@@ -732,14 +566,27 @@ function ProductSupplierForm({
           />
         )}
       </FormField>
-      <FormField id={`${formId}-price`} label="قیمت خرید" hint="مبلغ به تومان" required>
+      <FormField id={`${formId}-price-mode`} label="نوع بهای خرید">
+        {(props) => (
+          <Select
+            {...props}
+            value={priceMode}
+            options={supplierPriceModes}
+            onValueChange={(value) => setPriceMode(value as SupplierPurchasePriceMode)}
+          />
+        )}
+      </FormField>
+      <FormField
+        id={`${formId}-price`}
+        label="قیمت خرید"
+        hint={priceMode === 'WEIGHTED' ? 'اختیاری، تومان به‌ازای هر گرم' : 'اختیاری، تومان'}
+      >
         {(props) => (
           <MoneyInput
             {...props}
             value={price}
             onChange={(event) => setPrice(event.target.value)}
             placeholder="مثلاً ۸۵۰٬۰۰۰"
-            required
           />
         )}
       </FormField>
@@ -766,7 +613,7 @@ function ProductSupplierForm({
       <Checkbox
         id={`${formId}-preferred`}
         label="تأمین‌کننده منتخب این محصول"
-        description="در سفارش‌های جدید این قیمت خرید ثبت می‌شود."
+        description="در سفارش جدید، بهای ثابت ثبت‌شده به‌عنوان بهای تأمین پیشنهاد می‌شود."
         checked={preferred}
         disabled={!active}
         onChange={(event) => setPreferred(event.target.checked)}
@@ -835,6 +682,28 @@ function SupplierReadonlyDetails({
         ['کد', toPersianDigits(supplier.code)],
         ['مسئول ارتباط', supplier.contactName ?? 'ثبت نشده'],
         ['تلفن', supplier.phone ? formatAdminPhone(supplier.phone) : 'ثبت نشده'],
+        ['شهر', supplier.city ?? 'ثبت نشده'],
+        ['آدرس', supplier.address ?? 'ثبت نشده'],
+        ['وب‌سایت', supplier.website ?? 'ثبت نشده'],
+        [
+          'زمان آماده‌سازی',
+          supplier.preparationDays == null
+            ? 'ثبت نشده'
+            : `${formatAdminInteger(supplier.preparationDays)} روز`,
+        ],
+        [
+          'روزهای کاری',
+          workingDays
+            .filter(([day]) => supplier.workingDays?.includes(day))
+            .map(([, label]) => label)
+            .join('، ') || 'ثبت نشده',
+        ],
+        [
+          'تعطیلی موقت تا',
+          supplier.pausedUntil
+            ? formatAdminDateTime(supplier.pausedUntil).split('،')[0]
+            : 'ثبت نشده',
+        ],
         ['وب‌سایت Crawl', formatAdminInteger(supplier.sources.length)],
         ['محصول متصل', formatAdminInteger(links.length)],
         [
@@ -877,10 +746,7 @@ function ProductReadonlyDetails({ product }: Readonly<{ product: AdminSupplierPr
           ),
         ],
         ['تأمین‌کننده منتخب', preferred?.supplierName ?? 'انتخاب نشده'],
-        [
-          'قیمت خرید منتخب',
-          preferred ? formatAdminToman(preferred.supplierPriceToman) : 'ثبت نشده',
-        ],
+        ['قیمت خرید منتخب', purchasePrice(preferred)],
       ].map(([label, value]) => (
         <div key={label} className="flex justify-between gap-4 py-3 text-sm">
           <dt className="text-[var(--admin-color-muted)]">{label}</dt>
@@ -895,10 +761,12 @@ function SupplierMobileCard({
   supplier,
   products,
   canWrite,
+  showTransfers,
 }: Readonly<{
   supplier: AdminSupplier;
   products: readonly AdminSupplierProduct[];
   canWrite: boolean;
+  showTransfers: boolean;
 }>) {
   const formId = useId();
   const [open, setOpen] = useState(false);
@@ -925,16 +793,19 @@ function SupplierMobileCard({
       detailsOpen={open}
       onDetailsOpenChange={setOpen}
       details={
-        canWrite ? (
-          <SupplierForm
-            formId={formId}
-            supplier={supplier}
-            onSaved={() => setOpen(false)}
-            onPendingChange={setPending}
-          />
-        ) : (
-          <SupplierReadonlyDetails supplier={supplier} products={products} />
-        )
+        <div className="space-y-4">
+          {canWrite ? (
+            <SupplierForm
+              formId={formId}
+              supplier={supplier}
+              onSaved={() => setOpen(false)}
+              onPendingChange={setPending}
+            />
+          ) : (
+            <SupplierReadonlyDetails supplier={supplier} products={products} />
+          )}
+          {showTransfers && <SupplierTransferProfile supplierId={supplier.id} />}
+        </div>
       }
       detailsFooter={
         <>
@@ -982,7 +853,7 @@ function ProductMobileCard({
         { label: 'تأمین‌کننده', value: preferred?.supplierName ?? 'انتخاب نشده' },
         {
           label: 'قیمت خرید',
-          value: preferred ? formatAdminToman(preferred.supplierPriceToman) : '—',
+          value: purchasePrice(preferred),
         },
         {
           label: 'قیمت فروش',
@@ -1017,16 +888,117 @@ function ProductMobileCard({
   );
 }
 
+function BulkProductSupplierForm({
+  suppliers,
+  productIds,
+  onAssigned,
+}: Readonly<{
+  suppliers: readonly AdminSupplier[];
+  productIds: readonly string[];
+  onAssigned: () => void;
+}>) {
+  const id = useId();
+  const router = useRouter();
+  const [supplierId, setSupplierId] = useState('');
+  const [preferred, setPreferred] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  async function assign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !supplierId || !productIds.length || productIds.length > 100) return;
+    setError('');
+    setMessage('');
+    setPending(true);
+    try {
+      await requestJson('/api/pricing/product-suppliers/bulk', 'POST', {
+        supplierId,
+        productIds,
+        isPreferred: preferred,
+      });
+      setMessage(`تأمین‌کننده برای ${formatAdminInteger(productIds.length)} محصول ثبت شد.`);
+      onAssigned();
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : apiError(null));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={assign} className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <FormField id={`${id}-supplier`} label="تأمین‌کننده برای محصولات انتخاب‌شده">
+          {(props) => (
+            <Select
+              {...props}
+              value={supplierId}
+              onValueChange={setSupplierId}
+              options={suppliers
+                .filter(({ active }) => active)
+                .map(({ id, name }) => ({ value: id, label: name }))}
+              placeholder="انتخاب تأمین‌کننده"
+              disabled={pending}
+            />
+          )}
+        </FormField>
+        <Checkbox
+          id={`${id}-preferred`}
+          label="به‌عنوان پیش‌فرض"
+          checked={preferred}
+          disabled={pending}
+          onChange={(event) => setPreferred(event.target.checked)}
+        />
+        <Button
+          type="submit"
+          loading={pending}
+          disabled={!productIds.length || !supplierId || productIds.length > 100}
+        >
+          تخصیص گروهی ({formatAdminInteger(productIds.length)})
+        </Button>
+        {productIds.length ? (
+          <Button variant="ghost" disabled={pending} onClick={onAssigned}>
+            پاک‌کردن انتخاب
+          </Button>
+        ) : null}
+      </div>
+      {productIds.length > 100 ? (
+        <Alert tone="warning">در هر تخصیص تا ۱۰۰ محصول را انتخاب کنید.</Alert>
+      ) : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {message ? <p role="status">{message}</p> : null}
+    </form>
+  );
+}
+
 export function SupplierManagementView({
   suppliers,
   products,
   failed,
   canWrite,
+  showTransfers = false,
 }: SupplierManagementViewProps) {
   const [supplierQuery, setSupplierQuery] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('all');
   const [productQuery, setProductQuery] = useState('');
   const [productFilter, setProductFilter] = useState('all');
+  const [selectedProducts, setSelectedProducts] = useState<readonly string[]>([]);
+  function productSelection(product: AdminSupplierProduct, layout: string) {
+    return (
+      <Checkbox
+        id={`bulk-${layout}-${product.id}`}
+        label={`انتخاب ${product.name}`}
+        checked={selectedProducts.includes(product.id)}
+        onChange={(event) => {
+          const checked = event.target.checked;
+          setSelectedProducts((current) =>
+            checked ? [...current, product.id] : current.filter((id) => id !== product.id),
+          );
+        }}
+      />
+    );
+  }
   const supplierLinks = useMemo(() => products.flatMap((product) => product.suppliers), [products]);
   const filteredSuppliers = useMemo(
     () =>
@@ -1129,19 +1101,52 @@ export function SupplierManagementView({
     {
       id: 'action',
       header: 'عملیات',
-      cell: (supplier) =>
-        canWrite ? (
-          <div className="flex justify-end gap-2">
-            <SupplierSourcesSheet supplier={supplier} canWrite />
-            <SupplierSheet supplier={supplier} triggerLabel="ویرایش" />
-          </div>
-        ) : (
-          <SupplierSourcesSheet supplier={supplier} canWrite={false} />
-        ),
+      cell: (supplier) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          {showTransfers && (
+            <BottomSheet>
+              <BottomSheetTrigger asChild>
+                <Button variant="outline" size="sm">
+                  پروفایل
+                </Button>
+              </BottomSheetTrigger>
+              <BottomSheetContent title={supplier.name}>
+                <div className="space-y-4">
+                  <SupplierReadonlyDetails supplier={supplier} products={products} />
+                  <SupplierTransferProfile supplierId={supplier.id} />
+                  <details>
+                    <summary className="cursor-pointer font-semibold">محصولات مرتبط</summary>
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {products
+                        .filter((product) =>
+                          product.suppliers.some((link) => link.supplierId === supplier.id),
+                        )
+                        .map((product) => (
+                          <li key={product.id}>{product.name}</li>
+                        ))}
+                    </ul>
+                  </details>
+                </div>
+              </BottomSheetContent>
+            </BottomSheet>
+          )}
+          <SupplierSourcesSheet supplier={supplier} canWrite={canWrite} />
+          {canWrite && <SupplierSheet supplier={supplier} triggerLabel="ویرایش" />}
+        </div>
+      ),
       align: 'end',
     },
   ];
   const productColumns: readonly DataTableColumn<AdminSupplierProduct>[] = [
+    ...(canWrite
+      ? [
+          {
+            id: 'bulk-selection',
+            header: 'انتخاب گروهی',
+            cell: (product: AdminSupplierProduct) => productSelection(product, 'table'),
+          },
+        ]
+      : []),
     {
       id: 'product',
       header: 'محصول',
@@ -1165,7 +1170,7 @@ export function SupplierManagementView({
       header: 'قیمت خرید',
       cell: (product) => {
         const preferred = preferredSupplier(product);
-        return preferred ? formatAdminToman(preferred.supplierPriceToman) : '—';
+        return purchasePrice(preferred);
       },
       align: 'center',
     },
@@ -1181,7 +1186,12 @@ export function SupplierManagementView({
       header: 'فاصله قیمت',
       cell: (product) => {
         const preferred = preferredSupplier(product);
-        if (!preferred || product.salePriceToman === null) return '—';
+        if (
+          preferred?.supplierPriceToman == null ||
+          product.salePriceToman === null ||
+          (preferred.priceMode && preferred.priceMode !== 'FIXED')
+        )
+          return '—';
         const margin = product.salePriceToman - preferred.supplierPriceToman;
         return (
           <span
@@ -1316,7 +1326,12 @@ export function SupplierManagementView({
         <ResponsiveDataView
           mobileLabel="کارت‌های تأمین‌کننده"
           renderMobileCard={(supplier) => (
-            <SupplierMobileCard supplier={supplier} products={products} canWrite={canWrite} />
+            <SupplierMobileCard
+              supplier={supplier}
+              products={products}
+              canWrite={canWrite}
+              showTransfers={showTransfers}
+            />
           )}
           caption="جدول تأمین‌کنندگان"
           columns={supplierColumns}
@@ -1375,10 +1390,20 @@ export function SupplierManagementView({
             ]}
           />
         </FilterBar>
+        {canWrite ? (
+          <BulkProductSupplierForm
+            suppliers={suppliers}
+            productIds={selectedProducts}
+            onAssigned={() => setSelectedProducts([])}
+          />
+        ) : null}
         <ResponsiveDataView
           mobileLabel="کارت‌های منبع تأمین محصول"
           renderMobileCard={(product) => (
-            <ProductMobileCard product={product} suppliers={suppliers} canWrite={canWrite} />
+            <div className="space-y-2">
+              {canWrite ? productSelection(product, 'card') : null}
+              <ProductMobileCard product={product} suppliers={suppliers} canWrite={canWrite} />
+            </div>
           )}
           caption="جدول منبع تأمین محصولات"
           columns={productColumns}

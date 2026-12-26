@@ -156,15 +156,48 @@ describe('CatalogProductGrid', () => {
     );
 
     expect(fetchMock).not.toHaveBeenCalled();
-    const page = screen.getByRole('link', { name: 'رفتن به صفحه ۲' });
-    expect(page).toHaveAttribute('href', '/campaigns/yalda?category=rings&page=2');
-    expect(page).toHaveAttribute('rel', 'nofollow');
+    expect(screen.queryByRole('link', { name: 'رفتن به صفحه ۲' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'نمایش محصولات بیشتر' }));
     expect(await screen.findByText('انگشتر دوم')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/campaigns/yalda/products?category=rings&page=2', {
       cache: 'no-store',
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it('aborts an in-flight automatic load without disabling manual paging', async () => {
+    let finishAutomatic: (response: Response) => void = () => undefined;
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishAutomatic = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(jsonResponse(productPage([secondProduct], 2, 2)));
+    vi.stubGlobal('fetch', fetchMock);
+    const initialProducts = productPage([firstProduct], 1, 2);
+    const { rerender } = render(
+      <CatalogProductGrid filters={filters} initialProducts={initialProducts} />,
+    );
+    act(() =>
+      intersectionCallback(
+        [{ isIntersecting: true } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      ),
+    );
+    const signal = fetchMock.mock.calls[0][1]?.signal as AbortSignal;
+    rerender(
+      <CatalogProductGrid filters={filters} initialProducts={initialProducts} autoLoad={false} />,
+    );
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      finishAutomatic(jsonResponse(productPage([secondProduct], 2, 2)));
+    });
+    expect(screen.queryByText('انگشتر دوم')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'نمایش محصولات بیشتر' }));
+    expect(await screen.findByText('انگشتر دوم')).toBeInTheDocument();
   });
 
   it('prioritizes only the first initial product image when requested', () => {

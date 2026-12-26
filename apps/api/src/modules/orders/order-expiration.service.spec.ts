@@ -26,6 +26,7 @@ describe('OrderExpirationService', () => {
 
   it('expires a due order and releases its reserved inventory exactly once', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -141,6 +142,7 @@ describe('OrderExpirationService', () => {
 
   it('is a no-op when another worker has already claimed the order', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -179,6 +181,7 @@ describe('OrderExpirationService', () => {
 
   it('does not expire an order whose reservation is still valid', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -201,6 +204,7 @@ describe('OrderExpirationService', () => {
 
   it('rolls back expiration when reserved inventory is inconsistent', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -260,9 +264,38 @@ describe('OrderExpirationService', () => {
     expect(prisma.order.findMany).toHaveBeenCalledWith({
       where: {
         status: OrderStatus.PENDING_PAYMENT,
+        manualBalanceRequired: false,
         reservationExpiresAt: {
           lte: now,
         },
+        NOT: [
+          {
+            channel: { not: 'WEBSITE' },
+            payment: {
+              is: { attempts: { some: { status: 'VERIFIED', receiptProof: { isNot: null } } } },
+            },
+          },
+          {
+            priceQuote: { is: { offerCommitments: { some: {} } } },
+            payment: {
+              is: {
+                attempts: {
+                  some: {
+                    status: {
+                      in: [
+                        'CREATED',
+                        'REDIRECTED',
+                        'AWAITING_REVIEW',
+                        'VERIFIED',
+                        'RECONCILIATION_REQUIRED',
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
       },
       orderBy: {
         reservationExpiresAt: 'asc',

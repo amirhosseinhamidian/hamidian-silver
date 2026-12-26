@@ -210,6 +210,7 @@ describe('ShippingService manual fulfillment', () => {
     };
     const updated = { ...current, status: ShipmentStatus.HANDED_OVER };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue(current),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -257,6 +258,7 @@ describe('ShippingService manual fulfillment', () => {
     };
     const updated = { ...current, status: ShipmentStatus.HANDED_OVER };
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue(current),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),

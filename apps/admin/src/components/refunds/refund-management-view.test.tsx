@@ -6,6 +6,27 @@ import type { AdminPaymentRefund, AdminRefundOrder } from '@/lib/refunds/refunds
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refreshMock }) }));
+vi.mock('@/components/ui/select', () => ({
+  Select: ({
+    id,
+    value,
+    options,
+    onValueChange,
+  }: {
+    id?: string;
+    value: string;
+    options: { value: string; label: string }[];
+    onValueChange: (value: string) => void;
+  }) => (
+    <select id={id} value={value} onChange={(event) => onValueChange(event.target.value)}>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  ),
+}));
 
 const order: AdminRefundOrder = {
   id: 'order-1',
@@ -113,6 +134,50 @@ describe('RefundManagementView', () => {
       }),
     );
     expect(refreshMock).toHaveBeenCalledOnce();
+  });
+
+  it('submits the identifier of the explicitly selected return', async () => {
+    const fetchMock = vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 201 }));
+    render(
+      <RefundManagementView
+        refunds={[]}
+        orders={[order]}
+        failed={false}
+        canWrite
+        returns={[
+          {
+            id: 'return-1',
+            orderId: order.id,
+            status: 'REQUESTED',
+            hasCampaignOffer: true,
+            items: [{ quantity: 1, orderItem: { productName: 'انگشتر آذر', variantName: '۵۲' } }],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'درخواست بازپرداخت' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'سفارش' }), {
+      target: { value: order.id },
+    });
+    const selection = screen.getByRole('combobox', { name: 'اقلام مرجوعی مرتبط' });
+    expect(selection).toHaveValue('');
+    expect(screen.getByRole('option', { name: /انگشتر آذر/ })).toBeInTheDocument();
+    fireEvent.change(selection, { target: { value: 'return-1' } });
+    fireEvent.change(screen.getByLabelText(/مبلغ بازپرداخت/), { target: { value: '۳۰۰٬۰۰۰' } });
+    fireEvent.change(screen.getByLabelText(/یادداشت عملیات/), {
+      target: { value: 'بازپرداخت اقلام مرجوعی' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید نهایی' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/refunds');
+    expect(JSON.parse(String(options?.body))).toMatchObject({
+      orderId: order.id,
+      orderReturnId: 'return-1',
+      amountToman: 300_000,
+    });
   });
 
   it('does not expose financial mutations to a read-only operator', () => {

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -19,19 +20,23 @@ const CampaignVisibility = createContext<{
 
 export function CampaignVisibilityProvider({ children }: { children: ReactNode }) {
   const registrations = useRef(new Map<string, number>());
+  const [hasWatches, setHasWatches] = useState(false);
   const [inactiveIds, setInactiveIds] = useState<ReadonlySet<string>>(() => new Set());
   const [versions, setVersions] = useState<ReadonlyMap<string, number>>(() => new Map());
   const watch = useCallback((id: string) => {
     const watched = registrations.current;
+    if (!watched.size) setHasWatches(true);
     watched.set(id, (watched.get(id) ?? 0) + 1);
     return () => {
       const count = watched.get(id) ?? 0;
       if (count > 1) watched.set(id, count - 1);
       else watched.delete(id);
+      if (!watched.size) setHasWatches(false);
     };
   }, []);
 
   useEffect(() => {
+    if (!hasWatches) return;
     const controller = new AbortController();
     let pending = false;
 
@@ -89,13 +94,13 @@ export function CampaignVisibilityProvider({ children }: { children: ReactNode }
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('pageshow', refresh);
     };
-  }, []);
+  }, [hasWatches]);
 
-  return (
-    <CampaignVisibility.Provider value={{ watch, inactiveIds, festivalVersions: versions }}>
-      {children}
-    </CampaignVisibility.Provider>
+  const value = useMemo(
+    () => ({ watch, inactiveIds, festivalVersions: versions }),
+    [watch, inactiveIds, versions],
   );
+  return <CampaignVisibility.Provider value={value}>{children}</CampaignVisibility.Provider>;
 }
 
 export function useCampaignVisibility(

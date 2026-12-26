@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { isNonNegativeInt32 } from '../../common/int32';
+import { canCancelShipmentBeforeHandoff } from './shipment-cancellation';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Prisma } from '../../generated/prisma/client';
@@ -17,11 +18,13 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { OrderCostsService } from '../finance/order-costs.service';
+import { SaleRecognitionService } from '../finance/sale-recognition.service';
 import { NotificationOutboxService } from '../notifications/notification-outbox.service';
 import { buildFulfillmentReadiness } from '../orders/fulfillment-readiness';
 import { PROVIDER_CREATION_STALE_MS } from '../orders/fulfillment-sla.constants';
 import { SelectShippingRateDto } from './dto/select-shipping-rate.dto';
 import { CreateManualShipmentDto } from './dto/create-manual-shipment.dto';
+import { RecordOrderDispatchDto } from './dto/record-order-dispatch.dto';
 import { ResetShipmentProviderCreationDto } from './dto/reset-shipment-provider-creation.dto';
 import { UpdateShipmentStatusDto } from './dto/update-shipment-status.dto';
 import {
@@ -96,6 +99,8 @@ export class ShippingService {
     private readonly shippingPricing?: ShippingPricingService,
     @Optional()
     private readonly shippingCarriers?: ShippingCarriersService,
+    @Optional()
+    private readonly saleRecognition?: SaleRecognitionService,
   ) {}
 
   async quoteOrder(userId: string, orderId: string) {
@@ -525,8 +530,13 @@ export class ShippingService {
     }
   }
 
-  async createManualShipment(orderId: string, dto: CreateManualShipmentDto, actorUserId: string) {
-    return this.prisma.$transaction(async (transaction) => {
+  async createManualShipment(
+    orderId: string,
+    dto: CreateManualShipmentDto,
+    actorUserId: string,
+    within?: Prisma.TransactionClient,
+  ) {
+    const create = async (transaction: Prisma.TransactionClient) => {
       await lockOrderRowForUpdate(transaction, orderId);
       const order = await transaction.order.findUnique({
         where: { id: orderId },
@@ -535,7 +545,7 @@ export class ShippingService {
           shipment: true,
           shippingAddress: true,
           platingFulfillment: { select: { status: true } },
-          items: { select: { quantity: true, unitWeightGrams: true } },
+          items: { where: { removedAt: null }, select: { quantity: true, unitWeightGrams: true } },
         },
       });
       if (!order) throw new DomainException(ErrorCode.NOT_FOUND, 'Order was not found.');
@@ -633,6 +643,78 @@ export class ShippingService {
           statusHistory: { orderBy: { createdAt: 'asc' } },
         },
       });
+    };
+    return within ? create(within) : this.prisma.$transaction(create);
+  }
+
+  async recordOrderDispatch(orderId: string, dto: RecordOrderDispatchDto, actorUserId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockOrderRowForUpdate(tx, orderId);
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        select: {
+          status: true,
+          supplyCompletedAt: true,
+          supplyRevision: true,
+          payment: { select: { status: true } },
+          shipment: { select: { status: true, trackingCode: true, providerShipmentId: true } },
+        },
+      });
+      if (!order) throw new DomainException(ErrorCode.NOT_FOUND, 'سفارش یافت نشد.');
+      const shipment = order.shipment;
+      const trackingCode = dto.trackingCode?.trim() || undefined;
+      if (
+        (order.status === OrderStatus.SHIPPED || order.status === OrderStatus.DELIVERED) &&
+        shipment &&
+        (shipment.status === ShipmentStatus.HANDED_OVER ||
+          shipment.status === ShipmentStatus.IN_TRANSIT ||
+          shipment.status === ShipmentStatus.DELIVERED)
+      ) {
+        if (!trackingCode || trackingCode === shipment.trackingCode) return { changed: 0 };
+        throw new DomainException(
+          ErrorCode.SHIPMENT_INVALID_STATUS,
+          'ارسال این سفارش قبلاً ثبت شده است.',
+        );
+      }
+      if (
+        !order.supplyCompletedAt ||
+        order.supplyRevision !== dto.revision ||
+        (order.status !== OrderStatus.PAID && order.status !== OrderStatus.PROCESSING) ||
+        order.payment?.status !== PaymentStatus.PAID
+      ) {
+        throw new DomainException(
+          ErrorCode.SHIPMENT_NOT_READY,
+          'ثبت ارسال به تأمین کامل و تسویهٔ سفارش نیاز دارد.',
+        );
+      }
+      if (shipment && (shipment.status !== ShipmentStatus.READY || !shipment.providerShipmentId)) {
+        throw new DomainException(
+          ErrorCode.SHIPMENT_NOT_READY,
+          'مرسوله را از مسیر موجود مدیریت ارسال آماده کنید.',
+        );
+      }
+      if (!shipment) {
+        await this.createManualShipment(
+          orderId,
+          {
+            carrierId: dto.carrierId,
+            serviceName: dto.serviceName,
+          },
+          actorUserId,
+          tx,
+        );
+      }
+      await this.updateStatus(
+        orderId,
+        {
+          status: ShipmentStatus.HANDED_OVER,
+          trackingCode,
+          sendCustomerSms: dto.sendCustomerSms,
+        },
+        actorUserId,
+        tx,
+      );
+      return { changed: 1 };
     });
   }
 
@@ -649,6 +731,8 @@ export class ShippingService {
     if (!shipment) {
       throw new DomainException(ErrorCode.NOT_FOUND, 'Shipment was not found.');
     }
+
+    if (shipment.status === ShipmentStatus.CANCELLED) return shipment;
 
     if (shipment.provider !== this.provider.providerCode) {
       throw new DomainException(
@@ -673,6 +757,7 @@ export class ShippingService {
       where: {
         id: shipment.id,
         providerShipmentId,
+        status: { not: ShipmentStatus.CANCELLED },
         OR: [
           {
             trackingSyncToken: null,
@@ -710,6 +795,7 @@ export class ShippingService {
       const syncedAt = new Date();
 
       return await this.prisma.$transaction(async (transaction) => {
+        await lockOrderRowForUpdate(transaction, orderId);
         const current = await transaction.shipment.findUnique({
           where: {
             id: shipment.id,
@@ -800,7 +886,7 @@ export class ShippingService {
           await this.syncOrderStatusForShipment(
             transaction,
             current.order,
-            nextStatus,
+            updated,
             null,
             'Shipment status synchronized from provider',
             true,
@@ -961,8 +1047,14 @@ export class ShippingService {
     return shipment;
   }
 
-  async updateStatus(orderId: string, dto: UpdateShipmentStatusDto, actorUserId: string) {
-    return this.prisma.$transaction(async (transaction) => {
+  async updateStatus(
+    orderId: string,
+    dto: UpdateShipmentStatusDto,
+    actorUserId: string,
+    within?: Prisma.TransactionClient,
+  ) {
+    const update = async (transaction: Prisma.TransactionClient) => {
+      await lockOrderRowForUpdate(transaction, orderId);
       const shipment = await transaction.shipment.findUnique({
         where: {
           orderId,
@@ -993,7 +1085,12 @@ export class ShippingService {
         return shipment;
       }
 
-      if (!this.isAllowedTransition(shipment.status, dto.status)) {
+      const cancelling = dto.status === ShipmentStatus.CANCELLED;
+      if (
+        cancelling
+          ? !canCancelShipmentBeforeHandoff(shipment)
+          : !this.isAllowedTransition(shipment.status, dto.status)
+      ) {
         throw new DomainException(
           ErrorCode.SHIPMENT_INVALID_STATUS,
           'This shipment status transition is not allowed.',
@@ -1057,6 +1154,13 @@ export class ShippingService {
         where: {
           id: shipment.id,
           status: shipment.status,
+          ...(cancelling
+            ? {
+                shippedAt: null,
+                deliveredAt: null,
+                providerCreationState: shipment.providerCreationState,
+              }
+            : {}),
           ...(dto.status === ShipmentStatus.HANDED_OVER
             ? {
                 order: {
@@ -1071,6 +1175,7 @@ export class ShippingService {
         },
         data: {
           status: dto.status,
+          ...(cancelling ? { trackingSyncToken: null, trackingSyncStartedAt: null } : {}),
           trackingCode: dto.trackingCode,
           providerShipmentId: dto.providerShipmentId,
           providerCreationState: dto.providerShipmentId
@@ -1128,14 +1233,15 @@ export class ShippingService {
       await this.syncOrderStatusForShipment(
         transaction,
         shipment.order,
-        dto.status,
+        updated,
         actorUserId,
         dto.reason ?? 'Shipment status updated',
         dto.sendCustomerSms !== false,
       );
 
       return updated;
-    });
+    };
+    return within ? update(within) : this.prisma.$transaction(update);
   }
 
   private async syncOrderStatusForShipment(
@@ -1145,11 +1251,12 @@ export class ShippingService {
       status: OrderStatus;
       deliveredAt: Date | null;
     },
-    shipmentStatus: ShipmentStatus,
+    shipment: { id: string; status: ShipmentStatus; deliveredAt: Date | null },
     actorUserId: string | null,
     reason: string,
     sendCustomerSms: boolean,
   ): Promise<void> {
+    const shipmentStatus = shipment.status;
     const target =
       shipmentStatus === ShipmentStatus.DELIVERED
         ? OrderStatus.DELIVERED
@@ -1193,7 +1300,7 @@ export class ShippingService {
 
       const deliveredAt =
         nextStatus === OrderStatus.DELIVERED
-          ? (order.deliveredAt ?? new Date())
+          ? (shipment.deliveredAt ?? order.deliveredAt ?? new Date())
           : order.deliveredAt;
 
       const claimed = await transaction.order.updateMany({
@@ -1223,6 +1330,10 @@ export class ShippingService {
           reason: reason.slice(0, 500),
         },
       });
+
+      if (nextStatus === OrderStatus.DELIVERED) {
+        await this.saleRecognition?.recognizeDelivery(transaction, order.id, shipment, actorUserId);
+      }
 
       if (sendCustomerSms && nextStatus === OrderStatus.SHIPPED) {
         await this.outbox?.enqueueOrderEvent(transaction, {
@@ -1316,6 +1427,7 @@ export class ShippingService {
             },
           },
           items: {
+            where: { removedAt: null },
             select: {
               quantity: true,
               unitWeightGrams: true,
@@ -1444,16 +1556,8 @@ export class ShippingService {
 
   private isAllowedTransition(current: ShipmentStatus, next: ShipmentStatus): boolean {
     const transitions: Record<ShipmentStatus, ShipmentStatus[]> = {
-      [ShipmentStatus.PENDING]: [
-        ShipmentStatus.READY,
-        ShipmentStatus.CANCELLED,
-        ShipmentStatus.FAILED,
-      ],
-      [ShipmentStatus.READY]: [
-        ShipmentStatus.HANDED_OVER,
-        ShipmentStatus.CANCELLED,
-        ShipmentStatus.FAILED,
-      ],
+      [ShipmentStatus.PENDING]: [ShipmentStatus.READY, ShipmentStatus.FAILED],
+      [ShipmentStatus.READY]: [ShipmentStatus.HANDED_OVER, ShipmentStatus.FAILED],
       [ShipmentStatus.HANDED_OVER]: [
         ShipmentStatus.IN_TRANSIT,
         ShipmentStatus.DELIVERED,

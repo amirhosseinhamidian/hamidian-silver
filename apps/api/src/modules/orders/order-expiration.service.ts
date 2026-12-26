@@ -1,9 +1,19 @@
+import {
+  dedicatedStockEnabled,
+  settleDedicatedOrder,
+  supplierStockItems,
+} from '../inventory/dedicated-order-stock';
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import type { Prisma } from '../../generated/prisma/client';
 import { InventoryMovementType, OrderStatus, PaymentStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import { releaseCampaignQuota } from '../campaigns/campaign-quota';
+import {
+  hasOpenCampaignFundingAttempt,
+  hasV2OfferCommitment,
+  openCampaignFundingAttempts,
+  releaseCampaignQuota,
+} from '../campaigns/campaign-quota';
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import {
   openWalletAttemptStatuses,
@@ -34,35 +44,50 @@ export class OrderExpirationService {
     const dueOrders = await this.prisma.order.findMany({
       where: {
         status: OrderStatus.PENDING_PAYMENT,
+        manualBalanceRequired: false,
         reservationExpiresAt: {
           lte: now,
         },
-        ...(this.walletCheckout
-          ? {
-              NOT: {
-                OR: [
-                  { walletAppliedToman: { gt: 0 } },
-                  { referralCheckoutAttributionId: { not: null } },
-                ],
-                payment: {
-                  is: {
-                    OR: [
-                      {
-                        status: {
-                          notIn: [
-                            PaymentStatus.PENDING,
-                            PaymentStatus.CANCELLED,
-                            PaymentStatus.REFUNDED,
-                          ],
+        NOT: [
+          {
+            channel: { not: 'WEBSITE' },
+            payment: {
+              is: { attempts: { some: { status: 'VERIFIED', receiptProof: { isNot: null } } } },
+            },
+          },
+          {
+            priceQuote: { is: { offerCommitments: { some: {} } } },
+            payment: {
+              is: { attempts: { some: { status: { in: [...openCampaignFundingAttempts] } } } },
+            },
+          },
+          ...(this.walletCheckout
+            ? [
+                {
+                  OR: [
+                    { walletAppliedToman: { gt: 0 } },
+                    { referralCheckoutAttributionId: { not: null } },
+                  ],
+                  payment: {
+                    is: {
+                      OR: [
+                        {
+                          status: {
+                            notIn: [
+                              PaymentStatus.PENDING,
+                              PaymentStatus.CANCELLED,
+                              PaymentStatus.REFUNDED,
+                            ],
+                          },
                         },
-                      },
-                      { attempts: { some: { status: { in: [...openWalletAttemptStatuses] } } } },
-                    ],
+                        { attempts: { some: { status: { in: [...openWalletAttemptStatuses] } } } },
+                      ],
+                    },
                   },
                 },
-              },
-            }
-          : {}),
+              ]
+            : []),
+        ],
       },
       orderBy: {
         reservationExpiresAt: 'asc',
@@ -93,6 +118,7 @@ export class OrderExpirationService {
 
   async expireOrder(orderId: string, now = new Date()): Promise<boolean> {
     return this.prisma.$transaction(async (transaction) => {
+      await lockOrderRowForUpdate(transaction, orderId);
       const order = await transaction.order.findUnique({
         where: {
           id: orderId,
@@ -104,7 +130,9 @@ export class OrderExpirationService {
           referralCheckoutAttributionId: true,
           warehouseId: true,
           status: true,
+          channel: true,
           reservationExpiresAt: true,
+          manualBalanceRequired: true,
           campaignQuotaRestricted: true,
           payment: {
             select: {
@@ -112,9 +140,11 @@ export class OrderExpirationService {
             },
           },
           items: {
+            where: { removedAt: null },
             select: {
               variantId: true,
               quantity: true,
+              stockSource: true,
             },
           },
         },
@@ -123,17 +153,21 @@ export class OrderExpirationService {
       if (
         !order ||
         order.status !== OrderStatus.PENDING_PAYMENT ||
+        order.manualBalanceRequired ||
         order.reservationExpiresAt > now
       ) {
         return false;
       }
+
+      const hasV2Funding =
+        order.campaignQuotaRestricted && (await hasV2OfferCommitment(transaction, order.id));
 
       if (
         order.payment &&
         order.payment.status !== PaymentStatus.PENDING &&
         order.payment.status !== PaymentStatus.CANCELLED &&
         !(
-          (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
+          (order.walletAppliedToman || order.referralCheckoutAttributionId || hasV2Funding) &&
           order.payment.status === PaymentStatus.REFUNDED
         )
       ) {
@@ -144,8 +178,10 @@ export class OrderExpirationService {
         (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
         this.walletCheckout
       ) {
-        await lockOrderRowForUpdate(transaction, order.id);
         if (await this.walletCheckout.hasOpenPayment(transaction, order.id)) return false;
+      }
+      if (hasV2Funding) {
+        if (await hasOpenCampaignFundingAttempt(transaction, order.id)) return false;
       }
 
       const claimed = await transaction.order.updateMany({
@@ -159,6 +195,9 @@ export class OrderExpirationService {
             ? {
                 is: {
                   status: order.payment.status,
+                  ...(order.channel && order.channel !== 'WEBSITE'
+                    ? { attempts: { none: { status: 'VERIFIED', receiptProof: { isNot: null } } } }
+                    : {}),
                 },
               }
             : {
@@ -176,7 +215,27 @@ export class OrderExpirationService {
 
       if (order.campaignQuotaRestricted) await releaseCampaignQuota(transaction, order.id);
       await this.walletCheckout?.release(transaction, order);
-      await this.releaseReservedInventory(transaction, order.warehouseId, order.id, order.items);
+      const usesDedicated =
+        dedicatedStockEnabled() ||
+        order.items.some(({ stockSource }) => stockSource === 'DEDICATED');
+      const items = usesDedicated
+        ? await transaction.orderItem.findMany({
+            where: { orderId, removedAt: null },
+            select: { variantId: true, quantity: true, stockSource: true },
+          })
+        : order.items;
+      if (items.some(({ stockSource }) => stockSource === 'DEDICATED'))
+        await settleDedicatedOrder(
+          transaction,
+          { id: order.id, type: 'DEDICATED_ORDER', actorId: null },
+          'CANCEL',
+        );
+      await this.releaseReservedInventory(
+        transaction,
+        order.warehouseId,
+        order.id,
+        supplierStockItems(items),
+      );
 
       const paymentCancelled = await transaction.payment.updateMany({
         where: {
@@ -226,7 +285,7 @@ export class OrderExpirationService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string; quantity: number }>,
+    items: Array<{ variantId: string | null; quantity: number }>,
   ): Promise<void> {
     const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items);
 

@@ -78,6 +78,49 @@ export async function getCustomerOrder(orderId: string): Promise<Response> {
   return Response.json(enrichOrder(data as ContractOrderDetail));
 }
 
+export async function getCustomerOrderInvoice(
+  orderId: string,
+  download: boolean,
+): Promise<Response> {
+  const accessToken = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  const headers = {
+    'Cache-Control': 'private, no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (!accessToken) {
+    return Response.json({ message: 'Authentication required.' }, { status: 401, headers });
+  }
+
+  try {
+    const client = createCustomerOrdersClient(accessToken);
+    const { response } = await client.GET('/api/v1/orders/me/{orderId}/invoice', {
+      params: { path: { orderId } },
+      headers: { Accept: 'application/pdf' },
+      cache: 'no-store',
+      parseAs: 'stream',
+    });
+    if (!response.ok) {
+      return Response.json(
+        { message: 'دریافت فاکتور امکان‌پذیر نیست.' },
+        { status: response.status, headers },
+      );
+    }
+    const disposition = response.headers.get('content-disposition') ?? 'inline';
+    return new Response(response.body, {
+      headers: {
+        ...headers,
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': download
+          ? disposition.replace(/^inline\b/, 'attachment')
+          : disposition,
+      },
+    });
+  } catch {
+    return Response.json({ message: 'دریافت فاکتور امکان‌پذیر نیست.' }, { status: 502, headers });
+  }
+}
+
 export async function cancelCustomerOrder(orderId: string): Promise<Response> {
   const accessToken = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!accessToken) return authenticationRequired();

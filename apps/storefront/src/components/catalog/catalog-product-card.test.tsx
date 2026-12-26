@@ -163,6 +163,33 @@ describe('CatalogProductCard', () => {
     expect(screen.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها' })).toBeVisible();
   });
 
+  it('displays the ordinary matched variant price used by the catalog filter', () => {
+    render(
+      <CatalogProductCard
+        useMatchingPrice
+        product={{
+          ...product,
+          defaultSalePriceToman: 1_200_000,
+          campaignOffer: {
+            campaignId: 'other-variant',
+            name: 'پیشنهاد تنوع دیگر',
+            endsAt: '2099-12-18T12:00:00Z',
+            conditions: [],
+            minimumToman: null,
+            price: {
+              regularToman: 1_200_000,
+              discountToman: 300_000,
+              discountPercent: 25,
+              finalToman: 900_000,
+            },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(formatTomanPrice(800_000))).toBeInTheDocument();
+    expect(screen.queryByText(formatTomanPrice(900_000))).not.toBeInTheDocument();
+  });
+
   it('offers a card wishlist action with the current product snapshot', () => {
     render(<CatalogProductCard product={product} />);
 

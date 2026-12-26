@@ -14,23 +14,29 @@ export function FestivalWorkspace({
   festival,
   canWrite,
   view = 'all',
+  continueHref,
 }: {
   campaign: CampaignDetail;
   landing: components['schemas']['CampaignLandingEditorDto'];
   festival: components['schemas']['FestivalDesignEditorDto'];
   canWrite: boolean;
   view?: 'all' | 'theme' | 'placements' | 'sections' | 'preview';
+  continueHref?: string;
 }) {
   const [landingDraft, setLandingDraft] = useState(landing.landing);
   const [designDraft, setDesignDraft] = useState<typeof festival.design>(() =>
     initialFestivalDesign(festival),
   );
+  const livePreview = (
+    <FestivalLivePreview
+      campaignId={campaign.id}
+      draft={landingDraft && designDraft ? { ...designDraft, landing: landingDraft } : null}
+    />
+  );
+  const previewInDesigner = view === 'sections' || view === 'all';
   return (
     <>
-      <FestivalLivePreview
-        campaignId={campaign.id}
-        draft={landingDraft && designDraft ? { ...designDraft, landing: landingDraft } : null}
-      />
+      {!previewInDesigner && livePreview}
       {view === 'all' && Boolean(landing.publishedVersions?.length) && (
         <FestivalPublicationRestore
           campaignId={campaign.id}
@@ -39,13 +45,14 @@ export function FestivalWorkspace({
           editable={canWrite && campaign.status === 'DRAFT'}
         />
       )}
-      {(view === 'all' || view === 'placements' || view === 'sections') && (
+      {(view === 'all' || view === 'placements') && (
         <CampaignLandingEditor
           campaign={campaign}
           editor={landing}
           canWrite={canWrite}
           onPreviewChange={setLandingDraft}
-          view={view === 'sections' ? 'details' : view}
+          view={view}
+          continueHref={view === 'placements' ? continueHref : undefined}
         />
       )}
       {(view === 'all' || view === 'theme' || view === 'sections') && (
@@ -54,7 +61,10 @@ export function FestivalWorkspace({
           editor={festival}
           editable={canWrite && campaign.status === 'DRAFT'}
           onPreviewChange={setDesignDraft}
+          storefrontPreview={previewInDesigner ? livePreview : undefined}
+          previewLanding={previewInDesigner ? landingDraft : undefined}
           view={view}
+          continueHref={continueHref}
         />
       )}
     </>

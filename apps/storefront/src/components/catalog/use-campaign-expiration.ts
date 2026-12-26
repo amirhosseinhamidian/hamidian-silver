@@ -1,32 +1,56 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
-export function useCampaignExpiration(endsAt: string | undefined) {
-  const [expired, setExpired] = useState<string | undefined>();
-  useEffect(() => {
-    if (!endsAt) return;
-    const expiry = Date.parse(endsAt);
+const deadlines = new Map<number, Set<() => void>>();
+let timer: number | undefined;
 
-    let timer: number;
-    function schedule() {
-      window.clearTimeout(timer);
-      const delay = expiry - Date.now();
-      if (!Number.isFinite(expiry) || delay <= 0) {
-        setExpired(endsAt);
-        return;
-      }
-      timer = window.setTimeout(schedule, Math.min(2_147_483_647, delay));
-    }
-    timer = window.setTimeout(schedule, 0);
+function expired(deadline: number) {
+  return !Number.isFinite(deadline) || deadline <= Date.now();
+}
+
+function schedule() {
+  window.clearTimeout(timer);
+  let nearest = Infinity;
+  for (const [deadline, listeners] of deadlines) {
+    if (expired(deadline)) listeners.forEach((notify) => notify());
+    else if (deadline < nearest) nearest = deadline;
+  }
+  if (Number.isFinite(nearest))
+    timer = window.setTimeout(schedule, Math.min(2_147_483_647, Math.max(0, nearest - Date.now())));
+}
+
+function watch(deadline: number, notify: () => void) {
+  if (expired(deadline)) return () => {};
+  if (!deadlines.size) {
     window.addEventListener('pageshow', schedule);
     document.addEventListener('visibilitychange', schedule);
-    return () => {
-      window.clearTimeout(timer);
+  }
+  const listeners = deadlines.get(deadline) ?? new Set();
+  listeners.add(notify);
+  deadlines.set(deadline, listeners);
+  schedule();
+  return () => {
+    listeners.delete(notify);
+    if (!listeners.size) deadlines.delete(deadline);
+    schedule();
+    if (!deadlines.size) {
       window.removeEventListener('pageshow', schedule);
       document.removeEventListener('visibilitychange', schedule);
+    }
+  };
+}
+
+const serverSnapshot = () => false;
+
+export function useCampaignExpiration(endsAt: string | undefined) {
+  const { subscribe, snapshot } = useMemo(() => {
+    if (!endsAt) return { subscribe: () => () => {}, snapshot: serverSnapshot };
+    const deadline = Date.parse(endsAt);
+    return {
+      subscribe: (notify: () => void) => watch(deadline, notify),
+      snapshot: () => expired(deadline),
     };
   }, [endsAt]);
-
-  return Boolean(endsAt && endsAt === expired);
+  return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
 }

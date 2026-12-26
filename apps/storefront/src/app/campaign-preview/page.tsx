@@ -12,9 +12,9 @@ export const metadata: Metadata = {
 export default async function CampaignPreviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ frame?: string; nonce?: string }>;
+  searchParams: Promise<{ frame?: string }>;
 }) {
-  const { frame, nonce } = await searchParams;
+  const { frame } = await searchParams;
   const configured =
     process.env.ADMIN_APP_ORIGIN?.trim() ||
     (process.env.NODE_ENV === 'development'
@@ -24,7 +24,6 @@ export default async function CampaignPreviewPage({
   return (
     <FestivalPreviewBridge
       frame={frame === '1'}
-      frameNonce={typeof nonce === 'string' ? nonce : ''}
       adminOrigin={adminOrigin}
       navigationCategories={frame === '1' ? (await getPublicSiteSettings()).headerCategories : []}
     />

@@ -21,7 +21,19 @@ import {
   type CampaignFieldError,
 } from '@/lib/campaigns/campaign-form';
 import { addCampaignSelection, useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
-import { festivalStepHref, suggestedFestivalSlug } from '@/lib/campaigns/festival-wizard';
+import { campaignDetailView, campaignsPath } from '@/lib/campaigns/campaign-routes';
+import {
+  festivalStepHref,
+  suggestedFestivalSlug,
+  type FestivalActivityContext,
+} from '@/lib/campaigns/festival-wizard';
+import {
+  salesOfferStepHref,
+  salesOfferSteps,
+  type SalesOfferDraftStep,
+  type SalesOfferScopeMode,
+  type SalesOfferTarget,
+} from '@/lib/campaigns/sales-offer-wizard';
 import {
   campaignAudienceOptions,
   isCampaignId,
@@ -38,8 +50,18 @@ import { CampaignPreview } from './campaign-preview';
 import { CampaignDestinationPicker } from './campaign-destination-picker';
 import { CampaignProductSearch } from './campaign-product-search';
 import { CampaignTaxonomyPicker } from './campaign-taxonomy-picker';
+import { useFestivalDraftChanges } from './festival-draft-guard';
+import { SalesOfferProductSelection } from './sales-offer-product-selection';
 
 const draftServerFields = {
+  'The landing path is already assigned.': {
+    field: 'slug',
+    message: 'این نشانی برای صفحهٔ دیگری ثبت شده است. نشانی دیگری انتخاب کنید.',
+  },
+  'This campaign slug or tracking identifier is already in use.': {
+    field: 'slug',
+    message: 'این نشانی قبلاً ثبت شده است. نشانی دیگری انتخاب کنید.',
+  },
   'Enter a valid campaign channel.': {
     field: 'channel',
     message: 'نام کانال را با حروف لاتین و عدد وارد کنید.',
@@ -64,23 +86,45 @@ export function CampaignEditor({
   view = 'all',
   canWrite = true,
   listQuery,
+  salesStep,
+  existingSalesScopeMode,
+  festivalWizard = false,
+  festivalPage,
+  festivalSales,
 }: {
   campaign?: CampaignDetail;
   createKind?: 'FESTIVAL' | 'MARKETING' | 'SALES';
   view?: 'all' | 'basics' | 'products' | 'promotion' | 'placements';
   canWrite?: boolean;
   listQuery?: Record<string, string>;
+  salesStep?: SalesOfferDraftStep;
+  existingSalesScopeMode?: SalesOfferScopeMode;
+  festivalWizard?: boolean;
+  festivalPage?: CampaignDraft['festivalPage'] | null;
+  festivalSales?: FestivalActivityContext;
 }) {
   const router = useRouter();
+  const { changed, saved: markSaved } = useFestivalDraftChanges();
+  const [festivalSeoMode, setFestivalSeoMode] = useState(festivalPage?.seoMode ?? 'TEMPORARY');
   const [classifyFestival, setClassifyFestival] = useState(false);
   const [media, setMedia] = useState(campaign?.media ?? null);
   const [name, setName] = useState(campaign?.name ?? '');
   const [message, setMessage] = useState(campaign?.message ?? '');
   const [ctaLabel, setCtaLabel] = useState(campaign?.ctaLabel ?? '');
-  const [allProducts, setAllProducts] = useState(campaign?.allProducts ?? true);
+  const [allProducts, setAllProducts] = useState(campaign?.allProducts ?? !salesStep);
   const [productSlugs, setProductSlugs] = useState(campaign?.productSlugs ?? []);
   const [categorySlugs, setCategorySlugs] = useState(campaign?.categorySlugs ?? []);
-  const taxonomy = useCampaignTaxonomy(view === 'all' || view === 'products');
+  const [salesTarget, setSalesTarget] = useState<SalesOfferTarget>(() => {
+    if (campaign?.allProducts) return 'all';
+    const products = Boolean(campaign?.productSlugs.length);
+    const categories = Boolean(campaign?.categorySlugs.length);
+    if (products === categories) return '';
+    return products ? 'products' : 'categories';
+  });
+  const [scopeMode, setScopeMode] = useState<SalesOfferScopeMode | ''>(
+    campaign?.salesScopeMode ?? existingSalesScopeMode ?? '',
+  );
+  const taxonomy = useCampaignTaxonomy(!salesStep && (view === 'all' || view === 'products'));
   const [bannerEnabled, setBannerEnabled] = useState(campaign?.bannerEnabled ?? false);
   const [preview, setPreview] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -92,13 +136,18 @@ export function CampaignEditor({
   const isSalesOffer = campaign ? campaign.managementPurpose === 'SALES' : createKind === 'SALES';
   const isFestival = classifyFestival || (campaign?.kind ?? createKind) === 'FESTIVAL';
   const basics = view === 'all' || view === 'basics';
+  const publicIdentity = festivalWizard && view === 'basics';
   const products = view === 'all' || view === 'products';
   const promotion = view === 'all' || view === 'promotion';
   const placements = !isSalesOffer && (view === 'all' || view === 'placements');
+  const editingSalesProducts = salesStep === 'products';
+  const activeSalesStepIndex = salesOfferSteps.findIndex(({ id }) => id === salesStep);
   const disabled = !canWrite || pending;
-  const salesListPath = `/campaigns?${new URLSearchParams({ ...listQuery, view: 'sales' })}`;
+  const salesListPath = festivalSales
+    ? festivalStepHref(festivalSales.id, 'promotion', listQuery)
+    : campaignsPath('sales', listQuery);
   const salesDetailPath = (id: string, step?: string) =>
-    `${salesListPath}&id=${id}${step ? `&step=${step}` : ''}`;
+    campaignsPath('sales', { ...listQuery, id, step });
   const errorFor = (field: string) =>
     fieldError?.field === field ? fieldError.message : undefined;
 
@@ -107,6 +156,8 @@ export function CampaignEditor({
     if (!canWrite || pending || uploading) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const stay = submitter?.getAttribute('value') === 'stay';
     setError(null);
     setFieldError(null);
     setSaved(false);
@@ -140,14 +191,26 @@ export function CampaignEditor({
         field: 'bannerPriority',
         message: 'اولویت نمایش باید عدد صحیح بین ۰ و ۱۰۰ باشد.',
       });
-    if (!allProducts && productSlugs.length + categorySlugs.length === 0) {
+    if (editingSalesProducts) {
+      if (!salesTarget)
+        return invalid({ field: 'target', message: 'محدودهٔ محصولات را انتخاب کنید.' });
+      if (!scopeMode) return invalid({ field: 'scopeMode', message: 'نوع دامنه را انتخاب کنید.' });
+      if (salesTarget === 'products' && !productSlugs.length)
+        return invalid({ field: 'target', message: 'دست‌کم یک محصول انتخاب کنید.' });
+      if (salesTarget === 'categories' && !categorySlugs.length)
+        return invalid({ field: 'target', message: 'دست‌کم یک دسته انتخاب کنید.' });
+    } else if (!salesStep && !allProducts && productSlugs.length + categorySlugs.length === 0) {
       setError('محصول یا دسته‌ای انتخاب کنید یا گزینهٔ همهٔ محصولات را فعال کنید.');
       return;
     }
     if (!name.trim())
       return invalid({ field: 'name', message: 'نام جشنواره یا کمپین را وارد کنید.' });
-    if (basics && !value('goal'))
+    if (basics && !publicIdentity && !value('goal'))
       return invalid({ field: 'goal', message: 'هدف کمپین را وارد کنید.' });
+    if (publicIdentity && !value('title'))
+      return invalid({ field: 'title', message: 'عنوان عمومی را وارد کنید.' });
+    if (publicIdentity && !value('story'))
+      return invalid({ field: 'story', message: 'توضیح عمومی جشنواره را وارد کنید.' });
     if (
       !isFestival &&
       !isSalesOffer &&
@@ -160,8 +223,15 @@ export function CampaignEditor({
       return invalid(draftServerFields['Supply both the banner link and its label.']);
     const draft: Omit<CampaignDraft, 'kind' | 'slug' | 'trackingId' | 'trackingLabel'> = {
       name,
-      message: isSalesOffer || (!campaign && isFestival && !placements) ? name.trim() : message,
-      allProducts,
+      message:
+        !campaign && publicIdentity
+          ? value('title')
+          : isSalesOffer || (!campaign && isFestival && !placements)
+            ? name.trim()
+            : message,
+      allProducts: editingSalesProducts ? salesTarget === 'all' : allProducts,
+      ...(editingSalesProducts && scopeMode ? { salesScopeMode: scopeMode } : {}),
+      ...(!campaign && salesStep ? { salesScopeMode: null } : {}),
       bannerEnabled,
       budgetToman,
       ...(isFestival || isSalesOffer ? {} : { plannedChannelCostToman, channel: value('channel') }),
@@ -172,14 +242,18 @@ export function CampaignEditor({
       goal: basics ? value('goal') : (campaign?.goal ?? ''),
       startsTehran,
       endsTehran,
-      productSlugs: allProducts ? [] : productSlugs,
-      categorySlugs: allProducts ? [] : categorySlugs,
+      productSlugs: (editingSalesProducts ? salesTarget === 'products' : !allProducts)
+        ? productSlugs
+        : [],
+      categorySlugs: (editingSalesProducts ? salesTarget === 'categories' : !allProducts)
+        ? categorySlugs
+        : [],
       mediaId: media?.id ?? null,
       ctaLabel: ctaLabel.trim() || null,
       ctaPath: placements ? value('ctaPath') || null : (campaign?.ctaPath ?? null),
     };
     let slug = value('slug');
-    if (!campaign && slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
+    if ((!campaign || publicIdentity) && slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
       return invalid({
         field: 'slug',
         message: 'بخش پایانی نشانی را با حروف کوچک لاتین، عدد و خط تیره وارد کنید.',
@@ -194,6 +268,14 @@ export function CampaignEditor({
       slugSuffix.current ??= crypto.randomUUID();
       slug = `offer-${slugSuffix.current}`;
     }
+    if (publicIdentity) {
+      draft.festivalPage = {
+        slug: festivalPage?.slug ?? (slug || campaign?.slug || ''),
+        seoMode: festivalSeoMode,
+        title: value('title'),
+        story: value('story'),
+      };
+    }
     const body = campaign
       ? {
           ...draft,
@@ -204,11 +286,17 @@ export function CampaignEditor({
           ...draft,
           slug,
           ...(createKind === 'SALES'
-            ? { managementPurpose: 'SALES' as const }
+            ? {
+                managementPurpose: 'SALES' as const,
+                ...(salesStep ? { activityVersion: 2 as const } : {}),
+                ...(festivalSales ? { salesFestivalId: festivalSales.id } : {}),
+              }
             : {
                 kind: createKind,
                 ...(isFestival
-                  ? {}
+                  ? festivalWizard
+                    ? { activityVersion: 2 as const }
+                    : {}
                   : {
                       trackingId: value('trackingId') || slug,
                       trackingLabel: value('trackingLabel') || slug,
@@ -231,12 +319,37 @@ export function CampaignEditor({
       }
       const result = (await response.json()) as { id?: string };
       if (!result.id || !isCampaignId(result.id)) throw new Error('Invalid campaign response.');
-      if (!campaign && isFestival) {
-        router.replace(festivalStepHref(result.id, 'products'));
+      const canContinue = markSaved(publicIdentity && !stay);
+      if (publicIdentity) {
+        if (!campaign) {
+          router.replace(festivalStepHref(result.id, stay ? 'basics' : 'products', listQuery));
+        } else if (!stay && canContinue) {
+          router.push(festivalStepHref(result.id, 'products', listQuery));
+        } else {
+          setSaved(true);
+        }
+      } else if (!campaign && isFestival) {
+        router.replace(festivalStepHref(result.id, 'products', listQuery));
+      } else if (salesStep) {
+        if (campaign && stay) setSaved(true);
+        else
+          router.push(
+            salesOfferStepHref(
+              result.id,
+              salesOfferSteps[activeSalesStepIndex + 1]?.id,
+              listQuery,
+              festivalSales?.id,
+            ),
+          );
       } else if (isSalesOffer) {
         router.replace(salesDetailPath(result.id, campaign ? 'review' : 'promotion'));
       } else if (view === 'all') {
-        router.replace(`/campaigns?id=${result.id}&step=${campaign ? 'review' : 'links'}`);
+        router.replace(
+          campaignsPath(isFestival ? 'festivals' : campaign && campaignDetailView(campaign), {
+            id: result.id,
+            step: campaign ? 'review' : 'links',
+          }),
+        );
       } else {
         setSaved(true);
       }
@@ -251,26 +364,35 @@ export function CampaignEditor({
   return (
     <Card
       title={
-        isSalesOffer
-          ? campaign
-            ? 'ویرایش پیشنهاد فروش'
-            : 'پیشنهاد فروش جدید'
-          : view === 'products'
-            ? 'محدودهٔ محصولات جشنواره'
-            : view === 'promotion'
-              ? 'بودجه و مخاطب تخفیف'
-              : view === 'placements'
-                ? 'تنظیمات نمایش در فروشگاه'
-                : campaign
-                  ? view === 'all'
-                    ? 'ویرایش پیش‌نویس'
-                    : 'اطلاعات و زمان‌بندی'
-                  : isFestival
-                    ? 'جشنوارهٔ فروش جدید'
-                    : 'کمپین بازاریابی جدید'
+        salesStep
+          ? salesOfferSteps[activeSalesStepIndex]?.label
+          : isSalesOffer
+            ? campaign
+              ? 'ویرایش پیشنهاد فروش'
+              : 'پیشنهاد فروش جدید'
+            : view === 'products'
+              ? 'محدودهٔ محصولات جشنواره'
+              : view === 'promotion'
+                ? 'بودجه و مخاطب تخفیف'
+                : view === 'placements'
+                  ? 'تنظیمات نمایش در فروشگاه'
+                  : campaign
+                    ? view === 'all'
+                      ? 'ویرایش پیش‌نویس'
+                      : 'اطلاعات و زمان‌بندی'
+                    : isFestival
+                      ? 'جشنوارهٔ فروش جدید'
+                      : 'کمپین بازاریابی جدید'
       }
     >
-      <form onSubmit={(event) => void save(event)} className="space-y-5" noValidate>
+      <form
+        onSubmit={(event) => void save(event)}
+        onChange={(event) => {
+          if (event.target instanceof HTMLElement && event.target.getAttribute('name')) changed();
+        }}
+        className="space-y-5"
+        noValidate
+      >
         <fieldset disabled={disabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
           {basics && (
             <>
@@ -286,7 +408,15 @@ export function CampaignEditor({
               )}
               <FormField
                 id="campaign-name"
-                label={isSalesOffer ? 'نام پیشنهاد' : isFestival ? 'نام جشنواره' : 'نام کمپین'}
+                label={
+                  publicIdentity
+                    ? 'نام داخلی جشنواره'
+                    : isSalesOffer
+                      ? 'نام پیشنهاد'
+                      : isFestival
+                        ? 'نام جشنواره'
+                        : 'نام کمپین'
+                }
                 error={errorFor('name')}
                 required
               >
@@ -320,7 +450,7 @@ export function CampaignEditor({
                   )}
                 </FormField>
               )}
-              {!campaign && !isSalesOffer && (
+              {!campaign && !isSalesOffer && !publicIdentity && (
                 <details className="space-y-3 rounded-lg border border-[var(--admin-color-border)] p-3 sm:col-span-2">
                   <summary className="cursor-pointer text-sm font-semibold">
                     تنظیمات پیشرفته
@@ -360,6 +490,77 @@ export function CampaignEditor({
                     )}
                   </div>
                 </details>
+              )}
+              {publicIdentity && (
+                <>
+                  <FormField
+                    id="festival-public-title"
+                    label="عنوان عمومی"
+                    error={errorFor('title')}
+                    required
+                  >
+                    {(control) => (
+                      <Input
+                        {...control}
+                        name="title"
+                        defaultValue={festivalPage?.title ?? campaign?.name}
+                        maxLength={150}
+                        required
+                      />
+                    )}
+                  </FormField>
+                  <FormField
+                    id="festival-public-slug"
+                    label="بخش پایانی نشانی"
+                    error={errorFor('slug')}
+                    hint="اگر خالی باشد، از نشانی پیش‌فرض استفاده می‌شود. بعد از ثبت صفحه، نشانی ثابت است."
+                  >
+                    {(control) => (
+                      <Input
+                        {...control}
+                        name="slug"
+                        defaultValue={festivalPage?.slug ?? campaign?.slug}
+                        dir="ltr"
+                        readOnly={Boolean(festivalPage)}
+                        maxLength={64}
+                      />
+                    )}
+                  </FormField>
+                  <FormField id="festival-public-seo" label="نوع صفحه">
+                    {(control) => (
+                      <Select
+                        {...control}
+                        value={festivalSeoMode}
+                        disabled={disabled || Boolean(festivalPage)}
+                        options={[
+                          { value: 'TEMPORARY', label: 'صفحهٔ موقت' },
+                          { value: 'RECURRING', label: 'مناسبت تکرارشونده' },
+                        ]}
+                        onValueChange={(value) => {
+                          changed();
+                          setFestivalSeoMode(value as typeof festivalSeoMode);
+                        }}
+                      />
+                    )}
+                  </FormField>
+                  <FormField
+                    id="festival-public-story"
+                    label="توضیح عمومی"
+                    error={errorFor('story')}
+                    className="sm:col-span-2"
+                    required
+                  >
+                    {(control) => (
+                      <Textarea
+                        {...control}
+                        name="story"
+                        defaultValue={festivalPage?.story ?? campaign?.message}
+                        maxLength={3000}
+                        required
+                      />
+                    )}
+                  </FormField>
+                </>
               )}
             </>
           )}
@@ -423,11 +624,11 @@ export function CampaignEditor({
             <>
               <FormField
                 id="campaign-goal"
-                label="هدف"
+                label={publicIdentity ? 'هدف داخلی (اختیاری)' : 'هدف'}
                 hint="مثلاً افزایش فروش انگشترهای نقره در پایان هفته."
                 error={errorFor('goal')}
                 className="sm:col-span-2"
-                required
+                required={!publicIdentity}
               >
                 {(control) => (
                   <Textarea
@@ -435,7 +636,7 @@ export function CampaignEditor({
                     name="goal"
                     defaultValue={campaign?.goal}
                     maxLength={500}
-                    required
+                    required={!publicIdentity}
                   />
                 )}
               </FormField>
@@ -446,27 +647,47 @@ export function CampaignEditor({
                   label="زمان آغاز"
                   name="startsTehran"
                   error={errorFor('startsTehran')}
-                  defaultValue={campaign?.startsTehran}
+                  defaultValue={campaign?.startsTehran ?? festivalSales?.startsTehran}
+                  onChange={changed}
                   required
                 />
                 <DualCalendarPicker
                   label="زمان پایان"
                   name="endsTehran"
                   error={errorFor('endsTehran')}
-                  defaultValue={campaign?.endsTehran}
+                  defaultValue={campaign?.endsTehran ?? festivalSales?.endsTehran}
+                  onChange={changed}
                   required
                 />
               </fieldset>
             </>
           )}
-          {products && (
+          {editingSalesProducts && (
+            <SalesOfferProductSelection
+              campaignId={campaign?.id}
+              target={salesTarget}
+              scopeMode={scopeMode}
+              productSlugs={productSlugs}
+              categorySlugs={categorySlugs}
+              disabled={disabled}
+              errorFor={errorFor}
+              setTarget={setSalesTarget}
+              setScopeMode={setScopeMode}
+              setProductSlugs={setProductSlugs}
+              setCategorySlugs={setCategorySlugs}
+            />
+          )}
+          {products && !salesStep && (
             <fieldset className="grid min-w-0 gap-4 rounded-lg border border-[var(--admin-color-border)] p-3 sm:col-span-2 sm:grid-cols-2">
               <legend className="px-2 text-sm font-semibold">محدودهٔ محصول</legend>
               <label className="flex items-center gap-2 text-sm sm:col-span-2">
                 <input
                   type="checkbox"
                   checked={allProducts}
-                  onChange={(event) => setAllProducts(event.currentTarget.checked)}
+                  onChange={(event) => {
+                    changed();
+                    setAllProducts(event.currentTarget.checked);
+                  }}
                 />
                 همهٔ محصولات
               </label>
@@ -476,12 +697,14 @@ export function CampaignEditor({
                     selected={productSlugs}
                     taxonomy={taxonomy.data}
                     campaignId={campaign?.id}
-                    onSelect={(slug) =>
-                      setProductSlugs((current) => addCampaignSelection(current, slug, 50))
-                    }
-                    onRemove={(slug) =>
-                      setProductSlugs((current) => current.filter((item) => item !== slug))
-                    }
+                    onSelect={(slug) => {
+                      changed();
+                      setProductSlugs((current) => addCampaignSelection(current, slug, 50));
+                    }}
+                    onRemove={(slug) => {
+                      changed();
+                      setProductSlugs((current) => current.filter((item) => item !== slug));
+                    }}
                     disabled={disabled}
                   />
                   {taxonomy.loading && (
@@ -501,7 +724,10 @@ export function CampaignEditor({
                     taxonomy={taxonomy.data ?? { categories: [], brands: [] }}
                     kind="categories"
                     selected={categorySlugs}
-                    onChange={setCategorySlugs}
+                    onChange={(slugs) => {
+                      changed();
+                      setCategorySlugs(slugs);
+                    }}
                     max={50}
                     disabled={disabled}
                     categoryMode="direct"
@@ -517,7 +743,10 @@ export function CampaignEditor({
                 <input
                   type="checkbox"
                   checked={bannerEnabled}
-                  onChange={(event) => setBannerEnabled(event.currentTarget.checked)}
+                  onChange={(event) => {
+                    changed();
+                    setBannerEnabled(event.currentTarget.checked);
+                  }}
                 />
                 فعال‌سازی جایگاه‌های انتخاب‌شده در بازهٔ کمپین
               </label>
@@ -540,7 +769,7 @@ export function CampaignEditor({
               </FormField>
               <FormField
                 id="campaign-message"
-                label="پیام کمپین"
+                label={festivalWizard ? 'متن بنر' : 'پیام کمپین'}
                 error={errorFor('message')}
                 className="sm:col-span-2"
                 required
@@ -581,8 +810,14 @@ export function CampaignEditor({
                   media={media}
                   disabled={disabled}
                   onPendingChange={setUploading}
-                  onUploaded={setMedia}
-                  onClear={() => setMedia(null)}
+                  onUploaded={(asset) => {
+                    changed();
+                    setMedia(asset);
+                  }}
+                  onClear={() => {
+                    changed();
+                    setMedia(null);
+                  }}
                 />
               </div>
             </fieldset>
@@ -593,7 +828,16 @@ export function CampaignEditor({
         <div className="flex flex-wrap gap-2">
           {canWrite && (
             <Button type="submit" loading={pending} disabled={uploading}>
-              {!campaign && isFestival ? 'ذخیره و انتخاب محصولات' : 'ذخیرهٔ پیش‌نویس'}
+              {salesStep || publicIdentity
+                ? 'ذخیره و ادامه'
+                : !campaign && isFestival
+                  ? 'ذخیره و انتخاب محصولات'
+                  : 'ذخیرهٔ پیش‌نویس'}
+            </Button>
+          )}
+          {canWrite && ((campaign && salesStep) || publicIdentity) && (
+            <Button type="submit" value="stay" variant="outline" disabled={disabled}>
+              ذخیرهٔ پیش‌نویس
             </Button>
           )}
           {placements && (
@@ -606,7 +850,7 @@ export function CampaignEditor({
               {preview ? 'بستن پیش‌نمایش' : 'پیش‌نمایش بنر'}
             </Button>
           )}
-          {(view === 'all' || !campaign) && (
+          {!salesStep && (view === 'all' || !campaign) && (
             <ButtonLink
               href={
                 isSalesOffer
@@ -614,8 +858,8 @@ export function CampaignEditor({
                     ? salesDetailPath(campaign.id, 'review')
                     : salesListPath
                   : campaign
-                    ? `/campaigns?id=${campaign.id}`
-                    : '/campaigns'
+                    ? campaignsPath(campaignDetailView(campaign), { id: campaign.id })
+                    : campaignsPath(isFestival ? 'festivals' : undefined, listQuery)
               }
               variant="ghost"
             >

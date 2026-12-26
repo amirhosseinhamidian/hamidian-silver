@@ -3,6 +3,7 @@
 import type { components } from '@hamidian/contracts';
 import { useId, useState, type FormEvent } from 'react';
 import { CampaignDestinationPicker } from '@/components/campaigns/campaign-destination-picker';
+import { useFestivalDraftChanges } from '@/components/campaigns/festival-draft-guard';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -115,6 +116,7 @@ export function CampaignLinkBuilder({
   canReadReports?: boolean;
 } = {}) {
   const formId = useId();
+  const { changed, saved } = useFestivalDraftChanges();
   const [pending, setPending] = useState(false);
   const [link, setLink] = useState<CreatedLink | null>(null);
   const [error, setError] = useState('');
@@ -188,6 +190,7 @@ export function CampaignLinkBuilder({
         components['schemas']['CampaignLinkDto']
       > | null;
       setLink(readCreatedLink(result));
+      saved();
     } catch {
       setError('ساخت لینک کمپین انجام نشد.');
     } finally {
@@ -207,7 +210,12 @@ export function CampaignLinkBuilder({
 
   return (
     <Card title="ساخت لینک کمپین" className="mt-8">
-      <form onSubmit={(event) => void submit(event)} className="space-y-4" noValidate>
+      <form
+        onSubmit={(event) => void submit(event)}
+        className="space-y-4"
+        onChange={changed}
+        noValidate
+      >
         {error ? <Alert tone="danger">{error}</Alert> : null}
         {campaignName && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -216,51 +224,76 @@ export function CampaignLinkBuilder({
           </div>
         )}
         <div className="grid gap-4 md:grid-cols-2">
-          {fields.map(({ name, label, example, maxLength, required }) =>
-            campaign && (name === 'campaignId' || name === 'campaign') ? (
-              <input key={name} type="hidden" name={name} value={campaign[name]} />
-            ) : name === 'destination' && !(campaign && fixedDestination) ? (
-              <CampaignDestinationPicker
-                key={name}
-                name={name}
-                label="مقصد لینک"
-                disabled={pending}
-                defaultValue={campaign?.destination}
-                error={errorFor(name)}
-                required
-              />
-            ) : (
-              <FormField
-                key={name}
-                id={`${formId}-${name}`}
-                label={label}
-                error={errorFor(name)}
-                required={required}
-              >
-                {(props) => (
-                  <Input
-                    {...props}
-                    name={name}
-                    dir="ltr"
-                    placeholder={example}
-                    defaultValue={
-                      name === 'source' && campaign?.medium === 'instagram'
-                        ? 'instagram'
-                        : name === 'destination' || name === 'medium'
-                          ? campaign?.[name]
-                          : undefined
-                    }
-                    readOnly={Boolean(
-                      campaign && fixedDestination && (name === 'destination' || name === 'medium'),
-                    )}
-                    maxLength={maxLength}
-                    required={required}
-                  />
-                )}
-              </FormField>
-            ),
-          )}
+          {fields
+            .filter(({ name }) => name !== 'content')
+            .map(({ name, label, example, maxLength, required }) =>
+              campaign && (name === 'campaignId' || name === 'campaign') ? (
+                <input key={name} type="hidden" name={name} value={campaign[name]} />
+              ) : name === 'destination' && !(campaign && fixedDestination) ? (
+                <CampaignDestinationPicker
+                  key={name}
+                  name={name}
+                  label="مقصد لینک"
+                  disabled={pending}
+                  defaultValue={campaign?.destination}
+                  error={errorFor(name)}
+                  required
+                />
+              ) : (
+                <FormField
+                  key={name}
+                  id={`${formId}-${name}`}
+                  label={label}
+                  error={errorFor(name)}
+                  required={required}
+                >
+                  {(props) => (
+                    <Input
+                      {...props}
+                      name={name}
+                      dir="ltr"
+                      placeholder={example}
+                      defaultValue={
+                        name === 'source' && campaign?.medium === 'instagram'
+                          ? 'instagram'
+                          : name === 'destination' || name === 'medium'
+                            ? campaign?.[name]
+                            : undefined
+                      }
+                      readOnly={Boolean(
+                        campaign &&
+                        fixedDestination &&
+                        (name === 'destination' || name === 'medium'),
+                      )}
+                      maxLength={maxLength}
+                      required={required}
+                    />
+                  )}
+                </FormField>
+              ),
+            )}
         </div>
+        <details className="rounded-md border border-[var(--admin-color-border)] p-3">
+          <summary className="cursor-pointer text-sm font-semibold">تنظیمات پیشرفته</summary>
+          <div className="mt-3 max-w-md">
+            <FormField
+              id={`${formId}-content`}
+              label="محتوا (اختیاری)"
+              hint="برای تفکیک نسخه‌های یک تبلیغ در گزارش."
+              error={errorFor('content')}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  name="content"
+                  dir="ltr"
+                  placeholder="hero-banner"
+                  maxLength={96}
+                />
+              )}
+            </FormField>
+          </div>
+        </details>
         <Button type="submit" loading={pending}>
           ساخت لینک
         </Button>
@@ -269,7 +302,7 @@ export function CampaignLinkBuilder({
             <div role="status">
               <Badge tone="success">لینک آمادهٔ کپی است</Badge>
             </div>
-            <FormField id={`${formId}-result`} label="لینک کمپین">
+            <FormField id={`${formId}-result`} label="پیش‌نمایش لینک کمپین">
               {(props) => <Input {...props} dir="ltr" value={link.url} readOnly />}
             </FormField>
             <dl className="grid gap-2 text-sm sm:grid-cols-2">

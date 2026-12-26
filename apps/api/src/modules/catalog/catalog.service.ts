@@ -1,3 +1,4 @@
+import { syncProductSourcing } from '../pricing/product-sourcing';
 import {
   BadRequestException,
   ConflictException,
@@ -13,7 +14,7 @@ import {
 import { isNonNegativeInt32 } from '../../common/int32';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
 import { PRODUCT_MEDIA_LIMIT } from '../../config/media-storage';
-import { Prisma } from '../../generated/prisma/client';
+import { Prisma, type Media } from '../../generated/prisma/client';
 import {
   ProductKind,
   ProductStatus,
@@ -27,6 +28,8 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { readPublicQuotas } from '../campaigns/campaign-quota';
 import { receiveInitialProductStock } from '../inventory/initial-product-stock';
 import {
+  bestPublicCatalogOffer,
+  catalogQuotaForOffer,
   selectCatalogPromotion,
   type CatalogPromotionCandidate,
 } from '../promotions/promotion-presentation';
@@ -89,6 +92,7 @@ import {
 } from './catalog-variant-filter';
 import {
   availabilitySelect,
+  publicInventorySelect,
   productAvailableQuantity,
   publicCatalogProductWhere,
   variantAvailableQuantity,
@@ -132,7 +136,15 @@ type PublicNamedSuggestionRow = {
 
 type CatalogPricingReader = Pick<
   PrismaService,
-  'product' | 'campaignPromotion' | 'orderPriceQuote' | 'campaignQuota' | 'campaignQuotaAllocation'
+  | 'product'
+  | 'campaign'
+  | 'campaignPromotion'
+  | 'orderPriceQuote'
+  | 'campaignQuota'
+  | 'campaignQuotaAllocation'
+  | 'campaignOfferCommitment'
+  | 'campaignLanding'
+  | '$queryRaw'
 >;
 
 const retiredCategorySlugs = new Set(['watch', 'men-watch', 'women-watch', 'couple-watch']);
@@ -161,6 +173,7 @@ function assertEligibleProductProvenance(
 }
 
 export type CampaignCollectionPricing = {
+  independentOffersAt?: Date;
   campaignPromotions?: readonly CatalogPromotionCandidate[];
   previewCampaignId?: string;
 };
@@ -379,6 +392,7 @@ export class CatalogService {
         );
       }
       let sourceAttributes: ProductTextAttribute[] = [];
+      let importedSupplierId: string | undefined;
       if (duplicateSourceId) {
         const source = await transaction.product.findFirst({
           where: { id: duplicateSourceId, deletedAt: null },
@@ -407,7 +421,7 @@ export class CatalogService {
             status: true,
             productId: true,
             attributes: true,
-            supplierSource: { select: supplierSourceLifecycleSelect },
+            supplierSource: { select: { supplierId: true, ...supplierSourceLifecycleSelect } },
             sourceCategoryRecord: { select: { catalogCategory: { select: { slug: true } } } },
           },
         });
@@ -428,6 +442,7 @@ export class CatalogService {
         if (!isActiveSupplierSource(importDraft.supplierSource)) {
           throw new BadRequestException('منبع این پیش‌نویس برای ورود کالا فعال نیست.');
         }
+        importedSupplierId = importDraft.supplierSource.supplierId;
       }
       if (dto.brandId) {
         const brand = await transaction.brand.findFirst({
@@ -587,6 +602,7 @@ export class CatalogService {
           status: publish ? ProductStatus.DRAFT : (dto.status ?? ProductStatus.DRAFT),
           kind: dto.kind,
           purchaseMode: dto.purchaseMode ?? ProductPurchaseMode.SIMPLE,
+          supplierPreparationDays: dto.supplierPreparationDays,
           sizeMode: dto.sizeMode,
           defaultPlatingType: dto.defaultPlatingType,
           brandId: dto.brandId,
@@ -709,6 +725,14 @@ export class CatalogService {
           newProductTextKeys(attributes, sourceAttributes),
         );
       }
+
+      await syncProductSourcing(
+        transaction,
+        product.id,
+        dto.supplierIds === undefined && dto.preferredSupplierId === undefined && importedSupplierId
+          ? { supplierIds: [importedSupplierId], preferredSupplierId: importedSupplierId }
+          : dto,
+      );
 
       if (dto.supplierImportDraftId) {
         const linked = await transaction.supplierProductImportDraft.updateMany({
@@ -1124,6 +1148,7 @@ export class CatalogService {
         }
       }
 
+      await syncProductSourcing(transaction, productId, dto);
       await transaction.product.update({
         where: { id: productId },
         data: {
@@ -1145,6 +1170,7 @@ export class CatalogService {
           compareAtPriceToman: dto.compareAtPriceToman,
           defaultPlatingType: dto.defaultPlatingType,
           purchaseMode: dto.purchaseMode,
+          supplierPreparationDays: dto.supplierPreparationDays,
         },
       });
 
@@ -1875,6 +1901,33 @@ export class CatalogService {
     }
   }
 
+  private cardMedia(
+    rows: readonly {
+      isPrimary: boolean;
+      altText: string | null;
+      media: Pick<Media, 'storageKey' | 'mimeType' | 'altText' | 'width' | 'height' | 'deletedAt'>;
+    }[],
+  ) {
+    const visible = rows.filter(({ media }) => !media.deletedAt);
+    const primary = visible.find(({ isPrimary }) => isPrimary) ?? visible[0];
+    const secondary = visible.find(
+      ({ media }) =>
+        media.storageKey !== primary?.media.storageKey && media.mimeType.startsWith('image/'),
+    );
+    const present = (row: NonNullable<typeof primary>) => ({
+      url: this.publicMediaUrl.resolve(row.media.storageKey),
+      mimeType: row.media.mimeType,
+      altText: row.altText ?? row.media.altText,
+      width: row.media.width,
+      height: row.media.height,
+    });
+    const secondaryMedia = secondary && present(secondary);
+    return {
+      primaryMedia: primary ? present(primary) : null,
+      ...(secondaryMedia?.url ? { secondaryMedia } : {}),
+    };
+  }
+
   private async readPublicProductPage(
     reader: CatalogPricingReader,
     pageProductIds: string[],
@@ -2018,23 +2071,36 @@ export class CatalogService {
 
       return product ? [product] : [];
     });
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       this.promotions && orderedPageProducts.length
         ? await Promise.all([
             pricing?.campaignPromotions ??
-              this.promotions.catalogPromotions(reader, undefined, pricing?.previewCampaignId),
+              this.promotions.catalogPromotions(
+                reader,
+                pricing?.independentOffersAt,
+                pricing?.previewCampaignId,
+                Boolean(pricing?.independentOffersAt),
+              ),
             readPublicQuotas(
               reader,
               orderedPageProducts.map(({ id }) => id),
-              undefined,
+              pricing?.independentOffersAt,
               pricing?.previewCampaignId,
+              Boolean(pricing?.independentOffersAt),
             ),
+            pricing?.previewCampaignId || pricing?.campaignPromotions
+              ? undefined
+              : this.promotions.catalogOfferPrices?.(
+                  reader,
+                  pageProductIds,
+                  pricing?.independentOffersAt,
+                ),
           ])
         : [];
 
     return {
       items: orderedPageProducts.map((product) => {
-        const campaignQuota = quotas?.get(product.id);
+        const legacyQuota = quotas?.get(product.id);
         const match = matches?.get(product.id);
         const facetPrice = facetPrices?.get(product.id);
         const availableQuantity =
@@ -2049,9 +2115,6 @@ export class CatalogService {
               variant.salePriceToman !== null,
           )
           .sort((left, right) => left.salePriceToman - right.salePriceToman)[0];
-        const primaryMedia =
-          product.media.find((item) => item.isPrimary && !item.media.deletedAt) ??
-          product.media.find((item) => !item.media.deletedAt);
         const brand =
           product.brand?.isActive && !product.brand.deletedAt
             ? {
@@ -2081,6 +2144,24 @@ export class CatalogService {
               }
             : null;
 
+        const campaignOffer =
+          availableQuantity > 0 && promotions
+            ? bestPublicCatalogOffer(
+                selectCatalogPromotion(
+                  promotions,
+                  promotionTarget(product),
+                  product.salePriceToman,
+                  legacyQuota?.remaining === 0 ? legacyQuota.campaignId : undefined,
+                ),
+                checkoutOffers?.products.get(product.id),
+              )
+            : null;
+        const campaignQuota = catalogQuotaForOffer(
+          campaignOffer,
+          legacyQuota,
+          checkoutOffers?.productQuotas.get(product.id),
+        );
+
         return {
           id: product.id,
           name: product.name,
@@ -2098,15 +2179,7 @@ export class CatalogService {
           defaultSalePriceToman: product.salePriceToman,
           defaultCompareAtPriceToman: product.compareAtPriceToman,
           ...(campaignQuota ? { campaignQuota } : {}),
-          campaignOffer:
-            availableQuantity > 0 && promotions
-              ? selectCatalogPromotion(
-                  promotions,
-                  promotionTarget(product),
-                  product.salePriceToman,
-                  campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
-                )
-              : null,
+          campaignOffer,
           sizeMode: product.sizeMode,
           brand,
           categories: product.categories
@@ -2139,15 +2212,7 @@ export class CatalogService {
                     }
                   : null,
             })),
-          primaryMedia: primaryMedia
-            ? {
-                url: this.publicMediaUrl.resolve(primaryMedia.media.storageKey),
-                mimeType: primaryMedia.media.mimeType,
-                altText: primaryMedia.altText ?? primaryMedia.media.altText,
-                width: primaryMedia.media.width,
-                height: primaryMedia.media.height,
-              }
-            : null,
+          ...this.cardMedia(product.media),
           availableQuantity,
           isAvailable: availableQuantity > 0,
           ...(match ? { matchingVariants: match.variants } : {}),
@@ -2246,25 +2311,29 @@ export class CatalogService {
         : [];
     const productById = new Map(products.map((product) => [product.id, product] as const));
 
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       this.promotions && productIds.length
         ? await Promise.all([
             this.promotions.catalogPromotions(this.prisma),
             readPublicQuotas(this.prisma, productIds),
+            this.promotions.catalogOfferPrices?.(this.prisma, productIds),
           ])
         : [];
     const campaignOffers = new Map<
       string,
       NonNullable<ReturnType<typeof selectCatalogPromotion>>
     >();
-    if (promotions?.length) {
+    if (promotions) {
       for (const product of products) {
         const quota = quotas?.get(product.id);
-        const offer = selectCatalogPromotion(
-          promotions,
-          promotionTarget(product),
-          product.salePriceToman,
-          quota?.remaining === 0 ? quota.campaignId : undefined,
+        const offer = bestPublicCatalogOffer(
+          selectCatalogPromotion(
+            promotions,
+            promotionTarget(product),
+            product.salePriceToman,
+            quota?.remaining === 0 ? quota.campaignId : undefined,
+          ),
+          checkoutOffers?.products.get(product.id),
         );
         if (offer) campaignOffers.set(product.id, offer);
       }
@@ -2519,14 +2588,7 @@ export class CatalogService {
             },
             inventories: {
               select: {
-                onHand: true,
-                reserved: true,
-                warehouse: {
-                  select: {
-                    isActive: true,
-                    deletedAt: true,
-                  },
-                },
+                ...publicInventorySelect,
               },
             },
             bundleComponents: {
@@ -2539,9 +2601,7 @@ export class CatalogService {
                     deletedAt: true,
                     inventories: {
                       select: {
-                        onHand: true,
-                        reserved: true,
-                        warehouse: { select: { isActive: true, deletedAt: true } },
+                        ...publicInventorySelect,
                       },
                     },
                   },
@@ -2662,15 +2722,31 @@ export class CatalogService {
       product.attributes.map(({ key }) => key),
       reader,
     );
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       'slug' in scope && this.promotions
         ? await Promise.all([
             availableQuantity > 0 ? this.promotions.catalogPromotions(reader) : undefined,
             readPublicQuotas(reader, [product.id]),
+            availableQuantity > 0
+              ? this.promotions.catalogOfferPrices?.(reader, [product.id])
+              : undefined,
           ])
         : [];
-    const campaignQuota = quotas?.get(product.id);
+    const legacyQuota = quotas?.get(product.id);
     const target = promotionTarget(product);
+
+    const blockedCampaignId = legacyQuota?.remaining === 0 ? legacyQuota.campaignId : undefined;
+    const campaignOffer = promotions
+      ? bestPublicCatalogOffer(
+          selectCatalogPromotion(promotions, target, product.salePriceToman, blockedCampaignId),
+          checkoutOffers?.products.get(product.id),
+        )
+      : null;
+    const campaignQuota = catalogQuotaForOffer(
+      campaignOffer,
+      legacyQuota,
+      checkoutOffers?.productQuotas.get(product.id),
+    );
 
     return {
       id: product.id,
@@ -2697,14 +2773,7 @@ export class CatalogService {
       salePriceToman: product.salePriceToman,
       compareAtPriceToman: product.compareAtPriceToman,
       ...(campaignQuota ? { campaignQuota } : {}),
-      campaignOffer: promotions
-        ? selectCatalogPromotion(
-            promotions,
-            target,
-            product.salePriceToman,
-            campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
-          )
-        : null,
+      campaignOffer,
       purchaseMode: product.purchaseMode,
       sizeMode: product.sizeMode,
       defaultPlatingType: product.defaultPlatingType,
@@ -2786,18 +2855,30 @@ export class CatalogService {
               isoCode: product.country.isoCode,
             }
           : null,
-      variants: variants.map((variant) => ({
-        ...variant,
-        campaignOffer:
+      variants: variants.map((variant) => {
+        const offer =
           promotions && variant.isAvailable
-            ? selectCatalogPromotion(
-                promotions,
-                { ...target, variantId: variant.id },
-                variant.salePriceToman,
-                campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
+            ? bestPublicCatalogOffer(
+                selectCatalogPromotion(
+                  promotions,
+                  { ...target, variantId: variant.id },
+                  variant.salePriceToman,
+                  blockedCampaignId,
+                ),
+                checkoutOffers?.variants.get(variant.id),
               )
-            : null,
-      })),
+            : null;
+        return {
+          ...variant,
+          campaignOffer: offer,
+          campaignQuota:
+            catalogQuotaForOffer(
+              offer,
+              legacyQuota,
+              checkoutOffers?.variantQuotas.get(variant.id),
+            ) ?? null,
+        };
+      }),
       media,
       attributes: product.attributes,
       ...(typedAttributes?.length ? { typedAttributes } : {}),
@@ -2986,7 +3067,7 @@ export class CatalogService {
       },
     });
 
-    const [promotions, quotas] =
+    const [promotions, quotas, checkoutOffers] =
       this.promotions && products.length
         ? await Promise.all([
             this.promotions.catalogPromotions(this.prisma),
@@ -2994,17 +3075,35 @@ export class CatalogService {
               this.prisma,
               products.map(({ id }) => id),
             ),
+            this.promotions.catalogOfferPrices?.(
+              this.prisma,
+              products.map(({ id }) => id),
+            ),
           ])
         : [];
     return products.map((product) => {
-      const campaignQuota = quotas?.get(product.id);
+      const legacyQuota = quotas?.get(product.id);
       const availableQuantity = productAvailableQuantity(
         product.purchaseMode,
         product.variants.map((variant) => variantAvailableQuantity(variant, product.sizeMode)),
       );
-      const primary =
-        product.media.find((item) => item.isPrimary && !item.media.deletedAt) ??
-        product.media.find((item) => !item.media.deletedAt);
+      const campaignOffer =
+        availableQuantity > 0 && promotions
+          ? bestPublicCatalogOffer(
+              selectCatalogPromotion(
+                promotions,
+                promotionTarget(product),
+                product.salePriceToman,
+                legacyQuota?.remaining === 0 ? legacyQuota.campaignId : undefined,
+              ),
+              checkoutOffers?.products.get(product.id),
+            )
+          : null;
+      const campaignQuota = catalogQuotaForOffer(
+        campaignOffer,
+        legacyQuota,
+        checkoutOffers?.productQuotas.get(product.id),
+      );
       return {
         id: product.id,
         name: product.name,
@@ -3017,15 +3116,7 @@ export class CatalogService {
         defaultSalePriceToman: product.salePriceToman,
         defaultCompareAtPriceToman: product.compareAtPriceToman,
         ...(campaignQuota ? { campaignQuota } : {}),
-        campaignOffer:
-          availableQuantity > 0 && promotions
-            ? selectCatalogPromotion(
-                promotions,
-                promotionTarget(product),
-                product.salePriceToman,
-                campaignQuota?.remaining === 0 ? campaignQuota.campaignId : undefined,
-              )
-            : null,
+        campaignOffer,
         sizeMode: product.sizeMode,
         brand:
           product.brand?.isActive && !product.brand.deletedAt
@@ -3041,15 +3132,7 @@ export class CatalogService {
         categories: product.categories
           .filter(({ category }) => category.isActive && !category.deletedAt)
           .map(({ category }) => ({ ...category, image: null })),
-        primaryMedia: primary
-          ? {
-              url: this.publicMediaUrl.resolve(primary.media.storageKey),
-              mimeType: primary.media.mimeType,
-              altText: primary.altText ?? primary.media.altText,
-              width: primary.media.width,
-              height: primary.media.height,
-            }
-          : null,
+        ...this.cardMedia(product.media),
         availableQuantity,
         isAvailable: availableQuantity > 0,
       };

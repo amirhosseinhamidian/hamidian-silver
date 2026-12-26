@@ -48,16 +48,12 @@ function normalizeTouch(value: unknown): Touch | undefined {
   };
 }
 
-function referrerSource(referrer: string, currentHost: string) {
+function referrerHostname(referrer: string) {
   if (!referrer) return undefined;
   try {
     const url = new URL(referrer);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
-    const hostname = url.hostname.replace(/^www\./, '');
-    const site = currentHost.replace(/^www\./, '');
-    if (hostname === site || hostname.endsWith(`.${site}`) || site.endsWith(`.${hostname}`))
-      return undefined;
-    return token(hostname);
+    return url.hostname.replace(/^www\./, '');
   } catch {
     return undefined;
   }
@@ -69,6 +65,16 @@ function visitTouch(
   host: string,
   now: number,
 ): Touch | undefined {
+  const referrerHost = referrerHostname(referrer);
+  const site = host.replace(/^www\./, '');
+  if (
+    referrerHost &&
+    (referrerHost === site ||
+      referrerHost.endsWith(`.${site}`) ||
+      site.endsWith(`.${referrerHost}`))
+  )
+    return undefined;
+
   const occurredAt = new Date(now).toISOString();
   const tags = new Map<string, string>();
   for (const [key, value] of params) {
@@ -87,7 +93,7 @@ function visitTouch(
       occurredAt,
     });
   }
-  const source = referrerSource(referrer, host);
+  const source = token(referrerHost);
   return source ? { source, medium: 'referral', occurredAt } : undefined;
 }
 

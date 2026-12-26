@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsIn,
+  IsISO8601,
   IsInt,
   IsObject,
   IsOptional,
@@ -73,6 +74,41 @@ export class SaveFestivalThemeDto {
 export class ArchiveFestivalThemeDto {
   @IsString() @Length(1, 80) name!: string;
   @IsInt() @Min(1) @Max(2_147_483_647) expectedVersion!: number;
+}
+
+export class DeleteFestivalThemeDto extends ArchiveFestivalThemeDto {
+  @ApiProperty({ type: String, format: 'date-time' })
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt!: string;
+}
+
+export class DeletedFestivalThemeDto {
+  name!: string;
+}
+
+export const festivalThemeContrastAreas = [
+  'PAGE_TEXT',
+  'CARD_TEXT',
+  'DISCOUNT_BADGE',
+  'FESTIVAL_BADGE',
+  'PRICE',
+  'CARD_ACTION',
+  'QUOTA',
+  'CARD_BORDER',
+  'HOVER_BORDER',
+] as const;
+
+export class FestivalThemeContrastIssueDto {
+  @ApiProperty({ enum: festivalThemeContrastAreas })
+  area!: (typeof festivalThemeContrastAreas)[number];
+
+  @ApiProperty({ enum: ['BLOCKER', 'WARNING'] })
+  severity!: 'BLOCKER' | 'WARNING';
+}
+
+export class FestivalThemeContrastDto {
+  @ApiProperty({ type: () => [FestivalThemeContrastIssueDto] })
+  issues!: FestivalThemeContrastIssueDto[];
 }
 
 export class FestivalLibraryThemeDto extends FestivalThemePresetDto {

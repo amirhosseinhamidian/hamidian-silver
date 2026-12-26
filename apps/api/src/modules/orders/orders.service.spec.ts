@@ -326,6 +326,7 @@ describe('OrdersService', () => {
       outbox as unknown as NotificationOutboxService,
     );
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -417,6 +418,7 @@ describe('OrdersService', () => {
     const orderId = '60000000-0000-4000-8000-000000000001';
     const cancelledOrder = { id: orderId, status: OrderStatus.CANCELLED };
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -484,6 +486,7 @@ describe('OrdersService', () => {
   it("does not reveal or cancel another customer's order", async () => {
     const orderId = '60000000-0000-4000-8000-000000000001';
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -617,6 +620,7 @@ describe('OrdersService', () => {
   it('does not release inventory when payment finalization wins the order-state claim', async () => {
     const orderId = '60000000-0000-4000-8000-000000000001';
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,

@@ -7,7 +7,14 @@ export const confirmedGrowthOrders = Prisma.sql`
     payment.id AS "paymentId", payment."amountToman"
   FROM "orders" AS orders
   JOIN "payments" AS payment ON payment."orderId" = orders.id
-  WHERE orders."paidAt" IS NOT NULL AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')
+  WHERE orders.channel = 'WEBSITE' AND orders."paidAt" IS NOT NULL AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')
+`;
+
+export const confirmedGrowthRefunds = Prisma.sql`
+  SELECT refund.id, payment."orderId", refund."confirmedAt", refund."amountToman", refund."providerSnapshot"
+  FROM "payment_refunds" AS refund
+  JOIN "payments" AS payment ON payment.id = refund."paymentId"
+  WHERE refund.status = 'CONFIRMED' AND refund."confirmedAt" IS NOT NULL
 `;
 
 export function growthReportPeriodSql({ from, to }: Pick<GrowthRevenueQueryDto, 'from' | 'to'>) {
@@ -64,7 +71,7 @@ export function growthRevenueEvents(
         SELECT 1 FROM "order_items" item
         JOIN "product_variants" variant ON variant.id = item."variantId"
         JOIN products product ON product.id = variant."productId"
-        WHERE item."orderId" = orders.id ${growthCatalogConditions(scope)}
+        WHERE item."orderId" = orders.id AND item."removedAt" IS NULL ${growthCatalogConditions(scope)}
       )`
     : Prisma.empty;
   const device =
@@ -143,11 +150,9 @@ export function growthRevenueEvents(
       WHERE item_return.status = 'RECEIVED' AND ${within(Prisma.sql`item_return."receivedAt"`)}
 
       UNION ALL
-      SELECT refund.id, payment."orderId", ${Kind.REFUND_ADJUSTMENT}::text, refund."confirmedAt", refund."amountToman", refund."providerSnapshot", FALSE
-      FROM "payment_refunds" AS refund
-      JOIN "payments" AS payment ON payment.id = refund."paymentId"
-      CROSS JOIN report_period
-      WHERE refund.status = 'CONFIRMED' AND ${within(Prisma.sql`refund."confirmedAt"`)}
+      SELECT refund.id, refund."orderId", ${Kind.REFUND_ADJUSTMENT}::text, refund."confirmedAt", refund."amountToman", refund."providerSnapshot", FALSE
+      FROM (${confirmedGrowthRefunds}) AS refund CROSS JOIN report_period
+      WHERE ${within(Prisma.sql`refund."confirmedAt"`)}
 
       UNION ALL
       SELECT cost.id, cost."orderId",
@@ -161,7 +166,7 @@ export function growthRevenueEvents(
         activity."orderId", activity.kind, activity."occurredAt", activity.provider,
         activity."awaitingReview" AND orders.status = 'PENDING_PAYMENT' AS "awaitingReview",
         attribution.source, attribution.medium, attribution.campaign, attribution."campaignId", attribution.content,
-        CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."customerTotalToman", activity.amount) ELSE activity.amount END AS "amountToman",
+        CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(payment."verifiedReceivedToman", finance."customerTotalToman", activity.amount) ELSE activity.amount END AS "amountToman",
         CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."merchandiseRevenueToman", orders."merchandiseTotalToman") END AS "merchandiseToman",
         CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."platingRevenueToman", orders."platingTotalToman") END AS "platingToman",
         CASE WHEN activity.kind = ${Kind.PURCHASE_CONFIRMED} THEN COALESCE(finance."discountToman", orders."discountTotalToman") END AS "orderDiscountToman",
@@ -172,10 +177,11 @@ export function growthRevenueEvents(
         activity.kind = ${Kind.PURCHASE_CONFIRMED} AND finance."orderId" IS NULL AS "missingFinanceSnapshot"
       FROM activity
       JOIN "orders" AS orders ON orders.id = activity."orderId"
+      LEFT JOIN "payments" AS payment ON payment."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_finance_snapshots" AS finance ON finance."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_price_quotes" AS price_quote ON price_quote."orderId" = orders.id AND activity.kind = ${Kind.PURCHASE_CONFIRMED}
       LEFT JOIN "order_attributions" AS attribution ON attribution."orderId" = orders.id
-      WHERE TRUE ${source} ${medium} ${campaign} ${catalog} ${device}
+      WHERE orders.channel = 'WEBSITE' ${source} ${medium} ${campaign} ${catalog} ${device}
     )
   `;
 }

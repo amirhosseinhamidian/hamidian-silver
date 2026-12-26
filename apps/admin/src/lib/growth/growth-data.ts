@@ -3,7 +3,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { createAdminApiClient } from '@/lib/auth/server-api';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
-import type { FestivalReportFilters } from '@/lib/growth/festival-report';
+import type { FestivalReportQuery } from '@/lib/growth/festival-report';
 import {
   growthQuery,
   previousGrowthPeriod,
@@ -19,7 +19,7 @@ async function apiClient() {
   return token ? createAdminApiClient(token) : null;
 }
 
-async function loadResource(path: ReportEndpoint, filters: GrowthFilters) {
+async function loadResource(path: ReportEndpoint, filters: GrowthFilters, limit?: number) {
   try {
     const client = await apiClient();
     if (!client) return { data: null, status: 401 };
@@ -29,6 +29,7 @@ async function loadResource(path: ReportEndpoint, filters: GrowthFilters) {
       from: filters.from,
       to: filters.to,
       page: costs ? filters.costPage : filters.page,
+      ...(limit === undefined ? {} : { limit }),
     };
     const result = await client.GET(path, { params: { query }, cache: 'no-store' });
     return { data: result.data ?? null, status: result.response.status };
@@ -56,13 +57,18 @@ export async function loadGrowthDashboard(filters: GrowthFilters) {
 
 export async function loadCampaignPerformance(
   campaignId: string,
-  query: Pick<GrowthFilters, 'from' | 'to' | 'page'> & { contentPage?: number },
+  {
+    from,
+    to,
+    page,
+    contentPage,
+  }: Pick<GrowthFilters, 'from' | 'to' | 'page'> & { contentPage?: number },
 ) {
   try {
     const client = await apiClient();
     if (!client) return { report: null, status: 401 };
     const result = await client.GET('/api/v1/growth-attribution/dashboard/campaigns/{campaignId}', {
-      params: { path: { campaignId }, query },
+      params: { path: { campaignId }, query: { from, to, page, contentPage } },
       cache: 'no-store',
     });
     return { report: result.data ?? null, status: result.response.status };
@@ -71,7 +77,7 @@ export async function loadCampaignPerformance(
   }
 }
 
-export async function loadFestivalAnalytics(id: string, query: FestivalReportFilters) {
+export async function loadFestivalAnalytics(id: string, query: FestivalReportQuery) {
   try {
     const client = await apiClient();
     if (!client) return { report: null, status: 401 };
@@ -91,4 +97,9 @@ export async function loadGrowthExport(filters: GrowthFilters): Promise<{
 }> {
   const { data, status } = await loadResource('/api/v1/growth-attribution/dashboard', filters);
   return { data: data && 'totals' in data ? data : null, status };
+}
+
+export async function loadGrowthOverview(filters: GrowthFilters) {
+  const { data } = await loadResource('/api/v1/growth-attribution/dashboard', filters, 1);
+  return data && 'totals' in data ? data : null;
 }

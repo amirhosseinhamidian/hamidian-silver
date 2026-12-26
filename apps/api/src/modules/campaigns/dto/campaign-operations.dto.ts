@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -13,12 +13,18 @@ import {
   IsUUID,
   Length,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { TOMAN_INT_MAX } from '../../../common/toman';
+import { BasketOfferPlanDto } from '../../promotions/dto/promotion.dto';
+import { salesOfferProductSelectionLimit } from '../campaign-selection-limits';
 
 export class CampaignBudgetDto {
+  @ApiPropertyOptional({ type: Boolean })
+  budgetLimited?: boolean;
+
   discountBudgetToman!: number;
   committedDiscountToman!: number;
   @ApiPropertyOptional()
@@ -74,10 +80,18 @@ export class CampaignProductQueryDto {
   @IsUUID('4')
   campaignId?: string;
 
-  @ApiPropertyOptional({ enum: ['campaign'] })
+  @ApiPropertyOptional({ enum: ['campaign', 'festival-members'] })
   @IsOptional()
-  @IsIn(['campaign'])
-  scope?: 'campaign';
+  @IsIn(['campaign', 'festival-members'])
+  scope?: 'campaign' | 'festival-members';
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 1000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  variantPage?: number;
 
   @ApiPropertyOptional({ type: String, isArray: true, maxItems: 50 })
   @IsOptional()
@@ -92,6 +106,17 @@ export class CampaignProductQueryDto {
   @IsOptional()
   @IsIn(['direct', 'tree'])
   categoryMode?: 'direct' | 'tree';
+}
+
+export class CampaignProductHydrationDto extends OmitType(CampaignProductQueryDto, ['selected']) {
+  @ApiPropertyOptional({ type: String, isArray: true, maxItems: salesOfferProductSelectionLimit })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? [value] : value))
+  @IsArray()
+  @ArrayMaxSize(salesOfferProductSelectionLimit)
+  @IsString({ each: true })
+  @Length(1, 220, { each: true })
+  selected?: string[];
 }
 
 export class CampaignNamedOptionDto {
@@ -125,13 +150,23 @@ export class CampaignCollectionOptionsQueryDto extends PickType(CampaignProductQ
   'q',
   'page',
 ]) {
-  @ApiPropertyOptional({ enum: ['live'] })
+  @ApiPropertyOptional({ enum: ['live', 'library'] })
   @IsOptional()
-  @IsIn(['live'])
-  visibility?: 'live';
+  @IsIn(['live', 'library'])
+  visibility?: 'live' | 'library';
+}
+
+class CampaignProductVariantOptionDto {
+  sku!: string;
+  @ApiProperty({ type: String, nullable: true })
+  name!: string | null;
 }
 
 export class CampaignProductOptionDto extends CampaignNamedOptionDto {
+  @ApiPropertyOptional({ type: Number })
+  variantCount?: number;
+  @ApiPropertyOptional({ type: () => [CampaignProductVariantOptionDto] })
+  variantPreview?: CampaignProductVariantOptionDto[];
   @ApiProperty({ type: Number, nullable: true })
   defaultPriceToman!: number | null;
   @ApiProperty({ type: Number, nullable: true })
@@ -155,6 +190,11 @@ export class CampaignProductOptionsDto {
 }
 
 export class CampaignBasketLineDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  variantId?: string;
+
   @IsString()
   @Length(1, 220)
   slug!: string;
@@ -173,6 +213,26 @@ export class CampaignBasketLineDto {
 }
 
 export class CampaignSimulationInputDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  customerId?: string;
+
+  @ApiPropertyOptional({ type: String, isArray: true, maxItems: 9 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(9)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  candidateCampaignIds?: string[];
+
+  @ApiPropertyOptional({ type: String, maxLength: 32 })
+  @IsOptional()
+  @Type(() => Object)
+  @IsString()
+  @MaxLength(32)
+  couponCode?: string;
+
   @Type(() => Object)
   @IsInt()
   @Min(1)
@@ -182,7 +242,10 @@ export class CampaignSimulationInputDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(10)
-  @ArrayUnique((line: CampaignBasketLineDto | null) => line?.slug)
+  @ArrayUnique(
+    (line: CampaignBasketLineDto | null) =>
+      line && `${line.slug}/${line.variantId?.toLowerCase() ?? ''}`,
+  )
   @ValidateNested({ each: true })
   @Type(() => CampaignBasketLineDto)
   items!: CampaignBasketLineDto[];
@@ -199,6 +262,17 @@ export class CampaignSimulationInputDto {
 }
 
 export class CampaignSimulationDto {
+  @ApiPropertyOptional({ type: () => BasketOfferPlanDto })
+  offerPlan?: BasketOfferPlanDto;
+
+  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string' } })
+  variantLabels?: Record<string, string>;
+  @ApiPropertyOptional({ type: Boolean })
+  quotaLimited?: boolean;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  selectedCampaignId?: string | null;
+
   merchandiseToman!: number;
   eligibleSubtotalToman!: number;
   shippingToman!: number;

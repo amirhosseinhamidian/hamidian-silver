@@ -34,8 +34,8 @@ async function readPublicCampaignLanding(
 }
 
 export const getPublicCampaignLanding = cache(readPublicCampaignLanding);
-export async function getPublicCampaignPlacement(
-  slot: 'CATEGORY' | 'PRODUCT' | 'COUNTDOWN' | 'NAVIGATION',
+export const getPublicCampaignPlacement = cache(async function readCampaignPlacement(
+  slot: Exclude<components['schemas']['CampaignPlacementDraftDto']['slot'], 'HOME'>,
   slug?: string,
 ) {
   const client = campaignClient();
@@ -50,7 +50,23 @@ export async function getPublicCampaignPlacement(
   } catch {
     return null;
   }
-}
+});
+
+export const getPublicCampaignHeader = cache(async () => {
+  const client = campaignClient();
+  if (client) {
+    try {
+      const result = await client.GET('/api/v1/campaigns/public/header', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(1_500),
+      });
+      if (result.data) return result.data;
+    } catch {
+      // The standard storefront remains usable if placements are unavailable.
+    }
+  }
+  return { countdown: null, navigation: null };
+});
 
 export async function getPublicCampaignSitemap(): Promise<
   components['schemas']['CampaignSitemapEntryDto'][]

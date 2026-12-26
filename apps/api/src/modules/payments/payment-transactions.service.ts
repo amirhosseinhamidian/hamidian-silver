@@ -37,6 +37,7 @@ const PAYMENT_ATTEMPT_SELECT = {
   reconciliation: {
     select: {
       id: true,
+      duplicateReceipt: true,
       status: true,
       reason: true,
       resolution: true,

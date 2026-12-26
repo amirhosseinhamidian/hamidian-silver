@@ -39,6 +39,7 @@ const firstOrderSelect = {
     select: {
       ...purchaseRewardOrderSelect.priceQuote.select,
       campaignId: true,
+      offerCommitments: { select: { campaignId: true } },
     },
   },
   walletRewardLots: {
@@ -54,7 +55,7 @@ type Candidate = Pick<ReferralGrantJob, 'attributionId' | 'recipient' | 'attempt
 };
 type GrantCalculation = {
   rule: ReferralRewardRuleDto;
-  sample: ReferralRewardSampleDto;
+  sample: ReferralRewardSampleDto & { offerCampaignIds?: string[] };
   walletPolicyVersion: number;
   referrerPurchaseOrderId: string;
   approvalRevision: number;
@@ -255,6 +256,8 @@ export class ReferralGrantWorker {
 
     const version = attribution.rewardPolicy.version;
     const campaignId = order.priceQuote?.campaignId ?? null;
+    const offerCampaignIds =
+      order.priceQuote?.offerCommitments.map(({ campaignId }) => campaignId) ?? [];
     const budgetAt =
       order.referralCheckoutAttributionId === attribution.id ? order.createdAt : paidAt;
     const campaignRemaining = await this.campaignRemaining(tx, campaignId);
@@ -287,13 +290,14 @@ export class ReferralGrantWorker {
     );
     await lockReferralBudget(tx, version, budgetAt);
     const usage = await referralBudgetUsage(tx, userId, version, budgetAt);
-    const sample: ReferralRewardSampleDto = {
+    const sample: ReferralRewardSampleDto & { offerCampaignIds?: string[] } = {
       lines: rewardLines(order),
       confirmed: true,
       occurredAt: paidAt.toISOString(),
       purchaseRank: 1,
       purchaseRewardApplied: purchaseReward > 0,
       campaignId,
+      ...(offerCampaignIds.length ? { offerCampaignIds } : {}),
       couponApplied: resolvePurchaseRewardBasis(order).couponApplied,
       remainingIncentiveToman,
       programCommittedToman: exactWalletToman(usage.reduce((sum, row) => sum + row.committed, 0n)),
@@ -371,8 +375,9 @@ export class ReferralGrantWorker {
     await tx.$queryRaw`SELECT 1 FROM "campaigns" WHERE id = ${campaignId}::uuid FOR UPDATE`;
     const campaign = await tx.campaign.findUniqueOrThrow({
       where: { id: campaignId },
-      select: { budgetToman: true, plannedChannelCostToman: true },
+      select: { budgetToman: true, plannedChannelCostToman: true, activityVersion: true },
     });
+    if (campaign.activityVersion === 2) return TOMAN_INT_MAX;
     return (
       discountBudget(campaign) - committedCampaignIncentives(await promotionUsage(tx, campaignId))
     );

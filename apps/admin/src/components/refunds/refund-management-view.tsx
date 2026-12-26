@@ -32,10 +32,19 @@ import type {
   AdminRefundOrder,
   AdminRefundStatus,
 } from '@/lib/refunds/refunds-model';
+import type { AdminOrderReturn } from '@/lib/returns/returns-model';
+
+type RefundReturn = Pick<AdminOrderReturn, 'id' | 'orderId' | 'status' | 'hasCampaignOffer'> & {
+  items: readonly {
+    quantity: number;
+    orderItem: { productName: string; variantName: string | null };
+  }[];
+};
 
 type Props = Readonly<{
   refunds: readonly AdminPaymentRefund[];
   orders: readonly AdminRefundOrder[];
+  returns?: readonly RefundReturn[];
   failed: boolean;
   canWrite: boolean;
 }>;
@@ -130,6 +139,7 @@ function RefundDetails({ refund }: Readonly<{ refund: AdminPaymentRefund }>) {
           ['بازپرداخت قطعی', formatAdminToman(refund.payment.refundedAmountToman)],
           ['ظرفیت تخصیص‌یافته', formatAdminToman(refund.payment.refundAllocatedToman)],
           ['مبلغ این درخواست', formatAdminToman(refund.amountToman)],
+          ...(refund.orderReturnId ? [['شناسه مرجوعی مرتبط', refund.orderReturnId] as const] : []),
           ['درگاه', providerLabel(refund.providerSnapshot)],
           ['مرجع پرداخت اصلی', refund.originalProviderReferenceSnapshot ?? 'ثبت نشده'],
           ['زمان درخواست', formatAdminDateTime(refund.createdAt)],
@@ -204,7 +214,7 @@ function newIdempotencyKey() {
   return `admin-refund-${crypto.randomUUID()}`;
 }
 
-export function RefundManagementView({ refunds, orders, failed, canWrite }: Props) {
+export function RefundManagementView({ refunds, orders, returns, failed, canWrite }: Props) {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
@@ -213,6 +223,7 @@ export function RefundManagementView({ refunds, orders, failed, canWrite }: Prop
   const [desktopDetails, setDesktopDetails] = useState<AdminPaymentRefund | null>(null);
   const [action, setAction] = useState<ActiveAction | null>(null);
   const [orderId, setOrderId] = useState('');
+  const [orderReturnId, setOrderReturnId] = useState('');
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
@@ -240,6 +251,17 @@ export function RefundManagementView({ refunds, orders, failed, canWrite }: Prop
     [refunds],
   );
   const selectedOrder = eligibleOrders.find((order) => order.id === orderId) ?? null;
+  const availableReturns = (returns ?? []).filter(
+    (entry) =>
+      entry.orderId === orderId &&
+      entry.hasCampaignOffer &&
+      entry.status !== 'CANCELLED' &&
+      !refunds.some(
+        (refund) =>
+          refund.orderReturnId === entry.id &&
+          (refund.status === 'PENDING' || refund.status === 'CONFIRMED'),
+      ),
+  );
   const selectedRemaining = selectedOrder
     ? Math.max(0, selectedOrder.payment.amountToman - selectedOrder.payment.refundAllocatedToman)
     : 0;
@@ -283,6 +305,7 @@ export function RefundManagementView({ refunds, orders, failed, canWrite }: Prop
 
   function resetFields() {
     setOrderId('');
+    setOrderReturnId('');
     setAmount('');
     setReference('');
     setNote('');
@@ -326,6 +349,7 @@ export function RefundManagementView({ refunds, orders, failed, canWrite }: Prop
       endpoint = '/api/refunds';
       body = {
         orderId: selectedOrder.id,
+        ...(orderReturnId ? { orderReturnId } : {}),
         amountToman: normalizedAmount,
         idempotencyKey: action.idempotencyKey,
         note: normalizedNote,
@@ -668,6 +692,7 @@ export function RefundManagementView({ refunds, orders, failed, canWrite }: Prop
                         value={orderId}
                         onValueChange={(value) => {
                           setOrderId(value);
+                          setOrderReturnId('');
                           setAmount('');
                         }}
                         placeholder="سفارش پرداخت‌شده را انتخاب کنید"
@@ -695,6 +720,34 @@ export function RefundManagementView({ refunds, orders, failed, canWrite }: Prop
                       />
                     </Card>
                   ) : null}
+                  {availableReturns.length > 0 && (
+                    <FormField
+                      id="refund-return"
+                      label="اقلام مرجوعی مرتبط"
+                      hint="وقتی بازپرداخت مربوط به تمام اقلام درخواست مرجوعی است، آن را انتخاب کنید. در حالت «فقط مبلغ» سهمیه و بودجه تغییر نمی‌کنند."
+                    >
+                      {(controlProps) => (
+                        <Select
+                          {...controlProps}
+                          value={orderReturnId}
+                          onValueChange={setOrderReturnId}
+                          options={[
+                            { value: '', label: 'فقط مبلغ' },
+                            ...availableReturns.map((entry) => ({
+                              value: entry.id,
+                              label: entry.items
+                                .map(
+                                  ({ orderItem, quantity }) =>
+                                    `${orderItem.productName}${orderItem.variantName ? ` (${orderItem.variantName})` : ''} × ${formatAdminInteger(quantity)}`,
+                                )
+                                .join('، '),
+                            })),
+                          ]}
+                          disabled={pending}
+                        />
+                      )}
+                    </FormField>
+                  )}
                   <FormField id="refund-amount" label="مبلغ بازپرداخت (تومان)" required>
                     {(controlProps) => (
                       <MoneyInput

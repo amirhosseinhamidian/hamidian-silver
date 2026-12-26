@@ -1,3 +1,8 @@
+import { OrdersModule } from '../orders/orders.module';
+import { CatalogModule } from '../catalog/catalog.module';
+import { ShippingPricingModule } from '../shipping/shipping-pricing.module';
+import { SocialOrderIntakeService } from './social-order-intake.service';
+import { SocialOrderIntakeController } from './social-order-intake.controller';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../infrastructure/database/database.module';
 import { WalletModule } from '../wallet/wallet.module';
@@ -19,6 +24,7 @@ import { PaymentOperationalObservabilityScheduler } from './payment-operational-
 import { PaymentOperationalObservabilityService } from './payment-operational-observability.service';
 import { PaymentReconciliationController } from './payment-reconciliation.controller';
 import { PaymentReconciliationService } from './payment-reconciliation.service';
+import { PaymentAccountingController } from './payment-accounting.controller';
 import { PaymentTransactionsController } from './payment-transactions.controller';
 import { PaymentTransactionsService } from './payment-transactions.service';
 import { PaymentsController } from './payments.controller';
@@ -27,9 +33,10 @@ import { PaymentsService } from './payments.service';
 import { CardToCardAccountsService } from './card-to-card-accounts.service';
 
 @Module({
-  imports: [DatabaseModule, WalletModule],
+  imports: [DatabaseModule, WalletModule, OrdersModule, CatalogModule, ShippingPricingModule],
   controllers: [
     PaymentsController,
+    SocialOrderIntakeController,
     PaymentGatewaySettingsController,
     ZibalPaymentCallbackController,
     MellatPaymentCallbackController,
@@ -38,9 +45,11 @@ import { CardToCardAccountsService } from './card-to-card-accounts.service';
     PaymentOperationalObservabilityController,
     PaymentReconciliationController,
     PaymentTransactionsController,
+    PaymentAccountingController,
   ],
   providers: [
     PaymentsService,
+    SocialOrderIntakeService,
     PaymentGatewayInquiryWorker,
     ZarinpalPaymentGateway,
     ZibalPaymentGateway,

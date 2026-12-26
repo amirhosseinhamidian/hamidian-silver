@@ -4,6 +4,8 @@ import { FiCheckCircle, FiCreditCard, FiPackage, FiShield } from 'react-icons/fi
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
 import { HomepageHero } from '@/components/home/homepage-hero';
+import { HomepageFestivalHero } from '@/components/home/homepage-festival-hero';
+import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 import { HomepageGiftFinder } from '@/components/home/homepage-gift-finder';
 import { HomepageGiftFinderSection } from '@/components/home/homepage-gift-finder-section';
 import { HomepageGiftIdeas } from '@/components/home/homepage-gift-ideas';
@@ -15,6 +17,7 @@ import type {
 
 type StorefrontHomeProps = Readonly<{
   homepage: PublicHomepage;
+  festivalSlide?: PublicCampaignBanner | null;
 }>;
 
 function SectionHeading({
@@ -88,7 +91,7 @@ function CategoryPair({ categories }: Readonly<{ categories: PublicHomepageFeatu
   );
 }
 
-export function StorefrontHome({ homepage }: StorefrontHomeProps) {
+export function StorefrontHome({ homepage, festivalSlide }: StorefrontHomeProps) {
   const firstCategories = homepage.featuredCategories.filter(({ priority }) => priority <= 2);
   const lastCategories = homepage.featuredCategories.filter(
     ({ priority }) => priority >= 3 && priority <= 4,
@@ -107,12 +110,7 @@ export function StorefrontHome({ homepage }: StorefrontHomeProps) {
 
   return (
     <main id="main-content">
-      <HomepageHero
-        slides={homepage.primaryHeroSlides}
-        label="اسلایدهای اصلی فروشگاه"
-        fallbackTitle="گالری حمیدیان"
-        preload
-      />
+      <HomepageFestivalHero primarySlides={homepage.primaryHeroSlides} festival={festivalSlide} />
 
       <section
         aria-labelledby="new-products-title"

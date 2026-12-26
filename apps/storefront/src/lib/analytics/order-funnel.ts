@@ -15,13 +15,13 @@ export type OrderFunnelRecord = Readonly<{
 }>;
 
 function itemId(item: ItemIdentity) {
-  return item.productSlug || item.skuSnapshot || item.variantId;
+  return item.productSlug || item.skuSnapshot || item.variantId || '';
 }
 
 function orderFunnelItems(items: readonly ItemIdentity[]) {
   return items.map((item) => ({
     productId: itemId(item),
-    variantId: item.variantId,
+    variantId: item.variantId ?? undefined,
     ...(isStorefrontPlatingType(item.platingType) ? { platingType: item.platingType } : {}),
     quantity: item.quantity,
   }));
@@ -37,6 +37,7 @@ export function submittedOrderEvent(order: Submission): OrderFunnelEvent {
 }
 
 export function verifiedOrderFunnel(order: CustomerOrderDetail): OrderFunnelRecord[] {
+  if (order.channel && order.channel !== 'WEBSITE') return [];
   const records: OrderFunnelRecord[] = [];
   if (verifiedPaymentStatus(order.status) === 'success' && order.paidAt) {
     const items = order.items ?? [];
@@ -57,7 +58,7 @@ export function verifiedOrderFunnel(order: CustomerOrderDetail): OrderFunnelReco
         taxToman: order.taxTotalToman,
         items: items.map((item) => ({
           itemId: itemId(item),
-          variantId: item.variantId,
+          variantId: item.variantId ?? undefined,
           ...(isStorefrontPlatingType(item.platingType) ? { platingType: item.platingType } : {}),
           itemName: item.productNameSnapshot,
           variant: [item.variantNameSnapshot, item.sizeLabelSnapshot, item.platingType]

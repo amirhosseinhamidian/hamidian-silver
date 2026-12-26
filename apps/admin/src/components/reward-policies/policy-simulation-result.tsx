@@ -23,6 +23,7 @@ const warnings: Record<string, string> = {
   CAMPAIGN_AUDIENCE: 'خریدار نمونه خارج از جامعهٔ کمپین است.',
   CAMPAIGN_CONDITIONS: 'کالا، مبلغ یا ترکیب سبد شرایط قانون کمپین را ندارد.',
   CAMPAIGN_QUOTA_EXHAUSTED: 'سهمیهٔ آزاد یکی از اقلام سبد کافی نیست.',
+  CAMPAIGN_VARIANT_REQUIRED: 'برای بررسی پیشنهاد، مدل یا سایز کالای نمونه را مشخص کنید.',
   WALLET_LIMIT: 'طبق شرایط سبد، سقف مصرف یا حداقل پرداخت نقدی، اعتباری کسر نشد.',
   WALLET_COUPON_EXCLUDED: 'سیاست مصرف اعتبار با کوپن نمونه ترکیب نمی‌شود.',
   INCENTIVE_LIMIT_EXCEEDED: 'مشوق‌های این سفارش از ظرفیت یکی از سقف‌های مالی بیشترند.',

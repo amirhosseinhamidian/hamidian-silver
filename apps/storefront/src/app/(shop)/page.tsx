@@ -7,6 +7,7 @@ import { StorefrontHome } from '@/components/home/storefront-home';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { JsonLd } from '@/components/seo/json-ld';
 import { getPublicHomepage } from '@/lib/home/public-homepage';
+import { getPublicCampaignPlacement } from '@/lib/campaigns/public-campaigns';
 import { referralCodePattern } from '@/lib/referrals/presentation';
 import { HOME_SEO } from '@/lib/seo/content-copy';
 import { buildStorefrontPageMetadata } from '@/lib/seo/metadata';
@@ -34,13 +35,15 @@ export async function generateMetadata({ searchParams }: HomePageProps): Promise
 }
 
 export default async function StorefrontHomePage({ searchParams }: HomePageProps) {
-  const [homepage, settings, shippingOptions, cookieStore, { ref }] = await Promise.all([
-    getPublicHomepage(),
-    getPublicSiteSettings(),
-    getPublicShippingOptionsForSeo(),
-    cookies(),
-    searchParams,
-  ]);
+  const [homepage, festivalSlide, settings, shippingOptions, cookieStore, { ref }] =
+    await Promise.all([
+      getPublicHomepage(),
+      getPublicCampaignPlacement('HOME_HERO'),
+      getPublicSiteSettings(),
+      getPublicShippingOptionsForSeo(),
+      cookies(),
+      searchParams,
+    ]);
 
   return (
     <>
@@ -54,7 +57,7 @@ export default async function StorefrontHomePage({ searchParams }: HomePageProps
           <CartRecoveryPanel />
         </div>
       )}
-      <StorefrontHome homepage={homepage} />
+      <StorefrontHome homepage={homepage} festivalSlide={festivalSlide} />
     </>
   );
 }

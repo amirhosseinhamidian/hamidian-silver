@@ -23,8 +23,8 @@ function prepareDisplay(
 ) {
   const display = input?.display;
   const { textColor, navigationEffect } = input ?? {};
-  if (display && slot !== 'NAVIGATION' && slot !== 'COUNTDOWN') {
-    throw new BadRequestException('Display settings belong to the menu or announcement.');
+  if (display && slot === 'HOME') {
+    throw new BadRequestException('The legacy home placement does not take display settings.');
   }
   const { title, message, ctaLabel, ctaPath, ...style } = display ?? {};
   const {
@@ -37,6 +37,11 @@ function prepareDisplay(
     useTheme,
     backgroundColor,
     gradientColor,
+    homePosition,
+    showText,
+    showCta,
+    textBackgroundColor,
+    textBackgroundOpacity,
   } = style;
   if (
     (slot === 'NAVIGATION' &&
@@ -46,10 +51,16 @@ function prepareDisplay(
         mediaFit ||
         overlay ||
         ctaStyle ||
-        showCountdown != null)) ||
-    (slot === 'COUNTDOWN' && (title || borderColor || icon))
+        showCountdown != null ||
+        showCta != null)) ||
+    (slot !== 'NAVIGATION' && (borderColor || icon)) ||
+    (slot === 'COUNTDOWN' && title) ||
+    (slot !== 'COUNTDOWN' && showCountdown != null) ||
+    (slot !== 'HOME_HERO' && homePosition != null) ||
+    ((slot === 'NAVIGATION' || slot === 'COUNTDOWN') && showText != null) ||
+    (slot === 'NAVIGATION' && (textBackgroundColor || textBackgroundOpacity != null))
   ) {
-    throw new BadRequestException('Display settings belong to the menu or announcement.');
+    throw new BadRequestException('These display settings are unavailable for this placement.');
   }
   if (useTheme && (backgroundColor || gradientColor)) {
     throw new BadRequestException('Choose either theme colors or custom placement colors.');
@@ -107,13 +118,12 @@ export async function validateCampaignPlacementAppearance(
       'Navigation effects are only available on the navigation placement.',
     );
   }
-  if (
-    (slot !== 'COUNTDOWN' && (desktopHeight || mobileHeight)) ||
-    (slot !== 'COUNTDOWN' && slot !== 'NAVIGATION' && textColor)
-  ) {
+  if ((slot !== 'COUNTDOWN' && (desktopHeight || mobileHeight)) || (slot === 'HOME' && textColor)) {
     throw new BadRequestException('Banner height and text color are configured on the countdown.');
   }
   const display = prepareDisplay(slot, input);
+  if (slot === 'HOME_HERO' && !mediaId)
+    throw new BadRequestException('Choose a desktop image for the main homepage slide.');
   if (ids.length) {
     const media = await tx.media.findMany({
       where: { id: { in: ids }, deletedAt: null },

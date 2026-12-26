@@ -6,6 +6,15 @@ import { Input } from '@/components/ui/form-control';
 import { Select } from '@/components/ui/select';
 
 export type FestivalTheme = components['schemas']['FestivalThemeDto'];
+
+export const neutralFestivalTheme: FestivalTheme = {
+  background: '#f8f6f3',
+  surface: '#ffffff',
+  foreground: '#251c24',
+  accent: '#67344a',
+  decoration: 'NONE',
+  motion: 'STILL',
+};
 type CardTheme = NonNullable<FestivalTheme['card']>;
 
 const colors = [
@@ -13,7 +22,6 @@ const colors = [
   ['surface', 'سطح کارت‌ها'],
   ['foreground', 'متن'],
   ['accent', 'رنگ تأکید'],
-  ['gradient', 'رنگ آغاز گرادیان'],
 ] as const;
 
 const selectClass = 'min-h-10 min-w-0 rounded-md border border-[var(--admin-color-border)] px-2';
@@ -143,75 +151,120 @@ export function FestivalThemeFields({
           />
         </label>
       ))}
-      <label className="grid min-w-0 gap-1 text-sm">
-        نقش پس‌زمینه
-        <Select
-          className={selectClass}
-          value={theme.decoration}
-          onValueChange={(value) =>
-            onChange({
-              ...theme,
-              decoration: value as FestivalTheme['decoration'],
-            })
-          }
-          aria-label="نقش پس‌زمینه"
-          options={[
-            { value: 'NONE', label: 'ساده' },
-            { value: 'DOTS', label: 'نقطه‌ای' },
-            { value: 'LINES', label: 'خطی' },
-          ]}
-        />
-      </label>
-      <label className="grid min-w-0 gap-1 text-sm">
-        حرکت اسلایدها
-        <Select
-          className={selectClass}
-          value={theme.motion}
-          onValueChange={(value) =>
-            onChange({ ...theme, motion: value as FestivalTheme['motion'] })
-          }
-          aria-label="حرکت اسلایدها"
-          options={[
-            { value: 'STILL', label: 'با کنترل دستی' },
-            { value: 'SOFT', label: 'چرخش خودکار' },
-          ]}
-        />
-      </label>
-      {theme.gradient && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="self-end justify-self-start"
-          onClick={() => onChange({ ...theme, gradient: undefined })}
-        >
-          حذف گرادیان
-        </Button>
-      )}
+      <details className="col-span-full rounded-md border border-[var(--admin-color-border)] p-3">
+        <summary className="cursor-pointer text-sm font-semibold">پس‌زمینه و حرکت</summary>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1 text-sm">
+            نقش پس‌زمینه
+            <Select
+              className={selectClass}
+              value={theme.decoration}
+              onValueChange={(value) =>
+                onChange({
+                  ...theme,
+                  decoration: value as FestivalTheme['decoration'],
+                })
+              }
+              aria-label="نقش پس‌زمینه"
+              options={[
+                { value: 'NONE', label: 'ساده' },
+                { value: 'DOTS', label: 'نقطه‌ای' },
+                { value: 'LINES', label: 'خطی' },
+              ]}
+            />
+          </label>
+          <label className="grid min-w-0 gap-1 text-sm">
+            حرکت اسلایدها
+            <Select
+              className={selectClass}
+              value={theme.motion}
+              onValueChange={(value) =>
+                onChange({ ...theme, motion: value as FestivalTheme['motion'] })
+              }
+              aria-label="حرکت اسلایدها"
+              options={[
+                { value: 'STILL', label: 'با کنترل دستی' },
+                { value: 'SOFT', label: 'چرخش خودکار' },
+              ]}
+            />
+          </label>
+          <label className="grid min-w-0 gap-1 text-sm">
+            رنگ آغاز گرادیان
+            <Input
+              type="color"
+              value={theme.gradient ?? theme.background}
+              onChange={(event) => onChange({ ...theme, gradient: event.currentTarget.value })}
+            />
+          </label>
+          {theme.gradient && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="self-end justify-self-start"
+              onClick={() => onChange({ ...theme, gradient: undefined })}
+            >
+              حذف گرادیان
+            </Button>
+          )}
+        </div>
+      </details>
       <FestivalCardThemeFields theme={theme} onChange={onChange} />
     </div>
   );
 }
 
 export function FestivalThemePreview({ theme, name }: { theme: FestivalTheme; name: string }) {
-  const backgroundImage = theme.gradient
-    ? `linear-gradient(155deg, ${theme.gradient}, ${theme.background})`
-    : undefined;
+  const patternColor = `${theme.foreground}24`;
+  const pattern =
+    theme.decoration === 'DOTS'
+      ? `radial-gradient(${patternColor} 1px, transparent 1px)`
+      : theme.decoration === 'LINES'
+        ? `repeating-linear-gradient(45deg, transparent 0 7px, ${patternColor} 7px 8px)`
+        : undefined;
+  const surface = theme.card?.surface ?? theme.surface;
+  const border = theme.card?.border ?? theme.accent;
+
   return (
     <div
-      className="rounded-md border p-3 text-sm"
-      style={{ backgroundColor: theme.background, color: theme.foreground, backgroundImage }}
-      aria-label="پیش‌نمایش رنگ‌های تم"
+      role="img"
+      aria-label={`پیش‌نمایش رنگ‌های ${name}`}
+      className="flex aspect-[2/1] flex-col overflow-hidden rounded-md border p-3"
+      style={{
+        backgroundColor: theme.background,
+        backgroundImage: theme.gradient
+          ? `linear-gradient(155deg, ${theme.gradient}, ${theme.background})`
+          : undefined,
+      }}
     >
-      <p className="font-semibold [overflow-wrap:anywhere]">{name}</p>
-      <p
-        className="mt-2 rounded-md border px-2 py-1 text-xs"
+      <div
+        aria-hidden="true"
+        className="flex flex-1 items-center rounded-sm px-3"
         style={{
-          backgroundColor: theme.card?.surface ?? theme.surface,
-          borderColor: theme.card?.border ?? theme.accent,
+          backgroundImage: pattern,
+          backgroundSize: theme.decoration === 'DOTS' ? '8px 8px' : undefined,
         }}
       >
-        نمونهٔ متن روی سطح کارت
-      </p>
+        <div className="w-5/12 space-y-1">
+          <div className="h-1.5 rounded-full" style={{ backgroundColor: theme.foreground }} />
+          <div className="h-1 w-2/3 rounded-full" style={{ backgroundColor: theme.foreground }} />
+          <div className="h-2 w-1/2 rounded-sm" style={{ backgroundColor: theme.accent }} />
+        </div>
+      </div>
+      <div aria-hidden="true" className="mt-2 grid h-[38%] grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((card) => (
+          <div
+            key={card}
+            className="flex min-w-0 flex-col justify-end gap-1 rounded-sm border p-1.5"
+            style={{ backgroundColor: surface, borderColor: border }}
+          >
+            <div className="h-1 w-2/3 rounded-full" style={{ backgroundColor: theme.foreground }} />
+            <div
+              className="h-1 w-1/2 rounded-full"
+              style={{ backgroundColor: theme.card?.price ?? theme.accent }}
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

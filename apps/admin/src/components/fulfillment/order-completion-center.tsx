@@ -5,7 +5,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { DataTableColumn } from '@/components/ui/data-table';
@@ -372,9 +372,14 @@ export function OrderCompletionCenter({
       header: 'عملیات',
       align: 'end',
       cell: (order) => (
-        <Button size="sm" onClick={() => openOrder(order)}>
-          تکمیل سفارش
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <ButtonLink href={`/orders/${encodeURIComponent(order.id)}`} variant="outline" size="sm">
+            مشاهده جزئیات
+          </ButtonLink>
+          <Button size="sm" onClick={() => openOrder(order)}>
+            تکمیل سفارش
+          </Button>
+        </div>
       ),
     },
   ];
@@ -423,9 +428,18 @@ export function OrderCompletionCenter({
             <p className="mt-3 text-xs leading-6 text-[var(--admin-color-muted)]">
               اقدام بعدی: {operationalStage(order, platingByOrder.get(order.id))}
             </p>
-            <Button className="mt-3 w-full" size="sm" onClick={() => openOrder(order)}>
-              تکمیل سفارش
-            </Button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <ButtonLink
+                href={`/orders/${encodeURIComponent(order.id)}`}
+                variant="outline"
+                size="sm"
+              >
+                مشاهده جزئیات
+              </ButtonLink>
+              <Button size="sm" onClick={() => openOrder(order)}>
+                تکمیل سفارش
+              </Button>
+            </div>
           </Card>
         )}
       />

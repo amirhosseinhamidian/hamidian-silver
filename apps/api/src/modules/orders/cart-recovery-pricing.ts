@@ -1,3 +1,4 @@
+import { dedicatedAvailable, dedicatedFreeLotSelect } from '../catalog/catalog-public-availability';
 import { calculatePlatingPriceToman } from '../../common/plating-price';
 import { ProductStatus, SizeMode, VariantInventoryMode } from '../../generated/prisma/enums';
 import type { Prisma } from '../../generated/prisma/client';
@@ -36,6 +37,7 @@ export async function loadCartReviewItems(
       platingEligible: true,
       weightGrams: true,
       inventoryMode: true,
+      supplyPreference: true,
       size: {
         select: {
           label: true,
@@ -92,11 +94,20 @@ export async function loadCartReviewItems(
               ]),
             },
           },
-          select: { variantId: true, onHand: true, reserved: true },
+          select: {
+            variantId: true,
+            onHand: true,
+            reserved: true,
+            dedicatedLots: dedicatedFreeLotSelect,
+          },
         })
       : [];
   const remaining = new Map(
     stock.map(({ variantId, onHand, reserved }) => [variantId, Math.max(0, onHand - reserved)]),
+  );
+
+  const dedicated = new Map(
+    stock.map((row) => [row.variantId, dedicatedAvailable(row.dedicatedLots)]),
   );
 
   return selections.map((selection): CartReviewItemDto | null => {
@@ -131,20 +142,28 @@ export async function loadCartReviewItems(
                 : 0,
           }))
         : [{ variantId: variant.id, quantity: 1 }];
-    const maxQuantity = requirements.length
-      ? Math.min(
-          99,
-          ...requirements.map(({ variantId, quantity }) =>
-            quantity > 0 ? Math.floor((remaining.get(variantId) ?? 0) / quantity) : 0,
-          ),
-        )
-      : 0;
+    const capacity = (pool: ReadonlyMap<string, number>) =>
+      requirements.length
+        ? Math.min(
+            99,
+            ...requirements.map(({ variantId, quantity }) =>
+              quantity > 0 ? Math.floor((pool.get(variantId) ?? 0) / quantity) : 0,
+            ),
+          )
+        : 0;
+    const standard = capacity(remaining);
+    const owned = capacity(dedicated);
+    const maxQuantity = Math.max(standard, owned);
     const quantity = Math.min(selection.quantity, maxQuantity);
+    const consume =
+      owned >= quantity && (variant.supplyPreference === 'DEDICATED' || standard < quantity)
+        ? dedicated
+        : remaining;
     if (quantity > 0) {
       for (const requirement of requirements) {
-        remaining.set(
+        consume.set(
           requirement.variantId,
-          (remaining.get(requirement.variantId) ?? 0) - requirement.quantity * quantity,
+          (consume.get(requirement.variantId) ?? 0) - requirement.quantity * quantity,
         );
       }
     }

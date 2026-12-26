@@ -16,6 +16,7 @@ describe('PlatingFulfillmentService transition concurrency', () => {
       status: PlatingFulfillmentStatus.IN_PROGRESS,
     };
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -65,6 +66,7 @@ describe('PlatingFulfillmentService transition concurrency', () => {
       externalReference: 'PLATING-INVOICE-001',
     };
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       orderPlatingFulfillment: {
         findUnique: jest
           .fn()
@@ -116,6 +118,7 @@ describe('PlatingFulfillmentService transition concurrency', () => {
 
   it('rejects a stale completion when another worker completed with different financial data', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       orderPlatingFulfillment: {
         findUnique: jest
           .fn()
@@ -172,6 +175,7 @@ describe('PlatingFulfillmentService transition concurrency', () => {
       status: PlatingFulfillmentStatus.CANCELLED,
     };
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       orderPlatingFulfillment: {
         findUnique: jest
           .fn()
@@ -211,6 +215,7 @@ describe('PlatingFulfillmentService transition concurrency', () => {
 
   it('does not let a stale cancellation override a concurrent completion', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       orderPlatingFulfillment: {
         findUnique: jest
           .fn()

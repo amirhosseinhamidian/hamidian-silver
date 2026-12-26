@@ -4,7 +4,7 @@ import { StorefrontShell } from '@/components/layout/storefront-shell';
 import type { StorefrontAnnouncement } from '@/components/layout/storefront-announcement';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { CampaignVisibilityProvider } from '@/lib/campaigns/campaign-visibility';
-import { getPublicCampaignPlacement } from '@/lib/campaigns/public-campaigns';
+import { getPublicCampaignHeader } from '@/lib/campaigns/public-campaigns';
 import { getPublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 import type { ReactNode } from 'react';
 import { PromotionProvider } from '@/lib/promotions/promotion-context';
@@ -16,11 +16,10 @@ type ShopLayoutProps = Readonly<{
 
 export default async function ShopLayout({ children }: ShopLayoutProps) {
   const authenticated = Boolean((await cookies()).get(SESSION_COOKIE_NAME)?.value);
-  const [settings, promotions, campaignCountdown, campaignNavigation] = await Promise.all([
+  const [settings, promotions, campaignHeader] = await Promise.all([
     getPublicSiteSettings(),
     getPublicPromotions(),
-    getPublicCampaignPlacement('COUNTDOWN'),
-    getPublicCampaignPlacement('NAVIGATION'),
+    getPublicCampaignHeader(),
   ]);
   const announcement: StorefrontAnnouncement = {
     enabled: settings.announcement.enabled,
@@ -43,8 +42,8 @@ export default async function ShopLayout({ children }: ShopLayoutProps) {
       <StorefrontShell
         authenticated={authenticated}
         announcement={announcement}
-        campaignCountdown={campaignCountdown}
-        campaignNavigation={campaignNavigation}
+        campaignCountdown={campaignHeader.countdown}
+        campaignNavigation={campaignHeader.navigation}
         navigationCategories={settings.headerCategories}
         giftFinderEnabled={settings.giftFinderEnabled}
         footerContent={{

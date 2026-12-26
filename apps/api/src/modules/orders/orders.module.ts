@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../infrastructure/database/database.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { PlatingModule } from '../plating/plating.module';
+import { ShippingModule } from '../shipping/shipping.module';
 import { ShippingPricingModule } from '../shipping/shipping-pricing.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { PromotionsModule } from '../promotions/promotions.module';
@@ -20,6 +22,12 @@ import { OrderReturnsController } from './order-returns.controller';
 import { OrderReturnsService } from './order-returns.service';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
+import { DailyPurchaseListController } from './daily-purchase-list.controller';
+import { DailyPurchaseListService } from './daily-purchase-list.service';
+import { OrderCompletionController } from './order-completion.controller';
+import { OrderCompletionService } from './order-completion.service';
+import { OrderPlanningController } from './order-planning.controller';
+import { OrderPlanningService } from './order-planning.service';
 import { CartRecoveryController } from './cart-recovery.controller';
 import { CartRecoveryService } from './cart-recovery.service';
 import { CartRecoveryScheduler } from './cart-recovery.scheduler';
@@ -30,11 +38,16 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
     NotificationsModule,
     CatalogModule,
     ShippingPricingModule,
+    ShippingModule,
+    PlatingModule,
     PromotionsModule,
     WalletModule,
   ],
   controllers: [
     OrdersController,
+    OrderPlanningController,
+    OrderCompletionController,
+    DailyPurchaseListController,
     CartRecoveryController,
     OrderReturnsController,
     FulfillmentReadinessController,
@@ -44,6 +57,9 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
   ],
   providers: [
     OrdersService,
+    OrderPlanningService,
+    OrderCompletionService,
+    DailyPurchaseListService,
     CartRecoveryService,
     CartRecoveryScheduler,
     OrderReturnsService,
@@ -55,6 +71,6 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
     OperationalIncidentsService,
     OperationalAlertsScheduler,
   ],
-  exports: [OrderExpirationService],
+  exports: [OrderExpirationService, OrdersService],
 })
 export class OrdersModule {}

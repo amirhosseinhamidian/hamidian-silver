@@ -32,11 +32,12 @@ const user: AdminCurrentUser = {
   permissions: ['orders.read', 'catalog.read', 'inventory.read'],
 };
 
-function renderShell(currentUser = user) {
+function renderShell(currentUser = user, sofNavigation = false) {
   return render(
     <AdminShell
       account={account}
-      navigation={getAdminNavigation(currentUser)}
+      navigation={getAdminNavigation(currentUser, sofNavigation)}
+      sofNavigation={sofNavigation}
       profile={{ firstName: 'ادمین', lastName: 'حمیدیان' }}
     >
       <main>محتوای صفحه</main>
@@ -84,6 +85,25 @@ describe('AdminShell', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'منوی مدیریت' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('returns focus to the mobile opener and activates the most specific SOF destination', async () => {
+    navigationMocks.pathname = '/fulfillment/tracking';
+    renderShell(user, true);
+    const desktop = within(screen.getByTestId('desktop-admin-sidebar'));
+    expect(desktop.getByRole('link', { name: 'پیگیری مرسولات' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(desktop.getByRole('link', { name: 'تکمیل سفارش‌ها' })).not.toHaveAttribute(
+      'aria-current',
+    );
+    const opener = screen.getByRole('button', { name: 'نمایش همه بخش‌های مدیریت' });
+    fireEvent.click(opener);
+    const menu = await screen.findByRole('dialog', { name: 'منوی مدیریت' });
+    expect(menu).toHaveAttribute('data-sof-mobile-menu', 'true');
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it('expands the active club group and allows opening another navigation group', () => {

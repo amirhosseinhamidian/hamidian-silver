@@ -4,6 +4,7 @@ import {
   type AdminPermission,
   type AdminRole,
 } from '@/lib/auth/access-control';
+import { campaignSectionPaths } from '@/lib/campaigns/campaign-routes';
 
 export type AdminNavigationIcon =
   | 'dashboard'
@@ -18,7 +19,12 @@ export type AdminNavigationIcon =
   | 'content'
   | 'users'
   | 'settings'
-  | 'audit';
+  | 'audit'
+  | 'gift'
+  | 'megaphone'
+  | 'calendar'
+  | 'clipboard'
+  | 'tracking';
 
 export type AdminNavigationItem = Readonly<{
   id: string;
@@ -28,11 +34,13 @@ export type AdminNavigationItem = Readonly<{
   icon: AdminNavigationIcon;
   description: string;
   roadmapStage: number;
+  relatedPaths?: readonly string[];
 }>;
 
 export type AdminNavigationGroup = Readonly<{
   id: string;
   label: string;
+  icon?: AdminNavigationIcon;
   items: readonly AdminNavigationItem[];
 }>;
 
@@ -45,10 +53,11 @@ type AdminNavigationDefinition = AdminNavigationItem &
 type AdminNavigationGroupDefinition = Readonly<{
   id: string;
   label: string;
+  icon?: AdminNavigationIcon;
   items: readonly AdminNavigationDefinition[];
 }>;
 
-const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
+const NAVIGATION_DEFINITIONS = [
   {
     id: 'overview',
     label: 'نمای کلی',
@@ -471,7 +480,7 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
   },
   {
     id: 'marketing',
-    label: 'بازاریابی و رشد',
+    label: 'بازاریابی و کمپین‌ها',
     items: [
       {
         id: 'campaigns',
@@ -482,6 +491,46 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         description: 'جشنواره‌ها، پیشنهادهای فروش و کمپین‌های بازاریابی',
         roadmapStage: 32,
         permissions: ['settings.read'],
+      },
+      {
+        id: 'festivals',
+        label: 'جشنواره‌های فروش',
+        shortLabel: 'جشنواره‌ها',
+        href: campaignSectionPaths.festivals,
+        icon: 'content',
+        description: 'طراحی و مدیریت جشنواره‌های فروشگاه',
+        roadmapStage: 32,
+        permissions: ['settings.read'],
+      },
+      {
+        id: 'sales-campaigns',
+        label: 'کمپین‌های فروش',
+        shortLabel: 'کمپین‌های فروش',
+        href: campaignSectionPaths.sales,
+        icon: 'content',
+        description: 'کمپین‌ها و پیشنهادهای فروش',
+        roadmapStage: 32,
+        permissions: ['settings.read'],
+      },
+      {
+        id: 'marketing-campaigns',
+        label: 'کمپین‌های بازاریابی',
+        shortLabel: 'کمپین‌های بازاریابی',
+        href: campaignSectionPaths.marketing,
+        icon: 'content',
+        description: 'فعالیت‌های بازاریابی و هزینه‌های تبلیغات',
+        roadmapStage: 32,
+        permissions: ['settings.read'],
+      },
+      {
+        id: 'campaign-links',
+        label: 'لینک‌های ردیابی',
+        shortLabel: 'لینک‌های ردیابی',
+        href: '/campaigns/links',
+        icon: 'content',
+        description: 'ساخت لینک ردیابی برای کانال‌های بازاریابی',
+        roadmapStage: 32,
+        permissions: ['settings.read', 'settings.write'],
       },
       {
         id: 'growth',
@@ -581,6 +630,26 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
         permissions: ['settings.read'],
       },
       {
+        id: 'finance-accounts',
+        label: 'حساب‌های مالی',
+        shortLabel: 'حساب‌های مالی',
+        href: '/settings/finance-accounts',
+        icon: 'settings',
+        description: 'حساب‌ها و پیش‌فرض‌های گردش مالی',
+        roadmapStage: 32,
+        permissions: ['finance.read'],
+      },
+      {
+        id: 'finance-opening',
+        label: 'افتتاحیهٔ حسابداری',
+        shortLabel: 'افتتاحیهٔ حسابداری',
+        href: '/settings/accounting-opening',
+        icon: 'settings',
+        description: 'تاریخ شروع و مانده‌های اولیه',
+        roadmapStage: 32,
+        permissions: ['finance.read'],
+      },
+      {
         id: 'gift-finder',
         label: 'راهنمای انتخاب هدیه',
         shortLabel: 'انتخاب هدیه',
@@ -612,7 +681,9 @@ const NAVIGATION_DEFINITIONS: readonly AdminNavigationGroupDefinition[] = [
       },
     ],
   },
-];
+] as const satisfies readonly AdminNavigationGroupDefinition[];
+
+type LegacyItemId = (typeof NAVIGATION_DEFINITIONS)[number]['items'][number]['id'];
 
 function toNavigationItem(item: AdminNavigationDefinition): AdminNavigationItem {
   return {
@@ -623,40 +694,296 @@ function toNavigationItem(item: AdminNavigationDefinition): AdminNavigationItem 
     icon: item.icon,
     description: item.description,
     roadmapStage: item.roadmapStage,
+    ...(item.relatedPaths ? { relatedPaths: item.relatedPaths } : {}),
   };
 }
 
-export function getAdminNavigation(user: AdminCurrentUser): readonly AdminNavigationGroup[] {
-  return NAVIGATION_DEFINITIONS.map((group) => ({
-    id: group.id,
-    label: group.label,
-    items: group.items
-      .filter((item) => hasAllAdminPermissions(user, item.permissions))
-      .filter((item) => !item.roles || item.roles.some((role) => user.roles.includes(role)))
-      .map(toNavigationItem),
-  })).filter((group) => group.items.length > 0);
+const itemsById = new Map<LegacyItemId, AdminNavigationDefinition>();
+for (const group of NAVIGATION_DEFINITIONS) {
+  for (const item of group.items) itemsById.set(item.id, item);
+}
+
+function existing(
+  id: LegacyItemId,
+  patch: Partial<
+    Pick<AdminNavigationItem, 'label' | 'shortLabel' | 'description' | 'relatedPaths' | 'icon'>
+  > = {},
+): AdminNavigationDefinition {
+  const item = itemsById.get(id);
+  if (!item) throw new Error('Missing navigation item ' + id);
+  return { ...item, ...patch };
+}
+
+const SOF_NAVIGATION = [
+  {
+    id: 'overview',
+    label: 'نمای کلی',
+    icon: 'dashboard',
+    items: [existing('dashboard'), existing('alerts'), existing('incidents')],
+  },
+  {
+    id: 'orders',
+    label: 'سفارش‌ها',
+    icon: 'orders',
+    items: [
+      existing('orders'),
+      existing('returns'),
+      {
+        id: 'social-order-create',
+        label: 'ثبت سفارش سوشال',
+        shortLabel: 'ثبت سوشال',
+        href: '/orders/social/new',
+        icon: 'orders',
+        description: 'ثبت سفارش اینستاگرام، تلگرام، واتساپ و بله',
+        roadmapStage: 15,
+        permissions: ['orders.social.write'],
+      },
+    ],
+  },
+  {
+    id: 'operations',
+    label: 'تأمین و ارسال',
+    icon: 'fulfillment',
+    items: [
+      existing('fulfillment', {
+        label: 'تکمیل سفارش‌ها',
+        description: 'صف تأمین، ثبت ارسال و دسترسی به ابزارهای مرسوله',
+        relatedPaths: ['/shipping', '/plating'],
+      }),
+      {
+        id: 'order-planning',
+        label: 'برنامه‌ریزی سفارش‌ها',
+        shortLabel: 'برنامه‌ریزی',
+        href: '/fulfillment/planning',
+        icon: 'calendar',
+        description: 'تقویم و موعدهای تأمین و ارسال',
+        roadmapStage: 24,
+        permissions: ['orders.read'],
+      },
+      {
+        id: 'purchase-list',
+        label: 'فهرست خرید روزانه',
+        shortLabel: 'فهرست خرید',
+        href: '/fulfillment/purchase-list',
+        icon: 'clipboard',
+        description: 'اقلام موردنیاز به تفکیک تأمین‌کننده',
+        roadmapStage: 24,
+        permissions: ['orders.read'],
+      },
+      {
+        id: 'tracking',
+        label: 'پیگیری مرسولات',
+        shortLabel: 'رهگیری',
+        href: '/fulfillment/tracking',
+        icon: 'tracking',
+        description: 'پیگیری فعال و تاریخچه مرسولات',
+        roadmapStage: 24,
+        permissions: ['orders.read'],
+      },
+      existing('suppliers'),
+    ],
+  },
+  {
+    id: 'catalog',
+    label: 'کالا',
+    icon: 'products',
+    items: [
+      existing('products'),
+      existing('product-imports'),
+      existing('variants'),
+      existing('categories'),
+      existing('catalog-attributes'),
+      existing('brands'),
+      existing('pricing'),
+      existing('inventory'),
+      {
+        id: 'dedicated-inventory',
+        label: 'موجودی اختصاصی',
+        shortLabel: 'موجودی اختصاصی',
+        href: '/inventory/dedicated',
+        icon: 'inventory',
+        description: 'ثبت وزن و بهای واقعی اقلام اختصاصی گالری',
+        roadmapStage: 44,
+        permissions: ['inventory.read'],
+      },
+      existing('inventory-alerts'),
+    ],
+  },
+  {
+    id: 'finance',
+    label: 'مالی و حسابداری',
+    icon: 'finance',
+    items: [
+      existing('finance', { label: 'داشبورد مالی' }),
+      existing('transactions', {
+        label: 'تراکنش‌ها و پرداخت‌ها',
+        description: 'تراکنش، مغایرت، بازیابی پرداخت و تطبیق کیف پول',
+        relatedPaths: ['/reconciliations', '/payments', '/reward-policies/maintenance'],
+      }),
+      existing('refunds'),
+      {
+        id: 'supplier-transfers',
+        label: 'واریزی تأمین‌کنندگان',
+        shortLabel: 'واریزی تأمین',
+        href: '/supplier-transfers',
+        icon: 'suppliers',
+        description: 'ثبت واریزی، برگشت وجه و گزارش دوره‌ای',
+        roadmapStage: 30,
+        permissions: ['finance.read'],
+      },
+      {
+        id: 'plating-expenses',
+        label: 'هزینه‌های آبکاری',
+        shortLabel: 'هزینهٔ آبکاری',
+        href: '/plating-expenses',
+        icon: 'plating',
+        description: 'ثبت و گزارش هزینه‌های تجمیعی آبکاری',
+        roadmapStage: 31,
+        permissions: ['finance.read'],
+      },
+      {
+        id: 'current-expenses',
+        label: 'هزینه‌های جاری',
+        shortLabel: 'هزینه جاری',
+        href: '/current-expenses',
+        icon: 'finance',
+        description: 'ثبت مخارج کاری، مدیریت دسته‌ها و یادآوری پرداخت',
+        roadmapStage: 32,
+        permissions: ['finance.read'],
+      },
+      {
+        id: 'finance-reports-v2',
+        label: 'گزارش‌ها و اسناد مالی',
+        shortLabel: 'گزارش‌های مالی',
+        href: '/finance/reports',
+        icon: 'finance',
+        description: 'سود و زیان، گردش، تأمین‌کنندگان و مستندات',
+        roadmapStage: 37,
+        permissions: ['finance.read'],
+      },
+      {
+        id: 'finance-funds',
+        label: 'صندوق‌ها و اهداف مالی',
+        shortLabel: 'صندوق‌ها',
+        href: '/finance/funds',
+        icon: 'finance',
+        description: 'هدف، ماندهٔ دارایی، ارزش روز و بایگانی صندوق',
+        roadmapStage: 41,
+        permissions: ['finance.read'],
+      },
+      {
+        id: 'market-rates',
+        label: 'نرخ بازار',
+        shortLabel: 'نرخ بازار',
+        href: '/finance/market-rates',
+        icon: 'finance',
+        description: 'نرخ‌های طلا، نقره، دلار و سکه و سابقهٔ ثبت',
+        roadmapStage: 40,
+        permissions: ['finance.read'],
+      },
+    ],
+  },
+  {
+    id: 'customer-club',
+    label: 'باشگاه مشتریان',
+    icon: 'gift',
+    items: [
+      existing('customer-club'),
+      existing('reward-policies'),
+      existing('club-referrals'),
+      existing('club-wallet'),
+      existing('club-policy-history'),
+      existing('club-operations'),
+      existing('club-referral-risk'),
+      existing('club-loyalty-report'),
+      existing('club-reports'),
+      existing('club-simulator'),
+    ],
+  },
+  {
+    id: 'marketing',
+    label: 'بازاریابی و کمپین‌ها',
+    icon: 'megaphone',
+    items: [
+      existing('campaigns'),
+      existing('festivals'),
+      existing('sales-campaigns'),
+      existing('marketing-campaigns'),
+      existing('campaign-links'),
+      existing('growth'),
+    ],
+  },
+  {
+    id: 'content',
+    label: 'محتوا',
+    icon: 'content',
+    items: [existing('content', { label: 'محتوای سایت' }), existing('knowledge')],
+  },
+  {
+    id: 'settings',
+    label: 'تنظیمات',
+    icon: 'settings',
+    items: [
+      existing('settings', { label: 'تنظیمات عمومی' }),
+      existing('payment-gateways', { label: 'تنظیمات درگاه و کارت‌به‌کارت' }),
+      existing('finance-accounts'),
+      existing('finance-opening'),
+      existing('shipping-settings'),
+      existing('plating-settings'),
+      existing('order-notifications'),
+      existing('notification-outbox'),
+      existing('gift-finder'),
+    ],
+  },
+  {
+    id: 'management',
+    label: 'مدیریت سامانه',
+    icon: 'users',
+    items: [existing('users'), existing('roles'), existing('audit'), existing('seo')],
+  },
+] satisfies readonly (AdminNavigationGroupDefinition & { icon: AdminNavigationIcon })[];
+
+export function getAdminNavigation(
+  user: AdminCurrentUser,
+  sofEnabled = false,
+): readonly AdminNavigationGroup[] {
+  const groups: readonly AdminNavigationGroupDefinition[] = sofEnabled
+    ? SOF_NAVIGATION
+    : NAVIGATION_DEFINITIONS;
+  return groups
+    .map((group) => ({
+      id: group.id,
+      label: group.label,
+      ...(group.icon ? { icon: group.icon } : {}),
+      items: group.items
+        .filter((item) => hasAllAdminPermissions(user, item.permissions))
+        .filter((item) => !item.roles || item.roles.some((role) => user.roles.includes(role)))
+        .map(toNavigationItem),
+    }))
+    .filter((group) => group.items.length > 0);
 }
 
 export function getAdminSection(section: string): AdminNavigationDefinition | undefined {
-  return NAVIGATION_DEFINITIONS.flatMap((group) => group.items).find(
-    (item) => item.href === `/${section}`,
-  );
+  return [...itemsById.values()].find((item) => item.href === `/${section}`);
 }
 
 export function findAdminNavigationItem(
   pathname: string,
   navigation: readonly AdminNavigationGroup[],
 ): AdminNavigationItem | undefined {
-  const items = navigation.flatMap((group) => group.items);
-
-  return items
-    .filter(
-      (item) =>
-        (item.href === '/' && pathname === '/') ||
-        pathname === item.href ||
-        pathname.startsWith(`${item.href}/`),
-    )
-    .sort((first, second) => second.href.length - first.href.length)[0];
+  let best: AdminNavigationItem | undefined;
+  let length = 0;
+  for (const { items } of navigation) {
+    for (const item of items) {
+      for (const path of [item.href, ...(item.relatedPaths ?? [])]) {
+        if (path.length > length && isAdminNavigationItemActive(pathname, path)) {
+          best = item;
+          length = path.length;
+        }
+      }
+    }
+  }
+  return best;
 }
 
 export function isAdminNavigationItemActive(pathname: string, href: string): boolean {

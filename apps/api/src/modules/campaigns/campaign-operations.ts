@@ -5,6 +5,7 @@ import {
   committedCampaignIncentives,
   committedDiscount,
   discountBudget,
+  offerCommitmentUsage,
   promotionUsage,
 } from '../promotions/promotion-budget';
 import {
@@ -13,6 +14,9 @@ import {
   matchesPromotionAudience,
   readPercentageOverrides,
 } from '../promotions/promotion-engine';
+import { isV2PromotionTarget, readV2PricingPolicy } from '../promotions/promotion-v2-policy';
+import { eligibleProducts } from '../promotions/promotion-v2-scope';
+import { isV2SalesOffer, salesPageScope } from './sales-campaign-page';
 import type {
   CampaignBudgetDto,
   CampaignSimulationDto,
@@ -52,12 +56,23 @@ export async function campaignBudget(
   options: { warnings?: boolean } = {},
 ): Promise<CampaignBudgetDto> {
   const discountBudgetToman = discountBudget(campaign);
-  const usage = rule ? await promotionUsage(tx, campaign.id) : null;
+  const usage = rule
+    ? await (campaign.activityVersion === 2 ? offerCommitmentUsage : promotionUsage)(
+        tx,
+        campaign.id,
+      )
+    : null;
   const committedDiscountToman = usage ? committedDiscount(usage) : 0;
   const committedReferralRewardToman = usage?._sum.referralRewardToman ?? 0;
+  const policy = campaign.activityVersion === 2 ? readV2PricingPolicy(rule?.v2PricingPolicy) : null;
   const remainingDiscountToman = Math.max(
     0,
-    discountBudgetToman - (usage ? committedCampaignIncentives(usage) : 0),
+    discountBudgetToman -
+      (campaign.activityVersion === 2
+        ? committedDiscountToman
+        : usage
+          ? committedCampaignIncentives(usage)
+          : 0),
   );
   const usedOrders = usage?._count._all ?? 0;
   const remainingUses = rule?.maxUses == null ? null : Math.max(0, rule.maxUses - usedOrders);
@@ -69,21 +84,31 @@ export async function campaignBudget(
   else if (!rule && campaign.audience !== 'ALL_CUSTOMERS')
     blockers.push('Configure a promotion for the selected audience.');
   if (rule) {
-    if (remainingDiscountToman === 0)
+    if (remainingDiscountToman === 0 && policy?.limitBudget !== false)
       blockers.push('No discount budget remains for this campaign.');
     if (remainingUses === 0) blockers.push('The promotion has reached its redemption limit.');
     if (rule.kind === 'BUNDLE') {
       const products = await campaignProducts(tx, { id: { in: rule.bundleProductIds } });
       if (
         products.length !== rule.bundleProductIds.length ||
-        products.some((product) => !isPromotionTarget(campaign, productTarget(product)))
+        products.some(
+          (product) =>
+            !(policy
+              ? isV2PromotionTarget(campaign, policy, productTarget(product))
+              : isPromotionTarget(campaign, productTarget(product))),
+        )
       )
         blockers.push('Choose active bundle products in the campaign scope.');
     }
     if (options.warnings) {
-      if (rule.maxDiscountToman > remainingDiscountToman)
+      if (
+        policy?.limitBudget !== false &&
+        policy?.limitOrderAmount !== false &&
+        rule.maxDiscountToman > remainingDiscountToman
+      )
         warnings.push('The remaining budget can reduce the discount below its per-order cap.');
       if (
+        campaign.activityVersion !== 2 &&
         rule.kind === 'PERCENT' &&
         (rule.value > rule.maxDiscountBps ||
           readPercentageOverrides(rule.percentageOverrides).some(
@@ -91,12 +116,18 @@ export async function campaignBudget(
           ))
       )
         warnings.push('The percentage cap reduces the configured discount rate.');
-      if (rule.couponCode === null && (await hasConcurrentPromotion(tx, campaign))) {
+      if (isV2SalesOffer(campaign)) {
+        if (await hasOverlappingSalesScope(tx, campaign, rule))
+          warnings.push(
+            'Another sales offer overlaps this period and product scope. Checkout applies the eligible combination.',
+          );
+      } else if (rule.couponCode === null && (await hasConcurrentPromotion(tx, campaign))) {
         warnings.push('An automatic promotion overlaps this period. Only one rule can apply.');
       }
     }
   }
   return {
+    ...(policy ? { budgetLimited: policy.limitBudget } : {}),
     discountBudgetToman,
     committedDiscountToman,
     ...(committedReferralRewardToman ? { committedReferralRewardToman } : {}),
@@ -106,6 +137,59 @@ export async function campaignBudget(
     blockers,
     warnings,
   };
+}
+
+async function hasOverlappingSalesScope(
+  tx: Prisma.TransactionClient,
+  campaign: Campaign,
+  rule: CampaignPromotion,
+) {
+  const whereFor = (
+    selected: Campaign,
+    promotion: CampaignPromotion | null,
+  ): Prisma.ProductWhereInput[] => {
+    const scope = salesPageScope(selected, promotion);
+    if (!scope) return [{ id: { in: [] } }];
+    return [
+      eligibleProducts(scope.campaign),
+      ...(scope.candidateIds ? [{ id: { in: scope.candidateIds } }] : []),
+    ];
+  };
+  const now = new Date();
+  const candidates = await tx.campaign.findMany({
+    where: {
+      id: { not: campaign.id },
+      managementPurpose: 'SALES',
+      activityVersion: 2,
+      archivedAt: null,
+      status: { in: ['APPROVED', 'SCHEDULED', 'ACTIVE'] },
+      startsAt: { lt: campaign.endsAt },
+      endsAt: { gt: campaign.startsAt > now ? campaign.startsAt : now },
+      ...(campaign.audience === 'ALL_CUSTOMERS'
+        ? {}
+        : { audience: { in: ['ALL_CUSTOMERS', campaign.audience] } }),
+      promotion: { isNot: null },
+    },
+    include: { promotion: true },
+  });
+  return (
+    candidates.length > 0 &&
+    Boolean(
+      await tx.product.findFirst({
+        where: {
+          AND: [
+            ...whereFor(campaign, rule),
+            {
+              OR: candidates.map((candidate) => ({
+                AND: whereFor(candidate, candidate.promotion),
+              })),
+            },
+          ],
+        },
+        select: { id: true },
+      }),
+    )
+  );
 }
 
 async function hasConcurrentPromotion(tx: Prisma.TransactionClient, campaign: Campaign) {

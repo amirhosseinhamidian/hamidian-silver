@@ -17,8 +17,12 @@ const legacyFestival = 'mar17-legacy-festival';
 const expandedLegacy = 'mar17-write-with-baseline';
 const newSales = 'mar17-new-sale';
 const newMarketing = 'mar17-new-marketing';
+const mcrFestival = 'mcr-t05-festival';
+const mcrSales = 'mcr-t05-linked-sale';
+const mcrMarketing = 'mcr-t05-linked-marketing';
 const ownerPhone = '+099000000017';
 const orderNumber = 'MAR17-LEGACY-01';
+const mcrOpenOrderNumber = 'MCR-T05-OPEN-01';
 const startsAt = new Date('2026-11-20T08:00:00Z');
 const endsAt = new Date('2026-11-20T18:00:00Z');
 const paidAt = new Date('2026-11-20T10:00:00Z');
@@ -38,7 +42,7 @@ const draft = {
   bannerPriority: 0,
 };
 
-async function seedBaseline(db: PrismaService) {
+async function seedBaseline(db: PrismaService, mcr = false) {
   await db.$transaction(async (tx) => {
     const owner = await tx.user.create({ data: { phone: ownerPhone } });
     const warehouse = await tx.warehouse.create({
@@ -235,11 +239,80 @@ async function seedBaseline(db: PrismaService) {
         amountToman: 200_000,
       },
     });
+    if (mcr) {
+      const explicitSales = 'mcr-t05-legacy-explicit-sale';
+      const scheduledFestivals = ['mcr-t05-legacy-overlap-a', 'mcr-t05-legacy-overlap-b'];
+      await tx.campaignLinkIdentity.createMany({
+        data: [explicitSales, ...scheduledFestivals].map((id) => ({ id, campaign: id })),
+      });
+      await tx.campaign.createMany({
+        data: scheduledFestivals.map((slug) => ({
+          ...base,
+          kind: 'FESTIVAL',
+          status: 'SCHEDULED',
+          slug,
+          trackingId: slug,
+          name: slug,
+        })),
+      });
+      const offer = await tx.campaign.create({
+        data: {
+          ...base,
+          channel: 'sales',
+          managementPurpose: 'SALES',
+          slug: explicitSales,
+          trackingId: explicitSales,
+          name: explicitSales,
+        },
+      });
+      const open = await tx.order.create({
+        data: {
+          orderNumber: mcrOpenOrderNumber,
+          userId: owner.id,
+          warehouseId: warehouse.id,
+          createdAt: startsAt,
+          merchandiseTotalToman: 900_000,
+          discountTotalToman: 1_000,
+          grandTotalToman: 899_000,
+          reservationExpiresAt: endsAt,
+          campaignQuotaRestricted: true,
+          priceQuote: {
+            create: {
+              campaignId: offer.id,
+              tokenHash: 'b'.repeat(64),
+              merchandiseDiscountToman: 1_000,
+              shippingDiscountToman: 0,
+              snapshot: { version: 1, campaignId: offer.id },
+            },
+          },
+        },
+      });
+      const openQuota = await tx.campaignQuota.create({
+        data: { campaignId: offer.id, productId: product.id, limit: 3 },
+      });
+      await tx.campaignQuotaAllocation.create({
+        data: { quotaId: openQuota.id, orderId: open.id, quantity: 1, state: 'RESERVED' },
+      });
+    }
   });
 }
 
-async function legacyFingerprint(db: PrismaService) {
+async function legacyFingerprint(db: PrismaService, mcr = false) {
   // Select the columns known to both versions so the digest covers records rather than schema.
+  const quotaFields = {
+    id: true,
+    campaignId: true,
+    productId: true,
+    limit: true,
+    manualSold: true,
+    revision: true,
+  } as const;
+  const quotaAllocationFields = {
+    quotaId: true,
+    orderId: true,
+    quantity: true,
+    state: true,
+  } as const;
   const campaigns = await db.campaign.findMany({
     where: { slug: { in: [legacySales, legacyMarketing, legacyFestival] } },
     select: {
@@ -253,12 +326,46 @@ async function legacyFingerprint(db: PrismaService) {
       tracking: true,
       budgetToman: true,
       plannedChannelCostToman: true,
-      promotion: true,
-      landing: true,
+      promotion: {
+        select: {
+          campaignId: true,
+          kind: true,
+          value: true,
+          percentageOverrides: true,
+          minSubtotalToman: true,
+          maxDiscountToman: true,
+          maxDiscountBps: true,
+          priority: true,
+          bundleProductIds: true,
+          couponCode: true,
+          maxUses: true,
+          version: true,
+          actorUserId: true,
+          updatedAt: true,
+        },
+      },
+      landing: {
+        select: {
+          campaignId: true,
+          slug: true,
+          seoMode: true,
+          title: true,
+          story: true,
+          collectionMode: true,
+          filters: true,
+          manualProductIds: true,
+          design: true,
+          publication: true,
+          updatedAt: true,
+        },
+      },
       revisions: { orderBy: { version: 'asc' } },
       quotas: {
         orderBy: { productId: 'asc' },
-        include: { allocations: { orderBy: { orderId: 'asc' } } },
+        select: {
+          ...quotaFields,
+          allocations: { orderBy: { orderId: 'asc' }, select: quotaAllocationFields },
+        },
       },
     },
     orderBy: { slug: 'asc' },
@@ -270,23 +377,120 @@ async function legacyFingerprint(db: PrismaService) {
       attribution: true,
       financeSnapshot: true,
       items: { orderBy: { id: 'asc' } },
-      payment: { include: { refunds: true } },
+      payment: {
+        include: {
+          refunds: {
+            select: {
+              id: true,
+              paymentId: true,
+              idempotencyKey: true,
+              status: true,
+              amountToman: true,
+              providerSnapshot: true,
+              originalProviderReferenceSnapshot: true,
+              externalReference: true,
+              requestNote: true,
+              resolutionNote: true,
+              requestedByUserId: true,
+              confirmedByUserId: true,
+              cancelledByUserId: true,
+              confirmedAt: true,
+              cancelledAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
+      },
     },
   });
   const costs = await db.growthCampaignCost.findMany({
     where: { campaignId: legacyMarketing },
     orderBy: { id: 'asc' },
   });
+  const mcrEvidence = mcr
+    ? {
+        openOrder: await db.order.findUniqueOrThrow({
+          where: { orderNumber: mcrOpenOrderNumber },
+          include: {
+            priceQuote: true,
+            campaignQuotaAllocations: {
+              orderBy: { quotaId: 'asc' },
+              select: { ...quotaAllocationFields, quota: { select: quotaFields } },
+            },
+          },
+        }),
+        catalogPrice: await db.product.findUniqueOrThrow({
+          where: { slug: 'mar17-fixture-product' },
+          select: {
+            id: true,
+            salePriceToman: true,
+            variants: { orderBy: { id: 'asc' }, select: { id: true, salePriceToman: true } },
+          },
+        }),
+      }
+    : undefined;
   assert.equal(campaigns.length, 3);
-  const serialized = JSON.stringify({ campaigns, order, costs }, (_key, value: unknown) => {
-    if (!value || Array.isArray(value) || typeof value !== 'object') return value;
-    const entries = value as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.keys(entries)
-        .sort()
-        .map((key) => [key, entries[key]]),
+  if (mcr) {
+    const changedLegacyLanding = await db.$queryRaw<{ id: string }[]>`
+      SELECT campaign.id FROM campaigns AS campaign
+      JOIN campaign_landings AS landing ON landing."campaignId" = campaign.id
+      WHERE campaign.slug IN (${legacySales}, ${legacyMarketing}, ${legacyFestival})
+        AND (
+          COALESCE(to_jsonb(landing.*)->>'prelaunchEnabled', 'false') <> 'false'
+          OR to_jsonb(landing.*)->>'seoApprovedRevision' IS NOT NULL
+          OR to_jsonb(landing.*)->>'seoTitle' IS NOT NULL
+          OR to_jsonb(landing.*)->>'seoDescription' IS NOT NULL
+          OR to_jsonb(landing.*)->>'shareImageId' IS NOT NULL
+        )
+    `;
+    assert.equal(changedLegacyLanding.length, 0, 'Legacy landings must keep neutral SEO defaults.');
+    const policyAdded = await db.$queryRaw<{ id: string }[]>`
+      SELECT campaign.id FROM campaigns AS campaign
+      JOIN campaign_promotions AS rule ON rule."campaignId" = campaign.id
+      WHERE campaign.slug IN (${legacySales}, ${legacyMarketing}, ${legacyFestival})
+        AND to_jsonb(rule.*)->>'v2PricingPolicy' IS NOT NULL
+    `;
+    assert.equal(policyAdded.length, 0, 'Legacy promotion rules must keep their original policy.');
+    const variantAttached = await db.$queryRaw<{ id: string }[]>`
+      SELECT quota.id FROM campaign_quotas AS quota
+      JOIN campaigns AS campaign ON campaign.id = quota."campaignId"
+      WHERE campaign.slug IN (${legacySales}, 'mcr-t05-legacy-explicit-sale')
+        AND to_jsonb(quota.*)->>'variantId' IS NOT NULL
+    `;
+    assert.equal(variantAttached.length, 0, 'Legacy quotas must stay shared.');
+    const adjustedLegacy = await db.$queryRaw<{ id: string }[]>`
+      SELECT orders.id FROM orders
+      WHERE orders."orderNumber" IN (${orderNumber}, ${mcrOpenOrderNumber})
+        AND (
+          EXISTS (
+            SELECT 1 FROM campaign_quota_allocations a
+            WHERE a."orderId" = orders.id AND COALESCE(to_jsonb(a)->>'returnedQuantity', '0') <> '0'
+          )
+          OR EXISTS (
+            SELECT 1 FROM payments p JOIN payment_refunds r ON r."paymentId" = p.id
+            WHERE p."orderId" = orders.id AND to_jsonb(r)->>'orderReturnId' IS NOT NULL
+          )
+        )
+    `;
+    assert.equal(
+      adjustedLegacy.length,
+      0,
+      'Legacy orders must keep their original refund allocations.',
     );
-  });
+  }
+  const serialized = JSON.stringify(
+    { campaigns, order, costs, mcrEvidence },
+    (_key, value: unknown) => {
+      if (!value || Array.isArray(value) || typeof value !== 'object') return value;
+      const entries = value as Record<string, unknown>;
+      return Object.fromEntries(
+        Object.keys(entries)
+          .sort()
+          .map((key) => [key, entries[key]]),
+      );
+    },
+  );
   return createHash('sha256').update(serialized).digest('hex');
 }
 
@@ -404,21 +608,96 @@ async function verifyLegacyReadOnly(
   );
 }
 
+async function verifyMcrCandidate(db: PrismaService, campaigns: CampaignsService) {
+  const owner = await db.user.findUniqueOrThrow({ where: { phone: ownerPhone } });
+  const historical = await db.campaign.findMany({
+    where: { activityVersion: null, salesFestivalId: null },
+    select: { slug: true },
+  });
+  assert.ok(historical.some(({ slug }) => slug === expandedLegacy));
+  assert.ok(historical.some(({ slug }) => slug === legacyFestival));
+
+  const festival = await campaigns.create(
+    { ...draft, slug: mcrFestival, kind: 'FESTIVAL', activityVersion: 2, budgetToman: 0 },
+    owner.id,
+  );
+  const offer = await campaigns.create(
+    {
+      ...draft,
+      slug: mcrSales,
+      managementPurpose: 'SALES',
+      activityVersion: 2,
+      salesFestivalId: festival.id,
+    },
+    owner.id,
+  );
+  const marketing = await campaigns.create(
+    {
+      ...draft,
+      slug: mcrMarketing,
+      channel: 'email',
+      kind: 'MARKETING',
+      activityVersion: 2,
+      marketing: {
+        destinationPath: '/products',
+        relatedFestivalId: festival.id,
+        relatedSalesCampaignId: offer.id,
+      },
+    },
+    owner.id,
+  );
+  assert.equal((await campaigns.detail(festival.id, 1)).activityVersion, 2);
+  assert.equal((await campaigns.detail(offer.id, 1)).salesFestivalId, festival.id);
+  assert.equal(
+    (await campaigns.detail(marketing.id, 1)).marketing?.relatedSalesCampaignId,
+    offer.id,
+  );
+  assert.equal(
+    await db.campaignPromotion.count({
+      where: { campaignId: { in: [festival.id, offer.id, marketing.id] } },
+    }),
+    0,
+  );
+  assert.equal(
+    await db.orderPriceQuote.count({
+      where: { campaignId: { in: [festival.id, offer.id, marketing.id] } },
+    }),
+    0,
+  );
+}
+
+async function verifyMcrRollback(db: PrismaService, campaigns: CampaignsService) {
+  const [, offer] = await Promise.all(
+    [mcrFestival, mcrSales].map((slug) =>
+      db.campaign.findUniqueOrThrow({ where: { slug }, select: { id: true } }),
+    ),
+  );
+  const oldOffer = await campaigns.detail(offer.id, 1);
+  assert.equal(oldOffer.managementPurpose, 'SALES');
+  assert.equal('salesFestivalId' in oldOffer, false);
+  assert.equal('activityVersion' in oldOffer, false);
+  process.stdout.write(
+    'Expected MCR rollback limitation: the baseline cannot identify V2 or its sales owner.\n',
+  );
+}
+
 async function main() {
-  const [mode, evidenceFile] = process.argv.slice(2);
+  const [command = '', evidenceFile] = process.argv.slice(2);
+  const mcr = command.startsWith('mcr-');
+  const mode = mcr ? command.slice(4) : command;
   assert.ok(
     evidenceFile &&
       (mode === 'seed' ||
         mode === 'expanded-legacy' ||
         mode === 'candidate' ||
         mode === 'rollback'),
-    'Use the MAR-17 local wrapper.',
+    'Use the local compatibility wrapper.',
   );
   const endpoint = new URL(process.env.DATABASE_URL ?? '');
   assert.equal(endpoint.protocol, 'postgresql:');
   assert.equal(endpoint.hostname, '127.0.0.1');
-  assert.equal(endpoint.pathname, '/hamidian_mar17_compat');
-  assert.equal(endpoint.username, 'hamidian');
+  assert.equal(endpoint.pathname, mcr ? '/hamidian_mcr_t05_upgrade' : '/hamidian_mar17_compat');
+  assert.equal(endpoint.username, mcr ? 'mcr_fixture' : 'hamidian');
 
   const config = new ConfigService();
   const db = new PrismaService(config);
@@ -430,10 +709,11 @@ async function main() {
     if (mode === 'seed') {
       const fields = await db.$queryRaw<{ name: string }[]>`
         SELECT column_name AS name FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'campaigns' AND column_name = 'managementPurpose'
+        WHERE table_schema = 'public' AND table_name = 'campaigns'
+          AND column_name = ${mcr ? 'activityVersion' : 'managementPurpose'}
       `;
       assert.equal(fields.length, 0, 'The baseline fixture must predate the campaign migrations.');
-      await seedBaseline(db);
+      await seedBaseline(db, mcr);
     }
     await assertLegacyReads(db, campaigns, landings, growth);
     if (mode === 'expanded-legacy') {
@@ -450,9 +730,15 @@ async function main() {
       );
       assert.equal(legacy.kind, 'LEGACY');
     }
-    if (mode === 'candidate') await verifyCandidate(db, campaigns, landings);
-    if (mode === 'rollback') await verifyLegacyReadOnly(db, campaigns, landings);
-    const digest = await legacyFingerprint(db);
+    if (mode === 'candidate') {
+      if (mcr) await verifyMcrCandidate(db, campaigns);
+      else await verifyCandidate(db, campaigns, landings);
+    }
+    if (mode === 'rollback') {
+      if (mcr) await verifyMcrRollback(db, campaigns);
+      else await verifyLegacyReadOnly(db, campaigns, landings);
+    }
+    const digest = await legacyFingerprint(db, mcr);
     if (mode === 'seed') await writeFile(evidenceFile, digest, { flag: 'wx' });
     else
       assert.equal(

@@ -44,6 +44,22 @@ class ProductionEnvValidationTests(unittest.TestCase):
     def test_valid_encoded_password_is_not_reported(self):
         self.assertEqual(checker.validate(self.fixture()), [])
 
+    def test_sof_flags_are_optional_and_accept_only_literal_booleans(self):
+        template = SCRIPT_PATH.with_name("production.env.example").read_text(encoding="ascii")
+        sof_settings = "\n".join(
+            line for line in template.splitlines() if line.startswith("HAMIDIAN_SOF_")
+        )
+        parsed, parse_errors = checker.parse_env(sof_settings)
+        self.assertEqual(parse_errors, [])
+        for flag in checker.SOF_FLAGS:
+            with self.subTest(flag=flag):
+                self.assertEqual(parsed[flag], "false")
+                self.assertEqual(checker.validate({**self.fixture(), flag: "true"}), [])
+                self.assertIn(
+                    f"{flag} must be true or false",
+                    checker.validate({**self.fixture(), flag: "yes"}),
+                )
+
     def test_mismatched_password_and_public_urls_fail_without_value_leak(self):
         env = self.fixture()
         env["DATABASE_URL"] = env["DATABASE_URL"].replace("postgres:5432", "localhost:5432")

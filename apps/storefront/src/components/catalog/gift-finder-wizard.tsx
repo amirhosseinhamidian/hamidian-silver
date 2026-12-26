@@ -1,7 +1,6 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import {
   useCallback,
   useEffect,
@@ -615,15 +614,25 @@ export function GiftFinderWizard({
               <h2 id="gift-quick-routes" className="text-sm font-bold">
                 مسیرهای سریع انتخاب هدیه
               </h2>
+              {/* A fresh document keeps metadata from the previous preset out of the page. */}
               <ul className="flex flex-wrap gap-2">
                 {presets.map(({ slug, title, media }) => (
                   <li key={slug} className="max-w-full">
-                    <Link
+                    <a
                       href={giftEntryHref('quick-route', slug, collection)}
-                      prefetch={false}
-                      onNavigate={
+                      onClick={
                         slug === initialPreset?.slug
                           ? (event) => {
+                              if (
+                                event.defaultPrevented ||
+                                event.button !== 0 ||
+                                event.metaKey ||
+                                event.ctrlKey ||
+                                event.shiftKey ||
+                                event.altKey
+                              ) {
+                                return;
+                              }
                               event.preventDefault();
                               reapplyInitialPreset();
                             }
@@ -644,7 +653,7 @@ export function GiftFinderWizard({
                         <FiGift aria-hidden="true" className="size-4 shrink-0" />
                       )}
                       <span className="wrap-anywhere">{title}</span>
-                    </Link>
+                    </a>
                   </li>
                 ))}
               </ul>

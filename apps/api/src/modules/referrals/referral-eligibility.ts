@@ -4,8 +4,14 @@ export function findPriorReferralPurchase(db: Prisma.TransactionClient, userId: 
   return db.order.findFirst({
     where: {
       userId,
-      paidAt: { not: null },
-      payment: { status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
+      channel: 'WEBSITE',
+      OR: [
+        { manualBalanceRequired: true },
+        {
+          paidAt: { not: null },
+          payment: { status: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
+        },
+      ],
     },
     select: { id: true },
   });
@@ -23,7 +29,7 @@ export async function findQualifyingReferralPurchase(
       AND p.status IN ('PAID', 'PARTIALLY_REFUNDED')
       AND EXISTS (
         SELECT 1 FROM "order_items" item
-        WHERE item."orderId" = o.id AND item."returnedQuantity" < item.quantity
+        WHERE item."orderId" = o.id AND item."removedAt" IS NULL AND item."returnedQuantity" < item.quantity
       )
     ORDER BY o."deliveredAt", o.id LIMIT 1
   `;

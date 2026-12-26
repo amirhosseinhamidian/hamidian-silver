@@ -1,51 +1,56 @@
 import { Prisma, type Campaign } from '../../generated/prisma/client';
-import { growthReportPeriodSql } from '../growth-attribution/growth-revenue-events';
-import { scopedCampaignOrders } from './campaign-order-scope';
-import type { FestivalAnalyticsQueryDto } from './dto/festival-analytics.dto';
+import type { FestivalReportQuery } from './dto/festival-analytics.dto';
+import { festivalAudience } from './festival-report-audience';
+import { festivalFinance } from './festival-report-finance';
+import { festivalReportScope } from './festival-report-scope';
 
-function matchesCatalog({ product, category }: FestivalAnalyticsQueryDto) {
-  return Prisma.sql`
-    ${product ? Prisma.sql`AND product.slug = ${product}` : Prisma.empty}
-    ${
-      category
-        ? Prisma.sql`AND EXISTS (
-          SELECT 1 FROM product_categories membership
-          JOIN categories category ON category.id = membership."categoryId"
-          WHERE membership."productId" = product.id AND category.slug = ${category}
-        )`
-        : Prisma.empty
-    }
-  `;
-}
-
-function reportGroups(section: FestivalAnalyticsQueryDto['section']) {
+function reportGroups(section: FestivalReportQuery['section']) {
   switch (section) {
+    case 'variants':
+      return Prisma.sql`
+        SELECT "variantId"::text AS key, COALESCE(MAX("variantNameSnapshot"), MAX("skuSnapshot")) AS label,
+          MAX(slug) AS slug, MAX("skuSnapshot") AS sku, COUNT(DISTINCT "orderId") AS orders,
+          SUM("relatedQuantity") AS units, SUM(amount) AS "amountToman",
+          CASE WHEN NOT BOOL_OR("offerQuantity" > 0 AND discount IS NULL)
+            THEN COALESCE(SUM(discount), 0) END AS "extraDiscountToman"
+        FROM sold_items GROUP BY "variantId"
+      `;
     case 'categories':
       return Prisma.sql`SELECT * FROM category_groups`;
     case 'brands':
       return Prisma.sql`
         SELECT COALESCE(brand.id::text, '') AS key, COALESCE(brand.name, 'بدون برند') AS label,
-          NULL::text AS slug, COUNT(DISTINCT item."orderId") AS orders, SUM(item.quantity) AS units,
+          NULL::text AS slug, COUNT(DISTINCT item."orderId") AS orders, SUM(item."relatedQuantity") AS units,
           SUM(item.amount) AS "amountToman"
         FROM sold_items item LEFT JOIN brands brand ON brand.id = item."brandId"
         GROUP BY brand.id, brand.name
       `;
     case 'offers':
       return Prisma.sql`
-        SELECT offer.kind || '/' || offer.version AS key, offer.kind AS label, NULL::text AS slug,
-          COUNT(*) AS orders, NULL::bigint AS units, SUM(offer.amount) AS "amountToman"
-        FROM (
-          SELECT COALESCE(quote.snapshot->'rule'->>'kind', 'UNKNOWN') AS kind,
-            COALESCE(quote.snapshot->'rule'->>'version', '') AS version,
-            quote."merchandiseDiscountToman"::bigint + quote."shippingDiscountToman" AS amount
-          FROM paid_orders paid JOIN order_price_quotes quote ON quote."orderId" = paid.id
-          WHERE paid."discountApplied"
-        ) offer GROUP BY offer.kind, offer.version
+        SELECT identity.key, identity.label,
+          NULL::text AS slug, COUNT(DISTINCT discount."orderId") AS orders,
+          NULL::bigint AS units,
+          SUM(discount.merchandise::bigint + discount.shipping) AS "amountToman"
+        FROM recorded_discounts discount JOIN campaigns offer ON offer.id = discount."campaignId"
+        JOIN order_price_quotes quote ON quote."orderId" = discount."orderId"
+        LEFT JOIN LATERAL (
+          SELECT contents FROM offer_snapshots s
+          WHERE s."orderId" = discount."orderId" AND s."campaignId" = discount."campaignId"
+          LIMIT 1
+        ) snapshot ON TRUE
+        CROSS JOIN LATERAL (SELECT
+          CASE WHEN offer."managementPurpose" = 'SALES'
+            THEN offer.id::text || '/' || COALESCE(snapshot.contents->>'ruleVersion', '')
+            ELSE COALESCE(quote.snapshot #>> '{rule,kind}', 'UNKNOWN') || '/' || COALESCE(quote.snapshot #>> '{rule,version}', '') END AS key,
+          CASE WHEN offer."managementPurpose" = 'SALES' THEN COALESCE(snapshot.contents->>'name', offer.name)
+            ELSE COALESCE(quote.snapshot #>> '{rule,kind}', 'UNKNOWN') END AS label
+        ) identity GROUP BY identity.key, identity.label
       `;
     case 'sources':
       return Prisma.sql`SELECT * FROM source_groups`;
     case 'orders':
     case 'quotas':
+    case 'adjustments':
       return Prisma.sql`SELECT * FROM product_groups WHERE FALSE`;
     default:
       return Prisma.sql`SELECT * FROM product_groups`;
@@ -53,108 +58,69 @@ function reportGroups(section: FestivalAnalyticsQueryDto['section']) {
 }
 
 export function festivalAnalyticsQuery(
-  campaign: Pick<Campaign, 'id' | 'trackingId'>,
-  query: FestivalAnalyticsQueryDto,
+  campaign: Campaign,
+  query: FestivalReportQuery,
   page: number,
   pageSize: number,
+  members: Prisma.Sql,
 ) {
-  const { from, to, category, product, orderState, section } = query;
+  const { category, product, orderState, section } = query;
   const direction = query.sort === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-  const groupOrder = Prisma.sql`COALESCE(units, orders) ${direction}, key ASC`;
+  const metric =
+    query.sortBy === 'amount'
+      ? Prisma.sql`"amountToman"`
+      : query.sortBy === 'discount' &&
+          (!section || section === 'products' || section === 'variants' || section === 'categories')
+        ? Prisma.sql`"extraDiscountToman"`
+        : Prisma.sql`COALESCE(units, orders)`;
+  const groupOrder = Prisma.sql`${metric} ${direction} NULLS LAST, key ASC`;
   const orderSort = Prisma.sql`"occurredAt" ${direction}, id ${direction}`;
-  const stateFilter =
-    orderState === 'CONFIRMED'
-      ? Prisma.sql`AND orders.confirmed`
-      : orderState
-        ? Prisma.sql`AND orders.state = ${orderState}`
-        : Prisma.empty;
-  // The product/category filters select orders containing a matching line.
-  // Order totals remain whole-order amounts, while the product breakdown uses only matching lines.
-  const catalogFilter = matchesCatalog(query);
-  const includeFunnel = !category && !product && !orderState;
+  const filtered = Boolean(category || product || orderState);
+  const limit = Prisma.sql`LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}`;
   return Prisma.sql`
-    ${scopedCampaignOrders(campaign)},
-    report_period AS (${growthReportPeriodSql(query)}),
-    candidates AS MATERIALIZED (
-      SELECT orders.*, COALESCE(orders."paidAt", orders."createdAt") AS "occurredAt"
-      FROM classified orders CROSS JOIN report_period period
-      WHERE (
-        (orders."createdAt" >= period.starts_at AND orders."createdAt" < period.ends_before)
-        OR (orders."paidAt" >= period.starts_at AND orders."paidAt" < period.ends_before)
-      )
-      ${stateFilter}
-      ${
-        product || category
-          ? Prisma.sql`AND EXISTS (
-            SELECT 1 FROM order_items item
-            JOIN product_variants variant ON variant.id = item."variantId"
-            JOIN products product ON product.id = variant."productId"
-            WHERE item."orderId" = orders.id
-              AND (NOT orders."discountApplied" OR item."campaignIdSnapshot" = ${campaign.id}::uuid)
-              ${catalogFilter}
-          )`
-          : Prisma.empty
-      }
-    ),
-    selected AS MATERIALIZED (
-      SELECT orders.* FROM candidates orders CROSS JOIN report_period period
-      WHERE orders."occurredAt" >= period.starts_at AND orders."occurredAt" < period.ends_before
-    ),
-    paid_orders AS MATERIALIZED (
-      SELECT orders.*, COALESCE(finance."customerTotalToman", orders."amountToman") AS collected
-      FROM selected orders
-      LEFT JOIN order_finance_snapshots finance ON finance."orderId" = orders.id
-      WHERE orders.confirmed
-    ),
-    sold_items AS MATERIALIZED (
-      SELECT item."orderId", item.quantity, item."unitSalePriceToman"::bigint * item.quantity AS amount,
-        product.id AS "productId", product.name, product.slug, product."brandId"
-      FROM paid_orders paid JOIN order_items item ON item."orderId" = paid.id
-      JOIN product_variants variant ON variant.id = item."variantId"
-      JOIN products product ON product.id = variant."productId"
-      WHERE (NOT paid."discountApplied" OR item."campaignIdSnapshot" = ${campaign.id}::uuid)
-      ${catalogFilter}
-    ),
+    ${festivalReportScope(campaign, query, members)}
+    ${festivalFinance(Boolean(category || product), filtered)},
     product_groups AS (
-      SELECT "productId"::text AS key, name AS label, slug, COUNT(DISTINCT "orderId") AS orders,
-        SUM(quantity) AS units, SUM(amount) AS "amountToman"
-      FROM sold_items GROUP BY "productId", name, slug
+      SELECT "productId"::text AS key, MAX(name) AS label, MAX(slug) AS slug,
+        COUNT(DISTINCT "orderId") AS orders, SUM("relatedQuantity") AS units, SUM(amount) AS "amountToman",
+        CASE WHEN NOT BOOL_OR("offerQuantity" > 0 AND discount IS NULL)
+          THEN COALESCE(SUM(discount), 0) END AS "extraDiscountToman"
+      FROM sold_items GROUP BY "productId"
     ),
     category_groups AS (
-      SELECT category.id::text AS key, category.name AS label, category.slug,
-        COUNT(DISTINCT item."orderId") AS orders, SUM(item.quantity) AS units,
-        SUM(item.amount) AS "amountToman"
-      FROM sold_items item JOIN product_categories membership ON membership."productId" = item."productId"
-      JOIN categories category ON category.id = membership."categoryId"
-      ${category ? Prisma.sql`WHERE category.slug = ${category}` : Prisma.empty}
-      GROUP BY category.id
+      SELECT COALESCE(item."categoryId"::text, '') AS key,
+        COALESCE(item."categoryName", 'بدون دسته') AS label, item."categorySlug" AS slug,
+        COUNT(DISTINCT item."orderId") AS orders, SUM(item."relatedQuantity") AS units,
+        SUM(item.amount) AS "amountToman",
+        CASE WHEN NOT BOOL_OR(item."offerQuantity" > 0 AND item.discount IS NULL)
+          THEN COALESCE(SUM(item.discount), 0) END AS "extraDiscountToman"
+      FROM sold_items item GROUP BY item."categoryId", item."categoryName", item."categorySlug"
     ),
     source_groups AS (
       SELECT jsonb_build_array(attribution.source, attribution.medium)::text AS key,
         concat_ws(' / ', attribution.source, attribution.medium) AS label, NULL::text AS slug,
         COUNT(*) AS orders, NULL::bigint AS units, SUM(paid.collected) AS "amountToman"
       FROM paid_orders paid JOIN order_attributions attribution ON attribution."orderId" = paid.id
-      WHERE attribution."campaignId" = ${campaign.trackingId}
+      WHERE paid."attributed"
       GROUP BY attribution.source, attribution.medium
     ),
-    daily_sales AS (
-      SELECT ("paidAt" AT TIME ZONE 'Asia/Tehran')::date AS day,
-        COUNT(*) AS "confirmedOrders", SUM(collected) AS "collectedToman"
-      FROM paid_orders GROUP BY 1
-    ),
-    calendar AS (
-      SELECT ${from}::date + i AS day FROM generate_series(0, ${to}::date - ${from}::date) d(i)
-    ),
+    ${reportCalendar(query)},
+    ${festivalAudience(filtered)},
     group_candidates AS (${reportGroups(section)}),
     page_groups AS (
-      SELECT * FROM group_candidates
-      ORDER BY ${groupOrder} LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
+      SELECT * FROM group_candidates ORDER BY ${groupOrder} ${limit}
     ),
     order_page AS (
-      SELECT orders.id, orders.number, orders."occurredAt", orders.state, paid.collected AS "collectedToman"
-      FROM selected orders LEFT JOIN paid_orders paid ON paid.id = orders.id
+      SELECT selected.id, selected.number, selected."occurredAt", selected.state,
+        paid.collected AS "collectedToman", paid."wholeMerchandise" AS "wholeMerchandiseToman",
+        (SELECT COALESCE(SUM(item.amount), 0) FROM sold_items item WHERE item."orderId" = paid.id) AS "relatedMerchandiseToman"
+      FROM selected LEFT JOIN paid_orders paid ON paid.id = selected.id
       WHERE ${section === 'orders'}
-      ORDER BY ${orderSort} LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
+      ORDER BY ${orderSort} ${limit}
+    ),
+    adjustment_page AS (
+      SELECT * FROM adjustments WHERE ${section === 'adjustments'}
+      ORDER BY "occurredAt" ${direction}, id ${direction}, kind ${direction} ${limit}
     ),
     funnel AS (
       SELECT COUNT(DISTINCT "visitId") AS visits,
@@ -165,24 +131,40 @@ export function festivalAnalyticsQuery(
       FROM growth_funnel_events event
       JOIN campaign_link_identities identity ON identity.id = event."campaignId" AND identity.campaign = event.campaign
       CROSS JOIN report_period period
-      WHERE ${includeFunnel} AND identity.id = ${campaign.trackingId}
+      WHERE ${!filtered} AND identity.id = ${campaign.trackingId}
         AND event."recordedAt" >= period.starts_at AND event."recordedAt" < period.ends_before
+    ),
+    sales_scopes AS (
+      SELECT jsonb_build_object(
+        'memberOrders', COUNT(DISTINCT "orderId") FILTER (WHERE member),
+        'memberUnits', COALESCE(SUM(quantity) FILTER (WHERE member), 0),
+        'memberMerchandiseToman', COALESCE(SUM(price * quantity) FILTER (WHERE member), 0),
+        'offerOrders', ${
+          category || product
+            ? Prisma.sql`COUNT(DISTINCT "orderId") FILTER (WHERE "offerQuantity" > 0)`
+            : Prisma.sql`(SELECT COUNT(DISTINCT "orderId") FROM recorded_discounts WHERE merchandise > 0 OR shipping > 0)`
+        },
+        'offerUnits', COALESCE(SUM("offerQuantity"), 0),
+        'offerMerchandiseToman', COALESCE(SUM(price * "offerQuantity"), 0),
+        'attributedOrders', (SELECT COUNT(*) FROM paid_orders WHERE "attributed"),
+        'attributedMerchandiseToman', COALESCE(SUM(price * quantity) FILTER (WHERE "attributed"), 0),
+        'relatedMerchandiseToman', COALESCE(SUM(amount), 0),
+        'wholeOrderMerchandiseToman', (SELECT COALESCE(SUM("wholeMerchandise"::bigint), 0) FROM paid_orders)
+      ) AS summary FROM sold_items
     )
     SELECT (SELECT COUNT(*) FROM selected) AS orders,
       (SELECT COUNT(*) FROM paid_orders) AS "confirmedOrders",
-      (SELECT COALESCE(SUM(quantity), 0) FROM sold_items) AS units,
+      (SELECT COALESCE(SUM("relatedQuantity"), 0)::bigint FROM sold_items) AS units,
       (SELECT COALESCE(SUM(collected), 0) FROM paid_orders) AS "collectedToman",
-      (SELECT COALESCE(SUM(quote."merchandiseDiscountToman"::bigint + quote."shippingDiscountToman"), 0)::bigint
-        FROM paid_orders paid JOIN order_price_quotes quote ON quote."orderId" = paid.id
-        WHERE paid."discountApplied") AS "discountToman",
-      (SELECT COUNT(*) FROM candidates CROSS JOIN report_period
-        WHERE "createdAt" >= starts_at AND "createdAt" < ends_before) AS "startedOrders",
-      (SELECT COUNT(*) FROM candidates CROSS JOIN report_period
-        WHERE "createdAt" >= starts_at AND "createdAt" < ends_before AND "paidAt" < ends_before) AS "confirmedStarts",
-      (SELECT jsonb_agg(jsonb_build_object('day', calendar.day::text,
-        'confirmedOrders', COALESCE(daily."confirmedOrders", 0),
-        'collectedToman', COALESCE(daily."collectedToman", 0)) ORDER BY calendar.day)
-        FROM calendar LEFT JOIN daily_sales daily USING (day)) AS daily,
+      (SELECT COALESCE(SUM(merchandise::bigint + shipping), 0) FROM recorded_discounts) AS "discountToman",
+      (SELECT COUNT(*) FROM matched_orders CROSS JOIN report_period
+        WHERE ("discountApplied" OR "attributed") AND "submittedAt" >= starts_at AND "submittedAt" < ends_before) AS "startedOrders",
+      (SELECT COUNT(*) FROM matched_orders CROSS JOIN report_period
+        WHERE ("discountApplied" OR "attributed") AND "submittedAt" >= starts_at AND "submittedAt" < ends_before AND "paidAt" < ends_before) AS "confirmedStarts",
+      (SELECT summary FROM sales_scopes) AS breakdown,
+      (SELECT summary FROM finance_totals) AS finance,
+      ${dailyRows} AS daily,
+      (SELECT to_jsonb(report_audience) FROM report_audience) AS audience,
       COALESCE((SELECT jsonb_agg(top ORDER BY units DESC, key) FROM
         (SELECT * FROM product_groups ORDER BY units DESC, key LIMIT 6) top), '[]'::jsonb) AS "topProducts",
       COALESCE((SELECT jsonb_agg(top ORDER BY units DESC, key) FROM
@@ -191,8 +173,52 @@ export function festivalAnalyticsQuery(
         (SELECT * FROM source_groups ORDER BY orders DESC, key LIMIT 6) top), '[]'::jsonb) AS "topSources",
       COALESCE((SELECT jsonb_agg(page_groups ORDER BY ${groupOrder}) FROM page_groups), '[]'::jsonb) AS "groups",
       COALESCE((SELECT jsonb_agg(order_page ORDER BY ${orderSort}) FROM order_page), '[]'::jsonb) AS "orderItems",
+      COALESCE((SELECT jsonb_agg(adjustment_page ORDER BY "occurredAt" ${direction}, id ${direction}, kind ${direction})
+        FROM adjustment_page), '[]'::jsonb) AS adjustments,
       COALESCE((SELECT jsonb_agg(states ORDER BY state) FROM
         (SELECT state, COUNT(*) AS orders FROM selected GROUP BY state) states), '[]'::jsonb) AS states,
       (SELECT to_jsonb(funnel) FROM funnel WHERE visits > 0) AS funnel
+  `;
+}
+
+function reportCalendar({ from, to }: FestivalReportQuery) {
+  return Prisma.sql`
+    paid_daily AS (
+      SELECT ("paidAt" AT TIME ZONE 'Asia/Tehran')::date AS day,
+        COUNT(*) AS "confirmedOrders", SUM(collected) AS "collectedToman"
+      FROM paid_orders GROUP BY 1
+    ),
+    refund_daily AS (
+      SELECT ("confirmedAt" AT TIME ZONE 'Asia/Tehran')::date AS day,
+        SUM("amountToman"::bigint) AS "refundedToman"
+      FROM report_refunds GROUP BY 1
+    ),
+    calendar AS (
+      SELECT ${from}::date + i AS day FROM generate_series(0, ${to}::date - ${from}::date) d(i)
+    )
+  `;
+}
+
+const dailyRows = Prisma.sql`
+  (SELECT jsonb_agg(jsonb_build_object('day', calendar.day::text,
+        'confirmedOrders', COALESCE(paid."confirmedOrders", 0), 'collectedToman', COALESCE(paid."collectedToman", 0),
+        'refundedToman', COALESCE(refund."refundedToman", 0)) ORDER BY calendar.day)
+        FROM calendar LEFT JOIN paid_daily paid USING (day) LEFT JOIN refund_daily refund USING (day))
+`;
+
+export function festivalComparisonQuery(
+  campaign: Campaign,
+  query: FestivalReportQuery,
+  members: Prisma.Sql,
+) {
+  return Prisma.sql`
+    ${festivalReportScope(campaign, query, members)}
+    ${festivalFinance(Boolean(query.product || query.category), true)},
+    ${reportCalendar(query)}
+    SELECT (SELECT COUNT(*) FROM paid_orders) AS "confirmedOrders",
+      (SELECT COALESCE(SUM(collected), 0) FROM paid_orders) AS "collectedToman",
+      (SELECT COALESCE(SUM("amountToman"::bigint), 0) FROM report_refunds) AS "refundedToman",
+      (SELECT COALESCE(SUM(merchandise::bigint + shipping), 0) FROM recorded_discounts) AS "discountToman",
+      ${dailyRows} AS daily
   `;
 }

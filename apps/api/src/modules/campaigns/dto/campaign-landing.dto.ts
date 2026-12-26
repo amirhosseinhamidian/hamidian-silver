@@ -4,7 +4,9 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsObject,
   IsOptional,
@@ -14,6 +16,7 @@ import {
   Matches,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -28,8 +31,11 @@ import { PublicCatalogProductListDto } from '../../catalog/dto/public-catalog-re
 import { CampaignMediaDto } from './campaign.dto';
 import { CampaignPlacementDisplayDto } from './campaign-placement-display.dto';
 import { PublicFestivalDesignDto } from './festival-design.dto';
+import { FestivalPublicSeoDto } from './festival-public-page.dto';
+import { campaignConditions, type CampaignCondition } from '../../promotions/dto/promotion.dto';
 
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const placementLimit = Object.values(CampaignBannerSlot).length;
 
 export class CampaignCollectionFiltersDto extends PickType(PublicCatalogFacetsQueryDto, [
   'categories',
@@ -51,6 +57,43 @@ export class CampaignCollectionFiltersDto extends PickType(PublicCatalogFacetsQu
   @Min(1)
   @Max(999)
   minimumQuantity?: number;
+}
+
+const festivalMembershipModes = ['ALL', 'MANUAL', 'RULES', 'EXISTING'] as const;
+const festivalMembershipStability = ['FIXED', 'DYNAMIC'] as const;
+export class FestivalMembershipDto {
+  @ApiProperty({ enum: festivalMembershipModes })
+  @IsIn(festivalMembershipModes)
+  mode!: (typeof festivalMembershipModes)[number];
+
+  @ApiProperty({ enum: festivalMembershipStability })
+  @IsIn(festivalMembershipStability)
+  stability!: (typeof festivalMembershipStability)[number];
+
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  sourceId?: string;
+
+  @Type(() => Object)
+  @IsBoolean()
+  showOutOfStock!: boolean;
+
+  @ApiProperty({ type: String, isArray: true, maxItems: 500 })
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @Length(1, 220, { each: true })
+  includeSlugs!: string[];
+
+  @ApiProperty({ type: String, isArray: true, maxItems: 500 })
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @Length(1, 220, { each: true })
+  excludeSlugs!: string[];
 }
 
 export class CampaignPlacementAppearanceDto {
@@ -177,6 +220,13 @@ export class CampaignLandingDraftDto {
   @Type(() => CampaignCollectionFiltersDto)
   filters!: CampaignCollectionFiltersDto;
 
+  @ApiPropertyOptional({ type: () => FestivalMembershipDto })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FestivalMembershipDto)
+  festivalMembership?: FestivalMembershipDto;
+
   @ApiProperty({ type: String, isArray: true, maxItems: 48 })
   @IsArray()
   @ArrayUnique()
@@ -185,9 +235,9 @@ export class CampaignLandingDraftDto {
   @Length(1, 220, { each: true })
   manualProductSlugs!: string[];
 
-  @ApiProperty({ type: () => CampaignPlacementDraftDto, isArray: true, maxItems: 5 })
+  @ApiProperty({ type: () => CampaignPlacementDraftDto, isArray: true, maxItems: placementLimit })
   @IsArray()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(placementLimit)
   @ArrayUnique((placement: CampaignPlacementDraftDto) => placement?.slot)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
@@ -200,6 +250,60 @@ export class SaveCampaignLandingDto extends CampaignLandingDraftDto {
   @IsInt()
   @Min(1)
   expectedRevision!: number;
+}
+
+export class SalesCampaignPageDraftDto extends PickType(CampaignLandingDraftDto, [
+  'slug',
+  'title',
+  'story',
+]) {
+  @IsBoolean()
+  showCountdown!: boolean;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  bannerMediaId?: string | null;
+}
+
+export class SaveSalesCampaignPageDto {
+  @IsInt()
+  @Min(1)
+  expectedRevision!: number;
+
+  @ApiProperty({ type: () => SalesCampaignPageDraftDto, nullable: true })
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SalesCampaignPageDraftDto)
+  page!: SalesCampaignPageDraftDto | null;
+}
+
+class SalesCampaignPageDto extends PickType(SalesCampaignPageDraftDto, [
+  'slug',
+  'title',
+  'story',
+  'showCountdown',
+]) {
+  @ApiProperty({ type: () => CampaignMediaDto, nullable: true })
+  banner!: CampaignMediaDto | null;
+}
+
+export class SalesCampaignPageEditorDto {
+  revision!: number;
+
+  @ApiProperty({ type: () => SalesCampaignPageDto, nullable: true })
+  page!: SalesCampaignPageDto | null;
+}
+
+class PublicSalesCampaignPageDto {
+  showCountdown!: boolean;
+
+  @ApiProperty({ enum: [...campaignConditions], isArray: true })
+  conditions!: CampaignCondition[];
+
+  @ApiProperty({ type: Number, nullable: true })
+  minimumToman!: number | null;
 }
 
 export class CampaignPlacementMediaDto {
@@ -217,10 +321,16 @@ export class CampaignPlacementMediaDto {
 }
 
 export class CampaignLandingEditorDto {
+  @ApiPropertyOptional({ type: Boolean })
+  prelaunchPublic?: boolean;
+
   @ApiProperty({ type: () => CampaignLandingDraftDto, nullable: true })
   landing!: CampaignLandingDraftDto | null;
 
   revision!: number;
+
+  @ApiPropertyOptional({ type: String })
+  membershipSourceTitle?: string;
 
   @ApiPropertyOptional({ type: () => CampaignPlacementMediaDto, isArray: true })
   placementMedia?: CampaignPlacementMediaDto[];
@@ -293,6 +403,18 @@ export class PublicCampaignLandingQueryDto extends PickType(PublicCatalogFacetsQ
 export class PublicCampaignLandingDto {
   @ApiPropertyOptional({ type: Boolean })
   isFestival?: boolean;
+
+  @ApiPropertyOptional({ type: () => PublicSalesCampaignPageDto })
+  salesOffer?: PublicSalesCampaignPageDto;
+
+  @ApiPropertyOptional({ type: () => FestivalPublicSeoDto })
+  seo?: FestivalPublicSeoDto;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  upcomingStartsAt?: string;
+
+  @ApiPropertyOptional({ enum: ['ENDED', 'PAUSED'] })
+  historicalStatus?: 'ENDED' | 'PAUSED';
 
   slug!: string;
   title!: string;

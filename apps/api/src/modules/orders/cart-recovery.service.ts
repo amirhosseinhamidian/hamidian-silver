@@ -149,12 +149,31 @@ export class CartRecoveryService {
       if (cart?.fingerprint === cartFingerprint) return summarize(cart, policy, now);
       this.assertVersion(cart, input.current);
       const pending = await tx.order.findMany({
-        where: { userId, status: 'PENDING_PAYMENT', reservationExpiresAt: { gt: now } },
+        where: {
+          userId,
+          channel: 'WEBSITE',
+          status: 'PENDING_PAYMENT',
+          reservationExpiresAt: { gt: now },
+        },
         take: 25,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { items: { select: { variantId: true, quantity: true, platingType: true } } },
+        select: {
+          items: {
+            where: { removedAt: null },
+            select: { variantId: true, quantity: true, platingType: true },
+          },
+        },
       });
-      if (pending.some(({ items }) => fingerprint(items) === cartFingerprint))
+      if (
+        pending.some(
+          ({ items }) =>
+            fingerprint(
+              items.flatMap((item) =>
+                item.variantId ? [{ ...item, variantId: item.variantId }] : [],
+              ),
+            ) === cartFingerprint,
+        )
+      )
         throw new ConflictException('A pending order already contains this cart.');
       const selections = input.items.map(({ variantId, quantity, platingType }) => ({
         variantId: variantId.toLowerCase(),

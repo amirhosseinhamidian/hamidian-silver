@@ -1,3 +1,4 @@
+import { ProductSourcingDto } from '../../pricing/dto/product-sourcing.dto';
 import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -214,7 +215,7 @@ export class ProductAttributeInputDto {
   sortOrder!: number;
 }
 
-export class CreateProductDto {
+export class CreateProductDto extends ProductSourcingDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'برای ثبت موجودی اولیه الزامی است.' })
   @IsOptional()
   @IsUUID('4')

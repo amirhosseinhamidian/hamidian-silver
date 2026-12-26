@@ -65,6 +65,7 @@ describe('PlatingFulfillmentService', () => {
 
   it('starts plating idempotently for a paid plating order', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,
@@ -120,6 +121,7 @@ describe('PlatingFulfillmentService', () => {
 
   it('completes plating and records the actual service cost in the immutable ledger', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       orderPlatingFulfillment: {
         findUnique: jest.fn().mockResolvedValue({
           id: fulfillmentId,
@@ -195,6 +197,7 @@ describe('PlatingFulfillmentService', () => {
 
   it('accepts an identical completion retry without writing a second cost', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       orderPlatingFulfillment: {
         findUnique: jest.fn().mockResolvedValue({
           id: fulfillmentId,
@@ -243,6 +246,7 @@ describe('PlatingFulfillmentService', () => {
 
   it('cancels an unfinished fulfillment without fabricating a service cost', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       orderPlatingFulfillment: {
         findUnique: jest.fn().mockResolvedValue({
           id: fulfillmentId,

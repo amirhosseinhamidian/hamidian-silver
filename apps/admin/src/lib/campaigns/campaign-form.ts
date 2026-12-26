@@ -1,7 +1,13 @@
 import { readCalendarValue } from '@/lib/presentation/dual-calendar';
+import { toAsciiDigits } from '@/lib/presentation/formatters';
 
 export type CampaignFieldError = { field: string; message: string };
 export const campaignIntMax = 2_147_483_647;
+
+export function percentageBps(text: string) {
+  const value = toAsciiDigits(text.trim()).replace('٫', '.');
+  return /^\d{1,2}(\.\d{1,2})?$/.test(value) ? Math.round(Number(value) * 100) : NaN;
+}
 
 export function campaignDateError(start: string, end: string): CampaignFieldError | null {
   const from = readCalendarValue(start, 'date-time');
@@ -15,7 +21,7 @@ export function campaignDateError(start: string, end: string): CampaignFieldErro
 
 export function findCampaignField(form: HTMLFormElement, field: string) {
   return form.querySelector<HTMLElement>(
-    `[data-calendar-field="${field}"], [data-campaign-field="${field}"], [name="${field}"]:not([type="hidden"])`,
+    `[data-calendar-field="${field}"], [data-campaign-field="${field}"], [name="${field}"]:not([type="hidden"]), [id="campaign-${field}"]`,
   );
 }
 

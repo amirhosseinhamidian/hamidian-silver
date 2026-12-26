@@ -30,6 +30,7 @@ import { formatShippingToman, formatTomanPrice } from '@/lib/catalog/presentatio
 import { useCart } from '@/lib/cart/cart-store';
 import { useCartReview } from '@/lib/cart/use-cart-review';
 import { CartReviewNotice } from '@/components/cart/cart-review-notice';
+import { CartLinePricing } from '@/components/cart/cart-line-pricing';
 import { buildCreateOrderBody } from '@/lib/checkout/checkout-payload';
 import { walletReason } from '@/lib/wallet/wallet-presentation';
 import { cityOptionsFor, PROVINCE_OPTIONS } from '@/lib/checkout/iran-locations';
@@ -205,6 +206,7 @@ export function CheckoutFlow({
   const [walletAmount, setWalletAmount] = useState('');
   const [useReferralCredit, setUseReferralCredit] = useState(true);
   const [quote, setQuote] = useState<{ key: string; quote: CheckoutPriceQuote } | null>(null);
+  const [ordinaryConsentToken, setOrdinaryConsentToken] = useState<string | null>(null);
   const paymentIdempotencyKey = useRef<string | null>(null);
   const availableWalletToman =
     wallet.state.status === 'ready' ? wallet.state.balance.availableToman : 0;
@@ -574,6 +576,12 @@ export function CheckoutFlow({
           });
           if (!quoteResponse.ok) {
             if (quoteResponse.status === 401) setAuth({ status: 'anonymous', expired: true });
+            if (quoteResponse.status === 422) {
+              setCheckoutError(
+                'محاسبهٔ ترکیب پیشنهادها ممکن نشد. تعداد اقلام را کمتر کنید یا کد تخفیف را بردارید.',
+              );
+              return;
+            }
             if (recoveredCart && quoteResponse.status === 409) {
               setStaleCart(true);
               setCheckoutError('موجودی سبد بازیابی‌شده تغییر کرده است. دوباره سبد را بررسی کنید.');
@@ -598,6 +606,7 @@ export function CheckoutFlow({
           }
           setQuote({ key: quoteKey, quote: newQuote });
           if (
+            newQuote.quoteVersion === 2 ||
             walletMode !== 'maximum' ||
             !agreedQuote ||
             newQuote.payableToman !== agreedQuote.payableToman ||
@@ -611,6 +620,13 @@ export function CheckoutFlow({
           }
           agreedQuote = newQuote;
         }
+        if (
+          agreedQuote?.offerPlan?.quotaLimited &&
+          ordinaryConsentToken !== agreedQuote.quoteToken
+        ) {
+          setCheckoutError('خرید تعداد مازاد سهمیه با قیمت عادی را تأیید کنید.');
+          return;
+        }
         const acquisition = attributionForOrder();
         const giftFinderVisitId = giftFinderVisitForOrder();
         const attribution = giftFinderVisitId
@@ -623,6 +639,10 @@ export function CheckoutFlow({
           body: JSON.stringify({
             ...orderBody,
             ...(agreedQuote ? { quoteToken: agreedQuote.quoteToken } : {}),
+            ...(agreedQuote?.offerPlan?.quotaLimited &&
+            ordinaryConsentToken === agreedQuote.quoteToken
+              ? { confirmOrdinaryPrice: true }
+              : {}),
             ...(attribution ? { attribution } : {}),
             ...(device ? { growthDevice: device } : {}),
           }),
@@ -863,6 +883,9 @@ export function CheckoutFlow({
   const campaignDiscountToman = currentQuote
     ? currentQuote.discountTotalToman - (currentQuote.referralDiscountToman ?? 0)
     : 0;
+  const ordinaryUnits =
+    currentQuote?.offerPlan?.ordinaryItems.filter(({ quotaLimited }) => quotaLimited) ?? [];
+  const quotedLines = new Map(currentQuote?.pricingLines?.map((line) => [line.lineId, line]));
   const walletAppliedToman = pendingOrderId
     ? pendingWalletAppliedToman
     : (currentQuote?.walletAppliedToman ?? 0);
@@ -1410,6 +1433,79 @@ export function CheckoutFlow({
             </div>
           )}
         </section>
+        {!pendingOrderId &&
+          (quotedLines.size > 0 || Boolean(currentQuote?.offerPlan?.offers.length)) && (
+            <section
+              aria-label="جزئیات مبلغ کالاها"
+              className="mt-5 space-y-3 border border-[var(--sf-color-border)] p-4"
+            >
+              <h2 className="font-medium">جزئیات مبلغ کالاها</h2>
+              <ul className="divide-y divide-[var(--sf-color-border)]">
+                {items.map((item) => {
+                  const line = quotedLines.get(`${item.variantId}/${item.platingType ?? ''}`);
+                  return (
+                    line && (
+                      <li key={item.key} className="space-y-2 py-3">
+                        <p className="text-sm font-medium">
+                          {item.productName} · {item.variantLabel}
+                        </p>
+                        <CartLinePricing line={line} />
+                      </li>
+                    )
+                  );
+                })}
+              </ul>
+              {currentQuote?.offerPlan?.offers.map((offer) => (
+                <p className="text-sm" key={offer.campaignId}>
+                  {offer.name} ·{' '}
+                  {formatTomanPrice(offer.merchandiseDiscountToman + offer.shippingDiscountToman)}
+                </p>
+              ))}
+            </section>
+          )}
+        {!pendingOrderId && currentQuote && ordinaryUnits.length > 0 && (
+          <section
+            className="mt-5 space-y-3 border border-[var(--sf-color-border)] p-4"
+            aria-label="خرید مازاد سهمیه"
+          >
+            <h2 className="font-medium">واحدهای مازاد سهمیه</h2>
+            <ul className="space-y-2 text-sm">
+              {ordinaryUnits.map(({ lineId, variantId, quantity, unitRegularToman }) => {
+                const item =
+                  items.find(
+                    (entry) => `${entry.variantId}/${entry.platingType ?? ''}` === lineId,
+                  ) ?? items.find((entry) => entry.variantId === variantId);
+                return (
+                  <li
+                    key={lineId}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+                  >
+                    <span>
+                      {item ? `${item.productName} · ${item.variantLabel}` : 'کالای مازاد سهمیه'}
+                    </span>
+                    <span>
+                      {new Intl.NumberFormat('fa-IR').format(quantity)} واحد، هر واحد{' '}
+                      {formatTomanPrice(unitRegularToman)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <label className="flex items-start gap-2 text-sm leading-6">
+              <input
+                type="checkbox"
+                className="mt-1 shrink-0"
+                checked={ordinaryConsentToken === currentQuote.quoteToken}
+                onChange={(event) =>
+                  setOrdinaryConsentToken(
+                    event.currentTarget.checked ? currentQuote.quoteToken : null,
+                  )
+                }
+              />
+              خرید واحدهای مازاد سهمیه را با قیمت عادیِ نمایش‌داده‌شده تأیید می‌کنم.
+            </label>
+          </section>
+        )}
       </section>
 
       <aside className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgb(17_17_17/0.1)] lg:sticky lg:inset-auto lg:top-20 lg:z-auto lg:h-fit lg:border lg:p-5 lg:shadow-none">
@@ -1429,9 +1525,20 @@ export function CheckoutFlow({
           </div>
           {currentQuote && campaignDiscountToman > 0 && (
             <div className="flex items-center justify-between gap-4">
-              <span>تخفیف {currentQuote.campaignName}</span>
+              <span>
+                {currentQuote.offerPlan?.offers.length
+                  ? 'تخفیف کمپین روی کالاها'
+                  : `تخفیف ${currentQuote.campaignName}`}
+              </span>
               <span>{formatTomanPrice(campaignDiscountToman)}</span>
             </div>
+          )}
+          {currentQuote?.couponStatus === 'BETTER_OFFER' && (
+            <p role="status">پیشنهاد دیگری مبلغ کمتری داشت و کد تخفیف اعمال نشد.</p>
+          )}
+          {currentQuote?.couponStatus === 'APPLIED' && <p role="status">کد تخفیف اعمال شد.</p>}
+          {currentQuote?.couponStatus === 'UNAVAILABLE' && (
+            <p role="status">کد تخفیف برای این سبد قابل استفاده نیست. مبلغ فعلی را بررسی کنید.</p>
           )}
           {referralDiscountToman > 0 && (
             <div className="flex items-center justify-between gap-4" role="status">
@@ -1477,8 +1584,8 @@ export function CheckoutFlow({
           </div>
         ) : null}
         <GatewayVpnWarning visible={paymentMethod === 'gateway' && Boolean(bankGateway)} />
-        <div className="flex items-center gap-4 mt-3 lg:block">
-          <div className="min-w-0 flex-1 lg:flex lg:items-center lg:justify-between lg:gap-4">
+        <div className="mt-3 grid gap-3 min-[480px]:flex min-[480px]:items-center lg:block">
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 lg:items-center lg:gap-4">
             <span className="block text-xs text-[var(--sf-color-muted)] lg:text-sm">
               مبلغ قابل پرداخت
             </span>
@@ -1495,7 +1602,7 @@ export function CheckoutFlow({
                     ? `/account/orders/${pendingOrderId}`
                     : '/account/orders'
               }
-              className="shrink-0 px-5 lg:mt-6 lg:w-full"
+              className="w-full px-5 text-center min-[480px]:w-auto lg:mt-6 lg:w-full"
             >
               {staleCart || review.unavailable ? 'بازبینی و اصلاح سبد خرید' : 'بررسی وضعیت سفارش'}
             </ButtonLink>
@@ -1508,7 +1615,7 @@ export function CheckoutFlow({
                 review.error ||
                 (walletMode === 'maximum' && canQuoteWallet && !currentQuote)
               }
-              className="shrink-0 px-5 lg:mt-6 lg:w-full"
+              className="w-full px-5 text-center min-[480px]:w-auto lg:mt-6 lg:w-full"
             >
               {priceChange
                 ? 'تأیید مبلغ جدید و پرداخت'

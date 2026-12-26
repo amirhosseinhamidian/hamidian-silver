@@ -16,6 +16,7 @@ describe('OrderReturnsService supplier credit integrity', () => {
       orderReturn: {
         findUnique: jest.fn().mockResolvedValue({
           id: returnId,
+          orderId,
           status: OrderReturnStatus.REQUESTED,
           order: {
             id: orderId,
@@ -44,6 +45,8 @@ describe('OrderReturnsService supplier credit integrity', () => {
           status: OrderReturnStatus.RECEIVED,
         }),
       },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: orderId }]),
+      order: { findUniqueOrThrow: jest.fn().mockResolvedValue({ items: [] }) },
       orderItem: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },

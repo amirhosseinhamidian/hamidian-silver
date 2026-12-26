@@ -1,4 +1,22 @@
 import {
+  dedicateLatePayment,
+  settleDedicatedOrder,
+  supplierStockItems,
+  type StockOrderItem,
+} from '../inventory/dedicated-order-stock';
+import { createSupplierPayables } from '../finance/create-supplier-payables';
+import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
+import {
+  customerOrderOwnership,
+  isSocialOrderChannel,
+  socialOrderChannels,
+} from '../orders/order-channel';
+import type { ConfirmCardToCardReceiptDto } from './dto/confirm-card-to-card-receipt.dto';
+import {
+  DuplicatePaymentReceiptException,
+  PaymentAccountingService,
+} from './payment-accounting.service';
+import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
@@ -13,11 +31,13 @@ import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { isNonNegativeTomanInt } from '../../common/toman';
+import { detectReceiptImageMime } from '../../common/upload-image-mime';
 import type { Prisma } from '../../generated/prisma/client';
 import {
   InventoryMovementType,
   NotificationOutboxEventType,
   OrderCostEntryType,
+  OrderChannel,
   OrderStatus,
   PaymentAttemptStatus,
   PaymentReconciliationResolution,
@@ -28,6 +48,8 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import {
   captureCampaignQuota,
+  hasOpenCampaignFundingAttempt,
+  hasV2OfferCommitment,
   reacquireCampaignQuota,
   releaseQuotaAfterFailedAttempt,
 } from '../campaigns/campaign-quota';
@@ -118,6 +140,7 @@ export class PaymentsService {
     @Inject(AdminOrderNotificationOutboxService)
     private readonly adminOrderOutbox: AdminOrderNotificationOutboxService | undefined = undefined,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
+    @Optional() private readonly paymentAccounting?: PaymentAccountingService,
   ) {
     this.callbackBaseUrl = this.config.get<string>(
       'PAYMENT_CALLBACK_URL',
@@ -476,14 +499,17 @@ export class PaymentsService {
 
       // A verification error does not itself prove the provider never collected funds.
       if (
+        !verification.definitiveFailure &&
         (attempt.payment.order.walletAppliedToman ||
-          attempt.payment.order.referralCheckoutAttributionId) &&
-        !verification.definitiveFailure
+          attempt.payment.order.referralCheckoutAttributionId ||
+          (attempt.payment.order.campaignQuotaRestricted &&
+            (await hasV2OfferCommitment(this.prisma, attempt.payment.orderId))))
       ) {
         throw new DomainException(ErrorCode.PAYMENT_FAILED, 'نتیجهٔ پرداخت در حال بررسی است.');
       }
       if (
         attempt.payment.order.campaignQuotaRestricted &&
+        !verification.definitiveFailure &&
         (!verification.code || INCONCLUSIVE_VERIFICATION_CODES.has(verification.code))
       ) {
         throw new DomainException(ErrorCode.PAYMENT_FAILED, 'Payment could not be verified.');
@@ -569,6 +595,7 @@ export class PaymentsService {
         attempt.id,
         verification.referenceId,
         this.conflictMessage(error),
+        verification.actualFeeToman,
       );
     }
   }
@@ -602,7 +629,8 @@ export class PaymentsService {
       !attempt.authority ||
       !attempt.providerReference ||
       reconciliation.providerReference !== attempt.providerReference ||
-      !attempt.verifiedAt
+      !attempt.verifiedAt ||
+      reconciliation.duplicateReceipt
     ) {
       throw new ConflictException('شناسه یا شواهد پرداخت با سفارش مورد انتظار تطابق ندارد.');
     }
@@ -691,19 +719,59 @@ export class PaymentsService {
     idempotencyKey: string,
     file?: PaymentReceiptUpload,
   ) {
+    return this.storeCardToCardReceipt(orderId, idempotencyKey, { userId }, file);
+  }
+
+  async submitSocialCardToCardReceipt(
+    orderId: string,
+    idempotencyKey: string,
+    file?: PaymentReceiptUpload,
+    intake?: {
+      tx?: Prisma.TransactionClient;
+      amountToman: number;
+      accountId: string;
+      silent?: boolean;
+      allowExcess?: boolean;
+    },
+  ) {
+    return this.storeCardToCardReceipt(orderId, idempotencyKey, null, file, intake);
+  }
+
+  private async storeCardToCardReceipt(
+    orderId: string,
+    idempotencyKey: string,
+    websiteCustomer: { userId: string } | null,
+    file?: PaymentReceiptUpload,
+    intake?: {
+      tx?: Prisma.TransactionClient;
+      amountToman: number;
+      accountId: string;
+      silent?: boolean;
+      allowExcess?: boolean;
+    },
+  ) {
     const receipt = this.validatePaymentReceipt(file);
 
-    return this.prisma.$transaction(async (transaction) => {
+    const store = async (transaction: Prisma.TransactionClient) => {
       await lockOrderRowForUpdate(transaction, orderId);
 
       const order = await transaction.order.findFirst({
-        where: { id: orderId, userId },
+        where: {
+          id: orderId,
+          ...(websiteCustomer
+            ? { ...websiteCustomer, channel: OrderChannel.WEBSITE }
+            : intake
+              ? {}
+              : { channel: { in: [...socialOrderChannels] } }),
+        },
         select: {
           id: true,
           orderNumber: true,
           status: true,
           grandTotalToman: true,
           reservationExpiresAt: true,
+          channel: true,
+          manualBalanceRequired: true,
           campaignQuotaRestricted: true,
           walletAppliedToman: true,
           referralCheckoutAttributionId: true,
@@ -715,10 +783,65 @@ export class PaymentsService {
       if (!order) {
         throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
       }
-      if (order.status !== OrderStatus.PENDING_PAYMENT) {
+      const websiteBalance = order.channel === OrderChannel.WEBSITE && order.manualBalanceRequired;
+      if (websiteCustomer && websiteBalance) {
+        throw new ConflictException('مابه‌التفاوت این سفارش از طریق پشتیبانی ثبت می‌شود.');
+      }
+      if (intake) {
+        const original = await transaction.paymentAttempt.findUnique({
+          where: { idempotencyKey },
+          select: {
+            id: true,
+            payment: { select: { orderId: true } },
+            provider: true,
+            amountToman: true,
+            receiptAccountId: true,
+            receiptData: true,
+            status: true,
+            receiptUploadedAt: true,
+          },
+        });
+        if (original) {
+          if (
+            original.provider !== CARD_TO_CARD_PROVIDER ||
+            original.payment.orderId !== order.id ||
+            original.amountToman !== intake.amountToman ||
+            original.receiptAccountId !== intake.accountId ||
+            !original.receiptData ||
+            !Buffer.from(original.receiptData).equals(receipt.buffer)
+          ) {
+            throw new ConflictException('شناسهٔ رسید با اطلاعات دیگری ثبت شده است.');
+          }
+          return {
+            attemptId: original.id,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            status: original.status,
+            receiptUploadedAt: original.receiptUploadedAt,
+            alreadySubmitted: true,
+          };
+        }
+        if (order.channel === OrderChannel.WEBSITE && !websiteBalance) {
+          throw new ConflictException('سفارش سایت در انتظار دریافت مابه‌التفاوت نیست.');
+        }
+        const bank = await transaction.financeAccount.findFirst({
+          where: {
+            id: intake.accountId,
+            kind: 'BANK',
+            isActive: true,
+            bankId: intake.accountId,
+            bank: { archivedAt: null },
+          },
+          select: { id: true },
+        });
+        if (!bank) throw new BadRequestException('حساب بانکی مقصد فعال نیست.');
+      }
+      const settledExtra =
+        !websiteBalance && intake?.allowExcess === true && this.isSettledOrder(order.status);
+      if (order.status !== OrderStatus.PENDING_PAYMENT && !settledExtra) {
         throw new ConflictException('Order is not awaiting payment.');
       }
-      if (order.reservationExpiresAt <= new Date()) {
+      if (order.reservationExpiresAt <= new Date() && !intake?.allowExcess) {
         throw new ConflictException('Order inventory reservation has expired.');
       }
 
@@ -740,13 +863,16 @@ export class PaymentsService {
           paymentId: payment.id,
           provider: CARD_TO_CARD_PROVIDER,
           status: {
-            in: [PaymentAttemptStatus.AWAITING_REVIEW, PaymentAttemptStatus.VERIFIED],
+            in: websiteCustomer
+              ? [PaymentAttemptStatus.AWAITING_REVIEW, PaymentAttemptStatus.VERIFIED]
+              : [PaymentAttemptStatus.AWAITING_REVIEW],
           },
         },
         orderBy: { createdAt: 'desc' },
       });
 
       if (existingForOrder) {
+        if (intake) throw new ConflictException('رسید دیگری برای این سفارش در انتظار بررسی است.');
         return {
           attemptId: existingForOrder.id,
           orderId: order.id,
@@ -757,15 +883,30 @@ export class PaymentsService {
         };
       }
 
-      const activeAccount = await transaction.cardToCardAccount.findFirst({
-        where: { isActive: true, ibanNumber: { not: null } },
-        select: { id: true },
-      });
-      if (!activeAccount) {
-        throw new ConflictException('Card-to-card payment is not available.');
+      if (websiteCustomer) {
+        const activeAccount = await transaction.cardToCardAccount.findFirst({
+          where: {
+            isActive: true,
+            isCheckoutCard: true,
+            archivedAt: null,
+            cardNumber: { not: null },
+            ibanNumber: { not: null },
+          },
+          select: { id: true },
+        });
+        if (!activeAccount) {
+          throw new ConflictException('Card-to-card payment is not available.');
+        }
       }
 
-      if (payment.status !== PaymentStatus.PENDING) {
+      if (
+        payment.status !== PaymentStatus.PENDING &&
+        !(
+          settledExtra &&
+          (payment.status === PaymentStatus.PAID ||
+            payment.status === PaymentStatus.PARTIALLY_REFUNDED)
+        )
+      ) {
         throw new ConflictException('Payment is not awaiting a new receipt.');
       }
 
@@ -791,7 +932,32 @@ export class PaymentsService {
         };
       }
 
-      await this.prepareOrderFunding(transaction, order);
+      const cashHeld = websiteBalance
+        ? (await orderCashReceived(transaction, payment.id)) - payment.refundAllocatedToman
+        : websiteCustomer
+          ? 0
+          : await this.confirmedSocialReceipts(transaction, payment.id);
+      const remaining = payment.amountToman - cashHeld;
+      if (
+        !settledExtra &&
+        order.reservationExpiresAt <= new Date() &&
+        remaining === payment.amountToman
+      ) {
+        throw new ConflictException('Order inventory reservation has expired.');
+      }
+      const amountToman = intake?.amountToman ?? remaining;
+      if (websiteBalance && (remaining <= 0 || amountToman !== remaining)) {
+        throw new BadRequestException('مبلغ رسید باید دقیقاً برابر ماندهٔ سفارش سایت باشد.');
+      }
+      if (
+        !websiteCustomer &&
+        (amountToman <= 0 ||
+          (!intake?.allowExcess && amountToman > remaining) ||
+          !isNonNegativeTomanInt(payment.amountToman - remaining + amountToman))
+      ) {
+        throw new BadRequestException('مبلغ رسید باید مثبت و در محدودهٔ ماندهٔ سفارش باشد.');
+      }
+      if (!settledExtra && !websiteBalance) await this.prepareOrderFunding(transaction, order);
       await transaction.paymentAttempt.updateMany({
         where: {
           paymentId: payment.id,
@@ -814,7 +980,8 @@ export class PaymentsService {
           idempotencyKey,
           provider: CARD_TO_CARD_PROVIDER,
           status: PaymentAttemptStatus.AWAITING_REVIEW,
-          amountToman: payment.amountToman,
+          amountToman,
+          receiptAccountId: intake?.accountId,
           receiptData: Uint8Array.from(receipt.buffer),
           receiptMimeType: receipt.mimeType,
           receiptOriginalName: receipt.originalName,
@@ -823,36 +990,39 @@ export class PaymentsService {
         },
       });
 
-      const paymentAwaitingReview = await transaction.payment.updateMany({
-        where: {
-          id: payment.id,
-          status: PaymentStatus.PENDING,
-        },
-        data: {
-          status: PaymentStatus.AWAITING_REVIEW,
-        },
-      });
+      if (!settledExtra) {
+        const paymentAwaitingReview = await transaction.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: PaymentStatus.PENDING,
+          },
+          data: {
+            status: PaymentStatus.AWAITING_REVIEW,
+          },
+        });
 
-      if (paymentAwaitingReview.count !== 1) {
-        throw new ConflictException('Payment state changed during receipt submission.');
+        if (paymentAwaitingReview.count !== 1) {
+          throw new ConflictException('Payment state changed during receipt submission.');
+        }
+
+        await transaction.order.update({
+          where: { id: order.id },
+          data: {
+            reservationExpiresAt: new Date(uploadedAt.getTime() + RECEIPT_REVIEW_HOLD_MS),
+          },
+        });
       }
 
-      await transaction.order.update({
-        where: { id: order.id },
-        data: {
-          reservationExpiresAt: new Date(uploadedAt.getTime() + RECEIPT_REVIEW_HOLD_MS),
-        },
-      });
-
-      await this.outbox?.enqueueOrderEvent(transaction, {
-        type: NotificationOutboxEventType.PAYMENT_RECEIPT_SUBMITTED,
-        orderId: order.id,
-        deduplicationKey: `payment-attempt:${attempt.id}:receipt-submitted`,
-        payload: {
-          paymentAttemptId: attempt.id,
-          provider: CARD_TO_CARD_PROVIDER,
-        },
-      });
+      if (!intake?.silent)
+        await this.outbox?.enqueueOrderEvent(transaction, {
+          type: NotificationOutboxEventType.PAYMENT_RECEIPT_SUBMITTED,
+          orderId: order.id,
+          deduplicationKey: `payment-attempt:${attempt.id}:receipt-submitted`,
+          payload: {
+            paymentAttemptId: attempt.id,
+            provider: CARD_TO_CARD_PROVIDER,
+          },
+        });
 
       await this.adminOrderOutbox?.enqueueOrder(transaction, order.id);
 
@@ -864,12 +1034,13 @@ export class PaymentsService {
         receiptUploadedAt: uploadedAt,
         alreadySubmitted: false,
       };
-    });
+    };
+    return intake?.tx ? store(intake.tx) : this.prisma.$transaction(store);
   }
 
-  async getCardToCardReceipt(attemptId: string) {
+  async getCardToCardReceipt(attemptId: string, { pendingOnly }: { pendingOnly: boolean }) {
     const attempt = await this.prisma.paymentAttempt.findUnique({
-      where: { id: attemptId },
+      where: { id: attemptId, ...(pendingOnly ? { status: 'AWAITING_REVIEW' } : {}) },
       select: {
         provider: true,
         receiptData: true,
@@ -901,7 +1072,7 @@ export class PaymentsService {
         provider: CARD_TO_CARD_PROVIDER,
         receiptData: { not: null },
         payment: {
-          order: { id: orderId, userId },
+          order: { id: orderId, ...customerOrderOwnership(userId) },
         },
       },
       orderBy: { receiptUploadedAt: 'desc' },
@@ -923,8 +1094,16 @@ export class PaymentsService {
     };
   }
 
-  async confirmCardToCardReceipt(attemptId: string, actorUserId: string) {
-    const attempt = await this.prisma.paymentAttempt.findUnique({
+  async confirmCardToCardReceipt(
+    attemptId: string,
+    actorUserId: string,
+    bankEvidence?: ConfirmCardToCardReceiptDto,
+    intakeTx?: Prisma.TransactionClient,
+  ) {
+    if (this.paymentAccounting && !bankEvidence) {
+      throw new BadRequestException('برای تأیید رسید، شواهد گردش واقعی بانک لازم است.');
+    }
+    const attempt = await (intakeTx ?? this.prisma).paymentAttempt.findUnique({
       where: { id: attemptId },
       select: {
         id: true,
@@ -946,6 +1125,8 @@ export class PaymentsService {
     }
 
     if (attempt.status === PaymentAttemptStatus.VERIFIED) {
+      if (bankEvidence)
+        await this.paymentAccounting?.checkBankReplay(attemptId, bankEvidence, intakeTx);
       return { success: true, alreadyVerified: true };
     }
 
@@ -956,7 +1137,16 @@ export class PaymentsService {
     const referenceId =
       `CARD-${attempt.payment.order.orderNumber}-` + attempt.id.slice(0, 8).toUpperCase();
 
-    return this.finalizeVerifiedPayment(attempt.id, null, referenceId, undefined, actorUserId);
+    return this.finalizeVerifiedPayment(
+      attempt.id,
+      null,
+      referenceId,
+      undefined,
+      actorUserId,
+      undefined,
+      bankEvidence,
+      intakeTx,
+    );
   }
 
   async rejectCardToCardReceipt(attemptId: string, actorUserId: string, reason: string) {
@@ -987,6 +1177,8 @@ export class PaymentsService {
                     id: true,
                     userId: true,
                     status: true,
+                    channel: true,
+                    manualBalanceRequired: true,
                     campaignQuotaRestricted: true,
                     walletAppliedToman: true,
                     referralCheckoutAttributionId: true,
@@ -999,9 +1191,12 @@ export class PaymentsService {
 
       let attempt = await readAttempt();
       if (
-        attempt?.payment.order.campaignQuotaRestricted ||
-        attempt?.payment.order.walletAppliedToman ||
-        attempt?.payment.order.referralCheckoutAttributionId
+        attempt &&
+        (isSocialOrderChannel(attempt.payment.order.channel) ||
+          attempt.payment.order.manualBalanceRequired ||
+          attempt.payment.order.campaignQuotaRestricted ||
+          attempt.payment.order.walletAppliedToman ||
+          attempt.payment.order.referralCheckoutAttributionId)
       ) {
         await lockOrderRowForUpdate(transaction, attempt.payment.orderId);
         attempt = await readAttempt();
@@ -1016,10 +1211,16 @@ export class PaymentsService {
       ) {
         return { success: true, alreadyRejected: true };
       }
+      const settledExtra =
+        isSocialOrderChannel(attempt.payment.order.channel) &&
+        this.isSettledOrder(attempt.payment.order.status) &&
+        (attempt.payment.status === PaymentStatus.PAID ||
+          attempt.payment.status === PaymentStatus.PARTIALLY_REFUNDED);
       if (
         attempt.status !== PaymentAttemptStatus.AWAITING_REVIEW ||
-        attempt.payment.status !== PaymentStatus.AWAITING_REVIEW ||
-        attempt.payment.order.status !== OrderStatus.PENDING_PAYMENT
+        (!settledExtra &&
+          (attempt.payment.status !== PaymentStatus.AWAITING_REVIEW ||
+            attempt.payment.order.status !== OrderStatus.PENDING_PAYMENT))
       ) {
         throw new ConflictException('Payment receipt is not awaiting review.');
       }
@@ -1040,23 +1241,27 @@ export class PaymentsService {
         throw new ConflictException('Payment receipt state changed during rejection.');
       }
 
-      const reopenedPayment = await transaction.payment.updateMany({
-        where: {
-          id: attempt.paymentId,
-          status: PaymentStatus.AWAITING_REVIEW,
-        },
-        data: {
-          status: PaymentStatus.PENDING,
-        },
-      });
-      if (reopenedPayment.count !== 1) {
-        throw new ConflictException('Payment state changed during receipt rejection.');
-      }
+      if (!settledExtra) {
+        const reopenedPayment = await transaction.payment.updateMany({
+          where: {
+            id: attempt.paymentId,
+            status: PaymentStatus.AWAITING_REVIEW,
+          },
+          data: {
+            status: PaymentStatus.PENDING,
+          },
+        });
+        if (reopenedPayment.count !== 1) {
+          throw new ConflictException('Payment state changed during receipt rejection.');
+        }
 
-      if (attempt.payment.order.campaignQuotaRestricted)
-        await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
-      await this.walletCheckout?.releaseAfterFailure(transaction, attempt.payment.order);
-      await releaseReferralCheckoutAfterFailure(transaction, attempt.payment.order);
+        if (!attempt.payment.order.manualBalanceRequired) {
+          if (attempt.payment.order.campaignQuotaRestricted)
+            await releaseQuotaAfterFailedAttempt(transaction, attempt.payment.orderId);
+          await this.walletCheckout?.releaseAfterFailure(transaction, attempt.payment.order);
+          await releaseReferralCheckoutAfterFailure(transaction, attempt.payment.order);
+        }
+      }
 
       await this.outbox?.enqueueOrderEvent(transaction, {
         type: NotificationOutboxEventType.PAYMENT_RECEIPT_REJECTED,
@@ -1077,9 +1282,7 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findFirst({
       where: {
         orderId,
-        order: {
-          userId,
-        },
+        order: customerOrderOwnership(userId),
       },
       select: {
         id: true,
@@ -1140,6 +1343,7 @@ export class PaymentsService {
         where: {
           id: orderId,
           userId,
+          channel: OrderChannel.WEBSITE,
         },
         select: {
           id: true,
@@ -1147,6 +1351,7 @@ export class PaymentsService {
           status: true,
           grandTotalToman: true,
           reservationExpiresAt: true,
+          manualBalanceRequired: true,
           createdAt: true,
           campaignQuotaRestricted: true,
           walletAppliedToman: true,
@@ -1158,6 +1363,10 @@ export class PaymentsService {
 
       if (!order) {
         throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
+      }
+
+      if (order.manualBalanceRequired) {
+        throw new ConflictException('مابه‌التفاوت این سفارش از طریق پشتیبانی ثبت می‌شود.');
       }
 
       if (order.status === OrderStatus.PAID) {
@@ -1298,8 +1507,11 @@ export class PaymentsService {
     },
   ) {
     if (
-      (order.walletAppliedToman || order.referralCheckoutAttributionId) &&
-      (await this.walletCheckout?.hasOpenPayment(tx, order.id))
+      ((order.walletAppliedToman || order.referralCheckoutAttributionId) &&
+        (await this.walletCheckout?.hasOpenPayment(tx, order.id))) ||
+      (order.campaignQuotaRestricted &&
+        (await hasV2OfferCommitment(tx, order.id)) &&
+        (await hasOpenCampaignFundingAttempt(tx, order.id)))
     ) {
       throw new DomainException(
         ErrorCode.PAYMENT_FAILED,
@@ -1336,10 +1548,13 @@ export class PaymentsService {
     actualFeeToman?: number,
     actorUserId: string | null = null,
     recovery?: HistoricalRecovery,
+    bankEvidence?: ConfirmCardToCardReceiptDto,
+    intakeTx?: Prisma.TransactionClient,
   ) {
     const isManualReceipt = authority === null;
-    return this.prisma.$transaction(async (transaction) => {
+    const finalize = async (transaction: Prisma.TransactionClient) => {
       if (recovery?.dryRun) await transaction.$executeRaw`SET TRANSACTION READ ONLY`;
+      if (this.paymentAccounting) await transaction.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
       const readAttempt = () =>
         transaction.paymentAttempt.findUnique({
           where: {
@@ -1350,7 +1565,7 @@ export class PaymentsService {
               include: {
                 order: {
                   include: {
-                    items: true,
+                    items: { where: { removedAt: null } },
                   },
                 },
               },
@@ -1361,7 +1576,9 @@ export class PaymentsService {
       let attempt = await readAttempt();
       if (
         !recovery?.dryRun &&
-        (attempt?.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH ||
+        attempt &&
+        (this.paymentAccounting ||
+          attempt.provider === PAYMENT_GATEWAY_CODES.IRANDARGAH ||
           attempt?.payment.order.campaignQuotaRestricted ||
           attempt?.payment.order.walletAppliedToman ||
           attempt?.payment.order.referralCheckoutAttributionId)
@@ -1382,6 +1599,14 @@ export class PaymentsService {
       }
 
       const order = attempt.payment.order;
+      const isSocial = isSocialOrderChannel(order.channel);
+      const websiteBalance = order.channel === OrderChannel.WEBSITE && order.manualBalanceRequired;
+      if (!isManualReceipt && isSocial) {
+        throw new DomainException(
+          ErrorCode.PAYMENT_CALLBACK_INVALID,
+          'Social orders use bank receipts.',
+        );
+      }
 
       if (recovery) {
         const reconciliation = await transaction.paymentReconciliation.findUnique({
@@ -1389,6 +1614,7 @@ export class PaymentsService {
         });
         if (
           !reconciliation ||
+          reconciliation.duplicateReceipt ||
           reconciliation.paymentAttemptId !== attempt.id ||
           reconciliation.provider !== attempt.provider ||
           reconciliation.providerReference !== referenceId ||
@@ -1420,6 +1646,9 @@ export class PaymentsService {
 
       if (attempt.status === PaymentAttemptStatus.VERIFIED) {
         if (recovery) throw new ConflictException('این تلاش قبلاً تعیین تکلیف شده است.');
+        if (bankEvidence) {
+          await this.paymentAccounting?.checkBankReplay(attemptId, bankEvidence, transaction);
+        }
         return {
           success: true,
           alreadyVerified: true,
@@ -1461,7 +1690,67 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           `Gateway verification completed after payment attempt reached ${attempt.status}.`,
+          actualFeeToman,
         );
+      }
+
+      if (
+        isSocial &&
+        isManualReceipt &&
+        this.isSettledOrder(order.status) &&
+        attempt.receiptAccountId &&
+        (attempt.payment.status === PaymentStatus.PAID ||
+          attempt.payment.status === PaymentStatus.PARTIALLY_REFUNDED)
+      ) {
+        if (
+          !this.paymentAccounting ||
+          !actorUserId ||
+          !bankEvidence ||
+          attempt.receiptAccountId !== bankEvidence.accountId.toLowerCase()
+        ) {
+          throw new ConflictException(
+            'تأیید دریافت اضافه به مرجع بانکی مطابق حساب مقصد نیاز دارد.',
+          );
+        }
+        const current = await this.confirmedSocialReceipts(transaction, attempt.paymentId);
+        if (!isNonNegativeTomanInt(current + attempt.amountToman) || attempt.amountToman <= 0) {
+          throw new ConflictException('مبلغ دریافتی از سقف قابل ثبت خارج است.');
+        }
+        const verifiedAt = new Date();
+        await this.paymentAccounting.confirmBank(
+          transaction,
+          {
+            attemptId,
+            orderId: order.id,
+            amountToman: attempt.amountToman,
+            effectiveAt: verifiedAt,
+            actorId: actorUserId,
+          },
+          bankEvidence,
+        );
+        await transaction.paymentAttempt.update({
+          where: { id: attemptId, status: PaymentAttemptStatus.AWAITING_REVIEW },
+          data: {
+            status: PaymentAttemptStatus.VERIFIED,
+            verifiedAt,
+            providerReference: referenceId,
+            receiptVerifiedAt: verifiedAt,
+            receiptVerifiedByUserId: actorUserId,
+          },
+        });
+        await enqueueOrderRefund(transaction, {
+          orderId: order.id,
+          key: `receipt-excess:${attemptId}`,
+          retainedToman: Math.max(0, current - attempt.payment.refundAllocatedToman),
+          actorUserId,
+          note: 'اضافه‌دریافت تأییدشده',
+        });
+        await this.outbox?.enqueueOrderEvent(transaction, {
+          type: NotificationOutboxEventType.PAYMENT_VERIFIED,
+          orderId: order.id,
+          deduplicationKey: `payment-attempt:${attemptId}:excess-verified`,
+        });
+        return { success: true, alreadyVerified: false, orderId: order.id, referenceId };
       }
 
       const restoreExpiredOrder =
@@ -1495,6 +1784,7 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           `Gateway verified payment after order reached ${order.status}.`,
+          actualFeeToman,
         );
       }
 
@@ -1515,11 +1805,65 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           `Gateway verified payment while payment aggregate was ${attempt.payment.status}.`,
+          actualFeeToman,
         );
       }
 
       if (
-        attempt.amountToman !== attempt.payment.amountToman ||
+        !websiteBalance &&
+        order.campaignQuotaRestricted &&
+        (await hasV2OfferCommitment(transaction, order.id))
+      ) {
+        const released = await transaction.campaignOfferCommitment.findFirst({
+          where: { orderId: order.id, state: 'RELEASED' },
+          select: { orderId: true },
+        });
+        if (order.reservationExpiresAt <= new Date() || released) {
+          if (isManualReceipt || recovery)
+            throw new ConflictException(
+              'مهلت رزرو تخفیف گذشته است. نتیجهٔ پرداخت نیاز به بررسی دارد.',
+            );
+          return this.recordPaymentReconciliationInTransaction(
+            transaction,
+            attempt.id,
+            referenceId,
+            'Gateway verified payment after the offer reservation expired or was released.',
+            actualFeeToman,
+          );
+        }
+      }
+
+      const priorWebsiteCash = websiteBalance
+        ? await orderCashReceived(transaction, attempt.paymentId)
+        : 0;
+      const remaining =
+        attempt.payment.amountToman -
+        (websiteBalance
+          ? priorWebsiteCash - attempt.payment.refundAllocatedToman
+          : isSocial && isManualReceipt
+            ? await this.confirmedSocialReceipts(transaction, attempt.paymentId)
+            : 0);
+      if (
+        websiteBalance &&
+        (!isManualReceipt ||
+          !this.paymentAccounting ||
+          !actorUserId ||
+          !bankEvidence ||
+          !attempt.receiptAccountId ||
+          remaining <= 0 ||
+          !isNonNegativeTomanInt(priorWebsiteCash + attempt.amountToman))
+      ) {
+        throw new ConflictException('تأیید مابه‌التفاوت به شاهد بانکی و تأییدکننده نیاز دارد.');
+      }
+      const socialReceived =
+        isSocial && isManualReceipt
+          ? attempt.payment.amountToman - remaining + attempt.amountToman
+          : undefined;
+      const isDeposit = isSocial && isManualReceipt && attempt.amountToman < remaining;
+      if (
+        (isSocial && isManualReceipt
+          ? attempt.amountToman <= 0 || !isNonNegativeTomanInt(socialReceived!)
+          : attempt.amountToman !== remaining) ||
         attempt.payment.amountToman !== order.grandTotalToman
       ) {
         if (isManualReceipt || recovery) {
@@ -1530,6 +1874,7 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           'Verified payment amount snapshots do not match the Payment and Order totals.',
+          actualFeeToman,
         );
       }
 
@@ -1549,6 +1894,7 @@ export class PaymentsService {
             attempt.id,
             referenceId,
             'Gateway verified payment after expiration and a newer order requires review.',
+            actualFeeToman,
           );
         }
       }
@@ -1585,6 +1931,40 @@ export class PaymentsService {
             true,
             true,
           );
+          const dedicated = order.items.some(({ stockSource }) => stockSource === 'DEDICATED')
+            ? await dedicateLatePayment(transaction, order.id, actorUserId, true)
+            : [];
+          const stock = new Map(
+            inventory.map(({ inventory, quantity, variantId }) => [
+              variantId,
+              { variantId, required: quantity, available: inventory.onHand - inventory.reserved },
+            ]),
+          );
+          const measured = new Map<
+            string,
+            { variantId: string; required: number; available: number }
+          >();
+          for (const row of dedicated) {
+            const variantId = row.lot.inventory.variantId;
+            const value = measured.get(variantId) ?? { variantId, required: 0, available: 0 };
+            value.required += row.quantity;
+            measured.set(variantId, value);
+          }
+          const counted = new Set<string>();
+          for (const row of dedicated) {
+            if (counted.has(row.lotId)) continue;
+            counted.add(row.lotId);
+            measured.get(row.lot.inventory.variantId)!.available +=
+              row.lot.quantity - row.lot.reserved;
+          }
+          for (const [variantId, value] of measured) {
+            const previous = stock.get(variantId);
+            stock.set(variantId, {
+              variantId,
+              required: value.required + (previous?.required ?? 0),
+              available: value.available + (previous?.available ?? 0),
+            });
+          }
           return {
             success: true,
             dryRun: true,
@@ -1594,13 +1974,63 @@ export class PaymentsService {
             currentOrderStatus: order.status,
             currentPaymentStatus: attempt.payment.status,
             verifiedAt: attempt.verifiedAt,
-            stock: inventory.map(({ inventory, quantity, variantId }) => ({
-              variantId,
-              required: quantity,
-              available: inventory.onHand - inventory.reserved,
-            })),
+            stock: [...stock.values()],
           };
         }
+      }
+
+      if (
+        (isSocial || websiteBalance) &&
+        isManualReceipt &&
+        attempt.receiptAccountId &&
+        attempt.receiptAccountId.toLowerCase() !== bankEvidence?.accountId.toLowerCase()
+      ) {
+        throw new ConflictException('حساب بانکی تأییدشده با مقصد ثبت‌شدهٔ رسید یکسان نیست.');
+      }
+      if (isDeposit) {
+        if (!this.paymentAccounting || !bankEvidence || !actorUserId) {
+          throw new BadRequestException(
+            'برای تأیید بیعانه، مرجع واقعی بانک و تأییدکننده لازم است.',
+          );
+        }
+        const verifiedAt = new Date();
+        await this.paymentAccounting.confirmBank(
+          transaction,
+          {
+            attemptId,
+            orderId: order.id,
+            amountToman: attempt.amountToman,
+            actorId: actorUserId,
+            effectiveAt: verifiedAt,
+          },
+          bankEvidence,
+        );
+        await transaction.paymentAttempt.update({
+          where: { id: attemptId, status: PaymentAttemptStatus.AWAITING_REVIEW },
+          data: {
+            status: PaymentAttemptStatus.VERIFIED,
+            providerReference: referenceId,
+            verifiedAt,
+            receiptVerifiedAt: verifiedAt,
+            receiptVerifiedByUserId: actorUserId,
+          },
+        });
+        await transaction.payment.update({
+          where: { id: attempt.paymentId, status: PaymentStatus.AWAITING_REVIEW },
+          data: { status: PaymentStatus.PENDING, verifiedReceivedToman: socialReceived },
+        });
+        if (!intakeTx)
+          await this.outbox?.enqueueOrderEvent(transaction, {
+            type: NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED,
+            orderId: order.id,
+            deduplicationKey: `payment-attempt:${attemptId}:deposit-verified`,
+            payload: {
+              depositOnly: true,
+              receivedToman: attempt.payment.amountToman - remaining + attempt.amountToman,
+              balanceToman: remaining - attempt.amountToman,
+            },
+          });
+        return { success: true, alreadyVerified: false, orderId: order.id, referenceId };
       }
 
       await assertReferralPayment(transaction, order);
@@ -1612,6 +2042,7 @@ export class PaymentsService {
         },
         data: {
           status: OrderStatus.PAID,
+          manualBalanceRequired: websiteBalance ? false : undefined,
           paidAt,
         },
       });
@@ -1625,11 +2056,14 @@ export class PaymentsService {
           attempt.id,
           referenceId,
           'Order status changed during payment verification.',
+          actualFeeToman,
         );
       }
 
-      if (order.campaignQuotaRestricted) await captureCampaignQuota(transaction, order.id);
-      await this.walletCheckout?.capture(transaction, order);
+      if (!websiteBalance) {
+        if (order.campaignQuotaRestricted) await captureCampaignQuota(transaction, order.id);
+        await this.walletCheckout?.capture(transaction, order);
+      }
       await this.commitInventory(
         transaction,
         order.warehouseId,
@@ -1681,6 +2115,9 @@ export class PaymentsService {
         data: {
           status: PaymentStatus.PAID,
           paidAt,
+          verifiedReceivedToman: websiteBalance
+            ? priorWebsiteCash + attempt.amountToman
+            : socialReceived,
         },
       });
 
@@ -1707,26 +2144,69 @@ export class PaymentsService {
           throw new ConflictException('مغایرت هم‌زمان تعیین تکلیف شده است.');
       }
 
-      await this.createSupplierPayables(transaction, order.id, order.items);
-
-      await this.orderFinance?.createSnapshot(transaction, {
+      const receipt = {
+        attemptId: attempt.id,
         orderId: order.id,
-        paidAt,
-        merchandiseTotalToman: order.merchandiseTotalToman,
-        platingTotalToman: order.platingTotalToman,
-        discountTotalToman: order.discountTotalToman,
-        shippingTotalToman: order.shippingTotalToman,
-        taxTotalToman: order.taxTotalToman,
-        grandTotalToman: order.grandTotalToman,
-        ...(order.walletAppliedToman ? { walletAppliedToman: order.walletAppliedToman } : {}),
-        items: order.items,
-      });
+        amountToman: attempt.amountToman,
+        effectiveAt: paidAt,
+        actorId: actorUserId,
+      };
+      let verifiedFee = actualFeeToman;
+      if (isManualReceipt) {
+        if (bankEvidence)
+          await this.paymentAccounting?.confirmBank(transaction, receipt, bankEvidence);
+      } else {
+        const proof = await this.paymentAccounting?.confirmGateway(transaction, {
+          ...receipt,
+          provider: attempt.provider,
+          reference: referenceId,
+          feeToman: actualFeeToman,
+          unallocated: false,
+        });
+        verifiedFee = proof?.feeToman ?? actualFeeToman;
+      }
 
-      if (actualFeeToman !== undefined) {
+      if (socialReceived !== undefined && socialReceived > order.grandTotalToman) {
+        if (!actorUserId || !bankEvidence || !this.paymentAccounting) {
+          throw new ConflictException('ثبت اضافه‌دریافت به شاهد بانکی و تأییدکننده نیاز دارد.');
+        }
+        await enqueueOrderRefund(transaction, {
+          orderId: order.id,
+          key: `receipt-excess:${attemptId}`,
+          retainedToman: order.grandTotalToman,
+          actorUserId,
+          note: 'اضافه‌دریافت تأییدشده',
+        });
+      }
+
+      await createSupplierPayables(transaction, order.id, order.items);
+
+      if (
+        order.items.every(
+          (item) =>
+            item.unitSupplierPriceToman != null ||
+            (!isSocial && item.supplierIdSnapshot == null && item.supplierNameSnapshot == null),
+        )
+      ) {
+        await this.orderFinance?.createSnapshot(transaction, {
+          orderId: order.id,
+          paidAt,
+          merchandiseTotalToman: order.merchandiseTotalToman,
+          platingTotalToman: order.platingTotalToman,
+          discountTotalToman: order.discountTotalToman,
+          shippingTotalToman: order.shippingTotalToman,
+          taxTotalToman: order.taxTotalToman,
+          grandTotalToman: order.grandTotalToman,
+          ...(order.walletAppliedToman ? { walletAppliedToman: order.walletAppliedToman } : {}),
+          items: order.items,
+        });
+      }
+
+      if (verifiedFee !== undefined) {
         await this.orderCosts?.recordActualCost(transaction, {
           orderId: order.id,
           type: OrderCostEntryType.PAYMENT_GATEWAY_FEE,
-          amountToman: actualFeeToman,
+          amountToman: verifiedFee,
           source: attempt.provider,
           externalReference: referenceId,
           idempotencyKey: `payment-attempt:${attempt.id}:gateway-fee`,
@@ -1735,16 +2215,17 @@ export class PaymentsService {
         });
       }
 
-      await this.outbox?.enqueueOrderEvent(transaction, {
-        type: NotificationOutboxEventType.PAYMENT_VERIFIED,
-        orderId: order.id,
-        deduplicationKey: `order:${order.id}:payment-verified`,
-        payload: {
-          paymentAttemptId: attempt.id,
-          provider: attempt.provider,
-          providerReference: referenceId,
-        },
-      });
+      if (!intakeTx)
+        await this.outbox?.enqueueOrderEvent(transaction, {
+          type: NotificationOutboxEventType.PAYMENT_VERIFIED,
+          orderId: order.id,
+          deduplicationKey: `order:${order.id}:payment-verified`,
+          payload: {
+            paymentAttemptId: attempt.id,
+            provider: attempt.provider,
+            providerReference: referenceId,
+          },
+        });
 
       if (!isManualReceipt) {
         await this.adminOrderOutbox?.enqueueOrder(transaction, order.id);
@@ -1756,7 +2237,25 @@ export class PaymentsService {
         orderId: order.id,
         referenceId,
       };
+    };
+    return intakeTx ? finalize(intakeTx) : this.prisma.$transaction(finalize);
+  }
+
+  private isSettledOrder(status: OrderStatus) {
+    return (
+      status === OrderStatus.PAID ||
+      status === OrderStatus.PROCESSING ||
+      status === OrderStatus.SHIPPED ||
+      status === OrderStatus.DELIVERED
+    );
+  }
+
+  private async confirmedSocialReceipts(tx: Prisma.TransactionClient, paymentId: string) {
+    const amounts = await tx.paymentReceiptProof.aggregate({
+      where: { attempt: { paymentId, status: PaymentAttemptStatus.VERIFIED } },
+      _sum: { amountToman: true },
     });
+    return amounts._sum.amountToman ?? 0;
   }
 
   private validatePaymentReceipt(file?: PaymentReceiptUpload) {
@@ -1772,21 +2271,7 @@ export class PaymentsService {
       throw new BadRequestException('Receipt image must be smaller than 10 MB.');
     }
 
-    const isJpeg = file.buffer[0] === 0xff && file.buffer[1] === 0xd8 && file.buffer[2] === 0xff;
-    const isPng = file.buffer
-      .subarray(0, 8)
-      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    const isWebp =
-      file.buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      file.buffer.subarray(8, 12).toString('ascii') === 'WEBP';
-
-    const detectedMimeType = isJpeg
-      ? 'image/jpeg'
-      : isPng
-        ? 'image/png'
-        : isWebp
-          ? 'image/webp'
-          : null;
+    const detectedMimeType = detectReceiptImageMime(file.buffer);
 
     if (!detectedMimeType || detectedMimeType !== file.mimetype.toLowerCase()) {
       throw new BadRequestException('Only valid JPEG, PNG, or WebP receipts are accepted.');
@@ -1806,10 +2291,29 @@ export class PaymentsService {
     };
   }
 
-  private recordPaymentReconciliation(attemptId: string, referenceId: string, reason: string) {
-    return this.prisma.$transaction((transaction) =>
-      this.recordPaymentReconciliationInTransaction(transaction, attemptId, referenceId, reason),
-    );
+  private recordPaymentReconciliation(
+    attemptId: string,
+    referenceId: string,
+    reason: string,
+    feeToman?: number,
+  ) {
+    return this.prisma.$transaction(async (transaction) => {
+      if (this.paymentAccounting) {
+        await transaction.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
+        const attempt = await transaction.paymentAttempt.findUnique({
+          where: { id: attemptId },
+          select: { payment: { select: { orderId: true } } },
+        });
+        if (attempt) await lockOrderRowForUpdate(transaction, attempt.payment.orderId);
+      }
+      return this.recordPaymentReconciliationInTransaction(
+        transaction,
+        attemptId,
+        referenceId,
+        reason,
+        feeToman,
+      );
+    });
   }
 
   private async recordPaymentReconciliationInTransaction(
@@ -1817,6 +2321,7 @@ export class PaymentsService {
     attemptId: string,
     referenceId: string,
     reason: string,
+    feeToman?: number,
   ) {
     const attempt = await transaction.paymentAttempt.findUnique({
       where: {
@@ -1955,7 +2460,25 @@ export class PaymentsService {
       );
     }
 
-    if (!preserveSettledPayment) {
+    let duplicateReceipt = false;
+    try {
+      await this.paymentAccounting?.confirmGateway(transaction, {
+        attemptId: attempt.id,
+        orderId: attempt.payment.orderId,
+        amountToman: attempt.amountToman,
+        provider: attempt.provider,
+        reference: referenceId,
+        feeToman,
+        effectiveAt: verifiedAt,
+        unallocated: true,
+      });
+    } catch (error) {
+      if (!(error instanceof DuplicatePaymentReceiptException)) throw error;
+      duplicateReceipt = true;
+      reason = error.message;
+    }
+
+    if (!preserveSettledPayment && !duplicateReceipt) {
       const paymentClaimed = await transaction.payment.updateMany({
         where: {
           id: attempt.paymentId,
@@ -1980,12 +2503,14 @@ export class PaymentsService {
       },
       update: {
         providerReference: referenceId,
+        ...(duplicateReceipt ? { duplicateReceipt: true } : {}),
         reason,
       },
       create: {
         paymentAttemptId: attempt.id,
         provider: attempt.provider,
         providerReference: referenceId,
+        ...(duplicateReceipt ? { duplicateReceipt: true } : {}),
         amountToman: attempt.amountToman,
         detectedOrderStatus: attempt.payment.order.status,
         reason,
@@ -2039,79 +2564,22 @@ export class PaymentsService {
     return 'Payment was verified by the gateway but could not be finalized.';
   }
 
-  private async createSupplierPayables(
-    transaction: Prisma.TransactionClient,
-    orderId: string,
-    items: Array<{
-      id: string;
-      quantity: number;
-      unitSupplierPriceToman: number | null;
-      supplierIdSnapshot: string | null;
-      supplierNameSnapshot: string | null;
-    }>,
-  ): Promise<void> {
-    const rows = items.flatMap((item) => {
-      const unitSupplierPriceToman = item.unitSupplierPriceToman ?? null;
-      const supplierIdSnapshot = item.supplierIdSnapshot ?? null;
-      const supplierNameSnapshot = item.supplierNameSnapshot ?? null;
-      const hasAnySupplierSnapshot =
-        unitSupplierPriceToman !== null ||
-        supplierIdSnapshot !== null ||
-        supplierNameSnapshot !== null;
-
-      if (!hasAnySupplierSnapshot) {
-        return [];
-      }
-
-      if (
-        unitSupplierPriceToman === null ||
-        supplierIdSnapshot === null ||
-        supplierNameSnapshot === null
-      ) {
-        throw new ConflictException('Supplier snapshot is incomplete for a paid order item.');
-      }
-
-      const amountToman = unitSupplierPriceToman * item.quantity;
-
-      if (!isNonNegativeTomanInt(amountToman)) {
-        throw new ConflictException('Supplier payable amount exceeds the supported range.');
-      }
-
-      return [
-        {
-          orderId,
-          orderItemId: item.id,
-          supplierIdSnapshot,
-          supplierNameSnapshot,
-          quantity: item.quantity,
-          unitSupplierPriceToman,
-          amountToman,
-        },
-      ];
-    });
-
-    if (rows.length === 0) {
-      return;
-    }
-
-    await transaction.supplierPayable.createMany({
-      data: rows,
-      skipDuplicates: true,
-    });
-  }
-
   private async planInventory(
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string; quantity: number }>,
+    items: StockOrderItem[],
     restoreExpiredOrder: boolean,
     dryRun = false,
   ) {
-    const quantitiesByVariant = await resolveVariantInventoryRequirements(transaction, items, {
-      requirePurchasable: restoreExpiredOrder,
-      lockProducts: !dryRun,
-    });
+    const quantitiesByVariant = await resolveVariantInventoryRequirements(
+      transaction,
+      supplierStockItems(items),
+      {
+        requirePurchasable: restoreExpiredOrder,
+        lockProducts: !dryRun,
+      },
+    );
 
     const releasedInventory = restoreExpiredOrder
       ? await transaction.inventoryMovement.findMany({
@@ -2182,7 +2650,7 @@ export class PaymentsService {
     transaction: Prisma.TransactionClient,
     warehouseId: string,
     orderId: string,
-    items: Array<{ variantId: string; quantity: number }>,
+    items: StockOrderItem[],
     restoreExpiredOrder: boolean,
     actorUserId: string | null,
   ): Promise<void> {
@@ -2193,6 +2661,15 @@ export class PaymentsService {
       items,
       restoreExpiredOrder,
     );
+    if (items.some(({ stockSource }) => stockSource === 'DEDICATED')) {
+      if (restoreExpiredOrder) await dedicateLatePayment(transaction, orderId, actorUserId);
+      else
+        await settleDedicatedOrder(
+          transaction,
+          { id: orderId, type: 'DEDICATED_ORDER', actorId: actorUserId },
+          'SALE',
+        );
+    }
     for (const { inventory, quantity } of plan) {
       const nextOnHand = inventory.onHand - quantity;
       const reservationDelta = restoreExpiredOrder ? 0 : -quantity;

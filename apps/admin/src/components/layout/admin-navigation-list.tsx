@@ -37,7 +37,7 @@ export function AdminNavigationList({ groups, pathname, onNavigate }: AdminNavig
               )}
             >
               <AdminIcon
-                name={group.id === 'customer-club' ? 'gift' : first.icon}
+                name={group.icon ?? (group.id === 'customer-club' ? 'gift' : first.icon)}
                 className="size-[1.15rem] shrink-0"
               />
               <span className="min-w-0 flex-1">{group.label}</span>

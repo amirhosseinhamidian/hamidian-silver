@@ -108,6 +108,25 @@ describe('referral reward policies', () => {
     ]);
   });
 
+  it('respects existing campaign rules when more than one offer is applied', () => {
+    const applied = { ...sample, offerCampaignIds: ['first', 'second'] };
+    expect(
+      evaluateReferralRewards(
+        { ...definition, rules: [{ ...rule, allowCampaign: false }] },
+        applied,
+      ).totalToman,
+    ).toBe(0);
+    expect(
+      evaluateReferralRewards(
+        {
+          ...definition,
+          rules: [{ ...rule, allowCampaign: true, campaignIds: ['SECOND'] }],
+        },
+        applied,
+      ).totalToman,
+    ).toBeGreaterThan(0);
+  });
+
   it('rejects duplicate rule codes, invalid bands and rates above 100 percent', () => {
     expect(() => validateReferralRewardPolicy({ ...definition, rules: [rule, rule] })).toThrow();
     expect(() =>

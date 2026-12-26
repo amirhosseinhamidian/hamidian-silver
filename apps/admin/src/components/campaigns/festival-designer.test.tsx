@@ -67,33 +67,52 @@ it('adds, reorders and removes sections while preserving the complete product li
     />,
   );
 
-  const sectionType = screen.getByLabelText('نوع بخش تازه');
-  const highlightOption = within(sectionType).getByRole<HTMLOptionElement>('option', {
-    name: 'مزیت‌های جشنواره',
-  });
-  fireEvent.change(sectionType, { target: { value: highlightOption.value } });
-  fireEvent.click(screen.getByText('افزودن بخش').closest('button')!);
+  fireEvent.click(screen.getByRole('button', { name: 'کتابخانهٔ بخش‌ها' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'افزودن مزیت‌های جشنواره' }));
   const sections = within(screen.getByLabelText('ترتیب بخش‌های جشنواره'));
-  const highlights = within(sections.getByLabelText('مزیت‌های جشنواره').closest('li')!);
-  fireEvent.change(highlights.getByLabelText('توضیح بخش'), {
-    target: { value: 'راهنمای جشنواره' },
+  const settings = within(screen.getByRole('region', { name: 'تنظیمات بخش' }));
+  fireEvent.change(settings.getByLabelText('توضیح بخش'), { target: { value: 'راهنمای جشنواره' } });
+  fireEvent.click(settings.getByLabelText('استفاده از پس‌زمینهٔ دوم تم'));
+  fireEvent.click(sections.getByRole('button', { name: 'بردن مزیت‌های جشنواره به بالا' }));
+  fireEvent.click(settings.getByRole('button', { name: 'تکثیر بخش' }));
+  fireEvent.change(settings.getByRole('textbox', { name: 'عنوان بخش' }), {
+    target: { value: 'مزیت دوم' },
   });
-  fireEvent.click(highlights.getByLabelText('استفاده از پس‌زمینهٔ دوم تم'));
-  fireEvent.click(highlights.getByLabelText('بردن مزیت‌های جشنواره به بالا'));
-  fireEvent.click(sections.getByLabelText('حذف بخش زمان باقی‌مانده'));
-  expect(sections.getByLabelText('همهٔ محصولات')).toBeDisabled();
+  fireEvent.click(settings.getByRole('checkbox', { name: 'نمایش بخش در فروشگاه' }));
+  expect(screen.queryByRole('button', { name: 'انتخاب مزیت دوم در پیش‌نمایش' })).toBeNull();
+  fireEvent.click(sections.getByRole('button', { name: 'انتخاب زمان باقی‌مانده' }));
+  fireEvent.click(settings.getByRole('button', { name: 'حذف بخش' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'تأیید حذف بخش' }));
+  fireEvent.click(sections.getByRole('button', { name: 'انتخاب همهٔ محصولات' }));
+  expect(settings.getByRole('checkbox', { name: 'نمایش بخش در فروشگاه' })).toBeDisabled();
+  expect(settings.queryByRole('button', { name: 'حذف بخش' })).toBeNull();
 
   await act(async () => {
-    fireEvent.click(screen.getByText('ذخیرهٔ نسخهٔ طرح').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ نسخهٔ طرح' }));
   });
 
   expect(save).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(String(save.mock.calls[0][1]?.body))).toMatchObject({
+  const design = JSON.parse(String(save.mock.calls[0][1]?.body));
+  expect(design).toMatchObject({
     sections: [
-      { kind: 'HERO' },
-      { kind: 'INTRO' },
-      { kind: 'HIGHLIGHTS', description: 'راهنمای جشنواره', highlighted: true },
-      { kind: 'PRODUCTS', enabled: true },
+      { id: 'hero', kind: 'HERO' },
+      { id: 'intro', kind: 'INTRO' },
+      {
+        id: expect.any(String),
+        kind: 'HIGHLIGHTS',
+        title: 'مزیت‌های جشنواره',
+        description: 'راهنمای جشنواره',
+        highlighted: true,
+      },
+      {
+        id: expect.any(String),
+        kind: 'HIGHLIGHTS',
+        title: 'مزیت دوم',
+        enabled: false,
+        description: 'راهنمای جشنواره',
+      },
+      { id: 'products', kind: 'PRODUCTS', enabled: true },
     ],
   });
+  expect(design.sections[2].id).not.toBe(design.sections[3].id);
 });

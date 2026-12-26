@@ -30,7 +30,7 @@ export class ReferralGrantReportService {
           (o.status = 'DELIVERED' AND p.status IN ('PAID', 'PARTIALLY_REFUNDED')
             AND o."deliveredAt" <= ${now} AND a."firstPaidAt" BETWEEN a."claimedAt" AND ${now}
             AND (a."firstPaidAt" < a."expiresAt" OR o."referralCheckoutAttributionId" = a.id)
-            AND EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o.id AND i."returnedQuantity" < i.quantity)
+            AND EXISTS (SELECT 1 FROM "order_items" i WHERE i."orderId" = o.id AND i."removedAt" IS NULL AND i."returnedQuantity" < i.quantity)
           ) AS converted,
           CASE
             WHEN visible.status IS NOT NULL THEN visible.status

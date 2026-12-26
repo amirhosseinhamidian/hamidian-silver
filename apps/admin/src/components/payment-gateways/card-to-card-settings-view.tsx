@@ -188,8 +188,8 @@ export function CardToCardSettingsView({ initialAccounts, canWrite }: CardToCard
     }
   }
 
-  async function deleteAccount(account: AdminCardToCardAccount) {
-    if (pending || !window.confirm(`کارت ${groupedCardNumber(account.cardNumber)} حذف شود؟`)) {
+  async function archiveAccount(account: AdminCardToCardAccount) {
+    if (pending || !window.confirm(`کارت ${groupedCardNumber(account.cardNumber)} بایگانی شود؟`)) {
       return;
     }
 
@@ -203,7 +203,7 @@ export function CardToCardSettingsView({ initialAccounts, canWrite }: CardToCard
       const payload = (await response.json().catch(() => null)) as unknown;
       if (!response.ok) throw new Error(responseError(payload));
       setAccounts((current) => current.filter((item) => item.id !== account.id));
-      setMessage('حساب حذف شد.');
+      setMessage('حساب بایگانی شد.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : responseError(null));
     } finally {
@@ -411,9 +411,9 @@ export function CardToCardSettingsView({ initialAccounts, canWrite }: CardToCard
                   variant="danger"
                   size="sm"
                   disabled={pending !== null}
-                  onClick={() => void deleteAccount(account)}
+                  onClick={() => void archiveAccount(account)}
                 >
-                  حذف
+                  بایگانی
                 </Button>
               </div>
             ) : null}

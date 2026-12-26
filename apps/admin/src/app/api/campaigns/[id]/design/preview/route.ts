@@ -11,11 +11,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         headers: { 'Cache-Control': 'private, no-store' },
       },
     );
-  const response = await forwardSiteSettingsJson(
+  return forwardSiteSettingsJson(
     request,
     `/api/v1/campaigns/${id}/design/preview`,
     'POST',
+    'settings.read',
   );
-  response.headers.set('Cache-Control', 'private, no-store');
-  return response;
 }

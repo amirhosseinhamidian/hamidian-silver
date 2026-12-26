@@ -32,7 +32,7 @@ function addRequirement(requirements: Map<string, number>, variantId: string, qu
 
 export async function resolveVariantInventoryRequirements(
   transaction: Prisma.TransactionClient,
-  items: readonly VariantQuantity[],
+  items: readonly { variantId: string | null; quantity: number }[],
   options: ResolveInventoryRequirementsOptions = {},
 ): Promise<Map<string, number>> {
   const requested = new Map<string, number>();
@@ -40,8 +40,10 @@ export async function resolveVariantInventoryRequirements(
     if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
       throw new ConflictException('Product quantity is invalid.');
     }
-    addRequirement(requested, item.variantId, item.quantity);
+    if (item.variantId !== null) addRequirement(requested, item.variantId, item.quantity);
   }
+
+  if (!requested.size) return requested;
 
   // Lightweight transaction adapters can omit catalog delegates for direct inventory operations.
   if (!transaction.productVariant?.findMany) return requested;

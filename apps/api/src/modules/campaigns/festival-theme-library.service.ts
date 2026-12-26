@@ -10,6 +10,8 @@ import { attachHumanAuditEvent } from '../audit/audit-event';
 import type { FestivalThemeDto, FestivalThemeSourceDto } from './dto/festival-design.dto';
 import type {
   ArchiveFestivalThemeDto,
+  DeleteFestivalThemeDto,
+  DeletedFestivalThemeDto,
   FestivalLibraryThemeDto,
   FestivalThemeHistoryQueryDto,
   FestivalThemeLibraryHistoryDto,
@@ -88,14 +90,19 @@ export async function requireFestivalThemeVersion(
   allowArchived: boolean,
 ) {
   if (builtIn(name) && version === 1) return;
-  const row = name.includes('\0')
-    ? null
-    : await tx.festivalThemeVersion.findUnique({
-        where: { templateName_version: { templateName: name, version } },
-        select: { template: { select: { archivedAt: true } } },
-      });
-  if (!row) throw new NotFoundException('Festival theme version was not found.');
-  if (row.template.archivedAt && !allowArchived)
+  if (name.includes('\0')) throw new NotFoundException('Festival theme version was not found.');
+  // Hold a shared lock while a design records this source, against archive or deletion.
+  const [template] = await tx.$queryRaw<Pick<FestivalThemeTemplate, 'archivedAt'>[]>`
+    SELECT "archivedAt" FROM "festival_theme_templates" WHERE name = ${name} FOR SHARE
+  `;
+  const source =
+    template &&
+    (await tx.festivalThemeVersion.findUnique({
+      where: { templateName_version: { templateName: name, version } },
+      select: { version: true },
+    }));
+  if (!source) throw new NotFoundException('Festival theme version was not found.');
+  if (template.archivedAt && !allowArchived)
     throw new ConflictException('This archived theme cannot be selected for a new design.');
 }
 
@@ -227,6 +234,66 @@ export class FestivalThemeLibraryService {
               },
             ],
           });
+    });
+  }
+
+  async delete({
+    name,
+    expectedVersion,
+    expectedUpdatedAt,
+  }: DeleteFestivalThemeDto): Promise<DeletedFestivalThemeDto> {
+    writableName(name);
+    return this.db.$transaction(async (tx) => {
+      const [template] = await tx.$queryRaw<Pick<FestivalThemeTemplate, 'version' | 'updatedAt'>[]>`
+        SELECT "version", "updatedAt" FROM "festival_theme_templates" WHERE name = ${name} FOR UPDATE
+      `;
+      if (!template) return { name };
+      if (
+        template.version !== expectedVersion ||
+        +template.updatedAt !== Date.parse(expectedUpdatedAt)
+      )
+        throw new ConflictException('The festival theme has changed or was archived.');
+
+      const landing = await tx.campaignLanding.findFirst({
+        where: {
+          OR: [
+            { design: { path: ['themeSource', 'name'], equals: name } },
+            { publication: { path: ['landing', 'design', 'themeSource', 'name'], equals: name } },
+          ],
+        },
+        select: { campaignId: true },
+      });
+      const history =
+        landing ??
+        (await tx.campaignRevision.findFirst({
+          where: {
+            OR: [
+              { snapshot: { path: ['design', 'themeSource', 'name'], equals: name } },
+              {
+                snapshot: {
+                  path: ['publishedLanding', 'landing', 'design', 'themeSource', 'name'],
+                  equals: name,
+                },
+              },
+              { snapshot: { path: ['landing', 'design', 'themeSource', 'name'], equals: name } },
+            ],
+          },
+          select: { campaignId: true },
+        }));
+      if (history)
+        throw new ConflictException('This festival theme is in use. Archive it instead.');
+
+      await tx.festivalThemeVersion.deleteMany({ where: { templateName: name } });
+      await tx.festivalThemeTemplate.delete({ where: { name } });
+      return attachHumanAuditEvent(
+        { name },
+        {
+          title: `تم بلااستفادهٔ «${name}» حذف شد.`,
+          entityName: name,
+          operationType: 'DELETE',
+          changes: [{ field: 'version', label: 'نسخهٔ تم', before: template.version, after: null }],
+        },
+      );
     });
   }
 }

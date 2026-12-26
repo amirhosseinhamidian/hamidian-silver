@@ -48,6 +48,7 @@ describe('ShippingService tracking sync', () => {
   it('advances shipment and order when the provider returns a normalized delivered state', async () => {
     const current = baseCurrent();
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue(current),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -146,6 +147,7 @@ describe('ShippingService tracking sync', () => {
   it('does not finalize a stale provider response after tracking ownership changes', async () => {
     const current = baseCurrent();
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue(current),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -203,6 +205,7 @@ describe('ShippingService tracking sync', () => {
   it('does not overwrite newer provider metadata with an out-of-order status', async () => {
     const current = baseCurrent(ShipmentStatus.IN_TRANSIT);
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       shipment: {
         findUnique: jest.fn().mockResolvedValue(current),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),

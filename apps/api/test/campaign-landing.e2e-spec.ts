@@ -13,6 +13,358 @@ import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.s
 import { PromotionsService } from '../src/modules/promotions/promotions.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
+it('saves the festival and its public identity together while preserving the saved collection', async () => {
+  const { db, close } = await createIsolatedTestDatabase();
+  try {
+    const media = new PublicMediaUrlService(new ConfigService());
+    const catalog = new CatalogService(db, media);
+    const festivals = new FestivalDesignService(db, catalog, media);
+    const landings = new CampaignLandingsService(db, catalog, media, festivals);
+    const campaigns = new CampaignsService(db, media, landings);
+    const owner = await db.user.create({ data: { phone: '+982100002525' } });
+    const now = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+    const draft = {
+      kind: 'FESTIVAL' as const,
+      slug: 'mcr-festival-t25',
+      name: 'نام داخلی',
+      message: 'متن بنر',
+      allProducts: true,
+      productSlugs: [],
+      categorySlugs: [],
+      startsTehran: formatTehranDate(now),
+      endsTehran: formatTehranDate(new Date(now.getTime() + 3_600_000)),
+      budgetToman: 0,
+      bannerEnabled: true,
+      bannerPriority: 0,
+    };
+    const festivalPage = {
+      slug: draft.slug,
+      seoMode: 'RECURRING' as const,
+      title: 'عنوان عمومی نسخه اول',
+      story: 'معرفی عمومی',
+    };
+    await expect(
+      campaigns.create(
+        { ...draft, festivalPage: { ...festivalPage, slug: 'different-slug' } },
+        owner.id,
+      ),
+    ).rejects.toThrow('Use one slug');
+    const festival = await campaigns.create({ ...draft, festivalPage }, owner.id);
+    expect(await db.campaign.findUnique({ where: { id: festival.id } })).toMatchObject({
+      name: draft.name,
+      goal: '',
+      slug: festivalPage.slug,
+      revision: 1,
+    });
+    const { landing } = await landings.editor(festival.id);
+    expect(landing).toMatchObject({ ...festivalPage, collectionMode: 'FILTERED' });
+    await expect(landings.publicLanding(festivalPage.slug, 1, now)).rejects.toThrow(
+      'Campaign landing not found',
+    );
+    const artwork = await Promise.all(
+      ['desktop', 'mobile'].map((device) =>
+        db.media.create({
+          data: {
+            storageKey: `catalog/t35-${device}.webp`,
+            mimeType: 'image/webp',
+            sizeBytes: 128,
+            altText: `بنر ${device}`,
+          },
+        }),
+      ),
+    );
+    const heroEnd = new Date(+now + 600_000);
+    await landings.save(
+      festival.id,
+      {
+        ...landing!,
+        filters: { minimumQuantity: 3 },
+        expectedRevision: 1,
+        placements: [
+          { slot: 'NAVIGATION', priority: 1 },
+          {
+            slot: 'HOME_HERO',
+            priority: 1,
+            endsTehran: formatTehranDate(heroEnd),
+            appearance: {
+              mediaId: artwork[0].id,
+              mobileMediaId: artwork[1].id,
+              display: { useTheme: true, homePosition: 2, title: 'اسلاید اختصاصی خانه' },
+            },
+          },
+          {
+            slot: 'CATALOG',
+            priority: 1,
+            appearance: {
+              display: {
+                title: 'بنر کاتالوگ',
+                textBackgroundColor: '#112233',
+                textBackgroundOpacity: 0,
+                showCta: false,
+              },
+            },
+          },
+        ],
+      },
+      owner.id,
+    );
+
+    const renamed = { ...festivalPage, title: 'عنوان عمومی ویرایش‌شده' };
+    await expect(
+      campaigns.update(
+        festival.id,
+        { ...draft, festivalPage: renamed, expectedRevision: 1 },
+        owner.id,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      campaigns.update(
+        festival.id,
+        {
+          ...draft,
+          name: 'نام نامعتبر برای این درخواست',
+          festivalPage: { ...renamed, slug: 'move-public-url' },
+          expectedRevision: 2,
+        },
+        owner.id,
+      ),
+    ).rejects.toThrow('The saved landing path and SEO mode are fixed');
+    expect(await db.campaign.findUnique({ where: { id: festival.id } })).toMatchObject({
+      name: draft.name,
+      revision: 2,
+    });
+    await campaigns.update(
+      festival.id,
+      { ...draft, name: 'نام داخلی ویرایش‌شده', festivalPage: renamed, expectedRevision: 2 },
+      owner.id,
+    );
+    expect(await landings.editor(festival.id)).toMatchObject({
+      revision: 3,
+      landing: {
+        ...renamed,
+        filters: { minimumQuantity: 3 },
+        placements: expect.arrayContaining([
+          expect.objectContaining({ slot: 'NAVIGATION' }),
+          expect.objectContaining({ slot: 'HOME_HERO' }),
+          expect.objectContaining({ slot: 'CATALOG' }),
+        ]),
+      },
+    });
+    expect(
+      await db.campaignRevision.findUnique({
+        where: { campaignId_version: { campaignId: festival.id, version: 3 } },
+      }),
+    ).toMatchObject({ snapshot: { festivalPage: renamed } });
+
+    const repeat = await campaigns.create({ ...draft, festivalPage }, owner.id);
+    expect(repeat.id).not.toBe(festival.id);
+    expect((await landings.editor(repeat.id)).landing).toMatchObject(festivalPage);
+    await expect(
+      campaigns.create(
+        { ...draft, festivalPage: { ...festivalPage, seoMode: 'TEMPORARY' } },
+        owner.id,
+      ),
+    ).rejects.toThrow();
+    expect(await db.campaign.count({ where: { ownerId: owner.id } })).toBe(2);
+    const warehouse = await db.warehouse.create({
+      data: { code: 'T25', name: 'انبار آزمون', isDefault: true },
+    });
+    await db.product.create({
+      data: {
+        name: 'انگشتر آزمون',
+        slug: 'mcr-t25-test-ring',
+        status: 'ACTIVE',
+        salePriceToman: 200_000,
+        variants: {
+          create: {
+            sku: 'MCR-T25-RING',
+            inventories: { create: { warehouseId: warehouse.id, onHand: 3 } },
+          },
+        },
+      },
+    });
+    const deadline = new Date(now.getTime() + 1_800_000);
+    const marketing = await campaigns.create(
+      {
+        ...draft,
+        kind: 'MARKETING',
+        slug: 'mcr-festival-t31-linked',
+        channel: 'email',
+        bannerEnabled: false,
+        startsTehran: draft.startsTehran,
+        endsTehran: formatTehranDate(deadline),
+        marketing: { destinationPath: '/products', relatedFestivalId: festival.id },
+      },
+      owner.id,
+    );
+    const editor = await festivals.editor(festival.id);
+    expect(editor.countdownActivities).toMatchObject([
+      { id: marketing.id, endsTehran: formatTehranDate(deadline) },
+    ]);
+    const countdown = {
+      kind: 'COUNTDOWN',
+      title: 'مهلت خرید',
+      enabled: true,
+      layout: 'GRID',
+      countdown: { mode: 'ACTIVITY_END', activityId: marketing.id },
+    } satisfies FestivalDesignDto['sections'][number];
+    const draftDesign = {
+      schemaVersion: 1,
+      theme: editor.presets[0].theme,
+      productFallbackPath: '/products',
+      sections: [
+        countdown,
+        {
+          kind: 'PICKS',
+          id: 'ranked',
+          title: 'پرفروش‌ها',
+          enabled: true,
+          layout: 'GRID',
+          productSource: 'BEST_SELLING',
+        },
+        {
+          kind: 'PICKS',
+          id: 'members',
+          title: 'محصولات عضو',
+          enabled: true,
+          layout: 'GRID',
+          productSource: 'MEMBERS',
+        },
+        { kind: 'PRODUCTS', title: 'همهٔ محصولات', enabled: false, layout: 'GRID' },
+      ],
+    } satisfies FestivalDesignDto;
+    await expect(
+      festivals.preview(festival.id, { ...draftDesign, productFallbackPath: undefined }),
+    ).rejects.toThrow('full product list enabled');
+    const withCountdown = (config: FestivalDesignDto['sections'][number]['countdown']) => ({
+      ...draftDesign,
+      sections: [{ ...countdown, countdown: config }, ...draftDesign.sections.slice(1)],
+    });
+    await expect(
+      festivals.preview(
+        festival.id,
+        withCountdown({ mode: 'ACTIVITY_END', activityId: repeat.id }),
+      ),
+    ).rejects.toThrow('countdown deadline');
+    await expect(
+      festivals.preview(
+        festival.id,
+        withCountdown({
+          mode: 'CUSTOM',
+          endsTehran: formatTehranDate(now),
+        }),
+      ),
+    ).rejects.toThrow('countdown deadline');
+    await expect(
+      festivals.preview(
+        festival.id,
+        withCountdown({
+          mode: 'CUSTOM',
+          endsTehran: draft.endsTehran,
+        }),
+      ),
+    ).resolves.toMatchObject({
+      design: {
+        sections: expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'COUNTDOWN',
+            countdownEndsAt: new Date(+now + 3_600_000).toISOString(),
+          }),
+        ]),
+      },
+    });
+    const preview = await festivals.preview(festival.id, draftDesign);
+    expect(preview.design).toMatchObject({
+      productFallbackPath: '/products',
+      sections: [
+        { kind: 'COUNTDOWN', countdownEndsAt: deadline.toISOString() },
+        { id: 'ranked', empty: true, products: [] },
+        { id: 'members', products: [{ slug: 'mcr-t25-test-ring' }] },
+      ],
+    });
+    for (const timing of ['BEFORE', 'ACTIVE', 'AFTER'] as const) {
+      const sample = await landings.previewDesign(festival.id, { ...draftDesign, timing });
+      if (timing === 'ACTIVE') {
+        expect(sample.design.productFallbackPath).toBe('/products');
+        expect(sample.design.sections).toHaveLength(3);
+        expect(sample.homepageSlide?.display).toMatchObject({
+          homePosition: 2,
+          title: 'اسلاید اختصاصی خانه',
+        });
+        expect(sample.catalogBanner).toMatchObject({
+          ctaPath: null,
+          display: { textBackgroundOpacity: 0 },
+        });
+      } else {
+        expect(sample.design.productFallbackPath).toBeUndefined();
+        expect(sample.design.sections).toHaveLength(0);
+        expect(sample.announcement).toBeUndefined();
+        expect(sample.navigation).toBeUndefined();
+        expect(sample.homepageSlide).toBeUndefined();
+      }
+    }
+    await expect(festivals.editor(festival.id)).resolves.toMatchObject({
+      revision: 3,
+      design: null,
+    });
+    await expect(landings.publicLanding(renamed.slug, 1, now)).rejects.toThrow('not found');
+    const savedDesign = await festivals.save(
+      festival.id,
+      { ...draftDesign, expectedRevision: 3 },
+      owner.id,
+    );
+    for (const [action, expectedRevision] of [
+      ['APPROVE', savedDesign.revision],
+      ['PUBLISH_NOW', savedDesign.revision + 1],
+    ] as const) {
+      await campaigns.transition(
+        festival.id,
+        { action, expectedRevision, requestId: randomUUID() },
+        owner.id,
+      );
+    }
+    expect(await landings.publicLanding(renamed.slug, 1, now)).toMatchObject({
+      title: renamed.title,
+      design: {
+        productFallbackPath: '/products',
+        sections: [
+          { kind: 'COUNTDOWN', countdownEndsAt: deadline.toISOString() },
+          { id: 'members', products: [{ slug: 'mcr-t25-test-ring' }] },
+        ],
+      },
+    });
+    const ignoredControls = await landings.publicLanding(renamed.slug, 1, now, {
+      scopeBrand: 'mcr-t33-absent',
+      minPriceToman: 500_000,
+    });
+    expect(ignoredControls.products.items.map(({ slug }) => slug)).toEqual(['mcr-t25-test-ring']);
+    const budget = await landings.publicLanding(renamed.slug, 1, now, { maxPriceToman: 100_000 });
+    expect(budget.products.items).toEqual([]);
+    expect(await landings.placement('NAVIGATION', undefined, now)).toMatchObject({
+      banner: { name: renamed.title },
+    });
+    expect(await landings.placement('HOME_HERO', undefined, now)).toMatchObject({
+      banner: {
+        endsAt: heroEnd.toISOString(),
+        media: { id: artwork[0].id },
+        mobileMedia: { id: artwork[1].id },
+        display: {
+          title: 'اسلاید اختصاصی خانه',
+          homePosition: 2,
+          backgroundColor: draftDesign.theme.background,
+        },
+      },
+    });
+    expect(await landings.placement('HOME', undefined, now)).toBeNull();
+    expect(await landings.placement('HOME_HERO', undefined, heroEnd)).toBeNull();
+    expect(await landings.placement('CATALOG', undefined, heroEnd)).toMatchObject({
+      banner: { ctaPath: null, ctaLabel: null, display: { title: 'بنر کاتالوگ' } },
+    });
+  } finally {
+    await close();
+  }
+});
+
 it('publishes only qualifying products, limits banner placements and archives a recurring campaign', async () => {
   const { db, close } = await createIsolatedTestDatabase();
   const slug = `landing-${randomUUID()}`;
@@ -22,7 +374,7 @@ it('publishes only qualifying products, limits banner placements and archives a 
   const end = new Date(now.valueOf() + 10 * 60_000);
   const bannerEnd = new Date(now.valueOf() + 5 * 60_000);
   try {
-    const config = new ConfigService();
+    const config = new ConfigService({ MEDIA_PUBLIC_BASE_URL: 'https://media.example.test' });
     const media = new PublicMediaUrlService(config);
     const catalog = new CatalogService(db, media, undefined, new PromotionsService(db));
     const festivals = new FestivalDesignService(db, catalog, media);
@@ -276,7 +628,23 @@ it('publishes only qualifying products, limits banner placements and archives a 
           enabled: true,
           title: 'جشنواره',
           layout: 'GRID',
-          slides: [{ mediaId: assets[0].id, stillMediaId: assets[2].id, title: 'هدیهٔ نقره' }],
+          slides: [
+            {
+              mediaId: assets[0].id,
+              mobileMediaId: assets[1].id,
+              stillMediaId: assets[2].id,
+              desktopAlt: 'هدیه برای دسکتاپ',
+              mobileAlt: 'هدیه برای موبایل',
+              stillAlt: 'تصویر ثابت هدیه',
+              fit: 'CONTAIN',
+              showText: false,
+              showAction: false,
+              overlay: 'STRONG',
+              title: 'هدیهٔ نقره',
+              actionLabel: 'مزیت‌ها',
+              actionPath: '#festival-section-welcome-highlights',
+            },
+          ],
         },
         {
           kind: 'CATEGORIES',
@@ -308,6 +676,22 @@ it('publishes only qualifying products, limits banner placements and archives a 
             stillMediaId: assets[2].id,
           },
         },
+        {
+          id: 'welcome-highlights',
+          kind: 'HIGHLIGHTS',
+          enabled: true,
+          title: 'مزیت‌های خرید',
+          layout: 'GRID',
+          entries: [{ title: 'ضمانت اصالت' }],
+        },
+        {
+          id: 'delivery-highlights',
+          kind: 'HIGHLIGHTS',
+          enabled: true,
+          title: 'مزیت‌های ارسال',
+          layout: 'STRIP',
+          entries: [{ title: 'ارسال در بسته‌بندی هدیه' }],
+        },
         { kind: 'PRODUCTS', enabled: true, title: 'همهٔ محصولات', layout: 'GRID' },
       ],
     } satisfies FestivalDesignDto;
@@ -321,11 +705,95 @@ it('publishes only qualifying products, limits banner placements and archives a 
         ),
       }),
     ).rejects.toThrow('Section artwork needs a desktop image');
+    const withDestination = (actionPath: string) => ({
+      ...design,
+      sections: design.sections.map((section) =>
+        section.kind === 'HERO'
+          ? { ...section, slides: [{ ...section.slides[0], actionPath }] }
+          : section,
+      ),
+    });
+    await expect(
+      festivals.preview(created.id, withDestination('#festival-section-faq')),
+    ).rejects.toThrow('compatible time window');
+    await expect(
+      festivals.preview(created.id, withDestination('#festival-section-removed')),
+    ).rejects.toThrow('active destination section');
+    await expect(
+      festivals.preview(created.id, withDestination('/products/mcr-t31-missing')),
+    ).rejects.toThrow('available campaign destination');
+    await expect(
+      festivals.preview(created.id, withDestination('//elsewhere.example')),
+    ).rejects.toThrow('public storefront path');
+    await expect(
+      festivals.preview(created.id, withDestination('/products')),
+    ).resolves.toMatchObject({
+      design: {
+        sections: expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'HERO',
+            slides: [expect.objectContaining({ actionPath: '/products' })],
+          }),
+        ]),
+      },
+    });
+    const emptyTarget = withDestination('#festival-section-welcome-highlights');
+    const withoutTargetContent = await festivals.preview(created.id, {
+      ...emptyTarget,
+      sections: emptyTarget.sections.map((section) =>
+        section.id === 'welcome-highlights' ? { ...section, entries: [] } : section,
+      ),
+    });
+    const heroWithEmptyTarget = withoutTargetContent.design.sections.find(
+      ({ kind }) => kind === 'HERO',
+    );
+    expect(heroWithEmptyTarget?.slides?.[0].actionPath).toBeUndefined();
+    expect(heroWithEmptyTarget?.slides?.[0].actionLabel).toBeUndefined();
+    expect(
+      withoutTargetContent.design.sections.find(({ id }) => id === 'welcome-highlights')?.empty,
+    ).toBe(true);
+    const products = design.sections.find(({ kind }) => kind === 'PRODUCTS')!;
+    const highlights = design.sections.find(({ id }) => id === 'welcome-highlights')!;
+    const rejected = [
+      {
+        sections: [...design.sections, { ...products, id: 'secondary-products' }],
+        message: 'instance limit',
+      },
+      { sections: [...design.sections, highlights], message: 'identifiers must be unique' },
+      {
+        sections: design.sections.filter(({ kind }) => kind !== 'PRODUCTS'),
+        message: 'full product list enabled',
+      },
+      {
+        sections: [
+          ...design.sections,
+          { ...highlights, id: 'third-highlights' },
+          { ...highlights, id: 'fourth-highlights' },
+        ],
+        message: 'instance limit',
+      },
+    ];
+    for (const { sections, message } of rejected) {
+      await expect(festivals.preview(created.id, { ...design, sections })).rejects.toThrow(message);
+      await expect(
+        festivals.save(
+          created.id,
+          { ...design, sections, expectedRevision: saved.revision },
+          owner.id,
+        ),
+      ).rejects.toThrow(message);
+    }
+    await expect(festivals.editor(created.id)).resolves.toMatchObject({
+      revision: saved.revision,
+      design: null,
+    });
+
     await expect(festivals.preview(created.id, design)).resolves.toMatchObject({
       products: { total: 2 },
       design: {
         sections: expect.arrayContaining([
           {
+            id: 'faq',
             kind: 'FAQ',
             title: 'پرسش‌ها',
             layout: 'GRID',
@@ -334,6 +802,24 @@ it('publishes only qualifying products, limits banner placements and archives a 
         ]),
       },
     });
+    for (const timing of ['BEFORE', 'ACTIVE', 'AFTER'] as const) {
+      const sample = await landings.previewDesign(created.id, { ...design, timing });
+      expect(sample).toMatchObject({
+        timing,
+        previewTime: new Date(
+          timing === 'BEFORE' ? +now - 120_001 : timing === 'ACTIVE' ? +now - 120_000 : +end,
+        ).toISOString(),
+      });
+      if (timing !== 'ACTIVE') {
+        expect(sample.announcement).toBeUndefined();
+        expect(
+          sample.products.items.every(
+            ({ campaignOffer, campaignQuota }) => !campaignOffer && !campaignQuota,
+          ),
+        ).toBe(true);
+      }
+    }
+    await expect(campaigns.detail(created.id, 1)).resolves.toMatchObject({ status: 'DRAFT' });
     await db.campaign.update({ where: { id: created.id }, data: { budgetToman: 10_000_000 } });
     await db.campaignPromotion.create({
       data: {
@@ -347,7 +833,7 @@ it('publishes only qualifying products, limits banner placements and archives a 
         priority: 10,
       },
     });
-    await db.campaignQuota.create({
+    const quota = await db.campaignQuota.create({
       data: { campaignId: created.id, productId: ring.id, limit: 5 },
     });
     const draftPreview = await landings.previewDesign(created.id, {
@@ -382,6 +868,9 @@ it('publishes only qualifying products, limits banner placements and archives a 
       },
     });
     expect(draftPreview.announcement).toBeUndefined();
+    await expect(
+      db.campaignQuota.findUnique({ where: { id: quota.id }, include: { allocations: true } }),
+    ).resolves.toEqual({ ...quota, allocations: [] });
     await expect(landings.editor(created.id)).resolves.toMatchObject({
       revision: saved.revision,
       landing: { title: input.title },
@@ -395,6 +884,16 @@ it('publishes only qualifying products, limits banner placements and archives a 
       { ...design, expectedRevision: saved.revision },
       owner.id,
     );
+    const sectionIds = [
+      'hero',
+      'categories',
+      'faq',
+      'picks',
+      'welcome-highlights',
+      'delivery-highlights',
+      'products',
+    ];
+    expect(firstDesign.design?.sections.map(({ id }) => id)).toEqual(sectionIds);
     await expect(
       festivals.save(created.id, { ...design, expectedRevision: saved.revision }, owner.id),
     ).rejects.toThrow('current draft');
@@ -403,9 +902,19 @@ it('publishes only qualifying products, limits banner placements and archives a 
       {
         ...design,
         theme: editor.presets[1].theme,
+        sections: [...(firstDesign.design?.sections ?? [])]
+          .reverse()
+          .map((section) =>
+            section.id === 'delivery-highlights' ? { ...section, enabled: false } : section,
+          ),
         expectedRevision: firstDesign.revision,
       },
       owner.id,
+    );
+    expect(secondDesign.design?.sections.map(({ id }) => id)).toEqual([...sectionIds].reverse());
+    const secondPreview = await festivals.preview(created.id, secondDesign.design!);
+    expect(secondPreview.design.sections.some(({ id }) => id === 'delivery-highlights')).toBe(
+      false,
     );
     const restoredDesign = await festivals.restore(
       created.id,
@@ -414,6 +923,7 @@ it('publishes only qualifying products, limits banner placements and archives a 
       owner.id,
     );
     expect(restoredDesign.design?.theme).toEqual(design.theme);
+    expect(restoredDesign.design?.sections.map(({ id }) => id)).toEqual(sectionIds);
     expect(restoredDesign.history.map(({ revision }) => revision)).toEqual([
       restoredDesign.revision,
       secondDesign.revision,
@@ -447,6 +957,19 @@ it('publishes only qualifying products, limits banner placements and archives a 
       publication: 'LIVE',
       landingSlug: slug,
     });
+    const health = () =>
+      operations.readHealth(created.id, { quotaPercent: 20, budgetPercent: 80 }, false, now);
+    const original = await health();
+    expect(original.alerts.map(({ code }) => code)).not.toContain('PUBLICATION');
+    expect(original.alerts.map(({ code }) => code)).not.toContain('MISSING_MEDIA');
+    await db.media.update({ where: { id: assets[0].id }, data: { deletedAt: now } });
+    expect((await health()).alerts).toContainEqual({
+      code: 'MISSING_MEDIA',
+      severity: 'BUSINESS',
+      count: 1,
+    });
+    await db.media.update({ where: { id: assets[0].id }, data: { deletedAt: null } });
+    expect(await health()).toEqual(original);
 
     const page = await landings.publicLanding(slug, 1, now);
     expect(page).toMatchObject({ active: true, products: { total: 2 } });
@@ -458,7 +981,31 @@ it('publishes only qualifying products, limits banner placements and archives a 
       'HERO',
       'CATEGORIES',
       'PICKS',
+      'HIGHLIGHTS',
+      'HIGHLIGHTS',
       'PRODUCTS',
+    ]);
+    expect(page.design?.sections.find(({ kind }) => kind === 'HERO')).toMatchObject({
+      slides: [
+        {
+          fit: 'CONTAIN',
+          showText: false,
+          showAction: false,
+          overlay: 'STRONG',
+          actionPath: '#festival-section-welcome-highlights',
+          media: { altText: 'هدیه برای دسکتاپ' },
+          mobileMedia: { altText: 'هدیه برای موبایل' },
+          stillMedia: { altText: 'تصویر ثابت هدیه' },
+        },
+      ],
+    });
+    expect(page.design?.sections.filter(({ kind }) => kind === 'HIGHLIGHTS')).toMatchObject([
+      { id: 'welcome-highlights', title: 'مزیت‌های خرید', entries: [{ title: 'ضمانت اصالت' }] },
+      {
+        id: 'delivery-highlights',
+        title: 'مزیت‌های ارسال',
+        entries: [{ title: 'ارسال در بسته‌بندی هدیه' }],
+      },
     ]);
     expect(page.design?.refreshAt).toBe(bannerEnd.toISOString());
     expect(page.design?.filterCategories).toEqual(
@@ -563,10 +1110,23 @@ it('publishes only qualifying products, limits banner placements and archives a 
         display: { title: 'نوروز', icon: 'STAR', backgroundColor: design.theme.background },
       },
     });
+    await expect(landings.header(now)).resolves.toMatchObject({
+      navigation: { campaignId: created.id },
+      countdown: { campaignId: created.id },
+    });
+    const navigationAtBannerEnd = await landings.placement('NAVIGATION', undefined, bannerEnd);
+    expect(await landings.header(bannerEnd)).toMatchObject({
+      navigation: navigationAtBannerEnd?.banner ?? null,
+      countdown: { campaignId: secondary.id },
+    });
     expect((await campaigns.publicActivity(now)).activeIds).toContain(created.id);
     await db.campaign.update({ where: { id: created.id }, data: { status: 'PAUSED' } });
     await expect(landings.placement('NAVIGATION', undefined, now)).resolves.toMatchObject({
       banner: { campaignId: secondary.id },
+    });
+    await expect(landings.header(now)).resolves.toMatchObject({
+      navigation: { campaignId: secondary.id },
+      countdown: { campaignId: secondary.id },
     });
     expect((await campaigns.publicActivity(now)).activeIds).not.toContain(created.id);
     await db.campaign.update({ where: { id: created.id }, data: { status: 'ACTIVE' } });

@@ -2,11 +2,22 @@
 
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import type { components } from '@hamidian/contracts';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/form-control';
+import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
+import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
+import { FormField } from '@/components/ui/form-field';
+import { Select } from '@/components/ui/select';
+import { formatAdminToman } from '@/lib/presentation/formatters';
+import {
+  exactPaymentAmount,
+  paymentTehranTimestamp,
+  requestPaymentAccounting,
+} from '@/lib/payments/payment-accounting-client';
+import { Input, Textarea } from '@/components/ui/form-control';
 import type { AdminPaymentAttempt } from '@/lib/orders/orders-model';
 
 type PaymentReceiptReviewProps = Readonly<{
@@ -18,6 +29,14 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [banks, setBanks] = useState<components['schemas']['PaymentReceiptBankOptionDto'][] | null>(
+    null,
+  );
+  const [reviewError, setReviewError] = useState('');
+  const [receivedAt, setReceivedAt] = useState('');
+  const [accountId, setAccountId] = useState(attempt.receiptAccountId ?? '');
+  const posting = useRef(false);
   const [rejecting, setRejecting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [rejected, setRejected] = useState(false);
@@ -27,37 +46,49 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
   const imageUrl = `/api/payment-receipts/${encodeURIComponent(attempt.id)}`;
   const awaitingReview = attempt.status === 'AWAITING_REVIEW' && !confirmed && !rejected;
 
-  async function confirmReceipt() {
-    if (confirming || !window.confirm('از تطبیق مبلغ و صحت رسید اطمینان دارید؟')) {
+  async function openReceiptReview() {
+    setReviewOpen(true);
+    setReviewError('');
+    try {
+      setBanks(await requestPaymentAccounting('/api/payment-receipts/bank-options'));
+    } catch (issue) {
+      setReviewError(issue instanceof Error ? issue.message : 'فهرست حساب‌های بانکی دریافت نشد.');
+    }
+  }
+
+  async function confirmReceipt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (posting.current) return;
+    const form = new FormData(event.currentTarget);
+    const amount = exactPaymentAmount(String(form.get('amount') ?? ''));
+    const timestamp = paymentTehranTimestamp(receivedAt);
+    if (!accountId || !amount || !timestamp) {
+      setReviewError('حساب مقصد، مبلغ دقیق و زمان وصول را وارد کنید.');
+      return;
+    }
+    if (Number(amount) !== attempt.amountToman) {
+      setReviewError('مبلغ گردش بانک با مبلغ ثبت‌شدهٔ رسید مطابقت ندارد.');
       return;
     }
 
+    posting.current = true;
     setConfirming(true);
-    setError(null);
-
+    setReviewError('');
     try {
-      const response = await fetch(imageUrl, { method: 'POST' });
-      if (!response.ok) {
-        let message = 'تأیید رسید انجام نشد.';
-        try {
-          const payload = (await response.json()) as {
-            message?: string | string[];
-            error?: { message?: string | string[] };
-          };
-          const received = payload.error?.message ?? payload.message;
-          message = Array.isArray(received) ? received.join('، ') : received || message;
-        } catch {
-          // Keep fallback.
-        }
-        setError(message);
-        return;
-      }
-
+      const data: components['schemas']['ConfirmCardToCardReceiptDto'] = {
+        accountId,
+        bankReference: String(form.get('bankReference') ?? '').trim(),
+        receivedAt: timestamp,
+        amountToman: Number(amount),
+      };
+      await requestPaymentAccounting(imageUrl, data);
       setConfirmed(true);
+      setReviewOpen(false);
       router.refresh();
-    } catch {
-      setError('ارتباط با سرویس پرداخت برقرار نشد.');
+    } catch (issue) {
+      setReviewError(issue instanceof Error ? issue.message : 'تأیید رسید انجام نشد.');
     } finally {
+      posting.current = false;
       setConfirming(false);
     }
   }
@@ -142,7 +173,7 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
             className="mt-4"
             disabled={!awaitingReview || !canConfirm}
             loading={confirming}
-            onClick={confirmReceipt}
+            onClick={() => void openReceiptReview()}
           >
             {confirmed || attempt.status === 'VERIFIED' ? 'رسید تأیید شده' : 'تأیید رسید و پرداخت'}
           </Button>
@@ -163,6 +194,92 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
           ) : null}
         </div>
       </div>
+
+      <Dialog
+        open={reviewOpen}
+        onOpenChange={(open) => {
+          if (!confirming) setReviewOpen(open);
+        }}
+      >
+        <DialogContent
+          title="تأیید گردش بانکی"
+          description={`مبلغ مورد انتظار سفارش ${formatAdminToman(attempt.amountToman)} است. مرجع یکتای گردش را از صورتحساب بانک وارد کنید.`}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button variant="outline" disabled={confirming}>
+                  انصراف
+                </Button>
+              </DialogClose>
+              <Button
+                type="submit"
+                form={`confirm-receipt-${attempt.id}`}
+                loading={confirming}
+                disabled={!accountId || !receivedAt}
+              >
+                تأیید وصول
+              </Button>
+            </>
+          }
+        >
+          <form
+            id={`confirm-receipt-${attempt.id}`}
+            onSubmit={(event) => void confirmReceipt(event)}
+            className="space-y-4"
+          >
+            {reviewError && (
+              <p role="alert" className="text-sm text-[var(--admin-color-danger)]">
+                {reviewError}
+              </p>
+            )}
+            {!banks && !reviewError && <p role="status">در حال بارگیری حساب‌ها…</p>}
+            {banks?.length === 0 && <p>حساب بانکی در فهرست مالی ثبت نشده است.</p>}
+            <FormField id={`receipt-bank-${attempt.id}`} label="حساب مقصد" required>
+              {({ id }) => (
+                <Select
+                  id={id}
+                  value={accountId}
+                  options={banks?.map(({ id: value, label }) => ({ value, label })) ?? []}
+                  onValueChange={setAccountId}
+                  disabled={!banks?.length || confirming}
+                  required
+                />
+              )}
+            </FormField>
+            <FormField id={`receipt-reference-${attempt.id}`} label="مرجع گردش بانک" required>
+              {({ id }) => (
+                <Input
+                  id={id}
+                  name="bankReference"
+                  dir="ltr"
+                  minLength={4}
+                  maxLength={120}
+                  required
+                  disabled={confirming}
+                />
+              )}
+            </FormField>
+            <FormField id={`receipt-amount-${attempt.id}`} label="مبلغ وصول‌شده (تومان)" required>
+              {({ id }) => (
+                <Input
+                  id={id}
+                  name="amount"
+                  inputMode="numeric"
+                  dir="ltr"
+                  required
+                  disabled={confirming}
+                />
+              )}
+            </FormField>
+            <DualCalendarPicker
+              label="زمان وصول به وقت تهران"
+              value={receivedAt}
+              onChange={setReceivedAt}
+              required
+            />
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {showRejectionForm && awaitingReview ? (
         <div className="mt-4 space-y-3 border-t border-[var(--admin-color-border)] pt-4">

@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
-function toAsciiDigits(value: string): string {
+export function toAsciiDigits(value: string): string {
   return [...value]
     .map((character) => {
       const persianIndex = PERSIAN_DIGITS.indexOf(character);

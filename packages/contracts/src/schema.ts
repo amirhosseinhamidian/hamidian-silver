@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignsController_overview_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/selection-taxonomy": {
         parameters: {
             query?: never;
@@ -206,10 +222,92 @@ export interface paths {
         get: operations["CampaignsController_detail_v1"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Discard an unused marketing or version 2 draft while preserving its audit history. */
+        delete: operations["CampaignsController_discardDraft_v1"];
         options?: never;
         head?: never;
         patch: operations["CampaignsController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignsController_relatedActivities_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set draft relationships. Omitted fields are kept and null detaches a link. */
+        patch: operations["CampaignsController_updateRelationships_v1"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/publication-gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignsController_publicationGate_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/live-edit/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignsController_previewLiveEdit_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/live-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CampaignsController_publishLiveEdit_v1"];
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignsController_copyDraft_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/campaigns/{id}/simulation": {
@@ -252,6 +350,54 @@ export interface paths {
             cookie?: never;
         };
         get: operations["CampaignLandingsController_readLanding_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/public/landing-redirect/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignLandingsController_readFestivalRedirect_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/public-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignLandingsController_festivalPublicPage_v1"];
+        put: operations["CampaignLandingsController_saveFestivalPublicPage_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/public/header": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignLandingsController_header_v1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -308,6 +454,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campaigns/{id}/sales-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignLandingsController_salesPage_v1"];
+        put: operations["CampaignLandingsController_saveSalesPage_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campaigns/{id}/landing/preview": {
         parameters: {
             query?: never;
@@ -349,6 +511,22 @@ export interface paths {
         };
         get: operations["CampaignQuotasController_get_v1"];
         put: operations["CampaignQuotasController_save_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CampaignQuotasController_saveBatch_v1"];
         post?: never;
         delete?: never;
         options?: never;
@@ -414,7 +592,7 @@ export interface paths {
         get: operations["FestivalThemeLibraryController_list_v1"];
         put?: never;
         post: operations["FestivalThemeLibraryController_save_v1"];
-        delete?: never;
+        delete: operations["FestivalThemeLibraryController_delete_v1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -436,6 +614,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festival-themes/contrast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FestivalThemeLibraryController_contrast_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festival-themes/archive": {
         parameters: {
             query?: never;
@@ -446,6 +640,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["FestivalThemeLibraryController_archive_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/campaigns/{id}/operations/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignOperationsCenterController_health_v1"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1428,6 +1638,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/promotions/{campaignId}/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_readiness_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/promotions/{campaignId}": {
         parameters: {
             query?: never;
@@ -1452,6 +1678,198 @@ export interface paths {
             cookie?: never;
         };
         get: operations["PromotionsController_previewProduct_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/{campaignId}/price-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PromotionsController_previewPrices_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceAccountsController_list_v1"];
+        put?: never;
+        post: operations["FinanceAccountsController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/accounts/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceAccountsController_options_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["FinanceAccountsController_update_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/accounts/defaults/{purpose}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["FinanceAccountsController_setDefault_v1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceOpeningController_status_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening/transition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceOpeningController_transition_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceOpeningController_preview_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceOpeningController_confirm_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/opening/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceOpeningController_adjust_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/journal/{eventId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceDocumentsController_list_v1"];
+        put?: never;
+        post: operations["FinanceDocumentsController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/journal/{eventId}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceDocumentsController_download_v1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1916,6 +2334,1110 @@ export interface paths {
             cookie?: never;
         };
         get: operations["OrderCostsController_contribution_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_list_v1"];
+        put?: never;
+        post: operations["SupplierTransfersController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_suppliers_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/report/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_exportReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SupplierTransfersController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierTransfersController_receiveReturn_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_listDocuments_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/documents/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupplierTransfersController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/supplier-transfers/{id}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierTransfersController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_list_v1"];
+        put?: never;
+        post: operations["PlatingExpensesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PlatingExpensesController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlatingExpensesController_voidExpense_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_listDocuments_v1"];
+        put?: never;
+        post: operations["PlatingExpensesController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/plating-expenses/{id}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatingExpensesController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_list_v1"];
+        put?: never;
+        post: operations["CurrentExpensesController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_reminders_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_listCategories_v1"];
+        put?: never;
+        post: operations["CurrentExpensesController_createCategory_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CurrentExpensesController_updateCategory_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CurrentExpensesController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_listDocuments_v1"];
+        put?: never;
+        post: operations["CurrentExpensesController_attach_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/current-expenses/{id}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CurrentExpensesController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/review-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_counts_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/manual/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["FinanceCashFlowController_correct_v1"];
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceCashFlowController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/manual/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceCashFlowController_voidMovement_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/documents/{source}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_documents_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/cash-flow/documents/{source}/{id}/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceCashFlowController_download_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/refund-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RefundQueueController_queue_v1"];
+        put?: never;
+        post: operations["RefundQueueController_request_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/refund-queue/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RefundQueueController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/refund-queue/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RefundQueueController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/refund-queue/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RefundQueueController_orders_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/refund-queue/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RefundQueueController_detail_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/refund-queue/{id}/disbursements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RefundQueueController_record_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_month_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_report_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_dashboard_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PeriodAccountingController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_review_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/allocate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_allocate_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_close_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_reopen_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/period-accounting/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PeriodAccountingController_entry_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_performance_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_cash_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_supplierReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_documents_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_ledgerIndex_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/ledger/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_ledger_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_exportReport_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/reports-v2/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceReportsV2Controller_documentPackage_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/market-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketRatesController_latest_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/market-rates/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketRatesController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/market-rates/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MarketRatesController_manual_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_list_v1"];
+        put?: never;
+        post: operations["FinanceFundsController_create_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_overviewSummary_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_history_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_previewAllocation_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/allocations/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceFundsController_approveAllocation_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{id}/allocation-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceFundsController_setAllocationRule_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceFundsController_get_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FinanceFundsController_archive_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{fundId}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FundMovementsController_list_v1"];
+        put?: never;
+        post: operations["FundMovementsController_record_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FundMovementsController_reverse_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FundMovementsController_documents_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/funds/{fundId}/movements/{movementId}/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FundMovementsController_download_v1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2884,6 +4406,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/dedicated": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/variants/{variantId}/lots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryController_lots_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/lots/{lotId}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryController_movements_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DedicatedInventoryController_record_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/variants/{variantId}/preference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DedicatedInventoryController_setPreference_v1"];
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryReportController_summary_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DedicatedInventoryReportController_goal_v1"];
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryReportController_activity_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/dedicated/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DedicatedInventoryReportController_performance_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin-order-notification-recipients": {
         parameters: {
             query?: never;
@@ -3172,6 +4838,22 @@ export interface paths {
         patch: operations["PricingController_updateSupplierSource_v1"];
         trace?: never;
     };
+    "/api/v1/pricing/product-suppliers/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PricingController_bulkAssignProductSupplier_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pricing/products/{productId}/suppliers/{supplierId}": {
         parameters: {
             query?: never;
@@ -3234,6 +4916,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/products/{productId}/campaign-base-price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PricingController_getCampaignBasePrices_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PricingController_setCampaignBasePrice_v1"];
         trace?: never;
     };
     "/api/v1/plating/rates": {
@@ -3460,6 +5158,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/social": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_createSocialOrder_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/customer-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_lookupSocialCustomer_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/{orderId}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrdersController_updateSocialOrderPreferences_v1"];
+        trace?: never;
+    };
     "/api/v1/orders/promotion-estimate": {
         parameters: {
             query?: never;
@@ -3604,6 +5350,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/me/{orderId}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrdersController_getMyInvoice_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{orderId}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrdersController_getAdminInvoice_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/me/{orderId}/cancel": {
         parameters: {
             query?: never;
@@ -3614,6 +5392,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["OrdersController_cancelMyOrder_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrdersController_orderOverview_v1"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3636,6 +5430,54 @@ export interface paths {
         patch: operations["OrdersController_updateStatus_v1"];
         trace?: never;
     };
+    "/api/v1/orders/{orderId}/items/{itemId}/stock-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_setStockSource_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{orderId}/items/{itemId}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_removeOrderItem_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{orderId}/items/{itemId}/replacement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_replaceOrderItem_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{orderId}/cancel": {
         parameters: {
             query?: never;
@@ -3646,6 +5488,102 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["OrdersController_cancelOrder_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/orders/planning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrderPlanningController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderPlanningController_save_v1"];
+        trace?: never;
+    };
+    "/api/v1/operations/orders/planning/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderPlanningController_saveCalendar_v1"];
+        trace?: never;
+    };
+    "/api/v1/operations/orders/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrderCompletionController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/orders/completion/supply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderCompletionController_confirm_v1"];
+        trace?: never;
+    };
+    "/api/v1/operations/orders/completion/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["OrderCompletionController_issue_v1"];
+        trace?: never;
+    };
+    "/api/v1/operations/orders/purchase-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DailyPurchaseListController_list_v1"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4100,6 +6038,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/orders/{orderId}/social-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_submitSocialCardToCardReceipt_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/orders/{orderId}/social-receipt/supplemental": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentsController_submitSupplementalReceipt_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/attempts/{attemptId}/receipt": {
         parameters: {
             query?: never;
@@ -4190,6 +6160,70 @@ export interface paths {
         get: operations["PaymentsController_verifyCallback_v1"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SocialOrderIntakeController_options_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SocialOrderIntakeController_catalog_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SocialOrderIntakeController_uploadImage_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/social/intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SocialOrderIntakeController_create_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4430,6 +6464,54 @@ export interface paths {
         get: operations["PaymentTransactionsController_list_v1"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/receipt-bank-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentAccountingController_receiptBankOptions_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/gateway-settlements/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PaymentAccountingController_unsettledReceipts_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/gateway-settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PaymentAccountingController_recordSettlement_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4932,6 +7014,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shipping/orders/{orderId}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ShippingController_recordOrderDispatch_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shipping/orders/{orderId}/manual": {
         parameters: {
             query?: never;
@@ -5010,6 +7108,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["ShippingController_updateStatus_v1"];
+        trace?: never;
+    };
+    "/api/v1/shipping/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ShipmentTrackingViewController_list_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/site-settings/media": {
@@ -6022,7 +8136,7 @@ export interface components {
         };
         CurrentUserResponseDto: {
             roles: ("MANAGER" | "ADMIN" | "USER")[];
-            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             id: string;
             phone: string;
         };
@@ -6098,6 +8212,8 @@ export interface components {
             overlay?: "NONE" | "SOFT" | "STRONG";
             /** @enum {string} */
             ctaStyle?: "LINK" | "SOLID" | "OUTLINE";
+            homePosition?: number;
+            textBackgroundOpacity?: number;
             useTheme?: boolean;
             title?: string;
             message?: string;
@@ -6107,6 +8223,9 @@ export interface components {
             ctaPath?: string;
             ctaLabel?: string;
             showCountdown?: boolean;
+            showText?: boolean;
+            showCta?: boolean;
+            textBackgroundColor?: string;
         };
         CampaignBannerDto: {
             /** Format: uuid */
@@ -6151,7 +8270,14 @@ export interface components {
             kind: "LEGACY" | "MARKETING" | "FESTIVAL";
             /** @enum {string} */
             managementPurpose?: "SALES";
+            /** @enum {number} */
+            activityVersion?: 2;
+            /** @enum {string} */
+            activityRole?: "FESTIVAL" | "SALES" | "MARKETING" | "LEGACY";
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
+            mayDiscardDraft?: boolean;
             /** @enum {string} */
             status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
             /** Format: date-time */
@@ -6168,12 +8294,24 @@ export interface components {
             endsTehran: string;
             revision: number;
         };
+        CampaignListCountsDto: {
+            total: number;
+            active: number;
+            drafts: number;
+        };
         CampaignListDto: {
             items: components["schemas"]["CampaignSummaryDto"][];
+            counts?: components["schemas"]["CampaignListCountsDto"];
             page: number;
             hasMore: boolean;
         };
+        CampaignProductVariantOptionDto: {
+            name: string | null;
+            sku: string;
+        };
         CampaignProductOptionDto: {
+            variantCount?: number;
+            variantPreview?: components["schemas"]["CampaignProductVariantOptionDto"][];
             defaultPriceToman: number | null;
             festivalPriceToman: number | null;
             quotaRemaining: number | null;
@@ -6190,7 +8328,45 @@ export interface components {
             page: number;
             hasMore: boolean;
         };
-        CampaignProductQueryDto: {
+        CampaignOverviewReferenceDto: {
+            /** @enum {string} */
+            kind: "LEGACY" | "MARKETING" | "FESTIVAL";
+            /** @enum {string|null} */
+            managementPurpose: "SALES" | null;
+            id: string;
+            name: string;
+        };
+        CampaignOverviewActivityDto: {
+            /** @enum {string} */
+            kind: "LEGACY" | "MARKETING" | "FESTIVAL";
+            /** @enum {string|null} */
+            managementPurpose: "SALES" | null;
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
+            archivedAt: string | null;
+            related: components["schemas"]["CampaignOverviewReferenceDto"][];
+            startsTehran: string;
+            endsTehran: string;
+            id: string;
+            name: string;
+        };
+        CampaignOverviewAlertDto: {
+            /** @enum {string} */
+            kind: "PUBLICATION_BLOCKED" | "ENDING_SOON" | "PAUSED";
+            activity: components["schemas"]["CampaignOverviewReferenceDto"];
+        };
+        CampaignOverviewEndedDto: {
+            activity: components["schemas"]["CampaignOverviewReferenceDto"];
+            /** Format: date-time */
+            endedAt: string;
+        };
+        CampaignOverviewDto: {
+            activities: components["schemas"]["CampaignOverviewActivityDto"][];
+            alerts: components["schemas"]["CampaignOverviewAlertDto"][];
+            recentlyEnded: components["schemas"]["CampaignOverviewEndedDto"][];
+            hasMore: boolean;
+        };
+        CampaignProductHydrationDto: {
             q?: string;
             page?: number;
             category?: string;
@@ -6200,10 +8376,11 @@ export interface components {
             /** Format: uuid */
             campaignId?: string;
             /** @enum {string} */
-            scope?: "campaign";
-            selected?: string[];
+            scope?: "campaign" | "festival-members";
+            variantPage?: number;
             /** @enum {string} */
             categoryMode?: "direct" | "tree";
+            selected?: string[];
         };
         CampaignCategoryOptionDto: {
             parentId: string | null;
@@ -6228,13 +8405,14 @@ export interface components {
             hasMore: boolean;
         };
         CampaignMarketingSettingsDto: {
-            destinationPath: string;
             /** Format: uuid */
             relatedFestivalId?: string | null;
             /** Format: uuid */
             relatedSalesCampaignId?: string | null;
+            destinationPath: string;
         };
         CampaignBudgetDto: {
+            budgetLimited?: boolean;
             committedReferralRewardToman?: number;
             remainingUses: number | null;
             blockers: string[];
@@ -6244,13 +8422,20 @@ export interface components {
             remainingDiscountToman: number;
             usedOrders: number;
         };
+        CampaignRevisionChangeDto: {
+            label: string;
+            before: string;
+            after: string;
+        };
         CampaignRevisionDto: {
             actorUserId: string | null;
+            actorName?: string;
             /** Format: date-time */
             recordedAt: string;
             snapshot: {
                 [key: string]: unknown;
             };
+            displayChanges?: components["schemas"]["CampaignRevisionChangeDto"][];
             version: number;
             action: string;
         };
@@ -6259,7 +8444,14 @@ export interface components {
             kind: "LEGACY" | "MARKETING" | "FESTIVAL";
             /** @enum {string} */
             managementPurpose?: "SALES";
+            /** @enum {number} */
+            activityVersion?: 2;
+            /** @enum {string} */
+            activityRole?: "FESTIVAL" | "SALES" | "MARKETING" | "LEGACY";
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
+            mayDiscardDraft?: boolean;
             /** @enum {string} */
             status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
             /** Format: date-time */
@@ -6268,6 +8460,8 @@ export interface components {
             startsAt: string;
             /** Format: date-time */
             endsAt: string;
+            /** @enum {string|null} */
+            salesScopeMode?: "FIXED" | "DYNAMIC" | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
             productSlugs: string[];
             categorySlugs: string[];
@@ -6298,18 +8492,78 @@ export interface components {
             endsTehran: string;
             revision: number;
         };
+        CampaignRelatedActivityDto: {
+            /** @enum {string} */
+            kind: "LEGACY" | "MARKETING" | "FESTIVAL";
+            /** @enum {string} */
+            managementPurpose?: "SALES";
+            /** @enum {number} */
+            activityVersion?: 2;
+            /** @enum {string} */
+            activityRole?: "FESTIVAL" | "SALES" | "MARKETING" | "LEGACY";
+            /** Format: uuid */
+            salesFestivalId?: string | null;
+            salesDetails?: components["schemas"]["SalesCampaignListDetailsDto"];
+            mayDiscardDraft?: boolean;
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            relationships: ("FESTIVAL_OWNER" | "FESTIVAL_VIA_SALES" | "SALES_OFFER" | "MARKETING_FESTIVAL_TARGET" | "MARKETING_SALES_TARGET" | "DIRECT_MARKETING" | "MARKETING_VIA_SALES")[];
+            warnings?: string[];
+            id: string;
+            slug: string;
+            name: string;
+            ownerId: string;
+            startsTehran: string;
+            endsTehran: string;
+            revision: number;
+        };
+        FestivalActivityTotalsDto: {
+            recordedMarketingCostToman?: number | null;
+            salesBudgetToman: number;
+            plannedMarketingCostToman: number;
+        };
+        CampaignRelatedActivitiesDto: {
+            items: components["schemas"]["CampaignRelatedActivityDto"][];
+            totals?: components["schemas"]["FestivalActivityTotalsDto"];
+            page: number;
+            hasMore: boolean;
+        };
+        FestivalPageIdentityDto: {
+            /** @enum {string} */
+            seoMode: "TEMPORARY" | "RECURRING";
+            slug: string;
+            title: string;
+            story: string;
+        };
         CreateCampaignDto: {
+            festivalPage?: components["schemas"]["FestivalPageIdentityDto"];
+            /** @enum {string|null} */
+            salesScopeMode?: "FIXED" | "DYNAMIC" | null;
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
+            /** @description Optional for a festival or a dedicated marketing campaign. */
+            goal?: string;
             channel?: string;
             productSlugs: string[];
             categorySlugs: string[];
             plannedChannelCostToman?: number | null;
             /** @enum {string} */
             audience?: "ALL_CUSTOMERS" | "FIRST_PURCHASE" | "RETURNING";
+            /** @description Optional for a dedicated marketing campaign. */
+            message?: string;
             /** Format: uuid */
             mediaId?: string | null;
             ctaPath?: string | null;
             ctaLabel?: string | null;
+            /** @enum {number} */
+            activityVersion?: 2;
             /** @enum {string} */
             kind?: "MARKETING" | "FESTIVAL";
             /** @enum {string} */
@@ -6318,23 +8572,30 @@ export interface components {
             trackingLabel?: string;
             slug: string;
             name: string;
-            goal: string;
             allProducts: boolean;
             startsTehran: string;
             endsTehran: string;
             budgetToman: number;
-            message: string;
             bannerEnabled: boolean;
             bannerPriority: number;
         };
         UpdateCampaignDto: {
+            festivalPage?: components["schemas"]["FestivalPageIdentityDto"];
+            /** @enum {string|null} */
+            salesScopeMode?: "FIXED" | "DYNAMIC" | null;
+            /** Format: uuid */
+            salesFestivalId?: string | null;
             marketing?: components["schemas"]["CampaignMarketingSettingsDto"];
+            /** @description Optional for a festival or a dedicated marketing campaign. */
+            goal?: string;
             channel?: string;
             productSlugs: string[];
             categorySlugs: string[];
             plannedChannelCostToman?: number | null;
             /** @enum {string} */
             audience?: "ALL_CUSTOMERS" | "FIRST_PURCHASE" | "RETURNING";
+            /** @description Optional for a dedicated marketing campaign. */
+            message?: string;
             /** Format: uuid */
             mediaId?: string | null;
             ctaPath?: string | null;
@@ -6343,27 +8604,149 @@ export interface components {
             kind?: "FESTIVAL";
             expectedRevision: number;
             name: string;
-            goal: string;
             allProducts: boolean;
             startsTehran: string;
             endsTehran: string;
             budgetToman: number;
-            message: string;
             bannerEnabled: boolean;
             bannerPriority: number;
         };
+        CampaignRelationshipsUpdateDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            /** Format: uuid */
+            salesFestivalId?: string | null;
+            /** Format: uuid */
+            relatedFestivalId?: string | null;
+            /** Format: uuid */
+            relatedSalesCampaignId?: string | null;
+            expectedRevision: number;
+        };
+        CampaignDraftCommandDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            expectedRevision: number;
+        };
+        FestivalPublicationIssueDto: {
+            /** @enum {string} */
+            step: "basics" | "products" | "promotion" | "theme" | "landing" | "placements" | "marketing";
+            /** @enum {string} */
+            severity: "BLOCKER" | "WARNING";
+            message: string;
+        };
+        CampaignPublicationGateDto: {
+            blockers: string[];
+            warnings: string[];
+            festivalIssues?: components["schemas"]["FestivalPublicationIssueDto"][];
+            revision: number;
+            ready: boolean;
+        };
+        CampaignLiveEditDto: {
+            expectedRevision: number;
+            name: string;
+            goal: string;
+            message: string;
+        };
+        CampaignLiveEditChangeDto: {
+            /** @enum {string} */
+            field: "name" | "goal" | "message";
+            before: string;
+            after: string;
+        };
+        CampaignLiveEditPreviewDto: {
+            changes: components["schemas"]["CampaignLiveEditChangeDto"][];
+            previewFingerprint: string;
+        };
+        PublishCampaignLiveEditDto: {
+            expectedRevision: number;
+            name: string;
+            goal: string;
+            message: string;
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            previewFingerprint: string;
+        };
+        CopyCampaignDraftDto: {
+            expectedRevision: number;
+            /** Format: uuid */
+            requestId: string;
+            startsTehran: string;
+            endsTehran: string;
+        };
         CampaignBasketLineDto: {
+            /** Format: uuid */
+            variantId?: string;
             slug: string;
             quantity: number;
             unitSalePriceToman: number;
         };
         CampaignSimulationInputDto: {
+            /** Format: uuid */
+            customerId?: string;
+            candidateCampaignIds?: string[];
+            couponCode?: string;
             items: components["schemas"]["CampaignBasketLineDto"][];
             expectedRevision: number;
             shippingToman: number;
             hasPaidOrder: boolean;
         };
+        BasketOfferItemDto: {
+            unitBaseToman: number | null;
+            quotaId: string | null;
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+            discountToman: number;
+        };
+        BasketShippingQualifierDto: {
+            unitBaseToman: number | null;
+            quotaId: string | null;
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+        };
+        BasketOfferAllocationDto: {
+            budgetRemainingToman: number | null;
+            items: components["schemas"]["BasketOfferItemDto"][];
+            shippingQualifiers?: components["schemas"]["BasketShippingQualifierDto"][];
+            campaignId: string;
+            name: string;
+            ruleVersion: number;
+            priority: number;
+            couponApplied: boolean;
+            eligibleSubtotalToman: number;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+        };
+        OrdinaryBasketItemDto: {
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+            quotaLimited: boolean;
+        };
+        BasketOfferPlanDto: {
+            offers: components["schemas"]["BasketOfferAllocationDto"][];
+            ordinaryItems: components["schemas"]["OrdinaryBasketItemDto"][];
+            /** @enum {string} */
+            couponStatus: "NONE" | "APPLIED" | "BETTER_OFFER" | "UNAVAILABLE";
+            quotaLimited: boolean;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+        };
         CampaignSimulationDto: {
+            offerPlan?: components["schemas"]["BasketOfferPlanDto"];
+            variantLabels?: {
+                [key: string]: string;
+            };
+            quotaLimited?: boolean;
+            /** Format: uuid */
+            selectedCampaignId?: string | null;
             reason: string | null;
             merchandiseToman: number;
             eligibleSubtotalToman: number;
@@ -6374,10 +8757,23 @@ export interface components {
         };
         CampaignTransitionDto: {
             /** @enum {string} */
-            action: "APPROVE" | "SCHEDULE" | "PUBLISH_NOW" | "PAUSE" | "RESUME" | "REOPEN" | "END" | "ARCHIVE";
+            action: "APPROVE" | "SCHEDULE" | "PUBLISH_NOW" | "PAUSE" | "RESUME" | "REOPEN" | "END" | "EXTEND" | "ARCHIVE";
+            /** @description New Tehran end time for EXTEND. */
+            endsTehran?: string;
             expectedRevision: number;
             /** Format: uuid */
             requestId: string;
+        };
+        PublicSalesCampaignPageDto: {
+            conditions: ("COUPON" | "CUSTOMER" | "MINIMUM" | "ORDER_AMOUNT" | "BUNDLE" | "SHIPPING")[];
+            minimumToman: number | null;
+            showCountdown: boolean;
+        };
+        FestivalPublicSeoDto: {
+            shareImage: components["schemas"]["CampaignMediaDto"] | null;
+            title: string;
+            description: string;
+            indexable: boolean;
         };
         PublicCatalogFacetOptionDto: {
             value: string;
@@ -6415,6 +8811,8 @@ export interface components {
             media: components["schemas"]["CampaignMediaDto"] | null;
             mobileMedia: components["schemas"]["CampaignMediaDto"] | null;
             stillMedia: components["schemas"]["CampaignMediaDto"] | null;
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
         };
         PublicCatalogMatchingVariantDto: {
             sizeId: string | null;
@@ -6433,6 +8831,8 @@ export interface components {
             campaignId?: string;
             /** Format: date-time */
             endsAt: string;
+            /** Format: date-time */
+            countdownEndsAt?: string;
             conditions: ("COUPON" | "CUSTOMER" | "MINIMUM" | "ORDER_AMOUNT" | "BUNDLE" | "SHIPPING")[];
             minimumToman: number | null;
             price: components["schemas"]["CampaignUnitPriceDto"] | null;
@@ -6447,6 +8847,7 @@ export interface components {
             limit: number;
             sold: number;
             remaining: number;
+            exhausted?: boolean;
         };
         PublicCatalogMediaDto: {
             /** Format: uri */
@@ -6502,6 +8903,7 @@ export interface components {
             brand: components["schemas"]["PublicCatalogBrandDto"] | null;
             categories: components["schemas"]["PublicCatalogCategoryDto"][];
             primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            secondaryMedia?: components["schemas"]["PublicCatalogMediaDto"];
             id: string;
             name: string;
             slug: string;
@@ -6518,10 +8920,16 @@ export interface components {
             media: components["schemas"]["CampaignMediaDto"] | null;
             mobileMedia: components["schemas"]["CampaignMediaDto"] | null;
             stillMedia: components["schemas"]["CampaignMediaDto"] | null;
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
+            /** @enum {string} */
+            overlay?: "NONE" | "SOFT" | "STRONG";
             title: string;
             subtitle?: string;
             actionLabel?: string;
             actionPath?: string;
+            showText?: boolean;
+            showAction?: boolean;
         };
         PublicFestivalCategoryDto: {
             media: components["schemas"]["CampaignMediaDto"] | null;
@@ -6529,8 +8937,11 @@ export interface components {
             name: string;
         };
         PublicFestivalSectionDto: {
+            id?: string;
             /** @enum {string} */
             kind: "HERO" | "COUNTDOWN" | "INTRO" | "HIGHLIGHTS" | "CATEGORIES" | "DISCOUNTS" | "PICKS" | "LOW_QUOTA" | "BUDGET" | "OFFERS" | "PRODUCTS" | "FAQ";
+            /** Format: date-time */
+            countdownEndsAt?: string;
             artwork?: components["schemas"]["PublicFestivalArtworkDto"];
             /** @enum {string} */
             layout: "GRID" | "STRIP";
@@ -6541,8 +8952,11 @@ export interface components {
             title: string;
             description?: string;
             highlighted?: boolean;
+            empty?: boolean;
         };
         PublicFestivalDesignDto: {
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             /** Format: date-time */
             refreshAt?: string;
             filterCategories: components["schemas"]["PublicCatalogFacetOptionDto"][];
@@ -6568,6 +8982,12 @@ export interface components {
         };
         PublicCampaignLandingDto: {
             isFestival?: boolean;
+            salesOffer?: components["schemas"]["PublicSalesCampaignPageDto"];
+            seo?: components["schemas"]["FestivalPublicSeoDto"];
+            /** Format: date-time */
+            upcomingStartsAt?: string;
+            /** @enum {string} */
+            historicalStatus?: "ENDED" | "PAUSED";
             /** @enum {string} */
             seoMode: "TEMPORARY" | "RECURRING";
             /** Format: uuid */
@@ -6584,6 +9004,43 @@ export interface components {
             active: boolean;
             ctaPath: string;
             ctaLabel: string;
+        };
+        SeoRedirectResponseDto: {
+            destinationPath: string;
+            permanent: boolean;
+        };
+        FestivalPublicPageEditorDto: {
+            /** Format: date-time */
+            updatedAt: string;
+            seoTitle: string | null;
+            seoDescription: string | null;
+            /** Format: uuid */
+            shareImageId: string | null;
+            shareImage: components["schemas"]["CampaignMediaDto"] | null;
+            slug: string;
+            recurring: boolean;
+            canRename: boolean;
+            indexApproved: boolean;
+            canApproveIndexing: boolean;
+            prelaunchEnabled: boolean;
+            defaultTitle: string;
+            defaultDescription: string;
+        };
+        SaveFestivalPublicPageDto: {
+            /** Format: date-time */
+            expectedUpdatedAt: string;
+            seoTitle: string | null;
+            seoDescription: string | null;
+            /** Format: uuid */
+            shareImageId: string | null;
+            slug: string;
+            prelaunchEnabled: boolean;
+            approveIndexing: boolean;
+            confirmPathChange: boolean;
+        };
+        PublicCampaignHeaderDto: {
+            countdown: components["schemas"]["CampaignBannerDto"] | null;
+            navigation: components["schemas"]["CampaignBannerDto"] | null;
         };
         CampaignSitemapEntryDto: {
             /** Format: date-time */
@@ -6609,6 +9066,17 @@ export interface components {
             sort?: "newest" | "price-asc" | "price-desc" | "name-asc" | "availability" | "best-selling" | "featured";
             minimumQuantity?: number;
         };
+        FestivalMembershipDto: {
+            /** @enum {string} */
+            mode: "ALL" | "MANUAL" | "RULES" | "EXISTING";
+            /** @enum {string} */
+            stability: "FIXED" | "DYNAMIC";
+            /** Format: uuid */
+            sourceId?: string;
+            includeSlugs: string[];
+            excludeSlugs: string[];
+            showOutOfStock: boolean;
+        };
         CampaignPlacementAppearanceDto: {
             /** Format: uuid */
             mediaId?: string | null;
@@ -6625,7 +9093,7 @@ export interface components {
         };
         CampaignPlacementDraftDto: {
             /** @enum {string} */
-            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION";
+            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION" | "HOME_HERO" | "CATALOG";
             targetSlug?: string | null;
             startsTehran?: string | null;
             endsTehran?: string | null;
@@ -6638,6 +9106,7 @@ export interface components {
             /** @enum {string} */
             collectionMode: "FILTERED" | "MANUAL";
             filters: components["schemas"]["CampaignCollectionFiltersDto"];
+            festivalMembership?: components["schemas"]["FestivalMembershipDto"];
             manualProductSlugs: string[];
             placements: components["schemas"]["CampaignPlacementDraftDto"][];
             slug: string;
@@ -6646,7 +9115,7 @@ export interface components {
         };
         CampaignPlacementMediaDto: {
             /** @enum {string} */
-            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION";
+            slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION" | "HOME_HERO" | "CATALOG";
             media: components["schemas"]["CampaignMediaDto"] | null;
             mobileMedia: components["schemas"]["CampaignMediaDto"] | null;
             stillMedia: components["schemas"]["CampaignMediaDto"] | null;
@@ -6656,10 +9125,35 @@ export interface components {
             recordedAt: string;
         };
         CampaignLandingEditorDto: {
+            prelaunchPublic?: boolean;
             landing: components["schemas"]["CampaignLandingDraftDto"] | null;
+            membershipSourceTitle?: string;
             placementMedia?: components["schemas"]["CampaignPlacementMediaDto"][];
             publishedVersions?: components["schemas"]["FestivalPublishedVersionDto"][];
             revision: number;
+        };
+        SalesCampaignPageDto: {
+            slug: string;
+            title: string;
+            story: string;
+            showCountdown: boolean;
+            banner: components["schemas"]["CampaignMediaDto"] | null;
+        };
+        SalesCampaignPageEditorDto: {
+            page: components["schemas"]["SalesCampaignPageDto"] | null;
+            revision: number;
+        };
+        SalesCampaignPageDraftDto: {
+            slug: string;
+            title: string;
+            story: string;
+            /** Format: uuid */
+            bannerMediaId?: string | null;
+            showCountdown: boolean;
+        };
+        SaveSalesCampaignPageDto: {
+            page: components["schemas"]["SalesCampaignPageDraftDto"] | null;
+            expectedRevision: number;
         };
         SaveCampaignLandingDto: {
             /** @enum {string} */
@@ -6667,6 +9161,7 @@ export interface components {
             /** @enum {string} */
             collectionMode: "FILTERED" | "MANUAL";
             filters: components["schemas"]["CampaignCollectionFiltersDto"];
+            festivalMembership?: components["schemas"]["FestivalMembershipDto"];
             manualProductSlugs: string[];
             placements: components["schemas"]["CampaignPlacementDraftDto"][];
             slug: string;
@@ -6681,7 +9176,32 @@ export interface components {
             expectedRevision: number;
             version: number;
         };
+        CampaignQuotaVariantOptionDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            active: boolean;
+        };
+        CampaignQuotaChangeDto: {
+            manualDelta: number | null;
+            reason: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: uuid */
+            actorUserId: string;
+            revision: number;
+            limit: number;
+            manualSold: number;
+        };
         CampaignQuotaAdminDto: {
+            /** Format: uuid */
+            variantId?: string | null;
+            /** @enum {string} */
+            mode?: "UNCONFIGURED" | "SHARED" | "VARIANT";
+            availableQuota?: number;
+            quotaStockShortfall?: number;
+            variantOptions?: components["schemas"]["CampaignQuotaVariantOptionDto"][];
+            history?: components["schemas"]["CampaignQuotaChangeDto"][];
             slug: string;
             name: string;
             limit: number;
@@ -6693,24 +9213,51 @@ export interface components {
             sellableStock: number;
         };
         SaveCampaignQuotaDto: {
+            /** Format: uuid */
+            variantId?: string;
             slug: string;
+            /** Format: uuid */
+            requestId?: string;
+            reason?: string;
             limit: number;
             manualSold: number;
             expectedRevision: number;
+        };
+        SaveCampaignQuotasDto: {
+            items: components["schemas"]["SaveCampaignQuotaDto"][];
+        };
+        CampaignQuotasResultDto: {
+            items: components["schemas"]["CampaignQuotaAdminDto"][];
         };
         FestivalThemeSourceDto: {
             name: string;
             version: number;
         };
         FestivalArtworkDto: {
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
             /** Format: uuid */
             mediaId?: string;
             /** Format: uuid */
             mobileMediaId?: string;
             /** Format: uuid */
             stillMediaId?: string;
+            desktopAlt?: string;
+            mobileAlt?: string;
+            stillAlt?: string;
+        };
+        FestivalSectionCountdownDto: {
+            /** @enum {string} */
+            mode: "FESTIVAL_END" | "ACTIVITY_END" | "CUSTOM";
+            /** Format: uuid */
+            activityId?: string;
+            endsTehran?: string;
         };
         FestivalHeroSlideDto: {
+            /** @enum {string} */
+            fit?: "COVER" | "CONTAIN";
+            /** @enum {string} */
+            overlay?: "NONE" | "SOFT" | "STRONG";
             /** Format: uuid */
             mediaId: string;
             /** Format: uuid */
@@ -6721,11 +9268,20 @@ export interface components {
             subtitle?: string;
             actionLabel?: string;
             actionPath?: string;
+            showText?: boolean;
+            showAction?: boolean;
+            desktopAlt?: string;
+            mobileAlt?: string;
+            stillAlt?: string;
         };
         FestivalSectionDto: {
+            id?: string;
             /** @enum {string} */
             kind: "HERO" | "COUNTDOWN" | "INTRO" | "HIGHLIGHTS" | "CATEGORIES" | "DISCOUNTS" | "PICKS" | "LOW_QUOTA" | "BUDGET" | "OFFERS" | "PRODUCTS" | "FAQ";
             artwork?: components["schemas"]["FestivalArtworkDto"];
+            /** @enum {string} */
+            productSource?: "MANUAL" | "MEMBERS" | "BEST_SELLING";
+            countdown?: components["schemas"]["FestivalSectionCountdownDto"];
             /** @enum {string} */
             layout: "GRID" | "STRIP";
             slugs?: string[];
@@ -6743,6 +9299,8 @@ export interface components {
         FestivalDesignDto: {
             theme: components["schemas"]["FestivalThemeDto"];
             themeSource?: components["schemas"]["FestivalThemeSourceDto"];
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             sections: components["schemas"]["FestivalSectionDto"][];
             /** @enum {number} */
             schemaVersion: 1;
@@ -6755,16 +9313,24 @@ export interface components {
             revision: number;
             recordedAt: string;
         };
+        FestivalCountdownActivityDto: {
+            id: string;
+            name: string;
+            endsTehran: string;
+        };
         FestivalDesignEditorDto: {
             design: components["schemas"]["FestivalDesignDto"] | null;
             presets: components["schemas"]["FestivalThemePresetDto"][];
             history: components["schemas"]["FestivalDesignRevisionDto"][];
             media: components["schemas"]["CampaignMediaDto"][];
+            countdownActivities?: components["schemas"]["FestivalCountdownActivityDto"][];
             revision: number;
         };
         SaveFestivalDesignDto: {
             theme: components["schemas"]["FestivalThemeDto"];
             themeSource?: components["schemas"]["FestivalThemeSourceDto"];
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             sections: components["schemas"]["FestivalSectionDto"][];
             /** @enum {number} */
             schemaVersion: 1;
@@ -6778,14 +9344,26 @@ export interface components {
         FestivalPreviewDraftDto: {
             theme: components["schemas"]["FestivalThemeDto"];
             themeSource?: components["schemas"]["FestivalThemeSourceDto"];
+            /** @enum {string} */
+            productFallbackPath?: "/products";
             sections: components["schemas"]["FestivalSectionDto"][];
+            /** @enum {string} */
+            timing?: "BEFORE" | "ACTIVE" | "AFTER";
             landing?: components["schemas"]["CampaignLandingDraftDto"];
             /** @enum {number} */
             schemaVersion: 1;
         };
         FestivalPreviewDto: {
+            /** @enum {string} */
+            timing?: "BEFORE" | "ACTIVE" | "AFTER";
+            /** Format: date-time */
+            previewTime?: string;
             navigation?: components["schemas"]["CampaignBannerDto"];
             announcement?: components["schemas"]["CampaignBannerDto"];
+            homepageSlide?: components["schemas"]["CampaignBannerDto"];
+            catalogBanner?: components["schemas"]["CampaignBannerDto"];
+            categoryBanner?: components["schemas"]["CampaignBannerDto"];
+            productBanner?: components["schemas"]["CampaignBannerDto"];
             design: components["schemas"]["PublicFestivalDesignDto"];
             products: components["schemas"]["PublicCatalogProductListDto"];
             title: string;
@@ -6830,9 +9408,45 @@ export interface components {
             expectedVersion?: number;
             name: string;
         };
+        FestivalThemeContrastIssueDto: {
+            /** @enum {string} */
+            area: "PAGE_TEXT" | "CARD_TEXT" | "DISCOUNT_BADGE" | "FESTIVAL_BADGE" | "PRICE" | "CARD_ACTION" | "QUOTA" | "CARD_BORDER" | "HOVER_BORDER";
+            /** @enum {string} */
+            severity: "BLOCKER" | "WARNING";
+        };
+        FestivalThemeContrastDto: {
+            issues: components["schemas"]["FestivalThemeContrastIssueDto"][];
+        };
         ArchiveFestivalThemeDto: {
             name: string;
             expectedVersion: number;
+        };
+        DeleteFestivalThemeDto: {
+            /** Format: date-time */
+            expectedUpdatedAt: string;
+            name: string;
+            expectedVersion: number;
+        };
+        DeletedFestivalThemeDto: {
+            name: string;
+        };
+        Object: Record<string, never>;
+        CampaignHealthAlertDto: {
+            /** @enum {string} */
+            code: "RECONCILIATION" | "OVERDUE_RESERVATION" | "RECEIPT_REVIEW" | "RECEIPT_REJECTED" | "PAYMENT_FAILED" | "PUBLICATION" | "MISSING_MEDIA" | "INVALID_PRICE" | "INVALID_SPECIAL_PRICE" | "STOCK_SHORTFALL" | "QUOTA_EXHAUSTED" | "QUOTA_LOW" | "BUDGET_EXHAUSTED" | "BUDGET_LOW" | "ENDING_SOON";
+            /** @enum {string} */
+            severity: "CRITICAL" | "BUSINESS" | "INFO";
+            /** Format: date-time */
+            eventAt?: string;
+            /** Format: uuid */
+            offerId?: string;
+            count: number;
+        };
+        CampaignOperationsHealthDto: {
+            /** Format: date-time */
+            checkedAt: string;
+            alerts: components["schemas"]["CampaignHealthAlertDto"][];
+            canReadBudget: boolean;
         };
         CampaignOrderCountsDto: {
             registered: number;
@@ -6870,6 +9484,14 @@ export interface components {
             sku: string;
         };
         CampaignQuotaOperationDto: {
+            /** Format: uuid */
+            variantId?: string | null;
+            /** @enum {string} */
+            mode?: "UNCONFIGURED" | "SHARED" | "VARIANT";
+            availableQuota?: number;
+            quotaStockShortfall?: number;
+            variantOptions?: components["schemas"]["CampaignQuotaVariantOptionDto"][];
+            history?: components["schemas"]["CampaignQuotaChangeDto"][];
             slug: string;
             name: string;
             limit: number;
@@ -6879,6 +9501,9 @@ export interface components {
             reserved: number;
             remaining: number;
             sellableStock: number;
+            /** Format: uuid */
+            offerId?: string;
+            offerName?: string;
             /** Format: uuid */
             productId: string;
             /** @enum {string} */
@@ -6919,6 +9544,19 @@ export interface components {
             quotaPage: number;
             hasMoreQuotas: boolean;
         };
+        FestivalReportAudienceDto: {
+            cacToman: number | null;
+            roas: number | null;
+            newCustomers: number;
+            returningCustomers: number;
+        };
+        FestivalComparisonOptionDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            activityType: "FESTIVAL" | "SALES" | "MARKETING";
+            name: string;
+        };
         GrowthRevenuePeriodDto: {
             /** Format: date */
             from: string;
@@ -6926,6 +9564,26 @@ export interface components {
             to: string;
             /** @enum {string} */
             timezone: "Asia/Tehran";
+        };
+        FestivalDailySalesDto: {
+            /** Format: date */
+            day: string;
+            confirmedOrders: number;
+            collectedToman: number;
+            refundedToman: number;
+        };
+        FestivalComparisonDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            activityType: "FESTIVAL" | "SALES" | "MARKETING";
+            period: components["schemas"]["GrowthRevenuePeriodDto"];
+            daily: components["schemas"]["FestivalDailySalesDto"][];
+            confirmedOrders: number;
+            collectedToman: number;
+            refundedToman: number;
+            discountToman: number;
+            name: string;
         };
         FestivalSalesTotalsDto: {
             averageOrderToman: number | null;
@@ -6936,15 +9594,39 @@ export interface components {
             collectedToman: number;
             discountToman: number;
         };
-        FestivalDailySalesDto: {
-            /** Format: date */
-            day: string;
-            confirmedOrders: number;
-            collectedToman: number;
+        FestivalSalesBreakdownDto: {
+            /** @enum {string} */
+            membershipBasis: "FIXED" | "DYNAMIC" | "UNAVAILABLE";
+            memberOrders: number | null;
+            memberUnits: number | null;
+            memberMerchandiseToman: number | null;
+            offerOrders: number;
+            offerUnits: number;
+            offerMerchandiseToman: number;
+            attributedOrders: number;
+            attributedMerchandiseToman: number;
+            relatedMerchandiseToman: number;
+            wholeOrderMerchandiseToman: number;
+        };
+        FestivalFinanceBreakdownDto: {
+            ordinaryDiscountToman: number | null;
+            extraMerchandiseDiscountToman: number | null;
+            advertisingCostToman: number | null;
+            grossMarginBeforeServiceCostsToman: number | null;
+            shippingDiscountToman: number;
+            walletAppliedToman: number;
+            referralDiscountToman: number;
+            purchaseRewardIssuedToman: number;
+            referralRewardIssuedToman: number;
+            refundedToman: number;
+            returnedUnits: number;
+            netCollectedToman: number;
         };
         FestivalSalesGroupDto: {
             slug: string | null;
             units: number | null;
+            sku?: string;
+            extraDiscountToman?: number | null;
             key: string;
             label: string;
             orders: number;
@@ -6970,15 +9652,35 @@ export interface components {
             /** @enum {string} */
             state: "PENDING" | "CONFIRMED" | "RECEIPT_REVIEW" | "RECEIPT_REJECTED" | "PAYMENT_FAILED" | "RECONCILIATION" | "CANCELLED" | "EXPIRED";
             collectedToman: number | null;
+            wholeMerchandiseToman: number | null;
+            relatedMerchandiseToman: number | null;
+            number: string;
+        };
+        FestivalReportAdjustmentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @enum {string} */
+            kind: "RETURN" | "REFUND";
+            amountToman: number | null;
+            units: number | null;
             number: string;
         };
         FestivalAnalyticsDto: {
             /** Format: uuid */
             campaignId: string;
+            audience: components["schemas"]["FestivalReportAudienceDto"];
+            comparisonOptions: components["schemas"]["FestivalComparisonOptionDto"][];
+            comparison: components["schemas"]["FestivalComparisonDto"] | null;
             /** Format: date-time */
             checkedAt: string;
             period: components["schemas"]["GrowthRevenuePeriodDto"];
             totals: components["schemas"]["FestivalSalesTotalsDto"];
+            breakdown: components["schemas"]["FestivalSalesBreakdownDto"];
+            finance: components["schemas"]["FestivalFinanceBreakdownDto"];
             daily: components["schemas"]["FestivalDailySalesDto"][];
             topProducts: components["schemas"]["FestivalSalesGroupDto"][];
             topCategories: components["schemas"]["FestivalSalesGroupDto"][];
@@ -6989,8 +9691,10 @@ export interface components {
             quota: components["schemas"]["CampaignQuotaTotalsDto"];
             groups: components["schemas"]["FestivalSalesGroupDto"][];
             orders: components["schemas"]["FestivalReportOrderDto"][];
+            adjustments: components["schemas"]["FestivalReportAdjustmentDto"][];
             quotaItems: components["schemas"]["CampaignQuotaOperationDto"][];
             name: string;
+            defaultPeriodCapped: boolean;
             page: number;
             hasMore: boolean;
         };
@@ -7155,6 +9859,7 @@ export interface components {
             salePriceToman: number | null;
             compareAtPriceToman: number | null;
             campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
+            campaignQuota?: components["schemas"]["PublicCampaignQuotaDto"] | null;
             size: components["schemas"]["PublicCatalogSizeDto"] | null;
             checkoutAvailableQuantity?: number;
             /** @enum {string} */
@@ -7215,6 +9920,7 @@ export interface components {
             brand: components["schemas"]["PublicCatalogBrandDto"] | null;
             categories: components["schemas"]["PublicCatalogCategoryDto"][];
             primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            secondaryMedia?: components["schemas"]["PublicCatalogMediaDto"];
             primaryCategoryId?: string;
             /** @enum {string} */
             purchaseMode: "SIMPLE" | "COMPOSITE";
@@ -7427,6 +10133,10 @@ export interface components {
             clear?: boolean;
         };
         CreateProductDto: {
+            supplierIds?: string[];
+            /** Format: uuid */
+            preferredSupplierId?: string | null;
+            supplierPreparationDays?: number | null;
             /**
              * Format: uuid
              * @description برای ثبت موجودی اولیه الزامی است.
@@ -7573,6 +10283,10 @@ export interface components {
             components?: components["schemas"]["CreateProductFormComponentDto"][];
         };
         DuplicateProductDto: {
+            supplierIds?: string[];
+            /** Format: uuid */
+            preferredSupplierId?: string | null;
+            supplierPreparationDays?: number | null;
             /** Format: uuid */
             formDraftId?: string;
             formDraftVersion?: number;
@@ -7675,6 +10389,10 @@ export interface components {
             synchronizeSale?: boolean;
         };
         UpdateProductDto: {
+            supplierIds?: string[];
+            /** Format: uuid */
+            preferredSupplierId?: string | null;
+            supplierPreparationDays?: number | null;
             complementProductIds?: string[];
             /** @enum {string} */
             kind?: "JEWELRY" | "ACCESSORY" | "OTHER" | "WATCH";
@@ -7997,7 +10715,7 @@ export interface components {
         };
         PublicPromotionDto: {
             /** @enum {string} */
-            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING";
+            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING" | "FIXED_PRICE";
             productIds: string[];
             categoryIds: string[];
             /** Format: date-time */
@@ -8009,6 +10727,38 @@ export interface components {
             items: components["schemas"]["PublicPromotionDto"][];
             available: boolean;
         };
+        V2PromotionReadinessDto: {
+            blockers: string[];
+            ready: boolean;
+            productsChecked: number;
+            blockedProducts: number;
+        };
+        PromotionSpecialPriceDto: {
+            /** Format: uuid */
+            productId: string;
+            /** Format: uuid */
+            variantId?: string | null;
+            priceToman: number | null;
+        };
+        V2PromotionPolicyDto: {
+            /** @enum {string} */
+            scopeMode: "FIXED" | "DYNAMIC";
+            refreshFixedScope?: boolean;
+            /** @description Allows a free-shipping offer to combine with merchandise offers. */
+            combineWithMerchandise?: boolean;
+            /** @description Wallet credit is allowed by default. */
+            allowWalletCredit?: boolean;
+            /** @description Purchase rewards are allowed by default. */
+            allowPurchaseReward?: boolean;
+            /** @description Applies the campaign budget limit when omitted. */
+            limitBudget?: boolean;
+            /** @description Applies the per-order amount limit when omitted. */
+            limitOrderAmount?: boolean;
+            /** @description Applies the configured percent limit when omitted. The safety cap always applies. */
+            limitOrderPercent?: boolean;
+            maxUsesPerCustomer?: number | null;
+            specialPrices?: components["schemas"]["PromotionSpecialPriceDto"][];
+        };
         PromotionPercentageOverrideDto: {
             /** Format: uuid */
             productId: string;
@@ -8017,8 +10767,9 @@ export interface components {
             rateBps: number;
         };
         SavePromotionDto: {
+            v2Policy?: components["schemas"]["V2PromotionPolicyDto"];
             /** @enum {string} */
-            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING";
+            kind: "PERCENT" | "FIXED" | "THRESHOLD" | "BUNDLE" | "FREE_SHIPPING" | "FIXED_PRICE";
             percentageOverrides?: components["schemas"]["PromotionPercentageOverrideDto"][];
             bundleProductSlugs: string[];
             couponCode?: string | null;
@@ -8043,6 +10794,11 @@ export interface components {
             rateTargets?: components["schemas"]["PromotionRateTargetDto"][];
         };
         CampaignProductPriceRowDto: {
+            /** @enum {string} */
+            specialPriceStatus?: "MISSING" | "EXCLUDED" | "INVALID" | "VALID";
+            specialPriceToman?: number | null;
+            campaignBasePriceToman?: number | null;
+            campaignBasePriceValid?: boolean;
             variantId: string | null;
             regularToman: number | null;
             offer: components["schemas"]["CatalogCampaignOfferDto"] | null;
@@ -8054,6 +10810,161 @@ export interface components {
             productId?: string;
             prices: components["schemas"]["CampaignProductPriceRowDto"][];
             name: string;
+        };
+        PromotionPriceAdjustmentDto: {
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED";
+            value: number;
+        };
+        CampaignBatchPriceQueryDto: {
+            productSlugs: string[];
+            draft?: components["schemas"]["SavePromotionDto"];
+            adjustment?: components["schemas"]["PromotionPriceAdjustmentDto"];
+        };
+        CampaignBatchPriceItemDto: {
+            /** Format: uuid */
+            productId?: string;
+            prices: components["schemas"]["CampaignProductPriceRowDto"][];
+            name: string;
+            slug: string;
+            inScope: boolean;
+        };
+        CampaignBatchPriceResultDto: {
+            items: components["schemas"]["CampaignBatchPriceItemDto"][];
+            specialPrices?: components["schemas"]["PromotionSpecialPriceDto"][];
+        };
+        FinanceAccountResponseDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY";
+            defaults: ("SOCIAL_RECEIPT" | "PAYOUT" | "REFUND")[];
+            bankName: string | null;
+            accountLastFour: string | null;
+            cardLastFour: string | null;
+            gatewayCode: string | null;
+            balanceToman: string | null;
+            isActive: boolean;
+            isArchived: boolean;
+            balanceComplete: boolean;
+            id: string;
+            label: string;
+        };
+        FinanceAccountOptionDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY";
+            defaults: ("SOCIAL_RECEIPT" | "PAYOUT" | "REFUND")[];
+            id: string;
+            label: string;
+        };
+        CreateFinanceAccountDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY";
+            label?: string;
+            bankName?: string;
+            holderName?: string;
+            cardNumber?: string;
+            accountNumber?: string;
+            ibanNumber?: string;
+            gatewayCode?: string;
+        };
+        UpdateFinanceAccountDto: {
+            label?: string | null;
+            isActive?: boolean;
+        };
+        SetFinanceAccountDefaultDto: {
+            /** Format: uuid */
+            accountId: string | null;
+        };
+        FinanceOpeningRowDto: {
+            /** @enum {string} */
+            kind: "BANK" | "CASH" | "GATEWAY" | "OWN_INVENTORY" | "FUND_ASSET" | "CUSTOMER_ADVANCE" | "CUSTOMER_REFUND_DUE" | "SUPPLIER_PAYABLE" | "OTHER_LIABILITY";
+            /** Format: uuid */
+            orderId?: string;
+            amountToman: string | null;
+            evidenceRef: string | null;
+            id: string;
+            label: string;
+            sourceRef: string;
+        };
+        FinanceOpeningAdjustmentDto: {
+            previousAmountToman: string | null;
+            id: string;
+            rowId: string;
+            amountToman: string;
+            evidenceRef: string;
+            reason: string;
+            actorId: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        FinanceOpeningRecordDto: {
+            rows: components["schemas"]["FinanceOpeningRowDto"][];
+            adjustments: components["schemas"]["FinanceOpeningAdjustmentDto"][];
+            actorId: string;
+            /** Format: date-time */
+            confirmedAt: string;
+            startDay: string;
+            /** Format: date-time */
+            startAt: string;
+        };
+        FinanceOpeningStatusDto: {
+            opening: components["schemas"]["FinanceOpeningRecordDto"] | null;
+            /** @enum {string|null} */
+            period: "UNCONFIGURED" | "HISTORICAL" | "ACCOUNTING" | null;
+        };
+        OpeningAccountInputDto: {
+            amountToman?: string | null;
+            /** Format: uuid */
+            accountId: string;
+            evidenceRef?: string;
+        };
+        OpeningPositionInputDto: {
+            amountToman?: string | null;
+            /** @enum {string} */
+            kind: "OWN_INVENTORY" | "FUND_ASSET" | "CUSTOMER_ADVANCE" | "CUSTOMER_REFUND_DUE" | "SUPPLIER_PAYABLE" | "OTHER_LIABILITY";
+            label: string;
+            sourceRef: string;
+            evidenceRef?: string;
+        };
+        PreviewFinanceOpeningDto: {
+            accounts: components["schemas"]["OpeningAccountInputDto"][];
+            positions: components["schemas"]["OpeningPositionInputDto"][];
+            startDay: string;
+            transition?: components["schemas"]["FinanceOpeningTransitionInputDto"];
+        };
+        FinanceOpeningPreviewDto: {
+            rows: components["schemas"]["FinanceOpeningRowDto"][];
+            transition?: components["schemas"]["OpeningTransitionCandidatesDto"];
+            token: string;
+            startDay: string;
+            /** Format: date-time */
+            startAt: string;
+        };
+        ConfirmFinanceOpeningDto: {
+            /** @enum {boolean} */
+            confirmed: true;
+            /** Format: uuid */
+            token: string;
+        };
+        AdjustFinanceOpeningDto: {
+            /** Format: uuid */
+            requestId: string;
+            rowId: string;
+            amountToman: string;
+            evidenceRef: string;
+            reason: string;
+        };
+        FinanceDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FinanceDocumentsCreatedDto: {
+            documents: components["schemas"]["FinanceDocumentDto"][];
         };
         MarkSupplierPayablePaidDto: {
             paymentReference?: string;
@@ -8084,6 +10995,8 @@ export interface components {
         };
         CreatePaymentRefundDto: {
             /** Format: uuid */
+            orderReturnId?: string;
+            /** Format: uuid */
             orderId: string;
             amountToman: number;
             idempotencyKey: string;
@@ -8110,6 +11023,1197 @@ export interface components {
         };
         ReverseOrderCostDto: {
             reason?: string;
+        };
+        SupplierTransferDto: {
+            /** Format: uuid */
+            supplierId: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            /** Format: date */
+            purchaseDay: string | null;
+            purchaseToman: string | null;
+            /** @enum {string} */
+            nature: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            supplierName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+        };
+        SupplierTransferListDto: {
+            rows: components["schemas"]["SupplierTransferDto"][];
+            total: number;
+            limit: number;
+        };
+        SupplierTransferSupplierDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isActive: boolean;
+        };
+        SupplierTransferReportRowDto: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            supplierId: string;
+            supplierName: string;
+            paidToman: string;
+            returnedToman: string;
+            paymentCount: number;
+        };
+        SupplierTransferValuesDto: {
+            /** Format: uuid */
+            supplierId: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            /** Format: date */
+            purchaseDay: string | null;
+            purchaseToman: string | null;
+            /** @enum {string} */
+            nature: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+        };
+        SupplierTransferRevisionDto: {
+            version: number;
+            /** Format: uuid */
+            actorId: string;
+            reason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            values: components["schemas"]["SupplierTransferValuesDto"];
+        };
+        SupplierTransferReturnDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            returnedDay: string;
+            amountToman: string;
+            reason: string;
+            accountLabel: string | null;
+            posted: boolean;
+        };
+        SupplierTransferDetailDto: {
+            /** Format: uuid */
+            supplierId: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            /** Format: date */
+            purchaseDay: string | null;
+            purchaseToman: string | null;
+            /** @enum {string} */
+            nature: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            supplierName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            revisions: components["schemas"]["SupplierTransferRevisionDto"][];
+            returns: components["schemas"]["SupplierTransferReturnDto"][];
+        };
+        CreateSupplierTransferDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** @example 120000 */
+            amountToman: string;
+            /** Format: date */
+            purchaseDay?: string | null;
+            purchaseToman?: string | null;
+            /** @enum {string} */
+            nature?: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note?: string | null;
+            /** Format: uuid */
+            supplierId: string;
+        };
+        CorrectSupplierTransferDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** @example 120000 */
+            amountToman: string;
+            /** Format: date */
+            purchaseDay?: string | null;
+            purchaseToman?: string | null;
+            /** @enum {string} */
+            nature?: "PURCHASE" | "ADVANCE" | "INVENTORY";
+            note?: string | null;
+            /** Format: uuid */
+            supplierId: string;
+            version: number;
+            reason: string;
+        };
+        CreateSupplierTransferReturnDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            returnedDay: string;
+            amountToman: string;
+            reason: string;
+        };
+        SupplierTransferDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string} */
+            category: "RECEIPT" | "INVOICE";
+        };
+        PlatingExpenseDto: {
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay: string | null;
+            amountToman: string;
+            productCount: number | null;
+            /** @enum {string} */
+            purpose: "SUPPLY" | "OPERATING";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            /** Format: date-time */
+            voidedAt: string | null;
+        };
+        PlatingExpenseListDto: {
+            rows: components["schemas"]["PlatingExpenseDto"][];
+            total: number;
+            limit: number;
+        };
+        PlatingExpenseReportRowDto: {
+            /** Format: date */
+            day: string;
+            amountToman: string;
+            productCount: string | null;
+            missingCount: number;
+            entries: number;
+        };
+        PlatingExpenseValuesDto: {
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay: string | null;
+            amountToman: string;
+            productCount: number | null;
+            /** @enum {string} */
+            purpose: "SUPPLY" | "OPERATING";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+        };
+        PlatingExpenseRevisionDto: {
+            version: number;
+            action: string;
+            /** Format: uuid */
+            actorId: string;
+            reason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            values: components["schemas"]["PlatingExpenseValuesDto"];
+        };
+        PlatingExpenseDetailDto: {
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay: string | null;
+            amountToman: string;
+            productCount: number | null;
+            /** @enum {string} */
+            purpose: "SUPPLY" | "OPERATING";
+            note: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            /** Format: uuid */
+            id: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            /** Format: date-time */
+            voidedAt: string | null;
+            revisions: components["schemas"]["PlatingExpenseRevisionDto"][];
+        };
+        CreatePlatingExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            productCount?: number | null;
+            /** @enum {string} */
+            purpose?: "SUPPLY" | "OPERATING";
+            note?: string | null;
+        };
+        CorrectPlatingExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            serviceDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            productCount?: number | null;
+            /** @enum {string} */
+            purpose?: "SUPPLY" | "OPERATING";
+            note?: string | null;
+            version: number;
+            reason: string;
+        };
+        VoidPlatingExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+        };
+        CurrentExpenseDto: {
+            /** @enum {string} */
+            kind: "OPERATING" | "FIXED_ASSET";
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId: string | null;
+            externalSource: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay: string | null;
+            /** Format: date */
+            reminderDay: string | null;
+            amountToman: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            categoryName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+        };
+        CurrentExpenseListDto: {
+            rows: components["schemas"]["CurrentExpenseDto"][];
+            total: number;
+            limit: number;
+        };
+        CurrentExpenseReportRowDto: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            categoryId: string;
+            categoryName: string;
+            amountToman: string;
+            count: number;
+        };
+        ExpenseReminderDto: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            /** Format: date */
+            reminderDay: string;
+        };
+        ExpenseRemindersDto: {
+            rows: components["schemas"]["ExpenseReminderDto"][];
+            total: number;
+            limit: number;
+        };
+        ExpenseCategoryDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isActive: boolean;
+            version: number;
+        };
+        CreateExpenseCategoryDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        UpdateExpenseCategoryDto: {
+            name: string;
+            isActive: boolean;
+            version: number;
+        };
+        CurrentExpenseValuesDto: {
+            /** @enum {string} */
+            kind: "OPERATING" | "FIXED_ASSET";
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId: string | null;
+            externalSource: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay: string | null;
+            /** Format: date */
+            reminderDay: string | null;
+            amountToman: string;
+            description: string;
+        };
+        CurrentExpenseRevisionDto: {
+            version: number;
+            reason: string | null;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            values: components["schemas"]["CurrentExpenseValuesDto"];
+        };
+        CurrentExpenseDetailDto: {
+            /** @enum {string} */
+            kind: "OPERATING" | "FIXED_ASSET";
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId: string | null;
+            externalSource: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay: string | null;
+            /** Format: date */
+            reminderDay: string | null;
+            amountToman: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            categoryName: string;
+            accountLabel: string | null;
+            posted: boolean;
+            version: number;
+            revisions: components["schemas"]["CurrentExpenseRevisionDto"][];
+        };
+        CreateCurrentExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            externalSource?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay?: string | null;
+            /** Format: date */
+            reminderDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            description: string;
+            /** @enum {string} */
+            kind?: "OPERATING" | "FIXED_ASSET";
+        };
+        CorrectCurrentExpenseDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            categoryId: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            externalSource?: string | null;
+            /** Format: date */
+            paidDay: string;
+            /** Format: date */
+            expenseDay?: string | null;
+            /** Format: date */
+            reminderDay?: string | null;
+            /** @example 120000 */
+            amountToman: string;
+            description: string;
+            version: number;
+            reason: string;
+        };
+        FinanceFlowRowDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            recordedAt: string | null;
+            /** @enum {string} */
+            method: "GATEWAY" | "CARD" | "BANK" | "CASH" | "UNKNOWN";
+            /** @enum {string} */
+            status: "CONFIRMED" | "REVIEW" | "VOID";
+            /** @enum {string} */
+            direction: "IN" | "OUT" | "INTERNAL";
+            fromAccount: string | null;
+            toAccount: string | null;
+            orderId: string | null;
+            orderNumber: string | null;
+            journalId: string | null;
+            reference: string | null;
+            amountToman: string;
+            incomingToman: string;
+            outgoingToman: string;
+            feeToman: string;
+        };
+        FinanceFlowListDto: {
+            rows: components["schemas"]["FinanceFlowRowDto"][];
+            total: number;
+            limit: number;
+        };
+        FinanceFlowReportRowDto: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            method: "GATEWAY" | "CARD" | "BANK" | "CASH" | "UNKNOWN";
+            incomingToman: string;
+            outgoingToman: string;
+            reviewCount: number;
+        };
+        FinanceReviewCountsDto: {
+            reconciliations: number;
+            receipts: number;
+            recovery: number;
+        };
+        ManualRevisionDto: {
+            version: number;
+            action: string;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            reason: string;
+            amountToman: string;
+            /** Format: date */
+            paidDay: string;
+            similarityReason: string | null;
+        };
+        ManualDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "TRANSFER" | "NON_OPERATING_RECEIPT" | "OWNER_WITHDRAWAL";
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            reason: string;
+            version: number;
+            reference: string | null;
+            fromAccountId: string | null;
+            toAccountId: string | null;
+            /** Format: date-time */
+            voidedAt: string | null;
+            revisions: components["schemas"]["ManualRevisionDto"][];
+        };
+        CreateManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            similarityReason?: string;
+            /** @enum {string} */
+            kind: "TRANSFER" | "NON_OPERATING_RECEIPT" | "OWNER_WITHDRAWAL";
+            /** Format: uuid */
+            fromAccountId?: string;
+            /** Format: uuid */
+            toAccountId?: string;
+            reference?: string;
+        };
+        ManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "TRANSFER" | "NON_OPERATING_RECEIPT" | "OWNER_WITHDRAWAL";
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            reason: string;
+            version: number;
+            reference: string | null;
+            fromAccountId: string | null;
+            toAccountId: string | null;
+            /** Format: date-time */
+            voidedAt: string | null;
+        };
+        CorrectManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            /** Format: date */
+            paidDay: string;
+            amountToman: string;
+            similarityReason?: string;
+            version: number;
+        };
+        VoidManualMovementDto: {
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            version: number;
+        };
+        RefundDisbursementDto: {
+            /** Format: uuid */
+            id: string;
+            amountToman: number;
+            /** Format: date */
+            paidDay: string;
+            accountLabel: string | null;
+            reference: string | null;
+            note: string | null;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            posted: boolean;
+        };
+        RefundQueueItemDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            customer: string;
+            /** @enum {string} */
+            status: "PENDING" | "CONFIRMED" | "CANCELLED" | "FAILED";
+            amountToman: number;
+            paidToman: number;
+            remainingToman: number;
+            reason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            confirmedAt: string | null;
+            disbursements: components["schemas"]["RefundDisbursementDto"][];
+        };
+        RefundQueuePageDto: {
+            rows: components["schemas"]["RefundQueueItemDto"][];
+            total: number;
+            limit: number;
+        };
+        RefundReportRowDto: {
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            amountToman: string;
+        };
+        RefundReportDto: {
+            rows: components["schemas"]["RefundReportRowDto"][];
+            pendingToman: string;
+            pendingCount: number;
+            requestCount: number;
+            /** Format: date-time */
+            oldestPendingAt: string | null;
+        };
+        RefundOrderOptionDto: {
+            /** Format: uuid */
+            id: string;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+        };
+        ManualRefundRequestDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            amountToman: number;
+            reason: string;
+        };
+        AccountingAmountDto: {
+            amountToman: string | null;
+            /** @enum {string} */
+            quality: "KNOWN" | "ESTIMATED" | "INCOMPLETE";
+        };
+        AccountingPeriodTotalsDto: {
+            channel: string;
+            netRevenueToman: string;
+            knownCostToman: string;
+            estimatedCostToman: string;
+            operatingExpenseToman: string;
+            confirmedIncomeTaxToman: string;
+            grossProfit: components["schemas"]["AccountingAmountDto"];
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+            afterTax: components["schemas"]["AccountingAmountDto"];
+        };
+        AccountingPeriodLineDto: {
+            source: string;
+            component: string;
+            basis: string;
+            channel: string;
+            amountToman: string;
+        };
+        AccountingPeriodReviewCheckDto: {
+            code: string;
+            count: number;
+        };
+        AccountingPeriodReportDto: {
+            from: string;
+            to: string;
+            salesToman: string;
+            shippingToman: string;
+            customerReceiptsToman: string;
+            customerRefundsToman: string;
+            cashInToman: string;
+            cashOutToman: string;
+            openOrderCount: number;
+            estimatedIncomeTaxToman: string;
+            total: components["schemas"]["AccountingPeriodTotalsDto"];
+            channels: components["schemas"]["AccountingPeriodTotalsDto"][];
+            allocations: components["schemas"]["AccountingPeriodLineDto"][];
+            sourceLabels: {
+                [key: string]: string;
+            };
+            checks: components["schemas"]["AccountingPeriodReviewCheckDto"][];
+        };
+        AccountingPeriodStateDto: {
+            month: string;
+            endDay: string;
+            version: number;
+            closedAt: string | null;
+            costReviewed: boolean;
+            taxReviewed: boolean;
+            report: components["schemas"]["AccountingPeriodReportDto"];
+        };
+        /** @enum {string} */
+        FinanceDashboardInterval: "DAY" | "WEEK" | "MONTH";
+        FinanceDashboardPointDto: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            salesToman: string | null;
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+        };
+        FinanceDashboardActivityDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            amountToman: string;
+        };
+        FinanceDashboardDto: {
+            report: components["schemas"]["AccountingPeriodReportDto"];
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+            interval: components["schemas"]["FinanceDashboardInterval"];
+            trend: components["schemas"]["FinanceDashboardPointDto"][];
+            activity: components["schemas"]["FinanceDashboardActivityDto"][];
+            hasData: boolean;
+        };
+        AccountingPeriodHistoryRowDto: {
+            action: string;
+            reason: string;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AccountingPeriodEvidenceRowDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            journalId: string | null;
+            /** Format: date */
+            effectiveDay: string;
+            /** Format: date */
+            originalPeriodDay: string | null;
+            /** @enum {string} */
+            kind: "PURCHASE_COST" | "ADVANCE_USED" | "OTHER_PERIOD" | "REMAINING_STOCK" | "PURCHASE_RETURN" | "COST_ESTIMATE" | "DEPRECIATION" | "INCOME_TAX" | "TAX_ESTIMATE";
+            /** Format: uuid */
+            supplierId: string | null;
+            amountToman: string;
+            evidence: string;
+            reason: string;
+        };
+        AccountingPeriodHistoryDto: {
+            revisions: components["schemas"]["AccountingPeriodHistoryRowDto"][];
+            entries: components["schemas"]["AccountingPeriodEvidenceRowDto"][];
+            totalEntries: number;
+        };
+        AccountingPeriodReviewDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+            costReviewed: boolean;
+            taxReviewed: boolean;
+        };
+        AccountingPeriodMutationResultDto: {
+            month: string;
+            version: number;
+        };
+        AccountingPeriodAllocationDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+            source: string;
+            /** @enum {string} */
+            method: "DIRECT" | "DRIVER" | "NET_SALES";
+            weights: {
+                [key: string]: number;
+            };
+            evidence: string;
+        };
+        AccountingPeriodCloseDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+            acknowledgeIncomplete: boolean;
+        };
+        AccountingPeriodChangeDto: {
+            /** Format: date */
+            month: string;
+            /** Format: uuid */
+            id: string;
+            version: number;
+            reason: string;
+        };
+        AccountingPeriodEntryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            effectiveDay: string;
+            /** Format: date */
+            originalPeriodDay?: string;
+            /** @enum {string} */
+            kind: "PURCHASE_COST" | "ADVANCE_USED" | "OTHER_PERIOD" | "REMAINING_STOCK" | "PURCHASE_RETURN" | "COST_ESTIMATE" | "DEPRECIATION" | "INCOME_TAX" | "TAX_ESTIMATE";
+            /** Format: uuid */
+            supplierId?: string;
+            amountToman: string;
+            evidence: string;
+            reason: string;
+        };
+        AccountingPeriodEntryResultDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            journalId: string | null;
+        };
+        FinanceReportChannelDto: {
+            channel: string;
+            netRevenueToman: string;
+            knownCostToman: string;
+            estimatedCostToman: string;
+            operatingExpenseToman: string;
+            confirmedIncomeTaxToman: string;
+            grossProfit: components["schemas"]["AccountingAmountDto"];
+            beforeTax: components["schemas"]["AccountingAmountDto"];
+            afterTax: components["schemas"]["AccountingAmountDto"];
+            recognizedOrders: number;
+        };
+        FinanceReportPerformanceDto: {
+            total: components["schemas"]["AccountingPeriodTotalsDto"];
+            channels: components["schemas"]["FinanceReportChannelDto"][];
+            allocations: components["schemas"]["AccountingPeriodLineDto"][];
+            sourceLabels: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            quality: "KNOWN" | "ESTIMATED" | "INCOMPLETE";
+        };
+        FinanceReportCashRowDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            amountToman: string;
+            incomingToman: string;
+            outgoingToman: string;
+            direction: string;
+            orderNumber: string | null;
+            reference: string | null;
+            journalId: string | null;
+        };
+        FinanceReportCashDto: {
+            total: number;
+            limit: number;
+            incomingToman: string;
+            outgoingToman: string;
+            rows: components["schemas"]["FinanceReportCashRowDto"][];
+        };
+        FinanceReportDocumentFileDto: {
+            id: string;
+            ownerId: string;
+            owner: string;
+            mimeType: string;
+            category: string | null;
+        };
+        FinanceReportDocumentRowDto: {
+            id: string;
+            source: string;
+            title: string;
+            /** Format: date */
+            day: string;
+            files: components["schemas"]["FinanceReportDocumentFileDto"][];
+        };
+        FinanceReportDocumentsDto: {
+            total: number;
+            limit: number;
+            eligible: number;
+            present: number;
+            rows: components["schemas"]["FinanceReportDocumentRowDto"][];
+        };
+        FinanceReportLedgerRowDto: {
+            id: string;
+            kind: string;
+            sourceNamespace: string;
+            sourceId: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            totalToman: string;
+            evidenceRef: string | null;
+        };
+        FinanceReportLedgerPageDto: {
+            total: number;
+            limit: number;
+            rows: components["schemas"]["FinanceReportLedgerRowDto"][];
+        };
+        FinanceReportPostingDto: {
+            accountRef: string;
+            side: string;
+            amountToman: string;
+        };
+        FinanceReportLedgerDto: {
+            id: string;
+            kind: string;
+            sourceNamespace: string;
+            sourceId: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            totalToman: string;
+            evidenceRef: string | null;
+            postings: components["schemas"]["FinanceReportPostingDto"][];
+        };
+        /** @enum {string} */
+        MarketRateSymbol: "USD" | "GOLD_18" | "GOLD_24" | "SILVER_999" | "SILVER_990" | "SILVER_925" | "COIN_EMAMI" | "COIN_BAHAR" | "COIN_HALF" | "COIN_QUARTER";
+        /** @enum {string} */
+        MarketRateUnit: "DOLLAR" | "GRAM" | "COIN";
+        /** @enum {string} */
+        MarketRateStatus: "FRESH" | "MANUAL" | "STALE" | "UNAVAILABLE";
+        /** @enum {string} */
+        MarketRateSource: "NERKHARA" | "GTA_SILVER" | "MANUAL";
+        MarketRateSnapshotDto: {
+            /** Format: uuid */
+            id: string;
+            source: components["schemas"]["MarketRateSource"];
+            amountToman: string;
+            /** Format: date-time */
+            observedAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reason: string | null;
+        };
+        MarketRateDto: {
+            symbol: components["schemas"]["MarketRateSymbol"];
+            unit: components["schemas"]["MarketRateUnit"];
+            status: components["schemas"]["MarketRateStatus"];
+            snapshot: components["schemas"]["MarketRateSnapshotDto"] | null;
+        };
+        RecordMarketRateDto: {
+            symbol: components["schemas"]["MarketRateSymbol"];
+            /** Format: uuid */
+            id: string;
+            /** @example 123456 */
+            amountToman: string;
+            reason: string;
+        };
+        /** @enum {string} */
+        FundAsset: "TOMAN" | "USD" | "GOLD_18" | "GOLD_24" | "SILVER_999" | "SILVER_990" | "SILVER_925" | "COIN_EMAMI" | "COIN_BAHAR" | "COIN_HALF" | "COIN_QUARTER";
+        FinanceFundGoalDto: {
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            /** Format: date */
+            date: string | null;
+        };
+        /** @enum {string} */
+        FundAllocationMode: "MANUAL" | "FIXED" | "PERCENT";
+        FinanceFundPositionDto: {
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            costBasisToman: string | null;
+            marketValueToman: string | null;
+            rateStatus: components["schemas"]["MarketRateStatus"] | null;
+            rate: components["schemas"]["MarketRateSnapshotDto"] | null;
+        };
+        FinanceFundDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string | null;
+            goal: components["schemas"]["FinanceFundGoalDto"] | null;
+            progressPercent: string | null;
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            allocationValue: string | null;
+            allocationActive: boolean;
+            /** Format: uuid */
+            accountId: string | null;
+            accountLabel: string | null;
+            location: string | null;
+            valueToman: string | null;
+            valueUsd: string | null;
+            costBasisToman: string | null;
+            changeToman: string | null;
+            usdRate: components["schemas"]["MarketRateSnapshotDto"] | null;
+            positions: components["schemas"]["FinanceFundPositionDto"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+            archiveReason: string | null;
+        };
+        FinanceFundsPageDto: {
+            rows: components["schemas"]["FinanceFundDto"][];
+            total: number;
+            limit: number;
+        };
+        FundFilterOptionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        FundValueDto: {
+            valueToman: string | null;
+            valueUsd: string | null;
+            costBasisToman: string | null;
+            changeToman: string | null;
+            usdRate: components["schemas"]["MarketRateSnapshotDto"] | null;
+            positions: components["schemas"]["FinanceFundPositionDto"][];
+            allocatedToman: string;
+        };
+        FundTrendPointDto: {
+            valueToman: string | null;
+            valueUsd: string | null;
+            costBasisToman: string | null;
+            changeToman: string | null;
+            usdRate: components["schemas"]["MarketRateSnapshotDto"] | null;
+            positions: components["schemas"]["FinanceFundPositionDto"][];
+            allocatedToman: string;
+            /** Format: date */
+            day: string;
+        };
+        FundOverviewDto: {
+            funds: components["schemas"]["FundFilterOptionDto"][];
+            current: components["schemas"]["FundValueDto"];
+            trend: components["schemas"]["FundTrendPointDto"][];
+        };
+        /** @enum {string} */
+        FundHistoryKind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER" | "REVERSAL" | "ALLOCATION";
+        /** @enum {string} */
+        FundMovementKind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER" | "REVERSAL";
+        FundMovementLegDto: {
+            /** Format: uuid */
+            fundId: string;
+            asset: components["schemas"]["FundAsset"];
+            before: string;
+            after: string;
+            beforeCostToman: string | null;
+            afterCostToman: string | null;
+        };
+        FundMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fundId: string;
+            /** Format: uuid */
+            targetFundId: string | null;
+            /** Format: uuid */
+            accountId: string | null;
+            kind: components["schemas"]["FundMovementKind"];
+            /** Format: date */
+            day: string;
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            targetAsset: components["schemas"]["FundAsset"] | null;
+            targetQuantity: string | null;
+            feeAsset: components["schemas"]["FundAsset"] | null;
+            feeQuantity: string | null;
+            sourceCostToman: string | null;
+            targetCostToman: string | null;
+            feeCostToman: string | null;
+            transactionRate: string | null;
+            destination: string | null;
+            note: string | null;
+            reason: string | null;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: uuid */
+            journalId: string | null;
+            /** Format: uuid */
+            reversalOfId: string | null;
+            reversed: boolean;
+            legs: components["schemas"]["FundMovementLegDto"][];
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        FundHistoryEntryDto: {
+            /** Format: date */
+            day: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fundId: string;
+            fundName: string;
+            kind: components["schemas"]["FundHistoryKind"];
+            amountToman: string | null;
+            asset: components["schemas"]["FundAsset"] | null;
+            quantity: string | null;
+            /** Format: date */
+            month: string | null;
+            movement: components["schemas"]["FundMovementDto"] | null;
+        };
+        FundHistoryPageDto: {
+            rows: components["schemas"]["FundHistoryEntryDto"][];
+            total: number;
+            limit: number;
+        };
+        FundAllocationLineDto: {
+            /** Format: uuid */
+            fundId: string;
+            fundName: string;
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            allocationValue: string;
+            amountToman: string | null;
+        };
+        /** @enum {string} */
+        FundAllocationBlocker: "MONTH_OPEN" | "INCOMPLETE" | "NO_PROFIT" | "NO_PROPOSAL" | "PERCENT_LIMIT" | "PROFIT_LIMIT" | "LIQUIDITY_UNKNOWN" | "LIQUIDITY_LIMIT" | "LEDGER_UNAVAILABLE";
+        FundAllocationApprovalDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            profitToman: string;
+            estimated: boolean;
+            liquidityToman: string;
+            evidence: string;
+            /** Format: uuid */
+            actorId: string;
+            /** Format: uuid */
+            journalId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            lines: components["schemas"]["FundAllocationLineDto"][];
+        };
+        FundAllocationPreviewDto: {
+            /** Format: date */
+            month: string;
+            /** Format: date */
+            endDay: string;
+            /** Format: date */
+            previousMonth: string | null;
+            profit: components["schemas"]["AccountingAmountDto"];
+            totalPercent: string;
+            totalToman: string;
+            revision: string;
+            lines: components["schemas"]["FundAllocationLineDto"][];
+            blockers: components["schemas"]["FundAllocationBlocker"][];
+            approval: components["schemas"]["FundAllocationApprovalDto"] | null;
+        };
+        ApproveFundAllocationDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            revision: string;
+            liquidityToman: string;
+            evidence: string;
+        };
+        SetFundAllocationRuleDto: {
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            /** @example 15.5 */
+            allocationValue?: string;
+            reason: string;
+        };
+        CreateFinanceFundDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description?: string;
+            goalAsset?: components["schemas"]["FundAsset"];
+            /** @example 100.250001 */
+            goalQuantity?: string;
+            /** Format: date */
+            goalDate?: string;
+            allocationMode: components["schemas"]["FundAllocationMode"];
+            /** @example 15.5 */
+            allocationValue?: string;
+            /** Format: uuid */
+            accountId?: string;
+            location?: string;
+        };
+        ArchiveFinanceFundDto: {
+            reason: string;
+        };
+        RecordFundMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            day: string;
+            /** @enum {string} */
+            kind: "DEPOSIT" | "WITHDRAW" | "CONVERT" | "TRANSFER";
+            asset: components["schemas"]["FundAsset"];
+            quantity: string;
+            /** Format: uuid */
+            targetFundId?: string;
+            targetAsset?: components["schemas"]["FundAsset"];
+            targetQuantity?: string;
+            feeAsset?: components["schemas"]["FundAsset"];
+            feeQuantity?: string;
+            purchaseToman?: string;
+            usdRateToman?: string;
+            /** Format: uuid */
+            accountId?: string;
+            destination?: string;
+            note?: string;
+            reason?: string;
+        };
+        FundMovementsPageDto: {
+            rows: components["schemas"]["FundMovementDto"][];
+            total: number;
+            limit: number;
+        };
+        ReverseFundMovementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            day: string;
+            reason: string;
         };
         IssuanceQueueEventDto: {
             /** @enum {string} */
@@ -9266,6 +13370,7 @@ export interface components {
         GrowthDashboardDayDto: {
             /** Format: date */
             day: string;
+            recordedSpendToman?: number | null;
             walletAppliedToman: number | null;
             collectedToman: number;
             netCollectedToman: number;
@@ -9403,6 +13508,7 @@ export interface components {
             id: string;
             /** Format: date */
             day: string;
+            /** @description Zero records an explicit no-cost entry for a dedicated marketing campaign. */
             amountToman: number;
             note?: string;
             campaignId: string;
@@ -9527,6 +13633,156 @@ export interface components {
             /** Format: uuid */
             variantId: string;
             lowStockThreshold: number;
+        };
+        /** @enum {string} */
+        DedicatedSupplyPreference: "SUPPLIER" | "DEDICATED";
+        DedicatedStockRowDto: {
+            /** Format: uuid */
+            variantId: string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            thumbnailUrl: string | null;
+            variantLabel: string;
+            sku: string;
+            canReceive: boolean;
+            preference: components["schemas"]["DedicatedSupplyPreference"];
+            existingOnHand: number;
+            existingReserved: number;
+            quantity: string;
+            availableQuantity: string;
+            dedicatedReservedQuantity: string;
+            heldQuantity: string;
+            weightGrams: string;
+            purchaseCostToman: string | null;
+        };
+        DedicatedStockPageDto: {
+            rows: components["schemas"]["DedicatedStockRowDto"][];
+            total: number;
+            limit: number;
+        };
+        /** @enum {string} */
+        DedicatedStockDisposition: "AVAILABLE" | "HELD";
+        DedicatedLotDto: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            quantity: number;
+            reserved: number;
+            weightGrams: string;
+            purityPermille: number | null;
+            purchaseCostToman: string | null;
+            disposition: components["schemas"]["DedicatedStockDisposition"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DedicatedLotsPageDto: {
+            rows: components["schemas"]["DedicatedLotDto"][];
+            total: number;
+            limit: number;
+        };
+        /** @enum {string} */
+        DedicatedStockOperation: "RECEIPT" | "COUNT" | "CORRECTION" | "RESERVATION" | "RELEASE" | "SALE" | "RETURN" | "CANCELLATION" | "COST_REVALUE";
+        DedicatedMovementDto: {
+            /** Format: uuid */
+            id: string;
+            operation: components["schemas"]["DedicatedStockOperation"];
+            before: components["schemas"]["DedicatedLotDto"] | null;
+            after: components["schemas"]["DedicatedLotDto"];
+            reason: string;
+            /** Format: uuid */
+            actorId: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        DedicatedMovementsPageDto: {
+            rows: components["schemas"]["DedicatedMovementDto"][];
+            total: number;
+            limit: number;
+        };
+        /** @enum {string} */
+        DedicatedManualStockOperation: "RECEIPT" | "COUNT" | "CORRECTION";
+        RecordDedicatedMovementDto: {
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            variantId: string;
+            operation: components["schemas"]["DedicatedManualStockOperation"];
+            /** Format: uuid */
+            lotId?: string;
+            expectedVersion?: number;
+            quantity: number;
+            /** @example 18.125 */
+            weightGrams: string;
+            purityPermille?: number;
+            purchaseCostToman?: string;
+            disposition: components["schemas"]["DedicatedStockDisposition"];
+            reason: string;
+        };
+        SetDedicatedPreferenceDto: {
+            preference: components["schemas"]["DedicatedSupplyPreference"];
+            expectedPreference: components["schemas"]["DedicatedSupplyPreference"];
+        };
+        DedicatedPreferenceDto: {
+            preference: components["schemas"]["DedicatedSupplyPreference"];
+        };
+        DedicatedStockGoalDto: {
+            grams: string | null;
+            version: number;
+        };
+        DedicatedStockSummaryDto: {
+            quantity: string;
+            reservedQuantity: string;
+            heldQuantity: string;
+            sellableQuantity: string;
+            weightGrams: string;
+            sellableWeightGrams: string | null;
+            purchaseCostToman: string | null;
+            marketValueToman: string | null;
+            marketRates: components["schemas"]["MarketRateDto"][];
+            goalWeightGrams: string;
+            goal: components["schemas"]["DedicatedStockGoalDto"];
+        };
+        SetDedicatedStockGoalDto: {
+            /** @example 5000 */
+            grams: string | null;
+            expectedVersion: number;
+        };
+        DedicatedStockActivityDto: {
+            /** Format: uuid */
+            id: string;
+            operation: components["schemas"]["DedicatedStockOperation"];
+            before: components["schemas"]["DedicatedLotDto"] | null;
+            after: components["schemas"]["DedicatedLotDto"];
+            reason: string;
+            /** Format: uuid */
+            actorId: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            productName: string;
+            sku: string;
+            warehouseName: string;
+        };
+        DedicatedStockActivityPageDto: {
+            rows: components["schemas"]["DedicatedStockActivityDto"][];
+            total: number;
+            limit: number;
+        };
+        /** @enum {string} */
+        OrderChannel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+        DedicatedStockPerformanceRowDto: {
+            channel: components["schemas"]["OrderChannel"];
+            soldQuantity: string;
+            soldWeightGrams: string | null;
+            returnedQuantity: string;
+            netSalesToman: string | null;
+            costOfSalesToman: string | null;
+            grossProfitToman: string | null;
+        };
+        DedicatedStockPerformanceDto: {
+            rows: components["schemas"]["DedicatedStockPerformanceRowDto"][];
         };
         AdminMessageRecipientDto: {
             /** Format: uuid */
@@ -9683,13 +13939,31 @@ export interface components {
             expiryInAppEnabled: boolean;
         };
         CreateSupplierDto: {
-            code: string;
+            city?: string | null;
+            address?: string | null;
+            /** Format: uri */
+            website?: string | null;
+            preparationDays?: number | null;
+            /** @description ISO weekdays from Monday (1) to Sunday (7) */
+            workingDays?: number[];
+            /** Format: date */
+            pausedUntil?: string | null;
+            code?: string;
             name: string;
             contactName?: string;
             phone?: string;
             isActive?: boolean;
         };
         UpdateSupplierDto: {
+            city?: string | null;
+            address?: string | null;
+            /** Format: uri */
+            website?: string | null;
+            preparationDays?: number | null;
+            /** @description ISO weekdays from Monday (1) to Sunday (7) */
+            workingDays?: number[];
+            /** Format: date */
+            pausedUntil?: string | null;
             code?: string;
             name?: string;
             contactName?: string | null;
@@ -9718,8 +13992,16 @@ export interface components {
             maxConcurrency?: number;
             isActive?: boolean;
         };
+        BulkProductSupplierDto: {
+            productIds: string[];
+            /** Format: uuid */
+            supplierId: string;
+            isPreferred?: boolean;
+        };
         SetProductSupplierDto: {
-            supplierPriceToman: number;
+            supplierPriceToman?: number | null;
+            /** @enum {string} */
+            priceMode?: "FIXED" | "WEIGHTED" | "ESTIMATED";
             markupPercent?: number | null;
             isPreferred?: boolean;
             isActive?: boolean;
@@ -9728,6 +14010,24 @@ export interface components {
             salePriceToman: number;
             compareAtPriceToman?: number | null;
             reason?: string;
+        };
+        CampaignBasePriceRowDto: {
+            /** Format: uuid */
+            variantId: string | null;
+            ordinaryToman: number | null;
+            baseToman: number | null;
+            valid: boolean;
+        };
+        ProductCampaignBasePricesDto: {
+            product: components["schemas"]["CampaignBasePriceRowDto"];
+            variants: components["schemas"]["CampaignBasePriceRowDto"][];
+        };
+        SetCampaignBasePriceDto: {
+            /** Format: uuid */
+            variantId?: string;
+            baseToman: number | null;
+            expectedBaseToman: number | null;
+            reason: string;
         };
         SetPlatingRateDto: {
             pricePerGramToman: number;
@@ -9791,6 +14091,8 @@ export interface components {
             useWalletCredit?: boolean;
             /** @description Apply the eligible introductory referral credit. */
             useReferralCredit?: boolean;
+            /** @description Confirms the ordinary price of units beyond the offer quota in this quote. */
+            confirmOrdinaryPrice?: boolean;
             attribution?: components["schemas"]["SessionAttributionDto"];
             /** @enum {string} */
             growthDevice?: "desktop" | "mobile" | "tablet";
@@ -9829,6 +14131,9 @@ export interface components {
             mimeType: string;
         };
         CustomerOrderItemDto: {
+            variantId: string | null;
+            /** @enum {string} */
+            source: "CATALOG" | "MANUAL";
             /** Format: uuid */
             campaignIdSnapshot?: string | null;
             campaignNameSnapshot?: string | null;
@@ -9842,7 +14147,6 @@ export interface components {
             platingLeadTimeDays: number | null;
             unitWeightGrams: string | null;
             id: string;
-            variantId: string;
             quantity: number;
             productNameSnapshot: string;
             productSlug: string;
@@ -9883,6 +14187,10 @@ export interface components {
             confirmedAt: string;
         };
         CustomerOrderDetailDto: {
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            /** @description The remaining balance is collected through support. */
+            manualBalanceRequired?: boolean;
             /** @enum {string} */
             status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
             /** @description Wallet credit included in the order snapshot. */
@@ -9928,11 +14236,93 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        SocialOrderItemDto: {
+            /** @enum {string} */
+            source: "MANUAL" | "CATALOG";
+            /** Format: uuid */
+            variantId?: string;
+            name?: string;
+            unitWeightGrams?: string;
+            sizeLabel?: string;
+            /** Format: uuid */
+            imageMediaId?: string;
+            /** Format: uuid */
+            supplierId?: string;
+            unitSupplierPriceToman?: number;
+            supplierPreparationDays?: number;
+            unitSalePriceToman?: number;
+            quantity: number;
+            /** @enum {string} */
+            platingType?: "GOLD" | "ROSE_GOLD" | "RHODIUM";
+        };
+        SocialOrderCustomerDto: {
+            firstName: string;
+            lastName: string;
+            phone: string;
+        };
+        CreateSocialOrderDto: {
+            /** @enum {string} */
+            channel: "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            items: components["schemas"]["SocialOrderItemDto"][];
+            /** Format: uuid */
+            requestId: string;
+            customer: components["schemas"]["SocialOrderCustomerDto"];
+            shippingAddress: components["schemas"]["CreateOrderAddressDto"];
+            /** Format: uuid */
+            shippingCarrierId: string;
+            /** @enum {string} */
+            shippingPriority?: "NORMAL" | "URGENT";
+            customerSmsEnabled?: boolean;
+            socialContact?: string;
+            customerNote?: string;
+        };
+        SocialOrderResultDto: {
+            /** @enum {string} */
+            status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            id: string;
+            orderNumber: string;
+            grandTotalToman: number;
+            customerSmsEnabled: boolean;
+        };
+        SocialCustomerLookupInputDto: {
+            phone: string;
+        };
+        SocialOrderCustomerResultDto: {
+            firstName: string | null;
+            lastName: string | null;
+            id: string;
+        };
+        SocialCustomerLookupDto: {
+            customer: components["schemas"]["SocialOrderCustomerResultDto"] | null;
+            phone: string;
+        };
+        SocialOrderPreferencesDto: {
+            customerSmsEnabled: boolean;
+        };
         PromotionEstimateRequestDto: {
             items: components["schemas"]["CreateOrderItemDto"][];
         };
+        BasketLineConditionDto: {
+            conditions: ("COUPON" | "CUSTOMER" | "MINIMUM" | "ORDER_AMOUNT" | "BUNDLE" | "SHIPPING")[];
+            minimumToman: number | null;
+            name: string;
+        };
+        BasketLinePricingDto: {
+            unitBaseToman: number | null;
+            conditionalOffers?: components["schemas"]["BasketLineConditionDto"][];
+            lineId: string;
+            quantity: number;
+            unitRegularToman: number;
+            unitPlatingToman: number;
+            campaignDiscountToman: number;
+            lineTotalToman: number;
+            quotaLimitedQuantity: number;
+        };
         PromotionEstimateDto: {
             campaignName: string | null;
+            pricingLines?: components["schemas"]["BasketLinePricingDto"][];
             merchandiseTotalToman: number;
             platingTotalToman: number;
             discountTotalToman: number;
@@ -9963,8 +14353,37 @@ export interface components {
             walletUnavailableReason: "MINIMUM_CASH" | "POLICY_DISABLED" | "NO_AVAILABLE_CREDIT" | "COUPON_EXCLUDED" | "NO_ELIGIBLE_ITEMS" | "POLICY_LIMIT" | null;
             walletAppliedToman: number;
         };
+        CheckoutOfferItemDto: {
+            lineId: string;
+            variantId: string;
+            quantity: number;
+            unitRegularToman: number;
+            discountToman: number;
+        };
+        CheckoutOfferAllocationDto: {
+            campaignId: string;
+            name: string;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+            items: components["schemas"]["CheckoutOfferItemDto"][];
+        };
+        CheckoutOfferPlanDto: {
+            ordinaryItems: components["schemas"]["OrdinaryBasketItemDto"][];
+            /** @enum {string} */
+            couponStatus: "NONE" | "APPLIED" | "BETTER_OFFER" | "UNAVAILABLE";
+            quotaLimited: boolean;
+            merchandiseDiscountToman: number;
+            shippingDiscountToman: number;
+            offers: components["schemas"]["CheckoutOfferAllocationDto"][];
+        };
         CheckoutPriceQuoteDto: {
             campaignName: string | null;
+            pricingLines?: components["schemas"]["BasketLinePricingDto"][];
+            /** @enum {number} */
+            quoteVersion?: 2;
+            offerPlan?: components["schemas"]["CheckoutOfferPlanDto"];
+            /** @enum {string} */
+            couponStatus?: "NONE" | "APPLIED" | "BETTER_OFFER" | "UNAVAILABLE";
             /** @description Introductory referral credit included in discountTotalToman. */
             referralDiscountToman?: number;
             /** @enum {string|null} */
@@ -9986,6 +14405,10 @@ export interface components {
             estimatedRewardToman: number;
         };
         CustomerOrderSummaryDto: {
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            /** @description The remaining balance is collected through support. */
+            manualBalanceRequired?: boolean;
             /** @enum {string} */
             status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
             /** @description Wallet credit included in the order snapshot. */
@@ -10031,11 +14454,277 @@ export interface components {
         CancelOrderDto: {
             reason?: string;
         };
+        AdminOrderOverviewStatsDto: {
+            total: number;
+            awaitingReview: number;
+            processing: number;
+            shipped: number;
+        };
+        AdminOrderOverviewDto: {
+            /** @description Admin order records. Finance and payment evidence are scoped to the caller permissions. */
+            orders: ({
+                /** Format: uuid */
+                id: string;
+                orderNumber: string;
+                /** @enum {string} */
+                channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                /** @enum {string} */
+                status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
+                /** Format: date-time */
+                createdAt: string;
+            } & {
+                [key: string]: unknown;
+            })[];
+            stats: components["schemas"]["AdminOrderOverviewStatsDto"];
+            page: number;
+            limit: number;
+        };
         UpdateOrderStatusDto: {
             /** @enum {string} */
             status: "CANCELLED" | "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "EXPIRED";
             reason?: string;
             sendCustomerSms?: boolean;
+        };
+        /** @enum {string} */
+        OrderStockSource: "SUPPLIER" | "DEDICATED";
+        SetOrderStockSourceDto: {
+            /** Format: uuid */
+            requestId: string;
+            source: components["schemas"]["OrderStockSource"];
+            expectedSource: components["schemas"]["OrderStockSource"];
+            reason: string;
+        };
+        OrderStockSourceDto: {
+            source: components["schemas"]["OrderStockSource"];
+        };
+        RemoveOrderItemDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+        };
+        OrderItemRemovalResultDto: {
+            /** @enum {string} */
+            kind: "REMOVAL";
+            id: string;
+            orderItemId: string;
+            actorUserId: string;
+            reason: string;
+            totalBefore: number;
+            totalAfter: number;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        ReplaceOrderItemDto: {
+            /** Format: uuid */
+            requestId: string;
+            reason: string;
+            item: components["schemas"]["SocialOrderItemDto"];
+        };
+        SavedOrderPlanDto: {
+            /** Format: date */
+            supplyDay: string;
+            /** Format: date */
+            dispatchDay: string | null;
+            revision: number;
+            supplyOwnerId: string | null;
+            dispatchOwnerId: string | null;
+        };
+        PlanningDatesDto: {
+            /** Format: date */
+            supplyDay: string;
+            /** Format: date */
+            dispatchDay: string | null;
+        };
+        PlanningOrderRowDto: {
+            /** Format: uuid */
+            id: string;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            status: string;
+            /** @enum {string} */
+            priority: "NORMAL" | "URGENT";
+            customer: string | null;
+            plan: components["schemas"]["SavedOrderPlanDto"] | null;
+            proposal: components["schemas"]["PlanningDatesDto"] | null;
+            late: boolean;
+        };
+        OrderPlanningCalendarDto: {
+            workingDays: number[];
+            holidays: string[];
+            defaultSupplyDays?: number | null;
+            dispatchDays?: number | null;
+            revision: number;
+        };
+        PlanningStaffDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        PlanHistoryDto: {
+            revision: number;
+            /** Format: uuid */
+            actorId: string;
+            actorLabel: string | null;
+            /** @enum {string} */
+            mode: "MANUAL" | "SUGGESTED";
+            reason: string | null;
+            before: components["schemas"]["SavedOrderPlanDto"] | null;
+            after: components["schemas"]["SavedOrderPlanDto"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OrderPlanningQueueDto: {
+            /** Format: date */
+            today: string;
+            orders: components["schemas"]["PlanningOrderRowDto"][];
+            calendar: components["schemas"]["OrderPlanningCalendarDto"];
+            staff: components["schemas"]["PlanningStaffDto"][];
+            planHistory: components["schemas"]["PlanHistoryDto"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        OrderPlanEntryDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+            /** Format: date */
+            supplyDay: string;
+            /** Format: date */
+            dispatchDay?: string | null;
+            /** Format: uuid */
+            supplyOwnerId?: string | null;
+            /** Format: uuid */
+            dispatchOwnerId?: string | null;
+        };
+        SaveOrderPlansDto: {
+            /** @enum {string} */
+            mode: "SUGGESTED" | "MANUAL";
+            reason?: string;
+            entries: components["schemas"]["OrderPlanEntryDto"][];
+        };
+        SaveOrderPlansResultDto: {
+            changed: number;
+        };
+        CompletionStatsDto: {
+            supplyToday: number;
+            late: number;
+            urgent: number;
+            ready: number;
+        };
+        CompletionRowDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            customer: string | null;
+            itemCount: number;
+            status: string;
+            /** @enum {string} */
+            funding: "settled" | "deposit" | "blocked";
+            urgent: boolean;
+            late: boolean;
+            /** Format: date */
+            dueDay: string | null;
+            ownerId: string | null;
+            /** Format: date-time */
+            suppliedAt: string | null;
+            suppliedBy: string | null;
+            issueReason: string | null;
+            /** Format: date */
+            followUpDay: string | null;
+            /** @enum {string} */
+            dispatch: "manual" | "ready" | "existing" | "plating" | "blocked";
+            carrierName: string | null;
+            /** Format: date-time */
+            shippedAt: string | null;
+        };
+        CompletionStaffDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        CompletionHistoryDto: {
+            action: string;
+            actorLabel: string;
+            /** Format: date-time */
+            createdAt: string;
+            reason: string | null;
+            /** Format: date */
+            followUpDay: string | null;
+        };
+        OrderCompletionQueueDto: {
+            /** Format: date */
+            today: string;
+            total: number;
+            page: number;
+            pageSize: number;
+            stats: components["schemas"]["CompletionStatsDto"];
+            orders: components["schemas"]["CompletionRowDto"][];
+            staff: components["schemas"]["CompletionStaffDto"][];
+            history: components["schemas"]["CompletionHistoryDto"][];
+        };
+        OrderSupplyReferenceDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+        };
+        ConfirmOrderSupplyDto: {
+            entries: components["schemas"]["OrderSupplyReferenceDto"][];
+            approveDeposit?: boolean;
+        };
+        OrderSupplyResultDto: {
+            changed: number;
+        };
+        ReportOrderSupplyIssueDto: {
+            /** Format: uuid */
+            orderId: string;
+            revision: number;
+            reason: string;
+            /** Format: date */
+            followUpDay: string;
+        };
+        PurchaseSupplierDto: {
+            key: string;
+            name: string;
+        };
+        PurchaseOrderRefDto: {
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            quantity: number;
+            /** Format: date */
+            dueDay: string | null;
+            urgent: boolean;
+        };
+        PurchaseItemDto: {
+            key: string;
+            name: string;
+            variant: string | null;
+            size: string | null;
+            plating: string | null;
+            imageUrl: string | null;
+            quantity: number;
+            orders: components["schemas"]["PurchaseOrderRefDto"][];
+        };
+        PurchaseSupplierGroupDto: {
+            key: string;
+            name: string;
+            items: components["schemas"]["PurchaseItemDto"][];
+        };
+        DailyPurchaseListDto: {
+            /** Format: date */
+            today: string;
+            /** Format: date */
+            day: string;
+            supplierCount: number;
+            itemCount: number;
+            quantity: number;
+            suppliers: components["schemas"]["PurchaseSupplierDto"][];
+            groups: components["schemas"]["PurchaseSupplierGroupDto"][];
         };
         SavedCartVersionDto: {
             /** Format: uuid */
@@ -10116,7 +14805,7 @@ export interface components {
         };
         CustomerOrderReturnItemDto: {
             /** @enum {string|null} */
-            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER" | null;
+            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER" | "RECEIVED_NO_RESTOCK" | null;
             id: string;
             orderItemId: string;
             quantity: number;
@@ -10148,7 +14837,7 @@ export interface components {
             /** Format: uuid */
             returnItemId: string;
             /** @enum {string} */
-            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER";
+            disposition: "RESTOCK" | "RETURN_TO_SUPPLIER" | "RECEIVED_NO_RESTOCK";
         };
         ReceiveOrderReturnDto: {
             items: components["schemas"]["ReceiveOrderReturnItemDto"][];
@@ -10167,6 +14856,13 @@ export interface components {
             holderName: string | null;
             bankName: string | null;
             enabled: boolean;
+        };
+        ConfirmCardToCardReceiptDto: {
+            /** Format: uuid */
+            accountId: string;
+            bankReference: string;
+            amountToman: number;
+            receivedAt: string;
         };
         RejectCardToCardReceiptDto: {
             reason: string;
@@ -10187,6 +14883,22 @@ export interface components {
             alreadyPaid?: boolean;
             reconciliationRequired?: boolean;
             reconciled?: boolean;
+        };
+        UploadMediaDto: {
+            altText?: string;
+        };
+        SocialOrderIntakeResultDto: {
+            /** @enum {string} */
+            status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            receivedToman: number;
+            balanceToman: number;
+            receiptStatus?: string | null;
+            id: string;
+            orderNumber: string;
+            grandTotalToman: number;
+            customerSmsEnabled: boolean;
         };
         UpdatePaymentGatewaySettingDto: {
             isEnabled: boolean;
@@ -10243,6 +14955,49 @@ export interface components {
         ResolvePaymentReconciliationDto: {
             externalRefundReference: string;
             resolutionNote: string;
+        };
+        PaymentReceiptBankOptionDto: {
+            id: string;
+            label: string;
+        };
+        UnsettledPaymentReceiptDto: {
+            feeToman: number | null;
+            attemptId: string;
+            reference: string;
+            orderNumber: string;
+            /** Format: date-time */
+            effectiveAt: string;
+            amountToman: number;
+        };
+        UnsettledPaymentReceiptsDto: {
+            items: components["schemas"]["UnsettledPaymentReceiptDto"][];
+            hasMore: boolean;
+        };
+        RecordPaymentGatewaySettlementDto: {
+            attemptIds: string[];
+            provider: string;
+            reference: string;
+            /** Format: uuid */
+            bankAccountId: string;
+            bankReference: string;
+            grossToman: string;
+            netToman: string;
+            feeToman: string;
+            settledAt: string;
+            evidenceRef: string;
+        };
+        PaymentGatewaySettlementDto: {
+            attemptIds: string[];
+            id: string;
+            provider: string;
+            reference: string;
+            bankAccountId: string;
+            grossToman: string;
+            netToman: string;
+            feeToman: string;
+            priorFeeToman: string;
+            /** Format: date-time */
+            settledAt: string;
         };
         CustomerProfileDto: {
             firstName: string | null;
@@ -10761,6 +15516,14 @@ export interface components {
         SelectShippingRateDto: {
             serviceCode: string;
         };
+        RecordOrderDispatchDto: {
+            revision: number;
+            /** Format: uuid */
+            carrierId?: string;
+            serviceName?: string;
+            trackingCode?: string;
+            sendCustomerSms?: boolean;
+        };
         CreateManualShipmentDto: {
             /** Format: uuid */
             carrierId?: string;
@@ -10779,6 +15542,47 @@ export interface components {
             providerShipmentId?: string;
             reason?: string;
             sendCustomerSms?: boolean;
+        };
+        ShipmentTrackingStatsDto: {
+            inTransit: number;
+            followUp: number;
+            late: number;
+            delivered: number;
+        };
+        ShipmentTrackingStaffDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        ShipmentTrackingRowDto: {
+            /** Format: uuid */
+            orderId: string;
+            orderNumber: string;
+            /** @enum {string} */
+            channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            customer: string | null;
+            /** @enum {string} */
+            status: "PENDING" | "READY" | "HANDED_OVER" | "IN_TRANSIT" | "FAILED" | "DELIVERED" | "CANCELLED";
+            method: string;
+            trackingCode: string | null;
+            /** Format: date-time */
+            shippedAt: string | null;
+            /** Format: date-time */
+            deliveredAt: string | null;
+            /** Format: date */
+            expectedDay: string | null;
+            /** Format: date-time */
+            lastTrackingSyncAt: string | null;
+            late: boolean;
+            needsFollowUp: boolean;
+        };
+        ShipmentTrackingViewDto: {
+            page: number;
+            pageSize: number;
+            total: number;
+            stats: components["schemas"]["ShipmentTrackingStatsDto"];
+            staff: components["schemas"]["ShipmentTrackingStaffDto"][];
+            shipments: components["schemas"]["ShipmentTrackingRowDto"][];
         };
         PublicSiteSettingsHeaderCategoryDto: {
             /** Format: uuid */
@@ -10926,6 +15730,7 @@ export interface components {
             brand: components["schemas"]["PublicCatalogBrandDto"] | null;
             categories: components["schemas"]["PublicCatalogCategoryDto"][];
             primaryMedia: components["schemas"]["PublicCatalogMediaDto"] | null;
+            secondaryMedia?: components["schemas"]["PublicCatalogMediaDto"];
             /** @enum {string} */
             section: "best" | "economical" | "other";
             /** @enum {string} */
@@ -11355,10 +16160,6 @@ export interface components {
             categories: components["schemas"]["PublicSeoSitemapCategoryDto"][];
             brands: components["schemas"]["PublicSeoSitemapBrandDto"][];
             contentPages: components["schemas"]["PublicSeoSitemapContentPageDto"][];
-        };
-        SeoRedirectResponseDto: {
-            destinationPath: string;
-            permanent: boolean;
         };
         SearchConsoleConnectionDto: {
             /** @enum {string} */
@@ -11875,7 +16676,6 @@ export interface components {
             windowDays?: 7 | 14 | 28;
             confounders?: string;
         };
-        Object: Record<string, never>;
         UpdateSupplierCategoryMappingDto: {
             /** Format: uuid */
             catalogCategoryId?: string | null;
@@ -11973,7 +16773,7 @@ export interface components {
             code: "MANAGER" | "ADMIN" | "USER";
             /** Format: date-time */
             assignedAt: string;
-            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             name: string;
         };
         AdminManagedUserDto: {
@@ -11990,14 +16790,14 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             roles: components["schemas"]["AdminManagedUserRoleDto"][];
-            effectivePermissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            effectivePermissions: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             phone: string;
             isActive: boolean;
             activeSessionCount: number;
         };
         AdminPermissionCatalogDto: {
             /** @enum {string} */
-            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
+            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
             description: string | null;
             name: string;
         };
@@ -12027,14 +16827,14 @@ export interface components {
             /** @enum {string} */
             code: "MANAGER" | "ADMIN" | "USER";
             description: string | null;
-            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
             name: string;
             isEditable: boolean;
             assignedUserCount: number;
         };
         AdminManagedPermissionDto: {
             /** @enum {string} */
-            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
+            code: "catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read";
             description: string | null;
             name: string;
         };
@@ -12043,7 +16843,37 @@ export interface components {
             permissions: components["schemas"]["AdminManagedPermissionDto"][];
         };
         UpdateAdminRolePermissionsDto: {
-            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+            permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
+        };
+        OpeningAdvanceCandidateDto: {
+            orderId: string;
+            orderNumber: string;
+            amountToman: string;
+        };
+        OpeningReceiptCandidateDto: {
+            attemptId: string;
+            orderNumber: string;
+            amountToman: number;
+            /** Format: date-time */
+            effectiveAt: string;
+            provider: string;
+            needsBankEvidence: boolean;
+        };
+        OpeningTransitionCandidatesDto: {
+            advances: components["schemas"]["OpeningAdvanceCandidateDto"][];
+            receipts: components["schemas"]["OpeningReceiptCandidateDto"][];
+        };
+        OpeningBankEvidenceDto: {
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: uuid */
+            accountId: string;
+            bankReference: string;
+            receivedAt: string;
+        };
+        FinanceOpeningTransitionInputDto: {
+            bankReceipts: components["schemas"]["OpeningBankEvidenceDto"][];
+            evidenceRef: string;
         };
     };
     responses: never;
@@ -12223,6 +17053,9 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                management?: "1";
+                festivalId?: string;
+                activityVersion?: 2;
                 view?: "festivals" | "sales" | "marketing";
                 q?: string;
                 status?: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
@@ -12279,7 +17112,8 @@ export interface operations {
                 brand?: string;
                 stock?: "in-stock" | "out-of-stock";
                 campaignId?: string;
-                scope?: "campaign";
+                scope?: "campaign" | "festival-members";
+                variantPage?: number;
                 selected?: string[];
                 categoryMode?: "direct" | "tree";
             };
@@ -12308,7 +17142,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CampaignProductQueryDto"];
+                "application/json": components["schemas"]["CampaignProductHydrationDto"];
             };
         };
         responses: {
@@ -12318,6 +17152,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignProductOptionsDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_overview_v1: {
+        parameters: {
+            query: {
+                view?: "festivals" | "sales" | "marketing";
+                status?: "DRAFT" | "APPROVED" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
+                fromTehran: string;
+                toTehran: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOverviewDto"];
                 };
             };
         };
@@ -12346,7 +17204,7 @@ export interface operations {
             query?: {
                 q?: string;
                 page?: number;
-                visibility?: "live";
+                visibility?: "live" | "library";
             };
             header?: never;
             path?: never;
@@ -12387,6 +17245,38 @@ export interface operations {
             };
         };
     };
+    CampaignsController_discardDraft_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignDraftCommandDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
+            };
+            /** @description Stale revision, reused request ID, or a draft with dependencies. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CampaignsController_update_v1: {
         parameters: {
             query?: never;
@@ -12403,6 +17293,162 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_relatedActivities_v1: {
+        parameters: {
+            query?: {
+                page?: number;
+                role?: "SALES" | "MARKETING";
+                selection?: "available";
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRelatedActivitiesDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_updateRelationships_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignRelationshipsUpdateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
+            };
+            /** @description Stale revision, reused request ID, or incompatible relationships. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CampaignsController_publicationGate_v1: {
+        parameters: {
+            query: {
+                action: "APPROVE" | "SCHEDULE" | "PUBLISH_NOW" | "RESUME";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPublicationGateDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_previewLiveEdit_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignLiveEditDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignLiveEditPreviewDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_publishLiveEdit_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishCampaignLiveEditDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSummaryDto"];
+                };
+            };
+        };
+    };
+    CampaignsController_copyDraft_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyCampaignDraftDto"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12491,10 +17537,96 @@ export interface operations {
             };
         };
     };
+    CampaignLandingsController_readFestivalRedirect_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeoRedirectResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_festivalPublicPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalPublicPageEditorDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_saveFestivalPublicPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFestivalPublicPageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalPublicPageEditorDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_header_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCampaignHeaderDto"];
+                };
+            };
+        };
+    };
     CampaignLandingsController_placement_v1: {
         parameters: {
             query: {
-                slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION";
+                slot: "HOME" | "CATEGORY" | "PRODUCT" | "COUNTDOWN" | "NAVIGATION" | "HOME_HERO" | "CATALOG";
                 slug?: string;
             };
             header?: never;
@@ -12578,6 +17710,52 @@ export interface operations {
             };
         };
     };
+    CampaignLandingsController_salesPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesCampaignPageEditorDto"];
+                };
+            };
+        };
+    };
+    CampaignLandingsController_saveSalesPage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSalesCampaignPageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesCampaignPageEditorDto"];
+                };
+            };
+        };
+    };
     CampaignLandingsController_preview_v1: {
         parameters: {
             query?: never;
@@ -12631,6 +17809,7 @@ export interface operations {
     CampaignQuotasController_get_v1: {
         parameters: {
             query: {
+                variantId?: string;
                 slug: string;
             };
             header?: never;
@@ -12672,6 +17851,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignQuotaAdminDto"];
+                };
+            };
+        };
+    };
+    CampaignQuotasController_saveBatch_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCampaignQuotasDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignQuotasResultDto"];
                 };
             };
         };
@@ -12818,6 +18022,29 @@ export interface operations {
             };
         };
     };
+    FestivalThemeLibraryController_delete_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteFestivalThemeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedFestivalThemeDto"];
+                };
+            };
+        };
+    };
     FestivalThemeLibraryController_history_v1: {
         parameters: {
             query: {
@@ -12836,6 +18063,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalThemeLibraryHistoryDto"];
+                };
+            };
+        };
+    };
+    FestivalThemeLibraryController_contrast_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FestivalThemeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FestivalThemeContrastDto"];
                 };
             };
         };
@@ -12859,6 +18109,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalLibraryThemeDto"];
+                };
+            };
+        };
+    };
+    CampaignOperationsCenterController_health_v1: {
+        parameters: {
+            query?: {
+                quotaPercent?: components["schemas"]["Object"];
+                budgetPercent?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOperationsHealthDto"];
                 };
             };
         };
@@ -12891,16 +18165,19 @@ export interface operations {
     };
     FestivalAnalyticsController_read_v1: {
         parameters: {
-            query: {
+            query?: {
                 /** @description First included calendar day in Asia/Tehran. */
-                from: string;
+                from?: string;
                 /** @description Last included calendar day in Asia/Tehran. */
-                to: string;
+                to?: string;
+                sortBy?: "count" | "amount" | "discount" | "remaining";
+                compare?: string;
                 product?: string;
                 category?: string;
                 orderState?: "PENDING" | "CONFIRMED" | "RECEIPT_REVIEW" | "RECEIPT_REJECTED" | "PAYMENT_FAILED" | "RECONCILIATION" | "CANCELLED" | "EXPIRED";
-                section?: "products" | "categories" | "brands" | "offers" | "sources" | "orders" | "quotas";
+                section?: "products" | "variants" | "categories" | "brands" | "offers" | "sources" | "orders" | "quotas" | "adjustments";
                 sort?: "desc" | "asc";
+                limit?: number;
                 page?: number;
             };
             header?: never;
@@ -14910,6 +20187,27 @@ export interface operations {
             };
         };
     };
+    PromotionsController_readiness_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["V2PromotionReadinessDto"];
+                };
+            };
+        };
+    };
     PromotionsController_read_v1: {
         parameters: {
             query?: never;
@@ -14975,6 +20273,321 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignProductPricePreviewDto"];
+                };
+            };
+        };
+    };
+    PromotionsController_previewPrices_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignBatchPriceQueryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignBatchPriceResultDto"];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountResponseDto"][];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFinanceAccountDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountResponseDto"];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_options_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountOptionDto"][];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_update_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFinanceAccountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccountResponseDto"];
+                };
+            };
+        };
+    };
+    FinanceAccountsController_setDefault_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: "REFUND" | "SOCIAL_RECEIPT" | "PAYOUT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFinanceAccountDefaultDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FinanceOpeningController_status_v1: {
+        parameters: {
+            query?: {
+                day?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningStatusDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_transition_v1: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningTransitionCandidatesDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_preview_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewFinanceOpeningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningPreviewDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_confirm_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmFinanceOpeningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningRecordDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_adjust_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustFinanceOpeningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOpeningAdjustmentDto"];
+                };
+            };
+        };
+    };
+    FinanceDocumentsController_list_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    FinanceDocumentsController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    FinanceDocumentsController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
         };
@@ -15045,7 +20658,7 @@ export interface operations {
     SupplierSettlementsController_list_v1: {
         parameters: {
             query?: {
-                status?: "DRAFT" | "CANCELLED" | "PAID";
+                status?: "PAID" | "CANCELLED" | "DRAFT";
                 supplierId?: string;
                 limit?: number;
             };
@@ -15292,7 +20905,7 @@ export interface operations {
     PaymentRefundsController_list_v1: {
         parameters: {
             query?: {
-                status?: "PENDING" | "FAILED" | "CANCELLED" | "CONFIRMED";
+                status?: "CANCELLED" | "PENDING" | "FAILED" | "CONFIRMED";
                 orderId?: string;
                 from?: string;
                 to?: string;
@@ -15409,7 +21022,7 @@ export interface operations {
     SupplierCreditsController_list_v1: {
         parameters: {
             query?: {
-                status?: "AVAILABLE" | "PARTIALLY_APPLIED" | "APPLIED" | "VOIDED";
+                status?: "AVAILABLE" | "APPLIED" | "PARTIALLY_APPLIED" | "VOIDED";
                 supplierId?: string;
                 orderId?: string;
                 limit?: number;
@@ -15678,6 +21291,1927 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    SupplierTransfersController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+                activity?: "period";
+                search?: string;
+                /** @description Account UUID or unassigned */
+                account?: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferListDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierTransferDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_suppliers_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferSupplierDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferReportRowDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_exportReport_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferReportRowDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDetailDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectSupplierTransferDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_receiveReturn_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSupplierTransferReturnDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_listDocuments_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferDocumentDto"][];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                category: "RECEIPT" | "INVOICE";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    SupplierTransfersController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    PlatingExpensesController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                search?: string;
+                /** @description Account UUID or unassigned */
+                account?: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseListDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlatingExpenseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseReportRowDto"][];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDetailDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPlatingExpenseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_voidExpense_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidPlatingExpenseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatingExpenseDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_listDocuments_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    PlatingExpensesController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    CurrentExpensesController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                categoryId?: string;
+                kind?: "OPERATING" | "FIXED_ASSET";
+                search?: string;
+                /** @description Account UUID or unassigned */
+                account?: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseListDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCurrentExpenseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                categoryId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseReportRowDto"][];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_reminders_v1: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseRemindersDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_listCategories_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryDto"][];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_createCategory_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExpenseCategoryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_updateCategory_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExpenseCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpenseCategoryDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseDetailDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectCurrentExpenseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentExpenseDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_listDocuments_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_attach_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    files: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentsCreatedDto"];
+                };
+            };
+        };
+    };
+    CurrentExpensesController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_list_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                account?: string;
+                method?: "GATEWAY" | "CARD" | "BANK" | "CASH" | "UNKNOWN";
+                status?: "CONFIRMED" | "REVIEW" | "VOID";
+                direction?: "IN" | "OUT" | "INTERNAL";
+                search?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFlowListDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                account?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFlowReportRowDto"][];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_counts_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReviewCountsDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualDetailDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_correct_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectManualMovementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualMovementDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateManualMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualMovementDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_voidMovement_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidManualMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualMovementDto"];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_documents_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    FinanceCashFlowController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    RefundQueueController_queue_v1: {
+        parameters: {
+            query?: {
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                orderId?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundQueuePageDto"];
+                };
+            };
+        };
+    };
+    RefundQueueController_request_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRefundRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundQueueItemDto"];
+                };
+            };
+        };
+    };
+    RefundQueueController_history_v1: {
+        parameters: {
+            query: {
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                orderId?: string;
+                page?: number;
+                from: string;
+                to: string;
+                status?: "PENDING" | "CONFIRMED" | "CANCELLED" | "FAILED";
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundQueuePageDto"];
+                };
+            };
+        };
+    };
+    RefundQueueController_report_v1: {
+        parameters: {
+            query: {
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                orderId?: string;
+                page?: number;
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundReportDto"];
+                };
+            };
+        };
+    };
+    RefundQueueController_orders_v1: {
+        parameters: {
+            query: {
+                search: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundOrderOptionDto"][];
+                };
+            };
+        };
+    };
+    RefundQueueController_detail_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundQueueItemDto"];
+                };
+            };
+        };
+    };
+    RefundQueueController_record_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    receipt: string;
+                    /** Format: uuid */
+                    id: string;
+                    amountToman: number;
+                    /** Format: date */
+                    paidDay: string;
+                    /** Format: uuid */
+                    accountId?: string;
+                    reference?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundQueueItemDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_month_v1: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodStateDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_report_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodReportDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_dashboard_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDashboardDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_history_v1: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodHistoryDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_review_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodReviewDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_allocate_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodAllocationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_close_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodCloseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_reopen_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodChangeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodMutationResultDto"];
+                };
+            };
+        };
+    };
+    PeriodAccountingController_entry_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingPeriodEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingPeriodEntryResultDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_performance_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportPerformanceDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_cash_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportCashDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_supplierReport_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                supplierId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTransferReportRowDto"][];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_documents_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                page?: components["schemas"]["Object"];
+                documentStatus?: "present" | "missing";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportDocumentsDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_ledgerIndex_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportLedgerPageDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_ledger_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceReportLedgerDto"];
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_exportReport_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                report: "profit" | "cash";
+                format: "xlsx" | "pdf";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    FinanceReportsV2Controller_documentPackage_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                documentStatus?: "present" | "missing";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+        };
+    };
+    MarketRatesController_latest_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketRateDto"][];
+                };
+            };
+        };
+    };
+    MarketRatesController_history_v1: {
+        parameters: {
+            query: {
+                symbol: components["schemas"]["MarketRateSymbol"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketRateSnapshotDto"][];
+                };
+            };
+        };
+    };
+    MarketRatesController_manual_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordMarketRateDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketRateSnapshotDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_list_v1: {
+        parameters: {
+            query?: {
+                status?: "active" | "archived";
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundsPageDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFinanceFundDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_overviewSummary_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                fundId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundOverviewDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_history_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                fundId?: string;
+                page?: components["schemas"]["Object"];
+                kind?: components["schemas"]["FundHistoryKind"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundHistoryPageDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_previewAllocation_v1: {
+        parameters: {
+            query?: {
+                month?: string;
+                liquidityToman?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundAllocationPreviewDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_approveAllocation_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveFundAllocationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundAllocationApprovalDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_setAllocationRule_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFundAllocationRuleDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_get_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FinanceFundsController_archive_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveFinanceFundDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceFundDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_list_v1: {
+        parameters: {
+            query?: {
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                fundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundMovementsPageDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_record_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RecordFundMovementDto"] & {
+                    files?: string[];
+                };
+                "application/json": components["schemas"]["RecordFundMovementDto"] & {
+                    files?: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundMovementDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_reverse_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+                movementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseFundMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundMovementDto"];
+                };
+            };
+        };
+    };
+    FundMovementsController_documents_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+                movementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceDocumentDto"][];
+                };
+            };
+        };
+    };
+    FundMovementsController_download_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fundId: string;
+                movementId: string;
+                documentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
             };
         };
     };
@@ -17318,6 +24852,219 @@ export interface operations {
             };
         };
     };
+    DedicatedInventoryController_list_v1: {
+        parameters: {
+            query: {
+                warehouseId: string;
+                page?: components["schemas"]["Object"];
+                productId?: string;
+                q?: string;
+                categoryId?: string;
+                stockStatus?: "AVAILABLE" | "HELD" | "RESERVED";
+                scope?: "all" | "registered";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_lots_v1: {
+        parameters: {
+            query: {
+                warehouseId: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedLotsPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_movements_v1: {
+        parameters: {
+            query: {
+                warehouseId: string;
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path: {
+                lotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedMovementsPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_record_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDedicatedMovementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedMovementDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryController_setPreference_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDedicatedPreferenceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedPreferenceDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_summary_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockSummaryDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_goal_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDedicatedStockGoalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockGoalDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_activity_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                warehouseId?: string;
+                operation?: components["schemas"]["DedicatedStockOperation"];
+                page?: components["schemas"]["Object"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockActivityPageDto"];
+                };
+            };
+        };
+    };
+    DedicatedInventoryReportController_performance_v1: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                channel?: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DedicatedStockPerformanceDto"];
+                };
+            };
+        };
+    };
     AdminMessageRecipientsController_list_v1: {
         parameters: {
             query?: never;
@@ -17795,6 +25542,27 @@ export interface operations {
             };
         };
     };
+    PricingController_bulkAssignProductSupplier_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkProductSupplierDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PricingController_setProductSupplier_v1: {
         parameters: {
             query?: never;
@@ -17880,6 +25648,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>[];
+                };
+            };
+        };
+    };
+    PricingController_getCampaignBasePrices_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductCampaignBasePricesDto"];
+                };
+            };
+        };
+    };
+    PricingController_setCampaignBasePrice_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCampaignBasePriceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignBasePriceRowDto"];
                 };
             };
         };
@@ -18167,6 +25981,7 @@ export interface operations {
     OrdersController_listOrders_v1: {
         parameters: {
             query?: {
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
                 orderId?: string;
                 status?: "CANCELLED" | "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "EXPIRED";
                 limit?: number;
@@ -18204,6 +26019,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOrderDetailDto"];
+                };
+            };
+        };
+    };
+    OrdersController_createSocialOrder_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSocialOrderDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOrderResultDto"];
+                };
+            };
+        };
+    };
+    OrdersController_lookupSocialCustomer_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialCustomerLookupInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialCustomerLookupDto"];
+                };
+            };
+        };
+    };
+    OrdersController_updateSocialOrderPreferences_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialOrderPreferencesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOrderResultDto"];
                 };
             };
         };
@@ -18408,6 +26294,48 @@ export interface operations {
             };
         };
     };
+    OrdersController_getMyInvoice_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    OrdersController_getAdminInvoice_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
     OrdersController_cancelMyOrder_v1: {
         parameters: {
             query?: never;
@@ -18429,6 +26357,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerOrderDetailDto"];
+                };
+            };
+        };
+    };
+    OrdersController_orderOverview_v1: {
+        parameters: {
+            query?: {
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                orderId?: string;
+                payment?: "PENDING" | "AWAITING_REVIEW" | "PAID" | "PARTIALLY_REFUNDED" | "CANCELLED" | "RECONCILIATION_REQUIRED" | "REFUNDED" | "NONE" | "RECEIPT_REVIEW";
+                focus?: "attention";
+                q?: string;
+                from?: string;
+                to?: string;
+                priority?: "NORMAL" | "URGENT";
+                page?: number;
+                status?: "CANCELLED" | "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "EXPIRED";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderOverviewDto"];
                 };
             };
         };
@@ -18456,6 +26415,82 @@ export interface operations {
             };
         };
     };
+    OrdersController_setStockSource_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrderStockSourceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderStockSourceDto"];
+                };
+            };
+        };
+    };
+    OrdersController_removeOrderItem_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveOrderItemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderItemRemovalResultDto"];
+                };
+            };
+        };
+    };
+    OrdersController_replaceOrderItem_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceOrderItemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     OrdersController_cancelOrder_v1: {
         parameters: {
             query?: never;
@@ -18476,6 +26511,175 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrderPlanningController_list_v1: {
+        parameters: {
+            query?: {
+                state?: "active" | "unplanned" | "planned" | "today" | "late" | "urgent" | "history";
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                owner?: string;
+                orderId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPlanningQueueDto"];
+                };
+            };
+        };
+    };
+    OrderPlanningController_save_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveOrderPlansDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveOrderPlansResultDto"];
+                };
+            };
+        };
+    };
+    OrderPlanningController_saveCalendar_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderPlanningCalendarDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPlanningCalendarDto"];
+                };
+            };
+        };
+    };
+    OrderCompletionController_list_v1: {
+        parameters: {
+            query?: {
+                view?: "all" | "supply" | "dispatch";
+                state?: "active" | "today" | "late" | "urgent" | "future" | "unplanned" | "ready" | "history";
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                owner?: string;
+                orderId?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderCompletionQueueDto"];
+                };
+            };
+        };
+    };
+    OrderCompletionController_confirm_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmOrderSupplyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSupplyResultDto"];
+                };
+            };
+        };
+    };
+    OrderCompletionController_issue_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportOrderSupplyIssueDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSupplyResultDto"];
+                };
+            };
+        };
+    };
+    DailyPurchaseListController_list_v1: {
+        parameters: {
+            query?: {
+                day?: string;
+                window?: "day" | "before" | "unplanned";
+                supplier?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyPurchaseListDto"];
+                };
             };
         };
     };
@@ -19174,6 +27378,63 @@ export interface operations {
             };
         };
     };
+    PaymentsController_submitSocialCardToCardReceipt_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    idempotencyKey: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PaymentsController_submitSupplementalReceipt_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    idempotencyKey: string;
+                    /** Format: uuid */
+                    accountId: string;
+                    amountToman: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PaymentsController_getCardToCardReceipt_v1: {
         parameters: {
             query?: never;
@@ -19202,7 +27463,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmCardToCardReceiptDto"];
+            };
+        };
         responses: {
             201: {
                 headers: {
@@ -19303,6 +27568,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    SocialOrderIntakeController_options_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SocialOrderIntakeController_catalog_v1: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SocialOrderIntakeController_uploadImage_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["UploadMediaDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SocialOrderIntakeController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON with order, optional duplicateReason, and optional receipt */
+                    input: string;
+                    /** Format: binary */
+                    receipt?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOrderIntakeResultDto"];
                 };
             };
         };
@@ -19653,7 +28003,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                provider?: "irandargah" | "mellat" | "zarinpal" | "zibal";
+                provider?: "irandargah" | "zarinpal" | "zibal" | "mellat";
                 status?: "FAILED" | "AWAITING_REVIEW" | "RECONCILIATION_REQUIRED" | "CREATED" | "REDIRECTED" | "VERIFIED" | "RECONCILED";
                 page?: number;
                 pageSize?: number;
@@ -19669,6 +28019,69 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    PaymentAccountingController_receiptBankOptions_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentReceiptBankOptionDto"][];
+                };
+            };
+        };
+    };
+    PaymentAccountingController_unsettledReceipts_v1: {
+        parameters: {
+            query: {
+                provider: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsettledPaymentReceiptsDto"];
+                };
+            };
+        };
+    };
+    PaymentAccountingController_recordSettlement_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPaymentGatewaySettlementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentGatewaySettlementDto"];
+                };
             };
         };
     };
@@ -20486,6 +28899,31 @@ export interface operations {
             };
         };
     };
+    ShippingController_recordOrderDispatch_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordOrderDispatchDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSupplyResultDto"];
+                };
+            };
+        };
+    };
     ShippingController_createManualShipment_v1: {
         parameters: {
             query?: never;
@@ -20594,6 +29032,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ShipmentTrackingViewController_list_v1: {
+        parameters: {
+            query?: {
+                state?: "active" | "in-transit" | "follow-up" | "late" | "history" | "delivered";
+                channel?: "WEBSITE" | "SOCIAL" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
+                method?: "POST" | "COURIER";
+                owner?: string;
+                from?: string;
+                to?: string;
+                q?: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentTrackingViewDto"];
+                };
             };
         };
     };

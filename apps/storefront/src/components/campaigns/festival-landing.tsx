@@ -3,6 +3,7 @@
 import type { components } from '@hamidian/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { FiChevronLeft, FiClock } from 'react-icons/fi';
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
@@ -12,6 +13,7 @@ import { Countdown } from '@/components/layout/storefront-announcement';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import { campaignPageHref } from '@/lib/campaigns/campaign-filters';
 import { useCampaignVisibility } from '@/lib/campaigns/campaign-visibility';
+import { refreshCampaignRoute } from '@/lib/campaigns/refresh-campaign-route';
 
 type Design = components['schemas']['PublicFestivalDesignDto'];
 type Section = components['schemas']['PublicFestivalSectionDto'];
@@ -19,10 +21,12 @@ type Section = components['schemas']['PublicFestivalSectionDto'];
 function FestivalSectionContent({
   section,
   pathname,
+  productFallbackPath,
   preview,
 }: {
   section: Section;
   pathname: string;
+  productFallbackPath?: Design['productFallbackPath'];
   preview: boolean;
 }) {
   if (section.categories?.length) {
@@ -30,25 +34,34 @@ function FestivalSectionContent({
       <ul
         className={
           section.layout === 'STRIP'
-            ? 'grid auto-cols-[minmax(10rem,40%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain pb-3 md:auto-cols-[22%]'
-            : 'grid grid-cols-2 gap-3 md:grid-cols-4'
+            ? 'grid snap-x auto-cols-[minmax(8rem,38%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain p-1 md:auto-cols-[23%]'
+            : 'grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4'
         }
       >
         {section.categories.map(({ name, slug, media }) => (
-          <li key={slug}>
+          <li key={slug} className="min-w-0 snap-start">
             <Link
               prefetch={preview ? false : undefined}
-              href={`${campaignPageHref(pathname, { scopeCategory: slug })}#campaign-products`}
-              className="block overflow-hidden rounded-lg border border-current/20 bg-[var(--sf-color-surface)]"
+              href={
+                productFallbackPath
+                  ? `/categories/${encodeURIComponent(slug)}`
+                  : `${campaignPageHref(pathname, { scopeCategory: slug })}#campaign-products`
+              }
+              className="group flex h-full flex-col overflow-hidden rounded-xl border border-current/15 bg-[var(--sf-color-surface)] hover:border-current/50 focus-visible:outline-2 focus-visible:outline-offset-2 lg:flex-row-reverse"
             >
-              <span className="relative block aspect-[4/3] overflow-hidden">
-                <CatalogMedia
-                  media={media ? { ...media, width: null, height: null } : null}
-                  alt={name}
-                  sizes="(min-width: 768px) 22vw, 48vw"
-                />
+              {media?.url && (
+                <span className="relative block aspect-[4/3] w-full overflow-hidden lg:aspect-square lg:w-[44%]">
+                  <CatalogMedia
+                    media={{ ...media, altText: '', width: null, height: null }}
+                    alt=""
+                    sizes="(min-width: 1024px) 11vw, (min-width: 640px) 32vw, 48vw"
+                  />
+                </span>
+              )}
+              <span className="flex min-h-11 flex-1 items-center justify-between gap-1 px-2.5 py-2 text-sm font-semibold [overflow-wrap:anywhere] sm:px-3">
+                {name}
+                <FiChevronLeft aria-hidden="true" className="shrink-0" />
               </span>
-              <span className="block p-3 font-medium">{name}</span>
             </Link>
           </li>
         ))}
@@ -60,7 +73,7 @@ function FestivalSectionContent({
     <ul
       className={
         section.layout === 'STRIP'
-          ? 'grid auto-cols-[minmax(10rem,40%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain pb-3 md:auto-cols-[22%]'
+          ? 'grid snap-x auto-cols-[minmax(9rem,47%)] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain p-1 md:auto-cols-[24%] [&>li]:snap-start'
           : 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4'
       }
     >
@@ -109,7 +122,11 @@ function FestivalSectionContent({
               {section.kind === 'BUDGET' && maxPriceToman ? (
                 <Link
                   prefetch={preview ? false : undefined}
-                  href={`${campaignPageHref(pathname, { maxPriceToman })}#campaign-products`}
+                  href={
+                    productFallbackPath
+                      ? `${productFallbackPath}?maxPriceToman=${maxPriceToman}`
+                      : `${campaignPageHref(pathname, { maxPriceToman })}#campaign-products`
+                  }
                   className="font-semibold underline underline-offset-4"
                 >
                   {title} · تا {formatTomanPrice(maxPriceToman)}
@@ -147,6 +164,7 @@ export function FestivalLanding({
   children,
   recommendations,
   preview = false,
+  previewSelection,
   breadcrumbs,
 }: {
   design: Design;
@@ -161,6 +179,7 @@ export function FestivalLanding({
   recommendations?: ReactNode;
   breadcrumbs?: ReactNode;
   preview?: boolean;
+  previewSelection?: { sectionId: string; onSelect: (id: string) => void };
 }) {
   const visible = useCampaignVisibility(
     preview ? undefined : campaignId,
@@ -177,7 +196,7 @@ export function FestivalLanding({
     const key = `${campaignId}:${publicationVersion ?? ''}:${endsAt}`;
     if (refreshRequested.current === key) return;
     refreshRequested.current = key;
-    router.refresh();
+    refreshCampaignRoute(() => router.refresh());
   }, [campaignId, endsAt, preview, publicationVersion, router, visible]);
   const refreshAt = design.refreshAt;
   useEffect(() => {
@@ -187,7 +206,7 @@ export function FestivalLanding({
     let timer: number;
     function schedule() {
       const delay = change - Date.now();
-      if (delay <= 0) router.refresh();
+      if (delay <= 0) refreshCampaignRoute(() => router.refresh());
       else timer = window.setTimeout(schedule, Math.min(delay, 2_147_483_647));
     }
     timer = window.setTimeout(schedule, Math.min(Math.max(change - Date.now(), 0), 2_147_483_647));
@@ -196,7 +215,7 @@ export function FestivalLanding({
   const { theme } = design;
   const { card } = theme;
   const hero = design.sections.find(({ kind }) => kind === 'HERO');
-  const hasIntro = design.sections.some(({ kind }) => kind === 'INTRO');
+  const hasIntro = design.sections.some(({ kind, empty }) => kind === 'INTRO' && !empty);
   const slides = hero?.slides?.filter((slide) => slide.media?.url) ?? [];
   const pattern =
     theme.decoration === 'DOTS'
@@ -222,7 +241,9 @@ export function FestivalLanding({
     backgroundColor: theme.background,
     backgroundImage: [
       pattern,
-      theme.gradient ? `linear-gradient(180deg, ${theme.gradient}, transparent 40%)` : undefined,
+      theme.gradient
+        ? `linear-gradient(180deg in srgb, ${theme.gradient}, transparent 40%)`
+        : undefined,
     ]
       .filter(Boolean)
       .join(', '),
@@ -253,18 +274,58 @@ export function FestivalLanding({
     <main
       id="main-content"
       style={style}
-      className="min-h-[35vh] pb-16"
+      className={
+        previewSelection
+          ? 'min-h-[35vh] pb-16 [&_[data-festival-preview-selected]]:outline-2 [&_[data-festival-preview-selected]]:-outline-offset-2'
+          : 'min-h-[35vh] pb-16'
+      }
       data-festival-card-density={card?.density === 'COMPACT' ? 'compact' : undefined}
       data-festival-card-shadow={card?.shadow === 'SOFT' ? 'soft' : undefined}
-      data-festival-card-hover={card?.hoverEmphasis !== false ? 'emphasis' : undefined}
+      data-festival-card-hover={card?.hoverEmphasis !== false ? 'emphasis' : 'quiet'}
       data-festival-card-description={card?.showDescription === false ? 'hidden' : undefined}
     >
       {slides.length === 0 && heading}
       {design.sections.map((section) => {
+        const key = section.id ?? section.kind.toLowerCase();
+        const all = section.kind === 'PRODUCTS';
+        const id = all ? 'campaign-products' : `festival-section-${key}`;
+        const activeSelection = previewSelection?.sectionId === key;
+        const selectionAttributes = previewSelection
+          ? {
+              'data-festival-preview-section': key,
+              'data-festival-preview-selected': activeSelection || undefined,
+            }
+          : {};
+        const selectSection = previewSelection && (
+          <button
+            type="button"
+            aria-label={`انتخاب بخش «${section.title}» در پنل`}
+            aria-pressed={activeSelection}
+            onClick={() => previewSelection.onSelect(key)}
+            className="m-2 min-h-9 rounded border border-current bg-[var(--sf-color-surface)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            {activeSelection ? 'بخش انتخاب‌شده در پنل' : 'انتخاب بخش در پنل'}
+          </button>
+        );
+        if (section.empty) {
+          return preview ? (
+            <section key={key} className="sf-container scroll-mt-24 py-5" {...selectionAttributes}>
+              {selectSection}
+              <h2>{section.title}</h2>
+              <p className="text-sm">این بخش هنوز محتوای واجد شرایط ندارد.</p>
+            </section>
+          ) : null;
+        }
         if (section.kind === 'HERO') {
           if (!slides.length) return null;
           return (
-            <div key="HERO">
+            <div
+              key={key}
+              id={id}
+              className="sf-container scroll-mt-24 pt-3 sm:pt-5"
+              {...selectionAttributes}
+            >
+              {selectSection}
               <HomepageHero
                 preview={preview}
                 compact
@@ -275,35 +336,66 @@ export function FestivalLanding({
                 slides={slides.map((slide) => ({
                   title: slide.title,
                   subtitle: slide.subtitle ?? null,
-                  actionLabel: slide.actionLabel ?? 'محصولات جشنواره',
-                  actionHref: slide.actionPath ?? '#campaign-products',
+                  actionLabel:
+                    slide.showAction === false ? null : (slide.actionLabel ?? 'محصولات جشنواره'),
+                  actionHref:
+                    slide.showAction === false ? null : (slide.actionPath ?? '#campaign-products'),
+                  overlay: slide.overlay,
+                  showText: slide.showText,
                   contentColor: '#ffffff',
                   media: slide.media,
                   mobileMedia: slide.mobileMedia,
                   festivalArtwork: slide,
                 }))}
               />
-              {heading}
+              {(breadcrumbs || !hasIntro) && (
+                <div className="pt-4">
+                  {breadcrumbs}
+                  {!hasIntro && (
+                    <p className="mt-2 max-w-3xl whitespace-pre-line text-sm leading-7 [overflow-wrap:anywhere]">
+                      {story}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           );
         }
         if (section.kind === 'COUNTDOWN') {
+          const deadline = section.countdownEndsAt ?? endsAt;
+          const seconds = Math.max(
+            0,
+            initialSeconds + Math.ceil((Date.parse(deadline) - Date.parse(endsAt)) / 1000),
+          );
           return (
             <aside
-              key={section.kind}
-              className="sticky top-16 z-30 border-y border-current/15 bg-[var(--sf-color-surface)]"
+              key={key}
+              id={id}
+              {...selectionAttributes}
+              aria-label={section.title}
+              className="sf-container scroll-mt-24 pt-4"
             >
-              <div className="sf-container flex flex-wrap items-center justify-center gap-x-7 gap-y-2 py-3">
-                <span className="text-sm font-medium">{section.title}</span>
-                {initialSeconds > 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-current/15 bg-[var(--sf-color-surface)] px-3 py-3 text-center sm:flex-row sm:flex-wrap sm:gap-x-5 sm:px-5 sm:py-4">
+                {selectSection}
+                <span className="flex items-center justify-center gap-2 text-sm font-semibold [overflow-wrap:anywhere] sm:text-base">
+                  <FiClock
+                    aria-hidden="true"
+                    className="size-5 shrink-0"
+                    style={{ color: theme.accent }}
+                  />
+                  {section.title}
+                </span>
+                {seconds > 0 ? (
                   <Countdown
-                    large
+                    key={`${deadline}:${seconds}`}
+                    tiles
+                    simulate={preview}
                     announcement={{
                       enabled: true,
                       message: title,
-                      countdown: { mode: 'deadline', endsAt },
+                      countdown: { mode: 'deadline', endsAt: deadline },
                     }}
-                    initialSeconds={initialSeconds}
+                    initialSeconds={seconds}
                   />
                 ) : (
                   <span>مهلت کمپین به پایان رسیده است.</span>
@@ -311,15 +403,15 @@ export function FestivalLanding({
                 <Link
                   prefetch={preview ? false : undefined}
                   href="#campaign-products"
-                  className="text-sm font-medium underline underline-offset-4"
+                  className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline underline-offset-4"
                 >
-                  محصولات
+                  محصولات جشنواره
+                  <FiChevronLeft aria-hidden="true" />
                 </Link>
               </div>
             </aside>
           );
         }
-        const all = section.kind === 'PRODUCTS';
         const hasArtwork = Boolean(
           section.artwork?.media?.url ||
           section.artwork?.mobileMedia?.url ||
@@ -334,7 +426,8 @@ export function FestivalLanding({
           !section.categories?.length
         ) {
           return preview ? (
-            <section key={section.kind} className="sf-container py-5">
+            <section key={key} className="sf-container scroll-mt-24 py-5" {...selectionAttributes}>
+              {selectSection}
               <h2>{section.title}</h2>
               <p className="text-sm">این بخش هنوز محتوای واجد شرایط ندارد.</p>
             </section>
@@ -342,25 +435,34 @@ export function FestivalLanding({
         }
         return (
           <section
-            key={section.kind}
-            id={all ? 'campaign-products' : undefined}
-            className="sf-container scroll-mt-32 pt-10 sm:pt-14"
+            key={key}
+            id={id}
+            className="sf-container scroll-mt-24 pt-8 sm:pt-11"
+            {...selectionAttributes}
           >
+            {selectSection}
             <div
               className={
                 section.highlighted
-                  ? 'rounded-xl bg-[var(--sf-color-surface)] p-3 sm:p-6'
+                  ? 'rounded-2xl border border-current/10 bg-[var(--sf-color-surface)] p-3 sm:p-6'
                   : undefined
               }
             >
-              <h2
-                className="mb-5 border-s-2 ps-3 text-xl font-semibold sm:text-3xl"
-                style={{ borderColor: theme.accent }}
-              >
+              <h2 className="mb-4 flex items-center justify-center gap-2 text-center text-xl font-semibold [overflow-wrap:anywhere] sm:justify-start sm:gap-3 sm:text-start sm:text-3xl">
+                <span
+                  aria-hidden="true"
+                  className="h-px w-5 shrink-0 sm:order-last sm:w-9"
+                  style={{ backgroundColor: theme.accent }}
+                />
                 {section.title}
+                <span
+                  aria-hidden="true"
+                  className="h-px w-5 shrink-0 sm:hidden"
+                  style={{ backgroundColor: theme.accent }}
+                />
               </h2>
               {section.description && (
-                <p className="mb-5 max-w-3xl whitespace-pre-line text-sm leading-8 [overflow-wrap:anywhere]">
+                <p className="mx-auto mb-4 max-w-3xl whitespace-pre-line text-center text-sm leading-8 [overflow-wrap:anywhere] sm:mx-0 sm:text-start">
                   {section.description}
                 </p>
               )}
@@ -379,12 +481,32 @@ export function FestivalLanding({
               {all ? (
                 children
               ) : (
-                <FestivalSectionContent section={section} pathname={pathname} preview={preview} />
+                <FestivalSectionContent
+                  section={section}
+                  pathname={pathname}
+                  productFallbackPath={design.productFallbackPath}
+                  preview={preview}
+                />
               )}
             </div>
           </section>
         );
       })}
+      {design.productFallbackPath && (
+        <section
+          id="campaign-products"
+          aria-label="محصولات فروشگاه"
+          className="sf-container scroll-mt-24 pt-10"
+        >
+          <Link
+            href={design.productFallbackPath}
+            prefetch={preview ? false : undefined}
+            className="inline-flex min-h-11 items-center rounded-md border border-current px-4 font-medium"
+          >
+            مشاهدهٔ فهرست محصولات فروشگاه
+          </Link>
+        </section>
+      )}
       {recommendations && <div className="sf-container">{recommendations}</div>}
     </main>
   );

@@ -5,7 +5,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Select } from '@/components/ui/select';
 import { CampaignDestinationPicker } from './campaign-destination-picker';
 
-type Slot = 'NAVIGATION' | 'COUNTDOWN';
+type Slot = Exclude<components['schemas']['CampaignPlacementDraftDto']['slot'], 'HOME'>;
 type Appearance = components['schemas']['CampaignPlacementAppearanceDto'];
 
 const motion = [
@@ -39,6 +39,7 @@ export function readCampaignPlacementStyle(slot: Slot, text: (name: string) => s
   const useTheme = read('useTheme') === 'on';
   const effect = read('motion');
   const icon = read('icon');
+  const opacity = read('textBackgroundOpacity');
   return {
     textColor: useTheme ? undefined : read('textColor') || undefined,
     display: {
@@ -57,22 +58,39 @@ export function readCampaignPlacementStyle(slot: Slot, text: (name: string) => s
             icon: icon === 'STAR' || icon === 'TAG' ? icon : undefined,
           }
         : {
+            ...(slot === 'COUNTDOWN'
+              ? { showCountdown: read('showCountdown') === 'on' }
+              : { title: read('title') || undefined, showText: read('showText') === 'on' }),
+            ...(slot === 'HOME_HERO' ? { homePosition: Number(read('homePosition') || '1') } : {}),
             message: read('message') || undefined,
             mediaFit: mediaFit.find(({ value }) => value === read('mediaFit'))?.value,
             overlay: overlay.find(({ value }) => value === read('overlay'))?.value,
             ctaStyle: ctaStyle.find(({ value }) => value === read('ctaStyle'))?.value,
             ctaPath: read('ctaPath') || undefined,
             ctaLabel: read('ctaLabel') || undefined,
-            showCountdown: read('showCountdown') === 'on',
+            showCta: read('showCta') === 'on',
+            textBackgroundColor: read('textBackgroundColor') || undefined,
+            textBackgroundOpacity: opacity ? Number(opacity) : undefined,
           }),
     },
   } satisfies Pick<Appearance, 'textColor' | 'display'>;
 }
 
-export function CampaignPlacementStyleFields({ slot, saved }: { slot: Slot; saved?: Appearance }) {
+export function CampaignPlacementStyleFields({
+  slot,
+  saved,
+  inheritByDefault = false,
+}: {
+  slot: Slot;
+  saved?: Appearance;
+  inheritByDefault?: boolean;
+}) {
   const display = saved?.display;
-  const [useTheme, setUseTheme] = useState(display?.useTheme ?? false);
+  const [useTheme, setUseTheme] = useState(
+    display?.useTheme ?? (display ? false : inheritByDefault),
+  );
   const navigation = slot === 'NAVIGATION';
+  const announcement = slot === 'COUNTDOWN';
   const colors = [
     ['textColor', 'رنگ متن', saved?.textColor],
     ['backgroundColor', 'رنگ پس‌زمینه', display?.backgroundColor],
@@ -82,20 +100,39 @@ export function CampaignPlacementStyleFields({ slot, saved }: { slot: Slot; save
   const textFields = navigation
     ? [['title', 'عنوان آیتم منو', display?.title, 64] as const]
     : ([
-        ['message', 'متن نوار اعلان', display?.message, 180],
-        ['ctaLabel', 'متن دکمهٔ اعلان', display?.ctaLabel, 64],
-        ['ctaPath', 'مسیر دکمهٔ اعلان', display?.ctaPath, 220],
+        ...(!announcement ? [['title', 'عنوان بنر', display?.title, 64] as const] : []),
+        ['message', announcement ? 'متن نوار اعلان' : 'متن بنر', display?.message, 180],
+        ['ctaLabel', 'متن دکمه', display?.ctaLabel, 64],
+        ['ctaPath', 'مسیر دکمه', display?.ctaPath, 220],
       ] as const);
   const options = navigation
     ? [['icon', 'آیکون آیتم منو', icons, display?.icon ?? 'DEFAULT'] as const]
     : ([
         ['mediaFit', 'چیدمان تصویر', mediaFit, display?.mediaFit ?? 'COVER'],
         ['overlay', 'پوشش روی تصویر', overlay, display?.overlay ?? 'NONE'],
-        ['ctaStyle', 'ظاهر دکمهٔ اعلان', ctaStyle, display?.ctaStyle ?? 'LINK'],
+        ['ctaStyle', 'ظاهر دکمه', ctaStyle, display?.ctaStyle ?? (announcement ? 'LINK' : 'SOLID')],
       ] as const);
 
   return (
     <>
+      {slot === 'HOME_HERO' && (
+        <FormField
+          id={`${slot}-homePosition`}
+          label="شمارهٔ اسلاید در صفحهٔ نخست"
+          hint="از ۱ تا ۱۰۰. اگر شماره از تعداد اسلایدها بیشتر باشد، بنر در انتها می‌آید."
+        >
+          {(control) => (
+            <Input
+              {...control}
+              name={control.id}
+              type="number"
+              min={1}
+              max={100}
+              defaultValue={display?.homePosition ?? 1}
+            />
+          )}
+        </FormField>
+      )}
       {textFields.map(([key, label, value, maxLength]) =>
         key === 'ctaPath' ? (
           <CampaignDestinationPicker
@@ -161,6 +198,57 @@ export function CampaignPlacementStyleFields({ slot, saved }: { slot: Slot; save
         </FormField>
       ))}
       {!navigation && (
+        <>
+          <FormField id={`${slot}-textBackgroundColor`} label="رنگ پشت نوشته">
+            {(control) => (
+              <Input
+                {...control}
+                name={control.id}
+                dir="ltr"
+                placeholder="#161616"
+                maxLength={7}
+                pattern="#[0-9a-fA-F]{6}"
+                defaultValue={display?.textBackgroundColor}
+              />
+            )}
+          </FormField>
+          <FormField
+            id={`${slot}-textBackgroundOpacity`}
+            label="درصد پوشش پشت نوشته"
+            hint="از ۰ تا ۱۰۰. صفر پس‌زمینهٔ نوشته را حذف می‌کند."
+          >
+            {(control) => (
+              <Input
+                {...control}
+                name={control.id}
+                type="number"
+                min={0}
+                max={100}
+                defaultValue={display?.textBackgroundOpacity}
+              />
+            )}
+          </FormField>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name={`${slot}-showCta`}
+              defaultChecked={display?.showCta !== false}
+            />
+            نمایش دکمه
+          </label>
+          {!announcement && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                name={`${slot}-showText`}
+                defaultChecked={display?.showText !== false}
+              />
+              نمایش عنوان و متن بنر
+            </label>
+          )}
+        </>
+      )}
+      {announcement && (
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

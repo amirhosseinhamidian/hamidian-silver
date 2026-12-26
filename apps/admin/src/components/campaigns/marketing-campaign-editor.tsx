@@ -25,9 +25,12 @@ import {
   type CampaignDetail,
   type CampaignDraft,
 } from '@/lib/campaigns/campaign-model';
+import { campaignsPath } from '@/lib/campaigns/campaign-routes';
+import { festivalStepHref, type FestivalActivityContext } from '@/lib/campaigns/festival-wizard';
 import { useCampaignSelection } from '@/lib/campaigns/campaign-selection';
 import { parseAdminWholeToman } from '@/lib/presentation/formatters';
 import { CampaignDestinationPicker } from './campaign-destination-picker';
+import { useFestivalDraftChanges } from './festival-draft-guard';
 
 const marketingServerFields = {
   'Choose an available campaign destination.': {
@@ -54,17 +57,27 @@ const marketingServerFields = {
     field: 'relatedSalesCampaignId',
     message: 'پیشنهاد فروش انتخاب‌شده دیگر قابل انتخاب نیست.',
   },
+  'The sales campaign belongs to a different festival.': {
+    field: 'relatedSalesCampaignId',
+    message: 'پیشنهاد فروش باید متعلق به جشنوارهٔ انتخاب‌شده باشد.',
+  },
+  'Choose an existing marketing channel.': {
+    field: 'channel',
+    message: 'یکی از کانال‌های بازاریابی فهرست را انتخاب کنید.',
+  },
 } satisfies Record<string, CampaignFieldError>;
 
 function RelatedCampaignField({
   view,
   label,
+  strictTargets,
   value,
   onChange,
   error,
 }: {
   view: 'festivals' | 'sales';
   label: string;
+  strictTargets: boolean;
   value: string | null;
   onChange: (id: string | null) => void;
   error?: string;
@@ -80,7 +93,13 @@ function RelatedCampaignField({
       : null,
     250,
   );
-  const options = list.data?.items.filter(({ archivedAt }) => !archivedAt) ?? [];
+  const options =
+    list.data?.items.filter(
+      ({ archivedAt, status, managementPurpose }) =>
+        !archivedAt &&
+        (!strictTargets ||
+          (status !== 'ENDED' && (view === 'festivals' || managementPurpose === 'SALES'))),
+    ) ?? [];
 
   return (
     <div className="space-y-2 rounded-lg border border-[var(--admin-color-border)] p-3">
@@ -93,7 +112,7 @@ function RelatedCampaignField({
       {value && (
         <div className="flex flex-wrap items-center gap-2">
           <ButtonLink
-            href={`/campaigns?id=${value}`}
+            href={campaignsPath(view, { id: value })}
             target="_blank"
             rel="noreferrer"
             size="sm"
@@ -195,17 +214,30 @@ function RelatedCampaignField({
 
 export function MarketingCampaignEditor({
   campaign,
-  listPath,
+  copyFrom,
+  listQuery,
+  festivalContext,
 }: {
   campaign?: CampaignDetail;
-  listPath: string;
+  copyFrom?: CampaignDetail;
+  listQuery?: Record<string, string>;
+  festivalContext?: FestivalActivityContext;
 }) {
+  const marketingPath = (id?: string) =>
+    festivalContext
+      ? festivalStepHref(festivalContext.id, 'marketing', listQuery)
+      : campaignsPath('marketing', { id, ...listQuery });
   const router = useRouter();
+  const { changed, saved } = useFestivalDraftChanges();
   const id = useId();
   const slug = useRef<string>(null);
-  const initialPath = campaign?.marketing?.destinationPath ?? '/products';
+  const source = campaign ?? copyFrom;
+  const strictTargets = !campaign || campaign.activityVersion === 2;
+  const initialPath = source?.marketing?.destinationPath ?? '/products';
   const [destination, setDestination] = useState(initialPath);
-  const [festival, setFestival] = useState(campaign?.marketing?.relatedFestivalId ?? null);
+  const [festival, setFestival] = useState(
+    festivalContext?.id ?? campaign?.marketing?.relatedFestivalId ?? null,
+  );
   const [sales, setSales] = useState(campaign?.marketing?.relatedSalesCampaignId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<CampaignFieldError | null>(null);
@@ -227,7 +259,7 @@ export function MarketingCampaignEditor({
     const read = (field: string) => String(form.get(field) ?? '').trim();
     const startsTehran = read('startsTehran');
     const endsTehran = read('endsTehran');
-    const budgetToman = parseAdminWholeToman(read('budgetToman'));
+    const budgetToman = parseAdminWholeToman(read('budgetToman') || '0');
     const dateError = campaignDateError(startsTehran, endsTehran);
     if (dateError) return invalid(dateError);
     if (budgetToman === null || budgetToman > campaignIntMax)
@@ -239,15 +271,13 @@ export function MarketingCampaignEditor({
       return invalid({ field: 'destination', message: 'مقصد کمپین را انتخاب کنید.' });
     for (const [field, message] of Object.entries({
       name: 'نام کمپین را وارد کنید.',
-      goal: 'هدف تجاری را وارد کنید.',
-      message: 'توضیحات کمپین را وارد کنید.',
       channel: 'کانال کمپین را انتخاب کنید.',
     }))
       if (!read(field)) return invalid({ field, message });
     const draft: Omit<CampaignDraft, 'slug'> = {
       name: read('name'),
-      goal: read('goal'),
-      message: read('message'),
+      ...(read('goal') ? { goal: read('goal') } : {}),
+      ...(read('message') ? { message: read('message') } : {}),
       channel: read('channel'),
       startsTehran,
       endsTehran,
@@ -266,7 +296,7 @@ export function MarketingCampaignEditor({
     if (!campaign) slug.current ??= `marketing-${crypto.randomUUID()}`;
     const body = campaign
       ? { ...draft, expectedRevision: campaign.revision }
-      : { ...draft, slug: slug.current, kind: 'MARKETING' };
+      : { ...draft, slug: slug.current, kind: 'MARKETING', activityVersion: 2 };
 
     setPending(true);
     try {
@@ -283,7 +313,8 @@ export function MarketingCampaignEditor({
       }
       const result = (await response.json()) as { id?: string };
       if (!result.id || !isCampaignId(result.id)) throw new Error('Invalid campaign response.');
-      router.replace(`${listPath}&id=${result.id}&step=review`);
+      saved();
+      router.replace(marketingPath(result.id));
       router.refresh();
     } catch {
       setError('ذخیرهٔ کمپین بازاریابی ممکن نشد. دوباره تلاش کنید.');
@@ -293,8 +324,21 @@ export function MarketingCampaignEditor({
   }
 
   return (
-    <Card title={campaign ? 'ویرایش کمپین بازاریابی' : 'کمپین بازاریابی جدید'}>
-      <form onSubmit={(event) => void save(event)} className="space-y-4" noValidate>
+    <Card
+      title={
+        campaign
+          ? 'ویرایش کمپین بازاریابی'
+          : copyFrom
+            ? 'تکثیر کمپین بازاریابی'
+            : 'کمپین بازاریابی جدید'
+      }
+    >
+      <form
+        onSubmit={(event) => void save(event)}
+        onChange={changed}
+        className="space-y-4"
+        noValidate
+      >
         {error && <Alert tone="danger">{error}</Alert>}
         <fieldset disabled={pending} className="grid min-w-0 gap-4 sm:grid-cols-2">
           <FormField id={`${id}-name`} label="نام کمپین" error={errorFor('name')} required>
@@ -303,7 +347,10 @@ export function MarketingCampaignEditor({
                 {...field}
                 name="name"
                 maxLength={150}
-                defaultValue={campaign?.name}
+                defaultValue={
+                  campaign?.name ??
+                  (copyFrom ? `نسخهٔ جدید ${copyFrom.name}`.slice(0, 150) : undefined)
+                }
                 required
               />
             )}
@@ -319,7 +366,12 @@ export function MarketingCampaignEditor({
               <Select
                 {...field}
                 name="channel"
-                defaultValue={campaign?.channel ?? 'instagram'}
+                defaultValue={
+                  source &&
+                  (campaign || marketingChannels.some(({ value }) => value === source.channel))
+                    ? source.channel
+                    : 'instagram'
+                }
                 required
                 options={[
                   ...marketingChannels,
@@ -330,68 +382,44 @@ export function MarketingCampaignEditor({
               />
             )}
           </FormField>
-          <FormField
-            id={`${id}-goal`}
-            label="هدف تجاری"
-            hint="مثلاً معرفی محصولات جدید به بازدیدکنندگان اینستاگرام."
-            error={errorFor('goal')}
-            required
-          >
+          <FormField id={`${id}-goal`} label="هدف تجاری (اختیاری)" error={errorFor('goal')}>
             {(field) => (
-              <Textarea
-                {...field}
-                name="goal"
-                maxLength={500}
-                defaultValue={campaign?.goal}
-                required
-              />
+              <Textarea {...field} name="goal" maxLength={500} defaultValue={source?.goal} />
             )}
           </FormField>
-          <FormField
-            id={`${id}-message`}
-            label="توضیحات"
-            hint="یادداشت داخلی برای تیم بازاریابی."
-            error={errorFor('message')}
-            required
-          >
+          <FormField id={`${id}-message`} label="توضیحات (اختیاری)" error={errorFor('message')}>
             {(field) => (
-              <Textarea
-                {...field}
-                name="message"
-                maxLength={500}
-                defaultValue={campaign?.message}
-                required
-              />
+              <Textarea {...field} name="message" maxLength={500} defaultValue={source?.message} />
             )}
           </FormField>
           <DualCalendarPicker
             label="زمان آغاز"
             name="startsTehran"
             error={errorFor('startsTehran')}
-            defaultValue={campaign?.startsTehran}
+            defaultValue={campaign?.startsTehran ?? festivalContext?.startsTehran}
+            onChange={changed}
             required
           />
           <DualCalendarPicker
             label="زمان پایان"
             name="endsTehran"
             error={errorFor('endsTehran')}
-            defaultValue={campaign?.endsTehran}
+            defaultValue={campaign?.endsTehran ?? festivalContext?.endsTehran}
+            onChange={changed}
             required
           />
           <FormField
             id={`${id}-budget`}
             label="بودجهٔ برنامه‌ریزی‌شدهٔ تبلیغات (تومان)"
-            hint="برای فعالیت بدون بودجهٔ تبلیغات، صفر وارد کنید."
+            hint="صفر یا فیلد خالی یعنی بودجهٔ برنامه‌ریزی‌شده صفر است."
             error={errorFor('budgetToman')}
-            required
           >
             {(field) => (
               <MoneyInput
                 {...field}
                 name="budgetToman"
                 wholeToman
-                defaultValue={campaign?.budgetToman ?? 0}
-                required
+                defaultValue={source?.budgetToman ?? 0}
               />
             )}
           </FormField>
@@ -400,25 +428,39 @@ export function MarketingCampaignEditor({
               required
               value={destination}
               disabled={pending}
-              onChange={setDestination}
+              onChange={(path) => {
+                changed();
+                setDestination(path);
+              }}
               error={errorFor('destination')}
             />
           </div>
           <div data-campaign-field="relatedFestivalId" tabIndex={-1}>
-            <RelatedCampaignField
-              view="festivals"
-              label="جشنوارهٔ مرتبط"
-              value={festival}
-              onChange={setFestival}
-              error={errorFor('relatedFestivalId')}
-            />
+            {festivalContext ? (
+              <p className="text-sm">
+                جشنوارهٔ مرتبط <strong>{festivalContext.name}</strong>
+              </p>
+            ) : (
+              <RelatedCampaignField
+                view="festivals"
+                strictTargets={strictTargets}
+                label="جشنوارهٔ مرتبط (اختیاری)"
+                value={festival}
+                onChange={setFestival}
+                error={errorFor('relatedFestivalId')}
+              />
+            )}
           </div>
           <div data-campaign-field="relatedSalesCampaignId" tabIndex={-1}>
             <RelatedCampaignField
               view="sales"
-              label="پیشنهاد یا کمپین فروش مرتبط"
+              strictTargets={strictTargets}
+              label="پیشنهاد فروش مرتبط (اختیاری)"
               value={sales}
-              onChange={setSales}
+              onChange={(value) => {
+                changed();
+                setSales(value);
+              }}
               error={errorFor('relatedSalesCampaignId')}
             />
           </div>
@@ -427,7 +469,7 @@ export function MarketingCampaignEditor({
           <Button type="submit" loading={pending}>
             ذخیرهٔ پیش‌نویس
           </Button>
-          <ButtonLink variant="ghost" href={campaign ? `${listPath}&id=${campaign.id}` : listPath}>
+          <ButtonLink variant="ghost" href={marketingPath(campaign?.id)}>
             انصراف
           </ButtonLink>
         </div>

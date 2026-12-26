@@ -19,7 +19,13 @@ import type { AuthenticatedPrincipal } from '../authorization/authorization.type
 import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CampaignLandingsService } from './campaign-landings.service';
-import { PublicCampaignDto } from './dto/campaign.dto';
+import { SeoRedirectResponseDto } from '../seo/dto/seo-redirect-response.dto';
+import {
+  FestivalPublicPageEditorDto,
+  SaveFestivalPublicPageDto,
+  festivalPublicSlug,
+} from './dto/festival-public-page.dto';
+import { PublicCampaignDto, PublicCampaignHeaderDto } from './dto/campaign.dto';
 import {
   CampaignLandingDraftDto,
   CampaignLandingEditorDto,
@@ -30,6 +36,8 @@ import {
   PublicCampaignLandingQueryDto,
   RestoreFestivalPublicationDto,
   SaveCampaignLandingDto,
+  SalesCampaignPageEditorDto,
+  SaveSalesCampaignPageDto,
 } from './dto/campaign-landing.dto';
 
 @Controller({ path: 'campaigns', version: '1' })
@@ -41,10 +49,47 @@ export class CampaignLandingsController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: PublicCampaignLandingDto })
   readLanding(@Param('slug') slug: string, @Query() query: PublicCampaignLandingQueryDto) {
-    if (slug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || (query.page ?? 1) > 1000)
+    if (slug.length > 64 || !festivalPublicSlug.test(slug) || (query.page ?? 1) > 1000)
       throw new NotFoundException('Campaign landing not found.');
     const { page, productsOnly, ...filters } = query;
     return this.landings.publicLanding(slug, page ?? 1, new Date(), filters, productsOnly === '1');
+  }
+
+  @Public()
+  @Get('public/landing-redirect/:slug')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: SeoRedirectResponseDto })
+  readFestivalRedirect(@Param('slug') slug: string) {
+    if (slug.length > 64 || !festivalPublicSlug.test(slug))
+      throw new NotFoundException('Festival redirect not found.');
+    return this.landings.publicFestivalRedirect(slug);
+  }
+
+  @Get(':id/public-page')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: FestivalPublicPageEditorDto })
+  festivalPublicPage(@Param('id', ParseUUIDPipe) id: string) {
+    return this.landings.festivalPublicPageEditor(id);
+  }
+
+  @Put(':id/public-page')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE, PERMISSION_CODES.CMS_WRITE)
+  @ApiOkResponse({ type: FestivalPublicPageEditorDto })
+  saveFestivalPublicPage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SaveFestivalPublicPageDto,
+  ) {
+    return this.landings.saveFestivalPublicPage(id, input);
+  }
+
+  @Public()
+  @Get('public/header')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: PublicCampaignHeaderDto })
+  header() {
+    return this.landings.header();
   }
 
   @Public()
@@ -72,6 +117,26 @@ export class CampaignLandingsController {
   @ApiOkResponse({ type: CampaignLandingEditorDto })
   edit(@Param('id', ParseUUIDPipe) id: string) {
     return this.landings.editor(id);
+  }
+
+  @Get(':id/sales-page')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SalesCampaignPageEditorDto })
+  salesPage(@Param('id', ParseUUIDPipe) id: string) {
+    return this.landings.salesPageEditor(id);
+  }
+
+  @Put(':id/sales-page')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_WRITE)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SalesCampaignPageEditorDto })
+  saveSalesPage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: SaveSalesCampaignPageDto,
+    @CurrentPrincipal() actor: AuthenticatedPrincipal,
+  ) {
+    return this.landings.saveSalesPage(id, input, actor.userId);
   }
 
   @Put(':id/landing')

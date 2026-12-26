@@ -334,6 +334,10 @@ a {
   }
 }
 
+.sf-catalog-card__media:focus-visible .sf-catalog-card__secondary {
+  opacity: 1;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .sf-catalog-card:hover,
   .sf-catalog-card:focus-within {
@@ -343,6 +347,10 @@ a {
   .sf-catalog-card:hover .sf-catalog-card__media img,
   .sf-catalog-card:focus-within .sf-catalog-card__media img {
     transform: scale(1.15);
+  }
+
+  .sf-catalog-card:hover .sf-catalog-card__secondary {
+    opacity: 1;
   }
 
   .sf-catalog-card__action {
@@ -464,26 +472,30 @@ a {
   box-shadow: 0 0 0 4px var(--sf-color-surface);
 }
 
-[data-festival-card] progress {
-  --festival-quota-color: var(--festival-card-quota, var(--sf-color-ink));
-  appearance: none;
+[data-festival-card] .sf-campaign-quota-progress {
+  --campaign-quota-color: var(--festival-card-quota, var(--sf-color-ink));
   height: 0.375rem;
+}
+
+.sf-campaign-quota-progress {
+  appearance: none;
+  height: 0.25rem;
   overflow: hidden;
-  border: 1px solid var(--festival-quota-color);
+  border: 1px solid var(--campaign-quota-color, var(--sf-color-ink));
   border-radius: 9999px;
   background: var(--sf-color-surface);
 }
 
-[data-festival-card] progress::-webkit-progress-bar {
+.sf-campaign-quota-progress::-webkit-progress-bar {
   background: var(--sf-color-surface);
 }
 
-[data-festival-card] progress::-webkit-progress-value {
-  background: var(--festival-quota-color);
+.sf-campaign-quota-progress::-webkit-progress-value {
+  background: var(--campaign-quota-color, var(--sf-color-ink));
 }
 
-[data-festival-card] progress::-moz-progress-bar {
-  background: var(--festival-quota-color);
+.sf-campaign-quota-progress::-moz-progress-bar {
+  background: var(--campaign-quota-color, var(--sf-color-ink));
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -495,7 +507,7 @@ a {
     border-color: var(--festival-card-action, var(--sf-color-ink));
   }
 
-  .sf-catalog-card[data-festival-card] .sf-catalog-card__media img,
+  [data-festival-card-hover='quiet'] [data-festival-card] .sf-catalog-card__media img,
   [data-festival-card] .sf-catalog-card__action,
   [data-festival-card] .sf-catalog-card__wishlist:not(.sf-catalog-card__remove) {
     transform: none;
@@ -504,8 +516,9 @@ a {
 }
 
 @media (forced-colors: active) {
-  [data-festival-card] progress {
-    --festival-quota-color: Highlight;
+  .sf-campaign-quota-progress,
+  [data-festival-card] .sf-campaign-quota-progress {
+    --campaign-quota-color: Highlight;
     forced-color-adjust: none;
     --sf-color-surface: Canvas;
   }

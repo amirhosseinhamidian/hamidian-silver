@@ -6,8 +6,11 @@ import {
   readActiveCategoryProductCounts,
 } from '../catalog/catalog-category-counts';
 import {
-  buildCatalogProductStockSql,
   buildCatalogStockCte,
+  buildCatalogVariantStockSql,
+  catalogActiveVariantCriteria,
+  catalogProductStockTotalSql,
+  catalogVariantStockJoins,
 } from '../catalog/catalog-variant-filter';
 import type { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import {
@@ -16,15 +19,16 @@ import {
   promotionUsage,
 } from '../promotions/promotion-budget';
 import { selectCatalogPromotion } from '../promotions/promotion-presentation';
-import { quotaCounts, quotaUsage } from './campaign-quota';
+import { quotaCounts, quotaStockByTarget, quotaTargetKey, quotaUsage } from './campaign-quota';
 import type {
   CampaignProductOptionsDto,
   CampaignProductQueryDto,
   CampaignTaxonomyOptionsDto,
 } from './dto/campaign-operations.dto';
+import { festivalManagementMemberQuery } from './festival-membership';
 
 const pageSize = 12;
-const checkoutStock = buildCatalogProductStockSql(true);
+const checkoutVariantStock = buildCatalogVariantStockSql(true);
 const idArray = (ids: readonly string[]) =>
   ids.length ? Prisma.sql`ARRAY[${Prisma.join(ids)}]::uuid[]` : Prisma.sql`ARRAY[]::uuid[]`;
 
@@ -33,30 +37,51 @@ export async function selectCampaignProducts(
   mediaUrls: PublicMediaUrlService,
   query: CampaignProductQueryDto,
 ): Promise<CampaignProductOptionsDto> {
-  const { q, category, brand, stock, categoryMode = 'tree', campaignId, selected } = query;
+  const {
+    q,
+    category,
+    brand,
+    stock,
+    categoryMode = 'tree',
+    campaignId,
+    selected,
+    variantPage,
+  } = query;
   const page = query.page ?? 1;
-  if (query.scope === 'campaign' && !campaignId) {
+  const festivalMembers = query.scope === 'festival-members';
+  if (query.scope && !campaignId) {
     throw new BadRequestException('Campaign scope requires a campaign identifier.');
+  }
+  if (variantPage !== undefined && (!festivalMembers || selected?.length !== 1)) {
+    throw new BadRequestException('Variant pagination requires one festival product.');
   }
   if ([q, category, brand, ...(selected ?? [])].some((part) => part?.includes('\0'))) {
     throw new BadRequestException('Invalid product search.');
   }
   const campaign = campaignId
-    ? await tx.campaign.findUnique({ where: { id: campaignId }, include: { promotion: true } })
+    ? await tx.campaign.findUnique({
+        where: { id: campaignId },
+        include: { promotion: true, landing: festivalMembers },
+      })
     : null;
   if (campaignId && !campaign) throw new NotFoundException('Campaign not found.');
+  if (festivalMembers && campaign?.kind !== 'FESTIVAL') {
+    throw new BadRequestException('Festival membership requires a festival identifier.');
+  }
   const requested = selected && [...new Set(selected)];
   if (requested?.length === 0) return { items: [], page: 1, hasMore: false };
   const scope =
-    query.scope === 'campaign' && campaign && !campaign.allProducts
-      ? Prisma.sql`AND (product.id = ANY(${idArray(campaign.productIds)}) OR EXISTS (
+    festivalMembers && campaign?.landing
+      ? Prisma.sql`AND product.id IN (${festivalManagementMemberQuery(campaign, campaign.landing)})`
+      : query.scope && campaign && !campaign.allProducts
+        ? Prisma.sql`AND (product.id = ANY(${idArray(campaign.productIds)}) OR EXISTS (
         SELECT 1 FROM "product_categories" membership
         JOIN "categories" scope_category ON scope_category.id = membership."categoryId"
         WHERE membership."productId" = product.id
           AND membership."categoryId" = ANY(${idArray(campaign.categoryIds)})
           AND scope_category."isActive" AND scope_category."deletedAt" IS NULL
       ))`
-      : Prisma.empty;
+        : Prisma.empty;
   const subtree = !requested && category && categoryMode === 'tree';
   const matchesCategory = category
     ? Prisma.sql`AND EXISTS (
@@ -76,7 +101,7 @@ export async function selectCampaignProducts(
       : Prisma.empty;
   const filterByStock = !requested && Boolean(stock);
   const where = requested
-    ? Prisma.sql`AND product.slug IN (${Prisma.join(requested)})`
+    ? Prisma.sql`AND product.slug IN (${Prisma.join(requested)}) ${festivalMembers ? scope : Prisma.empty}`
     : Prisma.sql`
         ${scope} ${matchesCategory}
         ${brand ? Prisma.sql`AND EXISTS (SELECT 1 FROM "brands" b WHERE b.id = product."brandId" AND b.slug = ${brand} AND b."isActive" AND b."deletedAt" IS NULL)` : Prisma.empty}
@@ -106,17 +131,28 @@ export async function selectCampaignProducts(
       SELECT product.id FROM "products" product
       WHERE product.status = 'ACTIVE' AND product."deletedAt" IS NULL ${where}
       ${requested || filterByStock ? Prisma.empty : Prisma.sql`ORDER BY product.name, product.id ${pageWindow}`}
-    ), ${buildCatalogStockCte(true, variantIds)}
-    SELECT product.id, available.units AS stock
+    ), ${buildCatalogStockCte(true, variantIds)}, product_stock AS (
+      SELECT product.id, ${catalogProductStockTotalSql} AS units
+      FROM candidates JOIN "products" product ON product.id = candidates.id
+      JOIN "product_variants" variant ON variant."productId" = product.id
+      ${catalogVariantStockJoins}
+      CROSS JOIN LATERAL (SELECT ${checkoutVariantStock} AS quantity) AS stock_amount
+      WHERE TRUE ${catalogActiveVariantCriteria}
+      GROUP BY product.id, product."purchaseMode"
+    )
+    SELECT product.id, COALESCE(product_stock.units, 0)::bigint AS stock
     FROM candidates JOIN "products" product ON product.id = candidates.id
-    CROSS JOIN LATERAL (SELECT ${checkoutStock} AS units) AS available
-    ${filterByStock ? Prisma.sql`WHERE available.units ${stock === 'in-stock' ? Prisma.sql`> 0` : Prisma.sql`= 0`}` : Prisma.empty}
+    LEFT JOIN product_stock ON product_stock.id = product.id
+    ${filterByStock ? Prisma.sql`WHERE COALESCE(product_stock.units, 0) ${stock === 'in-stock' ? Prisma.sql`> 0` : Prisma.sql`= 0`}` : Prisma.empty}
     ORDER BY product.name, product.id
     ${filterByStock ? pageWindow : Prisma.empty}
   `;
   const shown = requested ? matches : matches.slice(0, pageSize);
-  if (shown.length === 0) return { items: [], page, hasMore: false };
+  if (shown.length === 0) return { items: [], page: variantPage ?? page, hasMore: false };
   const ids = shown.map(({ id }) => id);
+  const salesWizard = campaign?.activityVersion === 2 && campaign.managementPurpose === 'SALES';
+  const showVariantCount = salesWizard || festivalMembers;
+  const activeVariant = { isActive: true, deletedAt: null };
   const [products, quotas, usage] = await Promise.all([
     tx.product.findMany({
       where: { id: { in: ids } },
@@ -125,6 +161,14 @@ export async function selectCampaignProducts(
         slug: true,
         name: true,
         salePriceToman: true,
+        variants: {
+          where: activeVariant,
+          orderBy: { sku: 'asc' },
+          skip: variantPage ? (variantPage - 1) * pageSize : undefined,
+          take: variantPage ? pageSize : salesWizard ? 3 : 0,
+          select: { sku: true, name: true },
+        },
+        _count: showVariantCount ? { select: { variants: { where: activeVariant } } } : false,
         categories: {
           where: { category: { isActive: true, deletedAt: null } },
           select: { categoryId: true, category: { select: { name: true } } },
@@ -141,9 +185,11 @@ export async function selectCampaignProducts(
     campaign
       ? tx.campaignQuota.findMany({ where: { campaignId: campaign.id, productId: { in: ids } } })
       : [],
-    campaign?.promotion ? promotionUsage(tx, campaign.id) : null,
+    campaign?.activityVersion !== 2 && campaign?.promotion ? promotionUsage(tx, campaign.id) : null,
   ]);
+  const v2 = campaign?.activityVersion === 2;
   const candidates =
+    !v2 &&
     campaign?.promotion &&
     (campaign.promotion.maxUses === null || (usage?._count._all ?? 0) < campaign.promotion.maxUses)
       ? [
@@ -155,22 +201,36 @@ export async function selectCampaignProducts(
           },
         ]
       : [];
-  const quotaUsageById = await quotaUsage(
-    tx,
-    quotas.map(({ id }) => id),
-  );
-  const quotaByProduct = new Map(
-    quotas.map((quota) => [quota.productId, quotaCounts(quota, quotaUsageById).remaining]),
-  );
+  const [quotaUsageById, quotaStock] = await Promise.all([
+    quotaUsage(
+      tx,
+      quotas.map(({ id }) => id),
+    ),
+    v2 ? quotaStockByTarget(tx, [...new Set(quotas.map(({ productId }) => productId))]) : null,
+  ]);
+  const quotaByProduct = new Map<string, number>();
+  for (const quota of quotas) {
+    const remaining = quotaCounts(quota, quotaUsageById).remaining;
+    const available = quotaStock
+      ? Math.min(remaining, quotaStock.get(quotaTargetKey(quota)) ?? 0)
+      : remaining;
+    quotaByProduct.set(quota.productId, (quotaByProduct.get(quota.productId) ?? 0) + available);
+  }
   const productsById = new Map(products.map((product) => [product.id, product]));
   return {
-    page: requested ? 1 : page,
-    hasMore: !requested && matches.length > pageSize,
+    page: variantPage ?? (requested ? 1 : page),
+    hasMore: variantPage
+      ? products.some(({ _count }) => _count.variants > variantPage * pageSize)
+      : !requested && matches.length > pageSize,
     items: shown.flatMap(({ id, stock: available }) => {
       const product = productsById.get(id);
       if (!product) return [];
       const image = product.media[0];
-      const remaining = quotaByProduct.get(id);
+      const quotaRemaining = quotaByProduct.get(id);
+      const remaining =
+        v2 && quotaRemaining !== undefined
+          ? Math.min(quotaRemaining, Number(available))
+          : quotaRemaining;
       const offer =
         remaining === 0
           ? null
@@ -194,6 +254,8 @@ export async function selectCampaignProducts(
           categories: product.categories.map(({ category }) => category.name),
           imageUrl: image ? mediaUrls.resolve(image.media.storageKey) : null,
           imageAlt: image?.altText ?? image?.media.altText ?? null,
+          ...(showVariantCount ? { variantCount: product._count.variants } : {}),
+          ...(salesWizard || variantPage ? { variantPreview: product.variants } : {}),
         },
       ];
     }),

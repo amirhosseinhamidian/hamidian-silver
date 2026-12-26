@@ -115,6 +115,16 @@ describe('ProductPurchasePanel', () => {
     );
   });
 
+  it('uses the selected size price in the mobile bar only after a size is chosen', () => {
+    render(<ProductPurchasePanel product={product} />);
+    expect(screen.getByText('قیمت پس از انتخاب مدل یا سایز')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: '52' }));
+
+    expect(screen.queryByText('قیمت پس از انتخاب مدل یا سایز')).not.toBeInTheDocument();
+    expect(screen.getAllByText(formatTomanPrice(800_000)).length).toBeGreaterThan(0);
+  });
+
   it('lets the customer buy the sole remaining variant after a gift link becomes stale', () => {
     const remaining = { ...product.variants[0], checkoutAvailableQuantity: 1 };
     render(

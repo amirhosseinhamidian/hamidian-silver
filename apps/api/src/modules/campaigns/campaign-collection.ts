@@ -5,7 +5,12 @@ import {
   type PublicCatalogFacetsDto,
   type PublicCatalogFacetsQueryDto,
 } from '../catalog/dto/public-catalog-facets.dto';
-import type { CampaignCollectionFiltersDto } from './dto/campaign-landing.dto';
+import {
+  collectionRules,
+  festivalMemberQuery,
+  linkedFestivalMemberships,
+  storedFestivalMembership,
+} from './festival-membership';
 
 type Collection = Pick<CampaignLanding, 'collectionMode' | 'manualProductIds'> & {
   filters: Prisma.JsonValue | Prisma.InputJsonObject;
@@ -21,7 +26,7 @@ export function emptyCampaignProducts(page = 1, pageSize = 24) {
   return { items: [], total: 0, totalPages: 0, page, pageSize, facets };
 }
 
-export function readCampaignProducts(
+export async function readCampaignProducts(
   catalog: CatalogService,
   tx: Prisma.TransactionClient,
   campaign: Campaign,
@@ -34,14 +39,27 @@ export function readCampaignProducts(
     candidateIds,
     includeFilterOptions,
     pricing,
+    forceInStock,
+    qualifiedSalesOnly,
   }: {
     pickedIds?: string[];
     candidateIds?: string[];
     includeFilterOptions?: boolean;
     pricing?: CampaignCollectionPricing;
+    forceInStock?: boolean;
+    qualifiedSalesOnly?: boolean;
   } = {},
 ) {
-  const { minimumQuantity = 1, ...filters } = landing.filters as CampaignCollectionFiltersDto;
+  const membership = storedFestivalMembership(landing.filters);
+  const owner = campaign.salesFestivalId
+    ? (await linkedFestivalMemberships(tx, [campaign.salesFestivalId])).get(
+        campaign.salesFestivalId,
+      )
+    : undefined;
+  const memberRule = membership ?? owner;
+  const { minimumQuantity = 1, ...collectionFilters } = collectionRules(landing.filters);
+  const filters = membership ? { sort: collectionFilters.sort } : collectionFilters;
+  const includeUnavailable = !forceInStock && membership?.config.showOutOfStock === true;
   const minPriceToman = Math.max(filters.minPriceToman ?? 1, selected.minPriceToman ?? 1);
   const maxPriceToman = Math.min(
     filters.maxPriceToman ?? Infinity,
@@ -61,7 +79,7 @@ export function readCampaignProducts(
       ...filters,
       ...selected,
       sort: selected.sort ?? filters.sort,
-      availability: PublicCatalogAvailability.IN_STOCK,
+      availability: includeUnavailable ? undefined : PublicCatalogAvailability.IN_STOCK,
       minPriceToman,
       maxPriceToman: Number.isFinite(maxPriceToman) ? maxPriceToman : undefined,
     },
@@ -71,6 +89,9 @@ export function readCampaignProducts(
       categoryIds: campaign.categoryIds,
       minimumQuantity,
       includeFilterOptions,
+      includeUnavailable,
+      qualifiedSalesOnly,
+      ...(memberRule ? { members: festivalMemberQuery(memberRule, candidateIds) } : {}),
       ...(candidateIds ? { candidateIds } : {}),
       ...(matchingIds ? { manualProductIds: matchingIds } : {}),
     },

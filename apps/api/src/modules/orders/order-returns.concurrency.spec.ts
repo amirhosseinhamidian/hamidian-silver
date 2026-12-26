@@ -15,9 +15,11 @@ describe('OrderReturnsService terminal concurrency', () => {
       status: OrderReturnStatus.RECEIVED,
     };
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: '20000000-0000-4000-8000-000000000001' }]),
       orderReturn: {
         findUnique: jest
           .fn()
+          .mockResolvedValueOnce({ orderId: '20000000-0000-4000-8000-000000000001' })
           .mockResolvedValueOnce({
             id: returnId,
             status: OrderReturnStatus.REQUESTED,
@@ -98,6 +100,7 @@ describe('OrderReturnsService terminal concurrency', () => {
           .mockResolvedValueOnce({
             id: returnId,
             status: OrderReturnStatus.REQUESTED,
+            order: { campaignQuotaRestricted: false },
             items: [
               {
                 id: returnItemId,
@@ -134,9 +137,11 @@ describe('OrderReturnsService terminal concurrency', () => {
 
   it('does not receive a return when cancellation wins the terminal-state race', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: '20000000-0000-4000-8000-000000000001' }]),
       orderReturn: {
         findUnique: jest
           .fn()
+          .mockResolvedValueOnce({ orderId: '20000000-0000-4000-8000-000000000001' })
           .mockResolvedValueOnce({
             id: returnId,
             status: OrderReturnStatus.REQUESTED,
@@ -195,9 +200,11 @@ describe('OrderReturnsService terminal concurrency', () => {
 
   it('requires returned quantity to remain covered by allocated return quantity', async () => {
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: '20000000-0000-4000-8000-000000000001' }]),
       orderReturn: {
         findUnique: jest.fn().mockResolvedValue({
           id: returnId,
+          orderId: '20000000-0000-4000-8000-000000000001',
           status: OrderReturnStatus.REQUESTED,
           order: {
             id: '20000000-0000-4000-8000-000000000001',

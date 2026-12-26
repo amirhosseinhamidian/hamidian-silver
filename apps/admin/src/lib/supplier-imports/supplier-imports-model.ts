@@ -42,6 +42,7 @@ export type AdminSupplierImportDraft = Readonly<{
     id: string;
     name: string;
     hostname: string;
+    supplierId?: string;
     supplierName: string;
     supplierCode: string;
   }>;
@@ -329,6 +330,7 @@ export function parseSupplierImportDrafts(
         id: sourceId,
         name: sourceName,
         hostname,
+        supplierId: text(supplier?.id) ?? undefined,
         supplierName,
         supplierCode,
       },

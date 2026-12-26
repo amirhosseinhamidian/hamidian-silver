@@ -1,3 +1,5 @@
+import { returnDedicatedStock } from '../inventory/dedicated-order-stock';
+import { queueReceivedReturn } from './queue-received-return';
 import {
   BadRequestException,
   ConflictException,
@@ -6,6 +8,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { customerOrderOwnership } from './order-channel';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { isNonNegativeInt32 } from '../../common/int32';
 import { isNonNegativeTomanInt } from '../../common/toman';
@@ -17,9 +20,13 @@ import {
   OrderStatus,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { adjustCampaignCapacityForReturn } from '../campaigns/campaign-return-adjustment';
+import { SaleRecognitionService } from '../finance/sale-recognition.service';
 import { resolveVariantInventoryRequirements } from '../inventory/variant-inventory-requirements';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 import { returnedLineCredit } from '../wallet/wallet-checkout';
+import { segmentedWalletReturn } from '../wallet/checkout-benefit-segments';
+import type { PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
 import { AuthorizeOrderReturnDto } from './dto/authorize-order-return.dto';
 import { CancelOrderReturnDto } from './dto/cancel-order-return.dto';
 import { CreateOrderReturnDto } from './dto/create-order-return.dto';
@@ -59,6 +66,7 @@ export class OrderReturnsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
+    @Optional() private readonly saleRecognition?: SaleRecognitionService,
   ) {}
 
   async authorizeReturn(orderId: string, actorUserId: string, dto: AuthorizeOrderReturnDto) {
@@ -108,7 +116,7 @@ export class OrderReturnsService {
     const order = await this.prisma.order.findFirst({
       where: {
         id: orderId,
-        userId,
+        ...customerOrderOwnership(userId),
       },
       select: {
         id: true,
@@ -200,9 +208,10 @@ export class OrderReturnsService {
       const order = await transaction.order.findUnique({
         where: {
           id: orderId,
+          ...(ownerUserId ? { AND: [customerOrderOwnership(ownerUserId)] } : {}),
         },
         include: {
-          items: true,
+          items: { where: { removedAt: null } },
         },
       });
 
@@ -279,13 +288,12 @@ export class OrderReturnsService {
     );
 
     return this.prisma.$transaction(async (transaction) => {
-      if (this.walletCheckout) {
-        const target = await transaction.orderReturn.findUnique({
-          where: { id: returnId },
-          select: { orderId: true },
-        });
-        if (target) await lockOrderRowForUpdate(transaction, target.orderId);
-      }
+      const target = await transaction.orderReturn.findUnique({
+        where: { id: returnId },
+        select: { orderId: true },
+      });
+      if (!target) throw new NotFoundException('Order return was not found.');
+      await lockOrderRowForUpdate(transaction, target.orderId);
       const orderReturn = await transaction.orderReturn.findUnique({
         where: {
           id: returnId,
@@ -406,7 +414,36 @@ export class OrderReturnsService {
           },
         });
 
+        if (item.orderItem.stockSource === 'DEDICATED') {
+          if (
+            disposition !== OrderReturnDisposition.RESTOCK &&
+            disposition !== OrderReturnDisposition.RECEIVED_NO_RESTOCK
+          ) {
+            throw new ConflictException('قلم اختصاصی مسیر برگشت به تأمین‌کننده ندارد.');
+          }
+          const returnedCost = await returnDedicatedStock(
+            transaction,
+            orderReturn.order.id,
+            item.orderItem.id,
+            item.orderItem.quantity,
+            item.quantity,
+            disposition === OrderReturnDisposition.RESTOCK,
+            { id: item.id, type: 'DEDICATED_ORDER_RETURN', actorId: actorUserId },
+          );
+          if (returnedCost > 0n)
+            await this.saleRecognition?.recognizeDedicatedRestock(transaction, {
+              orderId: orderReturn.order.id,
+              returnItemId: item.id,
+              actorId: actorUserId,
+              amountToman: returnedCost,
+              receivedAt,
+            });
+          continue;
+        }
         if (disposition === OrderReturnDisposition.RESTOCK) {
+          if (!item.orderItem.variantId) {
+            throw new ConflictException('بازگشت به موجودی برای قلم دستی سفارش مجاز نیست.');
+          }
           await this.restockItem(
             transaction,
             orderReturn.order.warehouseId,
@@ -418,6 +455,8 @@ export class OrderReturnsService {
           continue;
         }
 
+        if (disposition === OrderReturnDisposition.RECEIVED_NO_RESTOCK) continue;
+
         await this.createSupplierCredit(
           transaction,
           orderReturn.order.id,
@@ -428,18 +467,29 @@ export class OrderReturnsService {
         );
       }
 
+      if (orderReturn.order.campaignQuotaRestricted)
+        await adjustCampaignCapacityForReturn(transaction, orderReturn.orderId, orderReturn.id);
+
       if (this.walletCheckout) {
-        const amountToman = orderReturn.items.reduce(
-          (total, { orderItem, quantity }) =>
+        const basis = orderReturn.order.purchaseRewardBasis as PurchaseRewardBasis | null;
+        const amountToman = orderReturn.items.reduce((total, { orderItem, quantity }) => {
+          if (!orderItem.walletAppliedToman) return total;
+          const segments = basis?.items.find(
+            ({ variantId, platingType }) =>
+              variantId === orderItem.variantId && platingType === orderItem.platingType,
+          )?.benefitSegments;
+          if (segments)
+            return total + segmentedWalletReturn(segments, orderItem.returnedQuantity, quantity);
+          return (
             total +
             returnedLineCredit(
               orderItem.walletAppliedToman,
               orderItem.quantity,
               orderItem.returnedQuantity,
               quantity,
-            ),
-          0,
-        );
+            )
+          );
+        }, 0);
         await this.walletCheckout.restore(
           transaction,
           orderReturn.order,
@@ -454,6 +504,42 @@ export class OrderReturnsService {
           false,
           { actorUserId, reason: 'بازمحاسبهٔ پاداش خرید پس از دریافت مرجوعی' },
         );
+      }
+
+      const refund = await queueReceivedReturn(
+        transaction,
+        orderReturn.orderId,
+        orderReturn.id,
+        actorUserId,
+      );
+      const order = orderReturn.order;
+      if (
+        this.saleRecognition &&
+        refund &&
+        !order.discountTotalToman &&
+        !order.walletAppliedToman &&
+        !order.taxTotalToman
+      ) {
+        const goods = orderReturn.items.reduce(
+          (total, { orderItem, quantity }) =>
+            total +
+            returnedLineCredit(
+              orderItem.lineTotalToman,
+              orderItem.quantity,
+              orderItem.returnedQuantity,
+              quantity,
+            ),
+          0,
+        );
+        if (goods === refund.amountToman) {
+          await this.saleRecognition.recognizeCashReturn(transaction, {
+            orderId: order.id,
+            returnId: orderReturn.id,
+            receivedAt,
+            amountToman: goods,
+            actorId: actorUserId,
+          });
+        }
       }
 
       return transaction.orderReturn.findUniqueOrThrow({
@@ -483,12 +569,14 @@ export class OrderReturnsService {
       const orderReturn = await transaction.orderReturn.findUnique({
         where: {
           id: returnId,
+          ...(ownerUserId ? { order: customerOrderOwnership(ownerUserId) } : {}),
         },
         include: {
           items: true,
           order: {
             select: {
               userId: true,
+              campaignQuotaRestricted: true,
             },
           },
         },
@@ -516,6 +604,15 @@ export class OrderReturnsService {
 
       if (orderReturn.status !== OrderReturnStatus.REQUESTED) {
         throw new ConflictException('Only requested returns can be cancelled.');
+      }
+      if (orderReturn.order.campaignQuotaRestricted) {
+        await lockOrderRowForUpdate(transaction, orderReturn.orderId);
+        const refund = await transaction.paymentRefund.findFirst({
+          where: { orderReturnId: returnId, status: { in: ['PENDING', 'CONFIRMED'] } },
+          select: { id: true },
+        });
+        if (refund)
+          throw new ConflictException('این مرجوعی به بازپرداخت در انتظار یا تأییدشده متصل است.');
       }
 
       const claimed = await transaction.orderReturn.updateMany({
@@ -720,6 +817,9 @@ export class OrderReturnsService {
           orderNumber: true,
           status: true,
           warehouseId: true,
+          priceQuote: {
+            select: { offerCommitments: { take: 1, select: { orderId: true } } },
+          },
         },
       },
       items: {

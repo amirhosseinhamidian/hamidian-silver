@@ -30,8 +30,8 @@ const number = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
 const defaultScope: CatalogFacetScope = {};
 const sortOptions = [
   { value: 'newest', label: 'جدیدترین‌ها' },
-  { value: 'price-asc', label: 'کمترین قیمت' },
-  { value: 'price-desc', label: 'بیشترین قیمت' },
+  { value: 'price-asc', label: 'کمترین قیمت عادی' },
+  { value: 'price-desc', label: 'بیشترین قیمت عادی' },
   { value: 'name-asc', label: 'نام محصول' },
   { value: 'availability', label: 'بیشترین موجودی' },
   { value: 'best-selling', label: 'پرفروش‌ها' },
@@ -255,6 +255,7 @@ export function CatalogFacetedListing({
               facetScope={scope}
               paused={pending}
               initialProducts={listing}
+              useMatchingPrice
               initialFallbackSources={fallbackSources}
               imageSizes="(min-width: 1536px) 20vw, (min-width: 1280px) 27vw, (min-width: 1024px) 40vw, 50vw"
               className="xl:grid-cols-3 2xl:grid-cols-4"

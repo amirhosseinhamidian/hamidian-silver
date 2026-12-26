@@ -11,12 +11,12 @@ import {
 } from './dto/resolve-payment-initiation-recovery.dto';
 import {
   expiredSaatYekIranDargahRedirect,
-  expiredWalletRedirect,
+  paymentRecoveryCandidates,
+  RECOVERY_MIN_AGE_MS,
   PaymentInitiationRecoveryPolicy,
 } from './payment-initiation-recovery-policy';
 import { WalletCheckoutService } from '../wallet/wallet-checkout.service';
 
-const RECOVERY_MIN_AGE_MS = 2 * 60 * 1000;
 const RECOVERY_FAILURE_CODE = 'INITIATION_RECOVERY_ABANDONED';
 const RECOVERY_FAILURE_MESSAGE =
   'Manager abandoned an unknown payment initiation after provider review.';
@@ -34,20 +34,8 @@ export class PaymentInitiationRecoveryService {
   ) {}
 
   listCandidates(now = new Date()) {
-    const cutoff = new Date(now.getTime() - RECOVERY_MIN_AGE_MS);
-    const candidateStatuses = [
-      { status: PaymentAttemptStatus.CREATED },
-      ...(this.walletCheckout ? [expiredWalletRedirect(now)] : []),
-      expiredSaatYekIranDargahRedirect(now),
-    ];
-
     return this.prisma.paymentAttempt.findMany({
-      where: {
-        createdAt: {
-          lte: cutoff,
-        },
-        OR: candidateStatuses,
-      },
+      where: paymentRecoveryCandidates(now, Boolean(this.walletCheckout)),
       take: 100,
       orderBy: {
         createdAt: 'asc',

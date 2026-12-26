@@ -528,13 +528,7 @@ export function GrowthDashboardView({
         {canWriteCosts ? (
           <details className="mt-4">
             <summary className="cursor-pointer font-semibold">ثبت هزینه یا اصلاحیه</summary>
-            <p className="mt-3 text-xs">
-              شناسهٔ کمپین را از لینک ساخته‌شده در{' '}
-              <Link className="underline" href="/settings">
-                تنظیمات سایت
-              </Link>{' '}
-              بردارید.
-            </p>
+            <p className="mt-3 text-xs">شناسهٔ ثابت کمپین را از خروجی لینک ردیابی بردارید.</p>
             <GrowthCostForm
               key={JSON.stringify([filters.to, filters.campaignId, filters.source, filters.medium])}
               defaults={{

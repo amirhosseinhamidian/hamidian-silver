@@ -69,7 +69,7 @@ export function BottomSheetContent({
       >
         <div
           aria-hidden="true"
-          className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300"
+          className="admin-sheet-handle mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300"
         />
 
         <header className="relative shrink-0 border-b border-[var(--admin-color-border)] px-4 py-3.5 ps-14">

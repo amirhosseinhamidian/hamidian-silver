@@ -6,6 +6,7 @@ import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progr
 import { CatalogPrice } from '@/components/catalog/catalog-price';
 import { ButtonLink } from '@/components/ui/button';
 import { CatalogWishlistButton } from '@/components/wishlist/catalog-wishlist-button';
+import { availableCatalogOffer } from '@/lib/catalog/pricing';
 import { formatTomanPrice } from '@/lib/catalog/presentation';
 import type { PublicCatalogProductSummary } from '@/lib/catalog/public-catalog';
 
@@ -20,6 +21,7 @@ type CatalogProductCardProps = Readonly<{
   onSelect?: () => void;
   recommendationId?: string;
   showBudgetMatch?: boolean;
+  useMatchingPrice?: boolean;
   budgetVariantId?: string;
   giftReason?: string;
   variant?: CatalogProductCardVariant;
@@ -36,6 +38,7 @@ export function CatalogProductCard({
   onSelect,
   recommendationId,
   showBudgetMatch = false,
+  useMatchingPrice = false,
   budgetVariantId,
   giftReason,
   variant = 'default',
@@ -51,22 +54,33 @@ export function CatalogProductCard({
       : budgetVariantId
         ? `${productPath}?${new URLSearchParams({ giftVariant: budgetVariantId })}`
         : productPath;
-  const sale =
+  const defaultSale =
     product.defaultSalePriceToman === undefined
       ? product.salePriceToman
       : product.defaultSalePriceToman;
-  const compare =
+  const defaultCompare =
     product.defaultCompareAtPriceToman === undefined
       ? product.compareAtPriceToman
       : product.defaultCompareAtPriceToman;
+  const sale = useMatchingPrice ? product.salePriceToman : defaultSale;
+  const compare = useMatchingPrice ? product.compareAtPriceToman : defaultCompare;
+  const publicOffer = availableCatalogOffer(
+    product.campaignOffer,
+    product.campaignQuota,
+    product.isAvailable,
+  );
+  const offer =
+    useMatchingPrice && publicOffer?.price && publicOffer.price.regularToman !== sale
+      ? null
+      : publicOffer;
   const wishlistItem = {
     productId: product.id,
     slug: product.slug,
     name: product.name,
     brandName: product.brand?.name ?? null,
     media: product.primaryMedia,
-    salePriceToman: sale,
-    compareAtPriceToman: compare,
+    salePriceToman: defaultSale,
+    compareAtPriceToman: defaultCompare,
   };
 
   return (
@@ -94,6 +108,18 @@ export function CatalogProductCard({
             preload={preloadImage}
             fetchPriority={preloadImage ? 'high' : undefined}
           />
+          {product.secondaryMedia?.url && (
+            <span
+              aria-hidden="true"
+              className="sf-catalog-card__secondary pointer-events-none absolute inset-0 opacity-0 motion-safe:transition-opacity"
+            >
+              <CatalogMedia
+                media={{ ...product.secondaryMedia, altText: '' }}
+                alt=""
+                sizes={imageSizes}
+              />
+            </span>
+          )}
           {badge ? (
             <span
               className={
@@ -157,10 +183,15 @@ export function CatalogProductCard({
             <CatalogPrice
               sale={sale}
               compare={compare}
-              offer={product.campaignOffer}
+              offer={offer}
               preview={preview}
               priceClassName="text-xs font-medium sm:text-base"
             />
+          )}
+          {useMatchingPrice && offer?.price && (
+            <p className="text-xs text-[var(--sf-color-muted)]">
+              قیمت عادی برای فیلتر و مرتب‌سازی {formatTomanPrice(sale)}
+            </p>
           )}
         </div>
 
@@ -182,11 +213,11 @@ export function CatalogProductCard({
           <p className="mt-2 text-xs leading-5 text-[var(--sf-color-muted)]">{giftReason}</p>
         )}
 
-        {product.campaignQuota && (
+        {product.isAvailable && product.campaignQuota && (
           <CampaignQuotaProgress
             quota={product.campaignQuota}
             preview={preview}
-            showName={product.campaignQuota.campaignId !== product.campaignOffer?.campaignId}
+            showName={product.campaignQuota.campaignId !== offer?.campaignId}
           />
         )}
         {!gift && (

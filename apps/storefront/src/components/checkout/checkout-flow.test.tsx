@@ -244,11 +244,13 @@ describe('CheckoutFlow price integrity', () => {
     );
   });
 
-  it.each(['coupon', 'wallet-maximum', 'wallet-custom'] as const)(
+  it.each(['coupon', 'wallet-maximum', 'wallet-custom', 'offer-v2'] as const)(
     'shows the quoted %s total before creating an order and asks for a fresh quote on conflict',
     async (pricing) => {
-      const useWallet = pricing !== 'coupon';
+      const v2 = pricing === 'offer-v2';
+      const useWallet = pricing === 'wallet-maximum' || pricing === 'wallet-custom';
       const custom = pricing === 'wallet-custom';
+      let quoteCount = 0;
       const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
         const url = String(input);
         if (url === '/api/auth/me') return jsonResponse({ phone: '09120000000' });
@@ -280,10 +282,11 @@ describe('CheckoutFlow price integrity', () => {
             reservedToman: 0,
           });
         if (url === '/api/checkout/price-quote') {
+          quoteCount += 1;
           const body = JSON.parse(String(init?.body)) as { walletRequestedToman?: number };
           const applied = useWallet ? (body.walletRequestedToman ?? 125_000) : 0;
           return jsonResponse({
-            quoteToken: 'signed-quote',
+            quoteToken: v2 ? `signed-v2-${quoteCount}` : 'signed-quote',
             expiresAt: new Date(Date.now() + 60_000).toISOString(),
             merchandiseTotalToman: 800_000,
             platingTotalToman: 0,
@@ -296,6 +299,33 @@ describe('CheckoutFlow price integrity', () => {
               : {}),
             payableToman: useWallet ? 800_000 - applied : 700_000,
             campaignName: useWallet ? null : 'خرید زمستان',
+            ...(v2
+              ? {
+                  quoteVersion: 2,
+                  couponStatus: 'BETTER_OFFER',
+                  offerPlan: {
+                    offers: [
+                      {
+                        campaignId: 'auto',
+                        name: 'خرید زمستان',
+                        merchandiseDiscountToman: 100_000,
+                        shippingDiscountToman: 0,
+                        items: [],
+                      },
+                    ],
+                    ordinaryItems: [
+                      {
+                        lineId: 'ring',
+                        variantId: 'ring',
+                        quantity: 1,
+                        unitRegularToman: 800_000,
+                        quotaLimited: true,
+                      },
+                    ],
+                    quotaLimited: true,
+                  },
+                }
+              : {}),
           });
         }
         if (url === '/api/checkout/order') {
@@ -339,13 +369,27 @@ describe('CheckoutFlow price integrity', () => {
       expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/checkout/order')).toBe(
         false,
       );
+      if (v2) {
+        expect(
+          screen.getByText('پیشنهاد دیگری مبلغ کمتری داشت و کد تخفیف اعمال نشد.'),
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'ثبت سفارش و پرداخت' }));
+        expect(
+          await screen.findByText('خرید تعداد مازاد سهمیه با قیمت عادی را تأیید کنید.'),
+        ).toBeInTheDocument();
+        expect(
+          fetchMock.mock.calls.some(([input]) => String(input) === '/api/checkout/order'),
+        ).toBe(false);
+        fireEvent.click(screen.getByRole('checkbox', { name: /واحدهای مازاد سهمیه/ }));
+      }
       fireEvent.click(screen.getByRole('button', { name: 'ثبت سفارش و پرداخت' }));
       expect(
         await screen.findByText(useWallet ? /اعتبار تغییر کرده/ : /قیمت یا شرایط تخفیف تغییر کرده/),
       ).toBeInTheDocument();
       const call = fetchMock.mock.calls.find(([input]) => String(input) === '/api/checkout/order');
       expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
-        quoteToken: 'signed-quote',
+        quoteToken: v2 ? 'signed-v2-1' : 'signed-quote',
+        ...(v2 ? { confirmOrdinaryPrice: true } : {}),
         ...(useWallet
           ? { useWalletCredit: true, ...(custom ? { walletRequestedToman: 100_000 } : {}) }
           : { couponCode: 'WINTER' }),
@@ -356,6 +400,15 @@ describe('CheckoutFlow price integrity', () => {
       expect(
         fetchMock.mock.calls.some(([input]) => String(input) === '/api/checkout/payment'),
       ).toBe(false);
+      if (v2) {
+        fireEvent.click(screen.getByRole('button', { name: 'بررسی مبلغ نهایی' }));
+        expect(
+          await screen.findByRole('checkbox', { name: /واحدهای مازاد سهمیه/ }),
+        ).not.toBeChecked();
+        expect(
+          fetchMock.mock.calls.filter(([input]) => String(input) === '/api/checkout/order'),
+        ).toHaveLength(1);
+      }
     },
   );
 

@@ -1,3 +1,4 @@
+import { dedicatedStockEnabled } from '../inventory/dedicated-order-stock';
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
@@ -29,7 +30,15 @@ export type MatchingCatalogVariants = {
 
 export function buildCatalogStockCte(defaultWarehouseOnly = false, variantIds?: Prisma.Sql) {
   return Prisma.sql`stock AS (
-      SELECT inventory."variantId", SUM(GREATEST(inventory."onHand" - inventory."reserved", 0)) AS units
+      SELECT inventory."variantId", SUM(GREATEST(inventory."onHand" - inventory."reserved", 0)) AS units,
+        ${
+          dedicatedStockEnabled()
+            ? Prisma.sql`SUM(COALESCE((
+          SELECT SUM(lot.quantity - lot.reserved) FROM inventory_dedicated_lots lot
+          WHERE lot."inventoryId" = inventory.id AND lot.disposition = 'AVAILABLE' AND lot.quantity > lot.reserved
+        ), 0))`
+            : Prisma.sql`0::bigint`
+        } AS dedicated_units
       FROM "inventory" AS inventory
       JOIN "warehouses" AS warehouse ON warehouse.id = inventory."warehouseId"
       WHERE warehouse."isActive" AND warehouse."deletedAt" IS NULL
@@ -41,11 +50,11 @@ export function buildCatalogStockCte(defaultWarehouseOnly = false, variantIds?: 
 export const catalogStockCte = buildCatalogStockCte();
 
 export function buildCatalogVariantStockSql(requirePublishedComponents = false) {
-  return Prisma.sql`CASE WHEN variant."inventoryMode" = 'COMPONENTS' THEN COALESCE((
+  const componentCapacity = (units: Prisma.Sql) => Prisma.sql`COALESCE((
           SELECT MIN(CASE
             WHEN component."isActive" AND component."deletedAt" IS NULL AND component."inventoryMode" = 'OWN' AND recipe.quantity > 0
               ${requirePublishedComponents ? Prisma.sql`AND component_product.status = 'ACTIVE' AND component_product."deletedAt" IS NULL` : Prisma.empty}
-            THEN FLOOR(COALESCE(component_stock.units, 0)::numeric / NULLIF(recipe.quantity, 0))
+            THEN FLOOR(COALESCE(${units}, 0)::numeric / NULLIF(recipe.quantity, 0))
             ELSE 0
           END)
           FROM "product_variant_components" AS recipe
@@ -53,7 +62,13 @@ export function buildCatalogVariantStockSql(requirePublishedComponents = false) 
           ${requirePublishedComponents ? Prisma.sql`JOIN "products" AS component_product ON component_product.id = component."productId"` : Prisma.empty}
           LEFT JOIN stock AS component_stock ON component_stock."variantId" = component.id
           WHERE recipe."bundleVariantId" = variant.id
-        ), 0) ELSE COALESCE(own_stock.units, 0) END::bigint`;
+        ), 0)`;
+  const ordinary = componentCapacity(Prisma.sql`component_stock.units`);
+  const composite = dedicatedStockEnabled()
+    ? Prisma.sql`GREATEST(${ordinary}, ${componentCapacity(Prisma.sql`component_stock.dedicated_units`)})`
+    : ordinary;
+  return Prisma.sql`(CASE WHEN variant."inventoryMode" = 'COMPONENTS' THEN ${composite}
+    ELSE GREATEST(COALESCE(own_stock.units, 0), COALESCE(own_stock.dedicated_units, 0)) END)::bigint`;
 }
 export const catalogVariantStockSql = buildCatalogVariantStockSql();
 export const catalogVariantStockJoins = Prisma.sql`LEFT JOIN stock AS own_stock ON own_stock."variantId" = variant.id
@@ -62,10 +77,12 @@ export const catalogVariantStockJoins = Prisma.sql`LEFT JOIN stock AS own_stock 
 export const catalogActiveVariantCriteria = Prisma.sql`AND variant."isActive" AND variant."deletedAt" IS NULL
         AND (product."sizeMode" <> 'SIZED' OR
           (size."isActive" AND size."deletedAt" IS NULL AND size_group."isActive" AND size_group."deletedAt" IS NULL))`;
+export const catalogProductStockTotalSql = Prisma.sql`CASE WHEN product."purchaseMode" = 'COMPOSITE'
+  THEN MAX(stock_amount.quantity) ELSE SUM(stock_amount.quantity) END`;
 
 export function buildCatalogProductStockSql(requirePublishedComponents = false) {
   return Prisma.sql`COALESCE((
-  SELECT CASE WHEN product."purchaseMode" = 'COMPOSITE' THEN MAX(stock_amount.quantity) ELSE SUM(stock_amount.quantity) END
+  SELECT ${catalogProductStockTotalSql}
   FROM "product_variants" AS variant
   ${catalogVariantStockJoins}
   CROSS JOIN LATERAL (SELECT ${buildCatalogVariantStockSql(requirePublishedComponents)} AS quantity) AS stock_amount

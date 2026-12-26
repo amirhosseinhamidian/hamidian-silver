@@ -3,7 +3,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   Prisma,
   type Campaign,
@@ -13,22 +15,38 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { CatalogService, type CampaignCollectionPricing } from '../catalog/catalog.service';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
-import { parseCampaignDestination } from '../growth-attribution/campaign-links.service';
 import { readPercentageOverrides } from '../promotions/promotion-engine';
+import { formatTehranDate } from './campaign-calendar';
+import { festivalActivities } from './festival-activities';
 import { readCampaignProducts } from './campaign-collection';
-import { parseTehranDate } from './campaign-calendar';
 import { validateCampaignPlacementAppearance } from './campaign-placement-appearance';
 import { checkFestivalTheme, festivalThemePresets } from './festival-theme';
+import {
+  festivalActionPath,
+  festivalCountdownEnd,
+  festivalSectionId as sectionId,
+  festivalSectionWindow as sectionWindow,
+  hasFestivalSectionContent,
+  removeUnavailableSectionLinks,
+  sectionProductCriteria,
+  validateFestivalContent,
+} from './festival-section-content';
+import { checkFestivalPublication } from './festival-publication-checks';
+import type { FestivalPublicationIssueDto } from './dto/campaign-publication.dto';
 import { createFestivalTheme, requireFestivalThemeVersion } from './festival-theme-library.service';
-import type {
-  FestivalDesignDto,
-  FestivalDesignEditorDto,
-  FestivalArtworkDto,
-  FestivalPreviewDto,
-  FestivalSectionDto,
-  PublicFestivalDesignDto,
-  PublicFestivalSectionDto,
-  SaveFestivalDesignDto,
+import {
+  festivalRepeatableSectionLimit,
+  festivalSectionLimit,
+  repeatableFestivalSections,
+  type FestivalDesignDto,
+  type FestivalDesignEditorDto,
+  type FestivalArtworkDto,
+  type FestivalPreviewDto,
+  type FestivalSectionDto,
+  type PublicFestivalArtworkDto,
+  type PublicFestivalDesignDto,
+  type PublicFestivalSectionDto,
+  type SaveFestivalDesignDto,
 } from './dto/festival-design.dto';
 
 type CampaignProducts = Awaited<ReturnType<typeof readCampaignProducts>>;
@@ -36,10 +54,34 @@ type CampaignProduct = CampaignProducts['items'][number];
 type PreviewLanding = Prisma.CampaignLandingGetPayload<{
   include: { campaign: { include: { media: true } } };
 }>;
-type PreviewPlacements = Pick<FestivalPreviewDto, 'navigation' | 'announcement'>;
+type PreviewPlacements = Pick<
+  FestivalPreviewDto,
+  | 'navigation'
+  | 'announcement'
+  | 'homepageSlide'
+  | 'catalogBanner'
+  | 'categoryBanner'
+  | 'productBanner'
+>;
 const sectionProductLimit = 12;
 const sectionScanSize = 96;
-const campaignOrigin = 'https://campaign.invalid';
+const repeatableSections = new Set<FestivalSectionDto['kind']>(repeatableFestivalSections);
+
+function validateSectionStructure(sections: FestivalSectionDto[]) {
+  if (sections.length > festivalSectionLimit)
+    throw new BadRequestException('The festival design has too many sections.');
+  const ids = new Set<string>();
+  const counts = new Map<FestivalSectionDto['kind'], number>();
+  for (const section of sections) {
+    const id = sectionId(section);
+    if (ids.has(id)) throw new BadRequestException('Festival section identifiers must be unique.');
+    ids.add(id);
+    const count = (counts.get(section.kind) ?? 0) + 1;
+    if (count > (repeatableSections.has(section.kind) ? festivalRepeatableSectionLimit : 1))
+      throw new BadRequestException('This festival section type has reached its instance limit.');
+    counts.set(section.kind, count);
+  }
+}
 
 function artworkIds({ mediaId, mobileMediaId, stillMediaId }: FestivalArtworkDto) {
   return [mediaId, mobileMediaId, stillMediaId].filter((id): id is string => Boolean(id));
@@ -48,7 +90,29 @@ function artworkIds({ mediaId, mobileMediaId, stillMediaId }: FestivalArtworkDto
 export function readFestivalDesign(value: Prisma.JsonValue | undefined) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.schemaVersion !== 1)
     return null;
-  return value as unknown as FestivalDesignDto;
+  const { theme, sections } = value;
+  if (!theme || typeof theme !== 'object' || Array.isArray(theme) || !Array.isArray(sections))
+    return null;
+  if (
+    typeof theme.foreground !== 'string' ||
+    typeof theme.background !== 'string' ||
+    typeof theme.surface !== 'string' ||
+    (theme.gradient != null && typeof theme.gradient !== 'string') ||
+    sections.some(
+      (section) =>
+        !section ||
+        typeof section !== 'object' ||
+        Array.isArray(section) ||
+        typeof section.kind !== 'string' ||
+        (section.id != null && typeof section.id !== 'string'),
+    )
+  )
+    return null;
+  const stored = value as unknown as FestivalDesignDto;
+  return {
+    ...stored,
+    sections: stored.sections.map((section) => ({ ...section, id: sectionId(section) })),
+  };
 }
 
 export function festivalDesignAssetIds(sections: FestivalSectionDto[]) {
@@ -66,20 +130,18 @@ function normalizeDesign(input: FestivalDesignDto): FestivalDesignDto {
   return {
     schemaVersion: 1,
     theme: input.theme,
+    ...(input.productFallbackPath ? { productFallbackPath: input.productFallbackPath } : {}),
     ...(input.themeSource ? { themeSource: input.themeSource } : {}),
     sections: input.sections.map(({ slides, entries, description, ...section }) => ({
       ...section,
+      id: sectionId(section),
       ...(description?.trim() ? { description: description.trim() } : {}),
       ...(entries
         ? {
             entries: entries.map(({ actionPath, ...entry }) => {
               if (actionPath && section.kind !== 'OFFERS')
                 throw new BadRequestException('Offer links belong to the offers section.');
-              const path = actionPath
-                ? parseCampaignDestination(campaignOrigin, actionPath).href.slice(
-                    campaignOrigin.length,
-                  )
-                : undefined;
+              const path = actionPath ? festivalActionPath(actionPath) : undefined;
               return { ...entry, ...(path ? { actionPath: path } : {}) };
             }),
           }
@@ -89,12 +151,7 @@ function normalizeDesign(input: FestivalDesignDto): FestivalDesignDto {
             slides: slides.map(({ actionPath, actionLabel, ...slide }) => {
               if (Boolean(actionPath) !== Boolean(actionLabel))
                 throw new BadRequestException('Supply both the slide action label and link.');
-              const path =
-                actionPath && actionPath !== '#campaign-products'
-                  ? parseCampaignDestination(campaignOrigin, actionPath).href.slice(
-                      campaignOrigin.length,
-                    )
-                  : actionPath;
+              const path = actionPath ? festivalActionPath(actionPath) : undefined;
               return {
                 ...slide,
                 ...(path && actionLabel ? { actionPath: path, actionLabel } : {}),
@@ -106,22 +163,22 @@ function normalizeDesign(input: FestivalDesignDto): FestivalDesignDto {
   };
 }
 
-function sectionWindow(campaign: Campaign, section: FestivalSectionDto) {
-  return {
-    start: section.startsTehran ? parseTehranDate(section.startsTehran) : campaign.startsAt,
-    end: section.endsTehran ? parseTehranDate(section.endsTehran) : campaign.endsAt,
-  };
-}
-
 async function validateSections(
   tx: Prisma.TransactionClient,
   campaign: Campaign,
   design: FestivalDesignDto,
+  salesLandingEnabled: boolean,
 ) {
-  checkFestivalTheme(design.theme);
+  validateSectionStructure(design.sections);
   const products = design.sections.find(({ kind }) => kind === 'PRODUCTS');
-  if (!products?.enabled || products.startsTehran || products.endsTehran)
-    throw new BadRequestException('Keep the full product list enabled throughout the campaign.');
+  if (
+    products?.enabled
+      ? Boolean(products.startsTehran || products.endsTehran)
+      : design.productFallbackPath !== '/products'
+  )
+    throw new BadRequestException(
+      'Keep the full product list enabled throughout the campaign or choose the storefront catalog as a replacement.',
+    );
 
   for (const section of design.sections) {
     const { start, end } = sectionWindow(campaign, section);
@@ -137,6 +194,8 @@ async function validateSections(
       await validateCampaignPlacementAppearance(tx, 'HOME', section.artwork);
     }
     for (const slide of section.slides ?? []) {
+      if (!slide.mediaId)
+        throw new BadRequestException('Choose a desktop image for each festival slide.');
       await validateCampaignPlacementAppearance(tx, 'HOME', {
         mediaId: slide.mediaId,
         mobileMediaId: slide.mobileMediaId,
@@ -146,6 +205,7 @@ async function validateSections(
     if (section.kind === 'BUDGET' && section.entries?.some(({ maxPriceToman }) => !maxPriceToman))
       throw new BadRequestException('Set a maximum price for each budget group.');
   }
+  await validateFestivalContent(tx, campaign, design, salesLandingEnabled);
 }
 
 function automaticSection(section: FestivalSectionDto) {
@@ -177,13 +237,22 @@ export class FestivalDesignService {
     private readonly db: PrismaService,
     private readonly catalog: CatalogService,
     private readonly mediaUrls: PublicMediaUrlService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  private get salesLandingEnabled() {
+    return (
+      this.config?.get<boolean>('CAMPAIGN_V2_CHECKOUT_ENABLED') === true &&
+      this.config.get<boolean>('CAMPAIGN_PROMOTIONS_ENABLED') !== false
+    );
+  }
 
   async editor(campaignId: string): Promise<FestivalDesignEditorDto> {
     const campaign = await this.db.campaign.findUnique({
       where: { id: campaignId },
       select: {
         managementPurpose: true,
+        kind: true,
         revision: true,
         landing: { select: { design: true } },
         revisions: {
@@ -198,17 +267,42 @@ export class FestivalDesignService {
     if (campaign.managementPurpose === 'SALES')
       throw new BadRequestException('Sales offers do not have a landing.');
     const design = readFestivalDesign(campaign.landing?.design);
-    const [templates, assets] = await Promise.all([
+    const countdownId = design?.sections.find(({ kind }) => kind === 'COUNTDOWN')?.countdown
+      ?.activityId;
+    const [templates, assets, countdownActivities] = await Promise.all([
       this.db.festivalThemeTemplate.findMany({
         where: { archivedAt: null },
         orderBy: { name: 'asc' },
         take: 100,
       }),
       this.assets(this.db, design?.sections ?? []),
+      campaign.kind === 'FESTIVAL'
+        ? this.db.campaign.findMany({
+            where: {
+              AND: [
+                festivalActivities(campaignId),
+                {
+                  OR: [
+                    { archivedAt: null, status: { not: 'ENDED' } },
+                    ...(countdownId ? [{ id: countdownId }] : []),
+                  ],
+                },
+              ],
+            },
+            select: { id: true, name: true, endsAt: true },
+            orderBy: [{ endsAt: 'asc' }, { id: 'asc' }],
+            take: 100,
+          })
+        : [],
     ]);
     return {
       revision: campaign.revision,
       design,
+      countdownActivities: countdownActivities.map(({ id, name, endsAt }) => ({
+        id,
+        name,
+        endsTehran: formatTehranDate(endsAt),
+      })),
       presets: [
         ...festivalThemePresets,
         ...templates.map(({ name, theme }) => ({
@@ -288,7 +382,8 @@ export class FestivalDesignService {
         if (campaign.status !== 'DRAFT' || campaign.revision !== expectedRevision)
           throw new ConflictException('Only the current draft revision can be edited.');
         const design = await selectDesign(tx);
-        await validateSections(tx, campaign, design);
+        checkFestivalTheme(design.theme);
+        await validateSections(tx, campaign, design, this.salesLandingEnabled);
         if (design.themeSource) {
           const previous = readFestivalDesign(campaign.landing.design)?.themeSource;
           const sameSource =
@@ -325,6 +420,7 @@ export class FestivalDesignService {
   async preview(
     campaignId: string,
     input: FestivalDesignDto,
+    timing?: import('./dto/festival-preview.dto').FestivalPreviewTiming,
     resolve?: (
       tx: Prisma.TransactionClient,
       landing: PreviewLanding,
@@ -342,15 +438,27 @@ export class FestivalDesignService {
         const { campaign } = saved;
         if (campaign.managementPurpose === 'SALES')
           throw new BadRequestException('Sales offers do not have a landing.');
-        await validateSections(tx, campaign, design);
+        checkFestivalTheme(design.theme);
+        await validateSections(tx, campaign, design, this.salesLandingEnabled);
         const { landing, placements } = (await resolve?.(tx, saved, design)) ?? {
           landing: saved,
           placements: {},
         };
         const { slug, title, story } = landing;
+        const previewTime =
+          timing === 'BEFORE'
+            ? new Date(+campaign.startsAt - 1)
+            : timing === 'AFTER'
+              ? campaign.endsAt
+              : timing === 'ACTIVE'
+                ? campaign.startsAt
+                : new Date();
+        const offersVisible = timing === undefined || timing === 'ACTIVE';
         const pricing = {
-          previewCampaignId: campaignId,
-          campaignPromotions: await this.catalog.campaignCollectionPromotions(tx, campaignId),
+          ...(offersVisible ? { previewCampaignId: campaignId } : {}),
+          campaignPromotions: offersVisible
+            ? await this.catalog.campaignCollectionPromotions(tx, campaignId)
+            : [],
         };
         const loaded = await readCampaignProducts(
           this.catalog,
@@ -372,18 +480,27 @@ export class FestivalDesignService {
           story,
           campaignId,
           endsAt: campaign.endsAt.toISOString(),
-          products,
-          ...placements,
+          products: offersVisible
+            ? products
+            : {
+                ...products,
+                items: products.items.map(
+                  ({ campaignQuota: _quota, campaignOffer: _offer, ...product }) => product,
+                ),
+              },
+          ...(timing ? { timing, previewTime: previewTime.toISOString() } : {}),
+          ...(offersVisible ? placements : {}),
           design: await this.project(
             tx,
             campaign,
             landing,
             design,
             loaded,
-            new Date(),
-            true,
+            previewTime,
+            timing === undefined,
             false,
             pricing,
+            true,
           ),
         };
       },
@@ -391,9 +508,30 @@ export class FestivalDesignService {
     );
   }
 
-  async checkPublish(tx: Prisma.TransactionClient, campaign: Campaign, landing: CampaignLanding) {
+  async checkPublish(
+    tx: Prisma.TransactionClient,
+    campaign: Campaign,
+    landing: CampaignLanding,
+    issues?: FestivalPublicationIssueDto[],
+  ) {
     const design = readFestivalDesign(landing.design);
-    if (design) await validateSections(tx, campaign, design);
+    if (!design) {
+      if (campaign.kind === 'FESTIVAL' && landing.design)
+        await checkFestivalPublication(
+          'landing',
+          () => {
+            throw new BadRequestException('The saved festival design is invalid.');
+          },
+          issues,
+        );
+      return;
+    }
+    await checkFestivalPublication('theme', () => checkFestivalTheme(design.theme), issues);
+    await checkFestivalPublication(
+      'landing',
+      () => validateSections(tx, campaign, design, this.salesLandingEnabled),
+      issues,
+    );
   }
 
   async project(
@@ -406,6 +544,7 @@ export class FestivalDesignService {
     preview = false,
     rebase = false,
     pricing?: CampaignCollectionPricing,
+    keepEmpty = false,
   ): Promise<PublicFestivalDesignDto> {
     const configured = design.sections.filter(({ enabled }) => enabled);
     const windows = preview
@@ -414,7 +553,16 @@ export class FestivalDesignService {
     const sections = preview
       ? configured
       : windows.filter(({ start, end }) => start <= now && end > now).map(({ section }) => section);
-    const [assets, base, automatic] = await Promise.all([
+    const readSource = (source: 'MEMBERS' | 'BEST_SELLING') => {
+      if (!sections.some(({ kind, productSource }) => kind === 'PICKS' && productSource === source))
+        return [];
+      const { selected, qualifiedSalesOnly } = sectionProductCriteria(source);
+      return readCampaignProducts(this.catalog, tx, campaign, landing, 1, 24, selected, {
+        pricing,
+        qualifiedSalesOnly,
+      }).then(({ items }) => items);
+    };
+    const [assets, base, automatic, members, ranked] = await Promise.all([
       this.assets(tx, sections),
       rebase
         ? readCampaignProducts(
@@ -429,14 +577,20 @@ export class FestivalDesignService {
           )
         : products,
       this.automaticProducts(tx, campaign, landing, sections.filter(automaticSection), pricing),
+      readSource('MEMBERS'),
+      readSource('BEST_SELLING'),
     ]);
     const byId = new Map(assets.map((asset) => [asset.id, asset]));
     const projected: PublicFestivalSectionDto[] = [];
+    const rankedSections = new Set(
+      sections.filter(({ productSource }) => productSource === 'BEST_SELLING').map(sectionId),
+    );
     for (const section of sections) {
       const { kind, title, layout, highlighted } = section;
       const description = section.description || (kind === 'INTRO' ? landing.story : undefined);
       const artwork = section.artwork;
       const view = {
+        id: sectionId(section),
         kind,
         title,
         layout,
@@ -444,15 +598,7 @@ export class FestivalDesignService {
         ...(highlighted ? { highlighted } : {}),
         ...(artwork?.mediaId
           ? {
-              artwork: {
-                media: this.media(byId.get(artwork.mediaId)),
-                mobileMedia: this.media(
-                  artwork.mobileMediaId ? byId.get(artwork.mobileMediaId) : undefined,
-                ),
-                stillMedia: this.media(
-                  artwork.stillMediaId ? byId.get(artwork.stillMediaId) : undefined,
-                ),
-              },
+              artwork: this.artwork(artwork, byId),
             }
           : {}),
       };
@@ -461,14 +607,30 @@ export class FestivalDesignService {
         projected.push({
           ...view,
           slides: (section.slides ?? []).map(
-            ({ mediaId, mobileMediaId, stillMediaId, ...copy }) => ({
-              ...copy,
-              media: this.media(byId.get(mediaId)),
-              mobileMedia: this.media(mobileMediaId ? byId.get(mobileMediaId) : undefined),
-              stillMedia: this.media(stillMediaId ? byId.get(stillMediaId) : undefined),
+            ({
+              title: slideTitle,
+              subtitle,
+              actionLabel,
+              actionPath,
+              showText,
+              showAction,
+              overlay,
+              ...artwork
+            }) => ({
+              title: slideTitle,
+              subtitle,
+              actionLabel,
+              actionPath,
+              showText,
+              showAction,
+              overlay,
+              ...this.artwork(artwork, byId),
             }),
           ),
         });
+      } else if (kind === 'COUNTDOWN') {
+        const deadline = await festivalCountdownEnd(tx, campaign, section);
+        projected.push({ ...view, countdownEndsAt: deadline?.toISOString() });
       } else if (kind === 'CATEGORIES') {
         const facetSlugs = (base.facets?.categories ?? []).map(({ value }) => value);
         const eligibleSlugs = new Set(facetSlugs);
@@ -504,7 +666,9 @@ export class FestivalDesignService {
         kind === 'OFFERS'
       ) {
         let matching = automatic.get(kind) ?? [];
-        if (section.slugs?.length) {
+        if (section.productSource === 'MEMBERS') matching = members;
+        else if (section.productSource === 'BEST_SELLING') matching = ranked;
+        else if (section.slugs?.length) {
           const rows = await tx.product.findMany({
             where: { slug: { in: section.slugs }, deletedAt: null, status: 'ACTIVE' },
             select: { slug: true, id: true },
@@ -543,7 +707,18 @@ export class FestivalDesignService {
       : null;
     return {
       theme: design.theme,
-      sections: projected,
+      ...((preview || (now >= campaign.startsAt && now < campaign.endsAt)) &&
+      !design.sections.some(({ kind, enabled }) => kind === 'PRODUCTS' && enabled) &&
+      design.productFallbackPath
+        ? { productFallbackPath: design.productFallbackPath }
+        : {}),
+      sections: removeUnavailableSectionLinks(
+        projected.flatMap((section) => {
+          if (hasFestivalSectionContent(section, rankedSections.has(section.id ?? '')))
+            return [section];
+          return keepEmpty || preview ? [{ ...section, empty: true }] : [];
+        }),
+      ),
       filterCategories: base.facets?.categories ?? [],
       filterBrands: base.facets?.brands ?? [],
       ...(nextChange !== null ? { refreshAt: new Date(nextChange).toISOString() } : {}),
@@ -631,6 +806,22 @@ export class FestivalDesignService {
     return ids.length
       ? reader.media.findMany({ where: { id: { in: ids }, deletedAt: null } })
       : Promise.resolve([]);
+  }
+
+  private artwork(
+    artwork: FestivalArtworkDto,
+    byId: ReadonlyMap<string, Media>,
+  ): PublicFestivalArtworkDto {
+    const asset = (id?: string, alt?: string) => {
+      const row = id ? this.media(byId.get(id)) : null;
+      return row && alt !== undefined ? { ...row, altText: alt.trim() } : row;
+    };
+    return {
+      media: asset(artwork.mediaId, artwork.desktopAlt),
+      mobileMedia: asset(artwork.mobileMediaId, artwork.mobileAlt),
+      stillMedia: asset(artwork.stillMediaId, artwork.stillAlt),
+      ...(artwork.fit ? { fit: artwork.fit } : {}),
+    };
   }
 
   private media(asset: Media | null | undefined) {

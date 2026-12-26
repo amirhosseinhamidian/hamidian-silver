@@ -94,6 +94,12 @@ export class CampaignQuotaVariantDto {
 }
 
 export class CampaignQuotaOperationDto extends CampaignQuotaAdminDto {
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  offerId?: string;
+
+  @ApiPropertyOptional({ type: String })
+  offerName?: string;
+
   @ApiProperty({ format: 'uuid' })
   productId!: string;
 

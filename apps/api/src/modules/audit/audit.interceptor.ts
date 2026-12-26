@@ -19,6 +19,7 @@ const NON_AUDITED_ACTIONS = new Set([
   'POST /orders/promotion-estimate',
   'POST /orders/wallet-estimate',
   'POST /campaigns/:id/landing/preview',
+  'POST /festival-themes/contrast',
   'POST /campaigns/:id/simulation',
   'POST /reward-policies/simulation',
   'POST /reward-policies/policy-simulator/basket',

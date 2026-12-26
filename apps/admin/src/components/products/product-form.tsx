@@ -1,5 +1,9 @@
 'use client';
 
+import { ProductSourcingFields } from './product-sourcing-fields';
+import type { loadProductSourcing } from '@/lib/suppliers/suppliers-data';
+import type { ProductSourcingInput } from '@/lib/suppliers/suppliers-model';
+
 import type { ProductStorefrontPreview } from '@hamidian/contracts';
 import { ProductLivePreview } from './product-live-preview';
 import {
@@ -176,6 +180,8 @@ export type ProductFormProps = Readonly<{
   carriedTemplate?: string;
   draftEditor?: ProductDraftEditor;
   allowStorefrontPreview?: boolean;
+  productSourcing?: Awaited<ReturnType<typeof loadProductSourcing>>;
+  canEditSourcing?: boolean;
 }>;
 
 type PendingTemplateChange = {
@@ -278,12 +284,27 @@ export function ProductForm({
   carriedTemplate,
   draftEditor,
   allowStorefrontPreview = false,
+  productSourcing,
+  canEditSourcing = false,
 }: ProductFormProps) {
   const router = useRouter();
   const initialVariantId = useId();
   const product = data.product;
   const savedForm = draftEditor?.initial?.payload;
   const savedSettings = savedForm?.settings;
+  const [editedSourcing, setEditedSourcing] = useState(savedSettings?.sourcing);
+  const importedSupplier = importDraft?.source.supplierId;
+  const sourcing: ProductSourcingInput = editedSourcing ?? {
+    supplierIds: importedSupplier
+      ? [importedSupplier]
+      : (productSourcing?.links.map(({ supplierId }) => supplierId) ?? []),
+    preferredSupplierId:
+      importedSupplier ??
+      productSourcing?.links.find(({ preferred }) => preferred)?.supplierId ??
+      null,
+    preparationDays:
+      productSourcing?.preparationDays == null ? '' : String(productSourcing.preparationDays),
+  };
   const activeCategories = new Map(
     data.categories.filter(({ active }) => active).map((category) => [category.id, category]),
   );
@@ -1145,6 +1166,7 @@ export function ProductForm({
           sizeEdited,
           referencesReviewed,
           status: draftStatus,
+          ...(editedSourcing ? { sourcing: editedSourcing } : {}),
         },
         attributes,
         variants,
@@ -1822,7 +1844,24 @@ export function ProductForm({
     const defaultPlatingType = String(formData.get('defaultPlatingType') ?? 'none');
     const platingTypes = formData.getAll('platingTypes').map(String);
     const relatedProductIds = formData.getAll('relatedProductIds').map(String);
+    const preparation = toAsciiDigits(sourcing.preparationDays.trim());
+    if (
+      canEditSourcing &&
+      editedSourcing &&
+      preparation &&
+      (!/^\d+$/.test(preparation) || Number(preparation) > 365)
+    ) {
+      setError('زمان آماده‌سازی محصول باید عدد صحیحی بین صفر تا ۳۶۵ روز باشد.');
+      return;
+    }
     const payload: Record<string, unknown> = {
+      ...(canEditSourcing && productSourcing && editedSourcing
+        ? {
+            supplierIds: sourcing.supplierIds,
+            preferredSupplierId: sourcing.preferredSupplierId,
+            supplierPreparationDays: preparation ? Number(preparation) : null,
+          }
+        : {}),
       name,
       ...(kind && kind !== product?.kind ? { kind } : {}),
       slug,
@@ -2116,6 +2155,16 @@ export function ProductForm({
             {error}
           </Alert>
         </div>
+      ) : null}
+      {productSourcing ? (
+        <ProductSourcingFields
+          suppliers={productSourcing.suppliers}
+          value={sourcing}
+          canWrite={canEditSourcing}
+          onChange={setEditedSourcing}
+        />
+      ) : productSourcing === null ? (
+        <Alert tone="warning">فهرست تأمین‌کنندگان دریافت نشد.</Alert>
       ) : null}
       {previewForm || previewSaved ? (
         <ProductLivePreview

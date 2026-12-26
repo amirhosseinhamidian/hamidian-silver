@@ -1,26 +1,42 @@
 import { expect, test } from '@playwright/test';
+import { createProxyServer } from 'next/experimental/testmode/proxy';
 
 const path = '/gift-finder';
 const mockGiftControl = 'http://127.0.0.1:4311/__e2e/homepage-gift';
+const giftSettingsUrl = 'http://127.0.0.1:4311/api/v1/site-settings/public/gift-finder';
 const recommendations = '/api/catalog/gift-finder';
 
 test('serves gift guidance, breadcrumb and catalog links as HTML', async ({
   page,
   request,
+  baseURL,
 }, testInfo) => {
-  const { giftSettingsReads } = await (await request.get(mockGiftControl)).json();
-  const source = await request.get(path, { headers: { 'user-agent': 'Twitterbot/1.0' } });
-  expect(source.status()).toBe(200);
-  const html = await source.text();
+  let settingsReads = 0;
+  const proxy = await createProxyServer({
+    onFetch: (_testData, upstream) => {
+      if (upstream.method === 'GET' && upstream.url === giftSettingsUrl) settingsReads++;
+      return 'continue';
+    },
+  });
+  let html: string;
+  try {
+    const [source, concurrent] = await Promise.all([
+      proxy.fetchWith(new URL(path, baseURL), { headers: { 'user-agent': 'Twitterbot/1.0' } }),
+      request.get(`${path}?gift_source=catalog`),
+    ]);
+    expect(source.status).toBe(200);
+    expect(concurrent.status()).toBe(200);
+    html = await source.text();
+    expect(settingsReads).toBe(1);
+  } finally {
+    proxy.close();
+  }
   expect(html).toMatch(/<h1[^>]*>راهنمای انتخاب هدیه نقره<\/h1>/);
   expect(html).toContain('گیرنده و مناسبت را مشخص کنید');
   expect(html).toMatch(/<a[^>]+href="\/categories\/rings"/);
   const head = html.slice(0, html.indexOf('</head>'));
   expect(head).toMatch(/<meta name="robots" content="index, follow"/);
   expect(head).toMatch(/<link rel="canonical" href="[^"]+\/gift-finder"/);
-  expect(await (await request.get(mockGiftControl)).json()).toEqual({
-    giftSettingsReads: giftSettingsReads + 1,
-  });
 
   const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
   expect(response?.status()).toBe(200);

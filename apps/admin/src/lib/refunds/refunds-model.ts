@@ -10,6 +10,7 @@ export type AdminRefundActor = Readonly<{
 export type AdminPaymentRefund = Readonly<{
   id: string;
   paymentId: string;
+  orderReturnId?: string | null;
   idempotencyKey: string;
   status: AdminRefundStatus;
   amountToman: number;
@@ -168,6 +169,7 @@ function parseRefund(value: unknown): AdminPaymentRefund | null {
   return {
     id: base.id,
     paymentId: base.paymentId,
+    orderReturnId: nullableText(source?.orderReturnId),
     idempotencyKey: base.idempotencyKey,
     status,
     amountToman: base.amountToman,

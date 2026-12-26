@@ -59,12 +59,19 @@ async function countRewardablePurchases(
     SELECT COUNT(*) AS count
     FROM "orders" o JOIN "payments" p ON p."orderId" = o.id
     LEFT JOIN "purchase_reward_jobs" j ON j."orderId" = o.id
-    WHERE o."userId" = ${userId}::uuid AND o."paidAt" IS NOT NULL
+    WHERE o."userId" = ${userId}::uuid AND o.channel = 'WEBSITE' AND o."paidAt" IS NOT NULL
       AND o.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
       AND p.status IN ('PAID', 'PARTIALLY_REFUNDED')
       AND ${preceding}
       AND EXISTS (SELECT 1 FROM "order_items" item
-        WHERE item."orderId" = o.id AND item."returnedQuantity" < item.quantity)
+        WHERE item."orderId" = o.id AND item."removedAt" IS NULL AND item."returnedQuantity" + COALESCE((
+          SELECT SUM(return_item.quantity)
+          FROM "order_return_items" return_item
+          JOIN "order_returns" registered ON registered.id = return_item."returnId"
+          WHERE return_item."orderItemId" = item.id AND registered.status = 'REQUESTED'
+            AND EXISTS (SELECT 1 FROM "payment_refunds" refund
+              WHERE refund."orderReturnId" = registered.id AND refund.status = 'CONFIRMED')
+        ), 0) < item.quantity)
   `;
   return Number(count);
 }

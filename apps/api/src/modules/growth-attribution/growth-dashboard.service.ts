@@ -8,11 +8,13 @@ import {
 import type { GrowthCampaignCost, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { campaignDraftDiscardAction } from '../campaigns/campaign-activity-relations';
 import { campaignQuotaTotals } from '../campaigns/campaign-quota';
 import {
   committedCampaignIncentives,
   committedDiscount,
   discountBudget,
+  offerCommitmentUsage,
   promotionUsage,
 } from '../promotions/promotion-budget';
 import type {
@@ -170,6 +172,8 @@ function dashboardDays(
       netCollectedToman: exactNumber((row?.collectedToman ?? 0n) - (row?.refundedToman ?? 0n)),
       newCustomers: exactNumber(row?.newCustomers ?? 0n),
       orderDiscountToman: exactNumber(row?.orderDiscountToman ?? 0n),
+      recordedSpendToman:
+        row?.recordedSpendToman == null ? null : exactNumber(row.recordedSpendToman),
       walletAppliedToman:
         row?.walletAppliedToman === null ? null : exactNumber(row?.walletAppliedToman ?? 0n),
     });
@@ -276,6 +280,7 @@ export class GrowthDashboardService {
                 name: true,
                 kind: true,
                 managementPurpose: true,
+                activityVersion: true,
                 budgetToman: true,
                 plannedChannelCostToman: true,
               },
@@ -367,14 +372,24 @@ export class GrowthDashboardService {
 
   private async campaignBudget(
     db: Prisma.TransactionClient,
-    campaign: { id: string; budgetToman: number; plannedChannelCostToman: number | null },
+    campaign: {
+      id: string;
+      budgetToman: number;
+      plannedChannelCostToman: number | null;
+      activityVersion?: number | null;
+    },
     mediaSpend: bigint | null,
   ) {
+    const readUsage = campaign.activityVersion === 2 ? offerCommitmentUsage : promotionUsage;
     const [committed, unpaid] = await Promise.all([
-      promotionUsage(db, campaign.id),
-      promotionUsage(db, campaign.id, { paidAt: null }),
+      readUsage(db, campaign.id),
+      readUsage(db, campaign.id, { paidAt: null }),
     ]);
     const lifetimeCommittedDiscountToman = committedDiscount(committed);
+    const discountBudgetCommitment =
+      campaign.activityVersion === 2
+        ? lifetimeCommittedDiscountToman
+        : committedCampaignIncentives(committed);
     const lifetimeCommittedReferralRewardToman = committed._sum.referralRewardToman ?? 0;
     const lifetimeMediaSpendToman = mediaSpend === null ? null : exactNumber(mediaSpend);
     const comparableSpend = mediaSpend !== null && mediaSpend >= 0n ? mediaSpend : null;
@@ -385,10 +400,7 @@ export class GrowthDashboardService {
       lifetimeCommittedDiscountToman,
       ...(lifetimeCommittedReferralRewardToman ? { lifetimeCommittedReferralRewardToman } : {}),
       unpaidDiscountCommitmentToman: committedDiscount(unpaid),
-      remainingDiscountToman: Math.max(
-        0,
-        discountBudget(campaign) - committedCampaignIncentives(committed),
-      ),
+      remainingDiscountToman: Math.max(0, discountBudget(campaign) - discountBudgetCommitment),
       mediaVarianceToman:
         comparableSpend === null || campaign.plannedChannelCostToman === null
           ? null
@@ -397,9 +409,7 @@ export class GrowthDashboardService {
         comparableSpend === null
           ? null
           : exactNumber(
-              comparableSpend +
-                BigInt(committedCampaignIncentives(committed)) -
-                BigInt(campaign.budgetToman),
+              comparableSpend + BigInt(discountBudgetCommitment) - BigInt(campaign.budgetToman),
             ),
     };
   }
@@ -438,6 +448,24 @@ export class GrowthDashboardService {
     return this.prisma.$transaction(async (db) => {
       const campaign = await db.campaignLinkIdentity.findUnique({ where: { id: campaignId } });
       if (!campaign) throw new BadRequestException('Use an existing campaign link identity.');
+      const [managed] = await db.$queryRaw<
+        { id: string; marketingDestinationPath: string | null }[]
+      >`
+        SELECT id, "marketingDestinationPath" FROM campaigns
+        WHERE "trackingId" = ${campaignId} FOR NO KEY UPDATE
+      `;
+      if (amountToman === 0 && !managed?.marketingDestinationPath)
+        throw new BadRequestException(
+          'Zero cost is only available for dedicated marketing campaigns.',
+        );
+      if (
+        managed &&
+        (await db.campaignRevision.findFirst({
+          where: { campaignId: managed.id, action: campaignDraftDiscardAction },
+          select: { version: true },
+        }))
+      )
+        throw new ConflictException('This draft was already discarded.');
       const inserted = await db.growthCampaignCost.createMany({
         data: { id, campaignId, source, medium, amountToman, day, note },
         skipDuplicates: true,

@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import { Public } from '../auth/public.decorator';
@@ -7,10 +18,13 @@ import { RequirePermissions } from '../authorization/permissions.decorator';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import {
   AdminPromotionDto,
+  CampaignBatchPriceQueryDto,
+  CampaignBatchPriceResultDto,
   CampaignProductPricePreviewDto,
   CampaignProductPriceQueryDto,
   PublicPromotionsDto,
   SavePromotionDto,
+  V2PromotionReadinessDto,
 } from './dto/promotion.dto';
 import { PromotionsService } from './promotions.service';
 
@@ -24,6 +38,16 @@ export class PromotionsController {
   @ApiOkResponse({ type: PublicPromotionsDto })
   listPublic(): Promise<PublicPromotionsDto> {
     return this.promotions.publicPromotions();
+  }
+
+  @Get(':campaignId/readiness')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: V2PromotionReadinessDto })
+  readiness(
+    @Param('campaignId', ParseUUIDPipe) campaignId: string,
+  ): Promise<V2PromotionReadinessDto> {
+    return this.promotions.v2Readiness(campaignId);
   }
 
   @Get(':campaignId')
@@ -41,6 +65,18 @@ export class PromotionsController {
     @Query() query: CampaignProductPriceQueryDto,
   ): Promise<CampaignProductPricePreviewDto> {
     return this.promotions.productPricePreview(campaignId, query.slug);
+  }
+
+  @Post(':campaignId/price-preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.SETTINGS_READ)
+  @ApiOkResponse({ type: CampaignBatchPriceResultDto })
+  previewPrices(
+    @Param('campaignId', ParseUUIDPipe) campaignId: string,
+    @Body() input: CampaignBatchPriceQueryDto,
+  ): Promise<CampaignBatchPriceResultDto> {
+    return this.promotions.batchPricePreview(campaignId, input);
   }
 
   @Put(':campaignId')

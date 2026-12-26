@@ -7,6 +7,7 @@ import { useCampaignVisibility } from '@/lib/campaigns/campaign-visibility';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 import { FiArrowLeft } from 'react-icons/fi';
 import { campaignPlacementMotion } from './campaign-placement-motion';
+import { campaignTextBackground } from './campaign-placement-style';
 
 import {
   getFixedCountdownStorageKey,
@@ -37,16 +38,26 @@ export function Countdown({
   announcement,
   initialSeconds,
   large = false,
-}: Readonly<{ announcement: StorefrontAnnouncement; initialSeconds: number; large?: boolean }>) {
-  const [remainingSeconds, setRemainingSeconds] = useState(initialSeconds);
+  simulate = false,
+  tiles = false,
+}: Readonly<{
+  announcement: StorefrontAnnouncement;
+  initialSeconds?: number;
+  large?: boolean;
+  simulate?: boolean;
+  tiles?: boolean;
+}>) {
+  const [remainingSeconds, setRemainingSeconds] = useState(initialSeconds ?? 0);
 
   useEffect(() => {
-    if (initialSeconds <= 0) {
+    const hydrateDeadline =
+      initialSeconds === undefined && announcement.countdown.mode === 'deadline' && !simulate;
+    if (!hydrateDeadline && (initialSeconds ?? 0) <= 0) {
       return;
     }
 
     const now = Date.now();
-    let clientDeadline = now + initialSeconds * 1000;
+    let clientDeadline = now + (initialSeconds ?? 0) * 1000;
 
     if (announcement.countdown.mode === 'fixed') {
       const storageKey = getFixedCountdownStorageKey(announcement);
@@ -65,27 +76,31 @@ export function Countdown({
         } catch {
           clientDeadline =
             now +
-            (getInitialCountdownSeconds(announcement.countdown, now) ?? initialSeconds) * 1000;
+            (getInitialCountdownSeconds(announcement.countdown, now) ?? initialSeconds ?? 0) * 1000;
         }
       }
-    } else if (announcement.countdown.mode === 'deadline') {
+    } else if (announcement.countdown.mode === 'deadline' && !simulate) {
       const absoluteDeadline = Date.parse(announcement.countdown.endsAt);
       if (!Number.isNaN(absoluteDeadline)) clientDeadline = absoluteDeadline;
     }
 
-    const updateRemainingSeconds = () => {
-      setRemainingSeconds(Math.max(0, Math.ceil((clientDeadline - Date.now()) / 1000)));
-    };
-    const initialUpdateId = window.setTimeout(updateRemainingSeconds, 0);
-    const intervalId = window.setInterval(() => {
-      updateRemainingSeconds();
-    }, 1000);
-
+    let timer: number | undefined;
+    function updateRemainingSeconds() {
+      window.clearTimeout(timer);
+      if (document.visibilityState === 'hidden') return;
+      const remaining = Math.max(0, clientDeadline - Date.now());
+      const seconds = Math.ceil(remaining / 1000);
+      setRemainingSeconds(seconds);
+      if (seconds > 0)
+        timer = window.setTimeout(updateRemainingSeconds, remaining - (seconds - 1) * 1000);
+    }
+    timer = window.setTimeout(updateRemainingSeconds, 0);
+    document.addEventListener('visibilitychange', updateRemainingSeconds);
     return () => {
-      window.clearTimeout(initialUpdateId);
-      window.clearInterval(intervalId);
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', updateRemainingSeconds);
     };
-  }, [announcement, initialSeconds]);
+  }, [announcement, initialSeconds, simulate]);
 
   if (remainingSeconds <= 0) {
     return null;
@@ -101,15 +116,37 @@ export function Countdown({
       aria-label="شمارش معکوس"
       dir="rtl"
       className={
-        large
-          ? 'inline-flex flex-wrap items-baseline gap-3 text-lg font-semibold sm:text-3xl'
-          : 'inline-flex items-baseline gap-2 text-xs sm:text-sm'
+        tiles
+          ? 'grid max-w-full grid-cols-4 gap-1.5 sm:gap-3'
+          : large
+            ? 'inline-flex flex-wrap items-baseline gap-3 text-lg font-semibold sm:text-3xl'
+            : 'inline-flex items-baseline gap-2 text-xs sm:text-sm'
       }
     >
-      <span>{numberFormatter.format(days)} روز</span>
-      <span>{numberFormatter.format(hours)} ساعت</span>
-      <span>{numberFormatter.format(minutes)} دقیقه</span>
-      <span>{numberFormatter.format(seconds)} ثانیه</span>
+      {(
+        [
+          [days, 'روز'],
+          [hours, 'ساعت'],
+          [minutes, 'دقیقه'],
+          [seconds, 'ثانیه'],
+        ] as const
+      ).map(([time, unit]) =>
+        tiles ? (
+          <span
+            key={unit}
+            className="flex min-w-0 flex-col items-center rounded-lg border border-current/15 bg-[var(--sf-color-canvas)] px-1.5 py-1 text-center sm:px-3"
+          >
+            <span className="text-sm font-bold tabular-nums sm:text-xl">
+              {numberFormatter.format(time)}
+            </span>{' '}
+            <span className="text-[0.6875rem] sm:text-xs">{unit}</span>
+          </span>
+        ) : (
+          <span key={unit}>
+            {numberFormatter.format(time)} {unit}
+          </span>
+        ),
+      )}
     </span>
   );
 }
@@ -176,7 +213,15 @@ export function StorefrontAnnouncementBar({
         <div className="sf-container pointer-events-none relative flex min-h-[var(--campaign-height)] items-center justify-center py-2 sm:min-h-[var(--campaign-desktop-height)]">
           <div
             className={`pointer-events-auto flex min-w-0 flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-sm px-4 py-2 text-center text-sm leading-6 [overflow-wrap:anywhere] ${campaignPlacementMotion(display?.motion)}`}
-            style={{ color, backgroundColor: customPalette && !hasArtwork ? undefined : chip }}
+            style={{
+              color,
+              backgroundColor:
+                display?.textBackgroundOpacity != null || display?.textBackgroundColor
+                  ? campaignTextBackground(display)
+                  : customPalette && !hasArtwork
+                    ? undefined
+                    : chip,
+            }}
           >
             <span>{campaign.message || campaign.name}</span>
             {display?.showCountdown !== false && (

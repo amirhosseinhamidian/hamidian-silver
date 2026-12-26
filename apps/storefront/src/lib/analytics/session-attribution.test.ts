@@ -29,6 +29,10 @@ describe('session attribution', () => {
     visit(newsletter);
     visit();
     visit('', 'https://www.hamidian.shop/products/silver-ring');
+    visit(
+      'utm_source=store-banner&utm_medium=referral&utm_campaign=internal',
+      'https://www.hamidian.shop/products',
+    );
     vi.setSystemTime(new Date('2026-11-21T10:00:00.000Z'));
     visit('', 'https://example.org/landing?customer=private');
     expect(attributionForOrder()).toEqual({
@@ -47,6 +51,17 @@ describe('session attribution', () => {
     setAnalyticsConsent(false);
     expect(localStorage.getItem(ANALYTICS_ATTRIBUTION_KEY)).toBeNull();
     expect(attributionForOrder()).toBeUndefined();
+  });
+
+  it('only treats tagged arrivals as acquisition when they start outside the storefront', () => {
+    setAnalyticsConsent(true);
+    const tags = 'utm_source=Newsletter&utm_medium=email&utm_campaign=winter-sale';
+    visit(tags, 'https://shop.hamidian.shop/products');
+    expect(attributionForOrder()).toBeUndefined();
+    visit(tags, 'https://example.org/');
+    expect(attributionForOrder()?.touches).toEqual([
+      expect.objectContaining({ source: 'newsletter', medium: 'email', campaign: 'winter-sale' }),
+    ]);
   });
 
   it('drops conflicting tags and prunes expired attribution even on a direct visit', () => {

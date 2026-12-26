@@ -14,7 +14,6 @@ import {
   Max,
   MaxLength,
   Min,
-  NotEquals,
   ValidateNested,
 } from 'class-validator';
 import { GiftMeasurementDto, giftMeasurementStages } from './gift-measurement.dto';
@@ -168,12 +167,15 @@ export class RecordGrowthCostDto {
   @Matches(/^[1-9]\d{3}-\d{2}-\d{2}$/)
   day!: string;
 
-  @ApiProperty({ minimum: -2147483647, maximum: 2147483647 })
+  @ApiProperty({
+    minimum: -2147483647,
+    maximum: 2147483647,
+    description: 'Zero records an explicit no-cost entry for a dedicated marketing campaign.',
+  })
   @Type(() => Object)
   @IsInt()
   @Min(-2147483647)
   @Max(2147483647)
-  @NotEquals(0)
   amountToman!: number;
 
   @ApiPropertyOptional({ maxLength: 160 })
@@ -243,6 +245,9 @@ export class GrowthDashboardDayDto {
   campaignAttributedOrders!: number;
   newCustomers!: number;
   orderDiscountToman!: number;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  recordedSpendToman?: number | null;
 
   @ApiProperty({ type: Number, nullable: true })
   walletAppliedToman!: number | null;

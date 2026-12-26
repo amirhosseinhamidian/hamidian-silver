@@ -381,7 +381,7 @@ export function PaymentReconciliationView({
           <Button size="sm" variant="outline" onClick={() => setDesktopDetails(row)}>
             جزئیات
           </Button>
-          {row.status === 'OPEN' && canWrite ? (
+          {row.status === 'OPEN' && !row.duplicateReceipt && canWrite ? (
             <Button size="sm" onClick={() => openResolution(row)}>
               رفع مغایرت
             </Button>
@@ -509,7 +509,7 @@ export function PaymentReconciliationView({
               <ReconciliationDetails row={row} onRecovered={canRecover ? onRecovered : undefined} />
             }
             detailsFooter={
-              row.status === 'OPEN' && canWrite ? (
+              row.status === 'OPEN' && !row.duplicateReceipt && canWrite ? (
                 <Button className="w-full" onClick={() => openResolution(row)}>
                   رفع مغایرت
                 </Button>
@@ -529,7 +529,7 @@ export function PaymentReconciliationView({
             title={`مغایرت سفارش ${toPersianDigits(desktopDetails.paymentAttempt.payment.order.orderNumber)}`}
             description="اطلاعات ثبت‌شده را با گزارش درگاه تطبیق دهید."
             footer={
-              desktopDetails.status === 'OPEN' && canWrite ? (
+              desktopDetails.status === 'OPEN' && !desktopDetails.duplicateReceipt && canWrite ? (
                 <Button onClick={() => openResolution(desktopDetails)}>رفع مغایرت</Button>
               ) : undefined
             }

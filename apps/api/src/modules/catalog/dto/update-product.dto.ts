@@ -1,3 +1,4 @@
+import { ProductSourcingDto } from '../../pricing/dto/product-sourcing.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -61,7 +62,7 @@ export class CatalogProductPriceReviewDto {
   synchronizeSale?: boolean;
 }
 
-export class UpdateProductDto {
+export class UpdateProductDto extends ProductSourcingDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(24)

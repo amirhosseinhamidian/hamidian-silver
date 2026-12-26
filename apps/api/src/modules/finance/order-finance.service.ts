@@ -14,6 +14,7 @@ import {
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { BackfillFinanceSnapshotsDto } from './dto/backfill-finance-snapshots.dto';
 import { FinancePeriodQueryDto } from './dto/finance-period-query.dto';
+import { isSocialOrderChannel } from '../orders/order-channel';
 import { ListFinanceOrdersQueryDto } from './dto/list-finance-orders-query.dto';
 
 type FinanceSnapshotOrderInput = {
@@ -188,7 +189,7 @@ export class OrderFinanceService {
       include: {
         order: {
           include: {
-            items: true,
+            items: { where: { removedAt: null } },
             supplierPayables: {
               orderBy: {
                 createdAt: 'asc',
@@ -233,7 +234,7 @@ export class OrderFinanceService {
         paidAt: 'asc',
       },
       include: {
-        items: true,
+        items: { where: { removedAt: null } },
       },
     });
 
@@ -252,6 +253,17 @@ export class OrderFinanceService {
         }
 
         try {
+          if (
+            order.items.some(
+              (item) =>
+                item.unitSupplierPriceToman == null &&
+                (isSocialOrderChannel(order.channel) ||
+                  item.supplierIdSnapshot != null ||
+                  item.supplierNameSnapshot != null),
+            )
+          ) {
+            throw new ConflictException('بهای تأمین بعضی اقلام سفارش نامعلوم است.');
+          }
           const result = await this.createSnapshot(transaction, {
             orderId: order.id,
             paidAt: order.paidAt,

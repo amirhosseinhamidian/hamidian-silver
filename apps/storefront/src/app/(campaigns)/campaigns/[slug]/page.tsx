@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { FestivalLanding } from '@/components/campaigns/festival-landing';
 import { FestivalProducts } from '@/components/campaigns/festival-products';
 import { getInitialCountdownSeconds } from '@/components/layout/storefront-announcement-config';
+import { Countdown } from '@/components/layout/storefront-announcement';
 import {
   campaignFilterParams,
   campaignFilters,
@@ -13,10 +14,16 @@ import {
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
 import { ProductRecommendations } from '@/components/catalog/product-recommendations';
 import { StorefrontImage } from '@/components/media/storefront-image';
+import { JsonLd } from '@/components/seo/json-ld';
 import { StorefrontBreadcrumbs } from '@/components/seo/storefront-breadcrumbs';
 import { ButtonLink } from '@/components/ui/button';
 import { getPublicCampaignLanding } from '@/lib/campaigns/public-campaigns';
-import { buildStorefrontPageMetadata, type StorefrontSearchParams } from '@/lib/seo/metadata';
+import { catalogOfferConditionLabel } from '@/lib/catalog/offer-conditions';
+import {
+  buildStorefrontPageMetadata,
+  getStorefrontAbsoluteUrl,
+  type StorefrontSearchParams,
+} from '@/lib/seo/metadata';
 import { getPublicSiteSettings } from '@/lib/site-settings/public-site-settings';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +34,11 @@ type Props = {
 };
 
 const displayNumber = new Intl.NumberFormat('fa-IR');
+const activityStart = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  dateStyle: 'long',
+  timeStyle: 'short',
+  timeZone: 'Asia/Tehran',
+});
 
 function pageNumber(raw: StorefrontSearchParams['page']) {
   if (raw === undefined) return 1;
@@ -41,7 +53,12 @@ async function readLanding(props: Props) {
   const filters = campaignFilters(searchParams);
   const filterQuery = campaignFilterParams(filters).toString();
   const landing = await getPublicCampaignLanding(slug, page, filterQuery);
-  return landing ? { landing, page, searchParams, filters, filterQuery } : null;
+  if (
+    !landing ||
+    (landing.design?.productFallbackPath && (page > 1 || hasCampaignFilters(filters)))
+  )
+    return null;
+  return { landing, page, searchParams, filters };
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -51,66 +68,99 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return buildStorefrontPageMetadata(await getPublicSiteSettings(), {
     pathname: `/campaigns/${landing.slug}`,
     searchParams,
-    title: landing.title,
-    description: landing.story.slice(0, 160),
+    title: landing.seo?.title ?? landing.title,
+    description: landing.seo?.description ?? landing.story.slice(0, 160),
     ...(hasCampaignFilters(filters) ? { seoCanonicalPath: `/campaigns/${landing.slug}` } : {}),
     seoNoIndex:
-      landing.isFestival === true ||
+      Boolean(landing.salesOffer) ||
+      (landing.isFestival === true && !landing.seo?.indexable) ||
       hasCampaignFilters(filters) ||
       landing.seoMode !== 'RECURRING' ||
       !landing.active ||
       landing.products.total === 0,
-    fallbackMedia: landing.media,
+    fallbackMedia: landing.seo?.shareImage ?? landing.media,
   });
 }
 
 export default async function CampaignLandingPage(props: Props) {
   const result = await readLanding(props);
   if (!result) notFound();
-  const { landing, page, filters, filterQuery } = result;
+  const { landing, page, filters } = result;
   const pathname = `/campaigns/${landing.slug}`;
-  const hasProducts = landing.active && landing.products.total > 0;
-  const historicalFestival = landing.isFestival === true && !landing.active;
+  const upcoming = landing.upcomingStartsAt;
+  const historicalFestival = landing.isFestival === true && !landing.active && !upcoming;
+  const hasProducts =
+    !upcoming && (landing.active || historicalFestival) && landing.products.total > 0;
+  const collectionSchema =
+    landing.seo?.indexable && page === 1 && !hasCampaignFilters(filters) ? (
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          url: getStorefrontAbsoluteUrl(pathname),
+          name: landing.title,
+          description: landing.seo.description,
+          mainEntity: {
+            '@type': 'ItemList',
+            itemListElement: landing.products.items.map(({ slug }, position) => ({
+              '@type': 'ListItem',
+              position: position + 1,
+              url: getStorefrontAbsoluteUrl(`/products/${encodeURIComponent(slug)}`),
+            })),
+          },
+        }}
+      />
+    ) : null;
+  const salesOffer = landing.salesOffer;
+  const countdown =
+    salesOffer?.showCountdown && landing.endsAt
+      ? { mode: 'deadline' as const, endsAt: landing.endsAt }
+      : undefined;
   const visibleSlugs = landing.products.items.map(({ slug }) => slug);
-  const recommendations = hasProducts && visibleSlugs.length > 0 && (
-    <ProductRecommendations
-      list="campaign_recommendations"
-      sources={visibleSlugs.slice(0, 1)}
-      excluded={visibleSlugs}
-    />
-  );
+  const recommendations = landing.active &&
+    hasProducts &&
+    !landing.design?.productFallbackPath &&
+    visibleSlugs.length > 0 && (
+      <ProductRecommendations
+        list="campaign_recommendations"
+        sources={visibleSlugs.slice(0, 1)}
+        excluded={visibleSlugs}
+      />
+    );
   if (landing.design && landing.campaignId && landing.endsAt) {
+    const group = { scopeCategory: filters.scopeCategory, maxPriceToman: filters.maxPriceToman };
     return (
-      <FestivalLanding
-        design={landing.design}
-        campaignId={landing.campaignId}
-        publicationVersion={landing.publicationVersion}
-        endsAt={landing.endsAt}
-        initialSeconds={
-          getInitialCountdownSeconds({ mode: 'deadline', endsAt: landing.endsAt }) ?? 0
-        }
-        title={landing.title}
-        story={landing.story}
-        pathname={pathname}
-        recommendations={recommendations}
-        breadcrumbs={
-          <StorefrontBreadcrumbs
-            items={[
-              { label: 'خانه', href: '/' },
-              { label: landing.title, href: pathname },
-            ]}
+      <>
+        {collectionSchema}
+        <FestivalLanding
+          design={landing.design}
+          campaignId={landing.campaignId}
+          publicationVersion={landing.publicationVersion}
+          endsAt={landing.endsAt}
+          initialSeconds={
+            getInitialCountdownSeconds({ mode: 'deadline', endsAt: landing.endsAt }) ?? 0
+          }
+          title={landing.title}
+          story={landing.story}
+          pathname={pathname}
+          recommendations={recommendations}
+          breadcrumbs={
+            <StorefrontBreadcrumbs
+              items={[
+                { label: 'خانه', href: '/' },
+                { label: landing.title, href: pathname },
+              ]}
+            />
+          }
+        >
+          <FestivalProducts
+            key={`${campaignPageHref(pathname, group, page)}:${landing.publicationVersion ?? ''}`}
+            slug={landing.slug}
+            group={group}
+            products={landing.products}
           />
-        }
-      >
-        <FestivalProducts
-          key={`${pathname}?${filterQuery}:${page}`}
-          filterCategories={landing.design.filterCategories}
-          filterBrands={landing.design.filterBrands}
-          slug={landing.slug}
-          filters={filters}
-          products={landing.products}
-        />
-      </FestivalLanding>
+        </FestivalLanding>
+      </>
     );
   }
   const previousPage = campaignPageHref(pathname, filters, page - 1);
@@ -118,6 +168,7 @@ export default async function CampaignLandingPage(props: Props) {
 
   return (
     <main id="main-content" className="sf-container pb-20 pt-7 sm:pt-10">
+      {collectionSchema}
       <StorefrontBreadcrumbs
         items={[
           { label: 'خانه', href: '/' },
@@ -130,8 +181,39 @@ export default async function CampaignLandingPage(props: Props) {
           <p className="mt-5 whitespace-pre-line text-sm leading-8 text-[var(--sf-color-muted)]">
             {landing.story}
           </p>
+          {salesOffer && salesOffer.conditions.length > 0 && (
+            <section aria-label="شرایط پیشنهاد فروش" className="mt-4 space-y-2 text-sm leading-7">
+              <p>مبلغ این پیشنهاد پس از بررسی شرایط در سبد خرید مشخص می‌شود.</p>
+              <ul className="list-disc ps-5">
+                {salesOffer.conditions.map((condition) => (
+                  <li key={condition}>
+                    {catalogOfferConditionLabel(condition, salesOffer.minimumToman)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {countdown && (
+            <div className="mt-4 space-y-2">
+              <p className="text-sm font-semibold">زمان باقی‌مانده تا پایان پیشنهاد</p>
+              <Countdown
+                announcement={{ enabled: true, message: landing.title, countdown }}
+                initialSeconds={getInitialCountdownSeconds(countdown) ?? 0}
+              />
+            </div>
+          )}
+          {upcoming && (
+            <p className="mt-4 text-sm font-semibold">
+              آغاز جشنواره{' '}
+              <time dateTime={upcoming}>{activityStart.format(new Date(upcoming))}</time>
+            </p>
+          )}
           {historicalFestival && (
-            <p className="mt-4 text-sm font-semibold">این نوبت جشنواره به پایان رسیده است.</p>
+            <p className="mt-4 text-sm font-semibold">
+              {landing.historicalStatus === 'PAUSED'
+                ? 'این نوبت جشنواره متوقف شده است.'
+                : 'این نوبت جشنواره به پایان رسیده است.'}
+            </p>
           )}
           {hasProducts ? (
             <ButtonLink href="#campaign-products" className="mt-6">
@@ -156,7 +238,7 @@ export default async function CampaignLandingPage(props: Props) {
         )}
       </header>
 
-      {!historicalFestival && (
+      {!upcoming && (!historicalFestival || hasProducts) && (
         <section
           id="campaign-products"
           aria-labelledby="campaign-products-title"
@@ -164,7 +246,7 @@ export default async function CampaignLandingPage(props: Props) {
         >
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
             <h2 id="campaign-products-title" className="text-xl font-medium sm:text-3xl">
-              محصولات مجموعه
+              {historicalFestival ? 'محصولات این دوره' : 'محصولات مجموعه'}
             </h2>
             {hasProducts && (
               <p className="text-sm text-[var(--sf-color-muted)]">

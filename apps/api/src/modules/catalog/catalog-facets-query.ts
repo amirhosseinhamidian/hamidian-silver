@@ -5,6 +5,7 @@ import {
   catalogAttributeFacetCountsCtes,
   catalogFacetAttributesCtes,
 } from './catalog-facet-attributes';
+import { PublicCatalogSort } from './dto/public-catalog-query.dto';
 import { catalogRankingSql } from './catalog-ranking';
 import {
   catalogActiveVariantCriteria,
@@ -41,6 +42,10 @@ export type CampaignCollectionSelection = Readonly<{
   candidateIds?: readonly string[];
   minimumQuantity: number;
   includeFilterOptions?: boolean;
+  members?: Prisma.Sql;
+  includeUnavailable?: boolean;
+  idsOnly?: boolean;
+  qualifiedSalesOnly?: boolean;
 }>;
 
 export function buildPublicCatalogFacetsQuery(
@@ -114,7 +119,13 @@ export function buildPublicCatalogFacetsQuery(
     bound == null ? Prisma.sql`TRUE` : Prisma.sql`${column} >= ${bound}::numeric`;
   const upperBound = (column: Prisma.Sql, bound: number | undefined) =>
     bound == null ? Prisma.sql`TRUE` : Prisma.sql`${column} <= ${bound}::numeric`;
+  const rankedOnly =
+    collection?.qualifiedSalesOnly && query.sort === PublicCatalogSort.BEST_SELLING;
   const ranking = catalogRankingSql(query.sort);
+  const qualified = rankedOnly ? Prisma.sql`AND sales.orders IS NOT NULL` : Prisma.empty;
+  const totalResults = rankedOnly
+    ? Prisma.sql`(SELECT COUNT(*) FROM ranking_sales)`
+    : Prisma.sql`(SELECT COUNT(*) FROM eligible_products WHERE scope = 'results')`;
   const range = (scope: string, column: Prisma.Sql) => Prisma.sql`
     (SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE jsonb_build_object(
        'min', MIN(${column}), 'max', MAX(${column}), 'count', COUNT(DISTINCT p.id)
@@ -128,9 +139,10 @@ export function buildPublicCatalogFacetsQuery(
   const checkoutStockOnly = query.checkoutStockOnly === true || Boolean(collection);
   const uuidArray = (ids: readonly string[]) =>
     ids.length ? Prisma.sql`ARRAY[${Prisma.join(ids)}]::uuid[]` : Prisma.sql`ARRAY[]::uuid[]`;
-  const manualOrder = collection?.manualProductIds
-    ? Prisma.sql`array_position(${uuidArray(collection.manualProductIds)}, p.id),`
-    : Prisma.empty;
+  const manualOrder =
+    !rankedOnly && collection?.manualProductIds
+      ? Prisma.sql`array_position(${uuidArray(collection.manualProductIds)}, p.id),`
+      : Prisma.empty;
   const categoryAndBrandFacets = Prisma.sql`
     'categories', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.count DESC, o.value) FROM category_facets o), '[]'::jsonb),
     'brands', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.count DESC, o.value) FROM brand_facets o), '[]'::jsonb)
@@ -179,6 +191,7 @@ export function buildPublicCatalogFacetsQuery(
             ? Prisma.sql`AND product.id = ANY(${uuidArray(collection.candidateIds)})`
             : Prisma.empty
         }
+        ${collection?.members ? Prisma.sql`AND product.id IN (${collection.members})` : Prisma.empty}
         ${
           collection && !collection.allProducts
             ? Prisma.sql`AND (product.id = ANY(${uuidArray(collection.productIds)}) OR EXISTS (
@@ -242,7 +255,7 @@ export function buildPublicCatalogFacetsQuery(
       SELECT product.scope, variant.*
       FROM product_contexts product
       JOIN variant_candidates variant ON variant."productId" = product.id
-      WHERE variant.quantity > 0
+      WHERE ${collection?.includeUnavailable ? Prisma.sql`TRUE` : Prisma.sql`variant.quantity > 0`}
         ${
           sizes.length
             ? Prisma.sql`
@@ -278,7 +291,7 @@ export function buildPublicCatalogFacetsQuery(
     ),
     variant_totals AS (
       SELECT scope, "productId", SUM(quantity) AS units, MAX(quantity) AS bundle_units,
-        MIN("salePriceToman") AS price
+        ${collection?.includeUnavailable ? Prisma.sql`COALESCE(MIN("salePriceToman") FILTER (WHERE quantity > 0), MIN("salePriceToman"))` : Prisma.sql`MIN("salePriceToman")`} AS price
       FROM selected_variants GROUP BY scope, "productId"
     ),
     eligible_products AS MATERIALIZED (
@@ -306,16 +319,28 @@ export function buildPublicCatalogFacetsQuery(
       }
       ${
         collection
-          ? Prisma.sql`AND v.price IS NOT NULL
+          ? Prisma.sql`AND v.price IS NOT NULL ${
+              collection.includeUnavailable
+                ? Prisma.empty
+                : Prisma.sql`
             AND (CASE WHEN p."purchaseMode" = 'COMPOSITE' THEN v.bundle_units ELSE v.units END) >= ${collection.minimumQuantity}`
+            }`
           : Prisma.empty
       }
-    ),
+    )
+    ${
+      collection?.idsOnly
+        ? Prisma.sql`SELECT id FROM eligible_products WHERE scope = 'results'`
+        : Prisma.sql`,
     ${ranking.ctes}
     result_page AS (
       SELECT p.*, row_number() OVER (ORDER BY ${manualOrder} ${ranking.order}) AS position
-      FROM eligible_products p ${ranking.join} WHERE p.scope = 'results'
+      FROM eligible_products p ${ranking.join} WHERE p.scope = 'results' ${qualified}
       ORDER BY position LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+    ),
+    result_variants AS MATERIALIZED (
+      SELECT v.* FROM selected_variants v JOIN result_page p ON p.id = v."productId"
+      WHERE v.scope = 'results'
     ),
     -- Keep facet CTE names distinct from tables read by the recursive query.
     brand_facets AS (
@@ -345,7 +370,7 @@ export function buildPublicCatalogFacetsQuery(
       FROM eligible_products p WHERE p.scope = ${facetScope('availability')} GROUP BY 1, 2
     ),
     ${catalogAttributeFacetCountsCtes}
-    SELECT (SELECT COUNT(*) FROM eligible_products WHERE scope = 'results') AS total,
+    SELECT ${totalResults} AS total,
       ${ranking.qualifiedSales} AS "qualifiedSales",
       (SELECT code FROM invalid_attribute_filters ORDER BY code LIMIT 1) AS "invalidAttributeFilter",
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -356,14 +381,14 @@ export function buildPublicCatalogFacetsQuery(
             ? Prisma.sql`
           COALESCE((SELECT jsonb_agg(jsonb_build_object('id', v.id, 'sizeId', v."sizeId",
             'lengthMm', v."lengthMm", 'availableQuantity', v.quantity) ORDER BY v.id)
-            FROM selected_variants v WHERE v.scope = 'results' AND v."productId" = p.id), '[]'::jsonb)
+            FROM result_variants v WHERE v."productId" = p.id), '[]'::jsonb)
         `
             : Prisma.sql`'[]'::jsonb`
         }
       ) ORDER BY p.position)
       FROM result_page p LEFT JOIN LATERAL (
-        SELECT v."compareAtPriceToman" FROM selected_variants v
-        WHERE v.scope = 'results' AND v."productId" = p.id AND v."salePriceToman" = p."salePriceToman"
+        SELECT v."compareAtPriceToman" FROM result_variants v
+        WHERE v."productId" = p.id AND v."salePriceToman" = p."salePriceToman"
         ORDER BY v.id LIMIT 1
       ) price ON TRUE), '[]'::jsonb) AS items,
       ${
@@ -380,6 +405,7 @@ export function buildPublicCatalogFacetsQuery(
         'lengthMm', ${range('length', Prisma.sql`v."lengthMm"`)},
         'attributes', COALESCE((SELECT facets FROM attribute_facets), '[]'::jsonb)
       )`
-      } AS facets
+      } AS facets`
+    }
   `;
 }

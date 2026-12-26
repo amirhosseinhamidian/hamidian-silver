@@ -93,7 +93,7 @@ export function DialogContent({
         <div className="p-5">{children}</div>
 
         {footer ? (
-          <footer className="flex flex-col-reverse gap-2 border-t border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] px-5 py-4 sm:flex-row sm:justify-end">
+          <footer className="admin-dialog-footer flex flex-col-reverse gap-2 border-t border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] px-5 py-4 sm:flex-row sm:justify-end">
             {footer}
           </footer>
         ) : null}

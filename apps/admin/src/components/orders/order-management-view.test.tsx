@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { OrderDetails, type OrderDetailsAccess } from '@/components/orders/order-detail-view';
 import { OrderManagementView } from '@/components/orders/order-management-view';
 import type { AdminOrder } from '@/lib/orders/orders-model';
 import type { PaymentReconciliation } from '@/lib/payments/payment-operations-model';
@@ -11,6 +12,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const order: AdminOrder = {
+  channel: 'WEBSITE',
   id: 'order-1',
   orderNumber: 'HS-1234',
   customerNote: 'لطفاً پیش از تحویل تماس بگیرید.',
@@ -133,6 +135,20 @@ const reconciliation: PaymentReconciliation = {
   },
 };
 
+const access: OrderDetailsAccess = {
+  canUpdateStatus: false,
+  canWriteSocialOrders: false,
+  canSelectAccounts: false,
+  canCreateSupplier: false,
+  canCancel: false,
+  canReadFinance: false,
+  canRecoverPayment: false,
+};
+
+function renderDetails(order: AdminOrder, permissions: Partial<OrderDetailsAccess> = {}) {
+  return render(<OrderDetails order={order} {...access} {...permissions} />);
+}
+
 describe('OrderManagementView', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -162,18 +178,11 @@ describe('OrderManagementView', () => {
         ]),
       );
     vi.stubGlobal('fetch', fetchMock);
-    render(
-      <OrderManagementView
-        orders={[{ ...order, status: 'EXPIRED' }]}
-        failed={false}
-        canReadReconciliations
-        canRecoverPayment
-      />,
+    renderDetails(
+      { ...order, status: 'EXPIRED' },
+      { canReadFinance: true, canRecoverPayment: true },
     );
-
-    expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'مشاهده' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' }));
+    const dialog = screen;
     expect(await dialog.findByText('مغایرت باز')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -212,142 +221,110 @@ describe('OrderManagementView', () => {
     );
   });
 
-  it('shows reconciliation in mobile order details with read-only finance access', async () => {
+  it('shows reconciliation without recovery actions to a finance reader', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([reconciliation])));
-    render(<OrderManagementView orders={[order]} failed={false} canReadReconciliations />);
-    fireEvent.click(
-      within(screen.getByRole('region', { name: 'کارت‌های سفارش' })).getByRole('button', {
-        name: 'مشاهده جزئیات و عملیات',
-      }),
-    );
-    const dialog = within(await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' }));
-    expect(await dialog.findByText('مغایرت باز')).toBeInTheDocument();
-    expect(dialog.queryByRole('button', { name: 'پیش‌نمایش بازیابی' })).not.toBeInTheDocument();
+    renderDetails(order, { canReadFinance: true });
+    expect(await screen.findByText('مغایرت باز')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'پیش‌نمایش بازیابی' })).not.toBeInTheDocument();
   });
 
-  it('renders operational KPIs, a chart, desktop table and mobile cards', () => {
-    render(<OrderManagementView orders={[order]} failed={false} />);
-    expect(screen.getByRole('img', { name: /توزیع وضعیت سفارش‌ها/ })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'کارت‌های سفارش' })).toHaveClass('md:hidden');
-    expect(screen.getAllByText('HS-۱۲۳۴').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('۱٬۳۳۰٬۰۰۰ تومان').length).toBeGreaterThan(0);
-  });
-
-  it('opens complete order details in a bottom sheet on mobile', async () => {
-    render(<OrderManagementView orders={[order]} failed={false} />);
-    const mobileCards = screen.getByRole('region', { name: 'کارت‌های سفارش' });
-    fireEvent.click(within(mobileCards).getByRole('button', { name: 'مشاهده جزئیات و عملیات' }));
-    const dialog = await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' });
-    expect(within(dialog).getByText('مشتری و آدرس تحویل')).toBeInTheDocument();
-    expect(within(dialog).getByText('انگشتر آذر')).toBeInTheDocument();
-    expect(within(dialog).getByRole('img', { name: 'انگشتر آذر' })).toHaveAttribute(
-      'src',
-      'https://media.hamidian.shop/media/products/angoshtar-azar.webp',
+  it('renders filtered totals and collapsed orders with a single details link', () => {
+    render(
+      <OrderManagementView
+        data={{
+          orders: [order],
+          stats: { total: 21, awaitingReview: 3, processing: 4, shipped: 5 },
+          page: 1,
+          limit: 20,
+        }}
+        filters={{ channel: 'WEBSITE', q: '۱۲۳۴' }}
+        canUpdateStatus
+      />,
     );
-    expect(within(dialog).getByRole('link', { name: 'مشاهده صفحه محصول' })).toHaveAttribute(
+    expect(screen.getByRole('navigation', { name: 'گروه کانال سفارش' })).toBeInTheDocument();
+    expect(screen.getByText('۲۱')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'مشاهده جزئیات' })).toHaveAttribute(
       'href',
-      'https://hamidian.shop/products/angoshtar-azar',
+      '/orders/order-1?channel=WEBSITE&q=%DB%B1%DB%B2%DB%B3%DB%B4',
     );
-    expect(within(dialog).getByRole('link', { name: 'مشاهده صفحه محصول' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'بعدی' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('page=2'),
+    );
+    expect(screen.queryByText('انگشتر آذر')).not.toBeInTheDocument();
+    const expand = screen.getByRole('button', { name: 'باز کردن نمای سریع' });
+    fireEvent.click(expand);
+    expect(expand).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('انگشتر آذر')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'شروع پردازش سفارش' })).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('renders full operational and historical details without the financial section for an order reader', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    renderDetails(order);
+    expect(screen.getByRole('heading', { name: 'مشتری و آدرس تحویل' })).toBeVisible();
+    expect(screen.getByText('انگشتر آذر')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'مشاهده صفحه محصول' })).toHaveAttribute(
       'target',
       '_blank',
     );
-    expect(within(dialog).getByText('تاریخچه وضعیت')).toBeInTheDocument();
-    expect(within(dialog).getByText('۱۲۳۴۵۶۷۸۹۰')).toBeInTheDocument();
-    expect(within(dialog).getByText('توضیحات مشتری')).toBeInTheDocument();
-    expect(within(dialog).getByText('لطفاً پیش از تحویل تماس بگیرید.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'تاریخچه وضعیت' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'خلاصه مالی' })).not.toBeInTheDocument();
+    expect(screen.queryByText('REF-123')).not.toBeInTheDocument();
+    expect(screen.queryByText('۱٬۳۳۰٬۰۰۰ تومان')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('shows historical item data when the storefront product is unavailable', async () => {
-    const archivedProductOrder = {
-      ...order,
-      items: order.items.map((item) => ({ ...item, productSlug: null })),
+  it('preserves the item snapshot when the storefront product is unavailable', () => {
+    renderDetails({ ...order, items: order.items.map((item) => ({ ...item, productSlug: null })) });
+    expect(screen.getByText('انگشتر آذر')).toBeVisible();
+    expect(screen.getByText(/RING-۵۲/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'مشاهده صفحه محصول' })).not.toBeInTheDocument();
+  });
+
+  it('preserves receipt review as an authorized operational action and suppresses cancellation during review', () => {
+    const attempt = {
+      ...order.payment!.attempts[0]!,
+      provider: 'card_to_card',
+      status: 'AWAITING_REVIEW' as const,
+      receiptUploadedAt: order.updatedAt,
+      receiptMimeType: 'image/jpeg',
     };
-    render(<OrderManagementView orders={[archivedProductOrder]} failed={false} />);
-    const mobileCards = screen.getByRole('region', { name: 'کارت‌های سفارش' });
-    fireEvent.click(within(mobileCards).getByRole('button', { name: 'مشاهده جزئیات و عملیات' }));
-    const dialog = await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' });
-    expect(within(dialog).getByText('انگشتر آذر')).toBeInTheDocument();
-    expect(within(dialog).getByRole('img', { name: 'انگشتر آذر' })).toBeInTheDocument();
-    expect(within(dialog).getByText(/RING-۵۲/)).toBeInTheDocument();
-    expect(within(dialog).getByText('۱٬۳۰۰٬۰۰۰ تومان')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('link', { name: 'مشاهده صفحه محصول' })).toBeNull();
-  });
-
-  it('presents card-to-card review without an operational mismatch or cancellation action', async () => {
-    const awaitingReviewOrder: AdminOrder = {
-      ...order,
-      status: 'PENDING_PAYMENT',
-      paidAt: null,
-      payment: order.payment && {
-        ...order.payment,
-        status: 'AWAITING_REVIEW',
-        paidAt: null,
-        attempts: [
-          {
-            ...order.payment.attempts[0]!,
-            provider: 'card_to_card',
-            status: 'AWAITING_REVIEW',
-            verifiedAt: null,
-            receiptMimeType: 'image/jpeg',
-            receiptOriginalName: 'receipt.jpg',
-            receiptSizeBytes: 120_000,
-            receiptUploadedAt: '2026-09-07T12:04:00.000Z',
-          },
-        ],
-      },
-    };
-    render(<OrderManagementView orders={[awaitingReviewOrder]} failed={false} canCancel />);
-    const mobileCards = screen.getByRole('region', { name: 'کارت‌های سفارش' });
-    fireEvent.click(within(mobileCards).getByRole('button', { name: 'مشاهده جزئیات و عملیات' }));
-    const dialog = await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' });
-
-    expect(within(dialog).queryByText('این سفارش نیازمند بررسی است')).not.toBeInTheDocument();
-    expect(within(dialog).getByText('پرداخت کارت‌به‌کارت ثبت شده است')).toBeInTheDocument();
-    expect(within(dialog).getAllByText('کارت‌به‌کارت').length).toBeGreaterThan(0);
-    expect(within(dialog).queryByText('لغو مدیریتی سفارش')).not.toBeInTheDocument();
-    expect(within(dialog).getAllByText('در انتظار بررسی رسید').length).toBeGreaterThan(0);
-  });
-
-  it('labels the initial card-to-card timeline step as receipt registration', async () => {
-    const approvedCardToCardOrder: AdminOrder = {
-      ...order,
-      payment: order.payment && {
-        ...order.payment,
-        attempts: [
-          {
-            ...order.payment.attempts[0]!,
-            provider: 'card_to_card',
-            providerReference: 'CARD-HS-1234',
-          },
-        ],
-      },
-      timeline: [
-        {
-          id: 'history-created',
-          fromStatus: null,
-          toStatus: 'PENDING_PAYMENT',
-          reason: 'Order created',
-          actor: 'امیرحسین حمیدیان',
-          createdAt: '2026-09-07T12:00:00.000Z',
+    renderDetails(
+      {
+        ...order,
+        status: 'PENDING_PAYMENT',
+        payment: {
+          ...order.payment!,
+          status: 'AWAITING_REVIEW',
+          receiptUnderReview: true,
+          attempts: [attempt],
         },
-        ...order.timeline,
-      ],
-    };
-    render(<OrderManagementView orders={[approvedCardToCardOrder]} failed={false} />);
-    const mobileCards = screen.getByRole('region', { name: 'کارت‌های سفارش' });
-    fireEvent.click(within(mobileCards).getByRole('button', { name: 'مشاهده جزئیات و عملیات' }));
-    const dialog = await screen.findByRole('dialog', { name: 'سفارش HS-۱۲۳۴' });
-
-    expect(within(dialog).getByText('در انتظار ثبت رسید کارت‌به‌کارت')).toBeInTheDocument();
-    expect(within(dialog).queryByText('در انتظار پرداخت')).not.toBeInTheDocument();
+      },
+      { canUpdateStatus: true, canCancel: true },
+    );
+    expect(screen.getByRole('heading', { name: 'بررسی رسید پرداخت' })).toBeVisible();
+    expect(screen.queryByText('لغو مدیریتی سفارش')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'خلاصه مالی' })).not.toBeInTheDocument();
   });
 
-  it('filters orders by localized search input', () => {
-    render(<OrderManagementView orders={[order]} failed={false} />);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'جستجوی سفارش' }), {
-      target: { value: '۹۹۹۹' },
-    });
-    expect(screen.getAllByText('سفارشی با این فیلتر پیدا نشد').length).toBeGreaterThan(0);
+  it('shows separate empty and upstream failure states', () => {
+    const { rerender } = render(
+      <OrderManagementView
+        data={{
+          orders: [],
+          stats: { total: 0, awaitingReview: 0, processing: 0, shipped: 0 },
+          page: 1,
+          limit: 20,
+        }}
+        filters={{ q: '۹۹۹۹' }}
+      />,
+    );
+    expect(screen.getByText('سفارشی پیدا نشد')).toBeVisible();
+    rerender(<OrderManagementView data={null} filters={{ q: '۹۹۹۹' }} />);
+    expect(screen.getByText('دریافت سفارش‌ها ناموفق بود')).toBeVisible();
   });
 });

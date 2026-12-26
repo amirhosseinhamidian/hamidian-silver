@@ -76,6 +76,17 @@ describe('growth reports', () => {
     expect(growthTrendPoints(days, 'month', 'netCollectedToman').map(({ value }) => value)).toEqual(
       [1100, 0],
     );
+    const spend = [
+      { ...days[0], recordedSpendToman: null },
+      { ...days[1], recordedSpendToman: 500 },
+      { ...days[2], recordedSpendToman: -500 },
+    ];
+    expect(growthTrendPoints(spend, 'day', 'recordedSpendToman').map(({ value }) => value)).toEqual(
+      [null, 500, -500],
+    );
+    expect(
+      growthTrendPoints(spend, 'week', 'recordedSpendToman').map(({ value }) => value),
+    ).toEqual([null, 0]);
   });
 
   it('exports the aggregate page as CSV with safe labels and empty missing cells', () => {

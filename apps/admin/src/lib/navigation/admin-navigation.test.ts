@@ -75,11 +75,16 @@ describe('admin navigation', () => {
       'club-reports',
       'club-simulator',
       'campaigns',
+      'festivals',
+      'sales-campaigns',
+      'marketing-campaigns',
       'growth',
       'users',
       'roles',
       'shipping-settings',
       'settings',
+      'finance-accounts',
+      'finance-opening',
       'gift-finder',
       'seo',
       'audit',
@@ -105,15 +110,38 @@ describe('admin navigation', () => {
 
   it('keeps the marketing workspace and growth reporting independently permissioned', () => {
     const settingsNavigation = getAdminNavigation(user({ permissions: ['settings.read'] }));
+    const writerNavigation = getAdminNavigation(
+      user({ permissions: ['settings.read', 'settings.write'] }),
+    );
     const financeNavigation = getAdminNavigation(user({ permissions: ['finance.read'] }));
 
     expect(
       settingsNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
-    ).toEqual(['/campaigns']);
+    ).toEqual(['/campaigns', '/campaigns/festivals', '/campaigns/sales', '/campaigns/marketing']);
     expect(
       financeNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
     ).toEqual(['/growth']);
-    expect(findAdminNavigationItem('/campaigns/themes', settingsNavigation)?.id).toBe('campaigns');
+    expect(
+      writerNavigation.find(({ id }) => id === 'marketing')?.items.map(({ href }) => href),
+    ).toEqual([
+      '/campaigns',
+      '/campaigns/festivals',
+      '/campaigns/sales',
+      '/campaigns/marketing',
+      '/campaigns/links',
+    ]);
+    expect(findAdminNavigationItem('/campaigns/links', writerNavigation)?.id).toBe(
+      'campaign-links',
+    );
+    expect(findAdminNavigationItem('/campaigns/festivals/themes', settingsNavigation)?.id).toBe(
+      'festivals',
+    );
+    expect(findAdminNavigationItem('/campaigns/sales', settingsNavigation)?.id).toBe(
+      'sales-campaigns',
+    );
+    expect(findAdminNavigationItem('/campaigns/marketing', settingsNavigation)?.id).toBe(
+      'marketing-campaigns',
+    );
     expect(findAdminNavigationItem('/growth/festivals/123', financeNavigation)?.id).toBe('growth');
   });
 

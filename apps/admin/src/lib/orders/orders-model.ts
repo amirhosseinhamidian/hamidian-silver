@@ -53,6 +53,7 @@ export type AdminOrderItem = Readonly<{
   quantity: number;
   unitSalePriceToman: number;
   unitSupplierPriceToman: number | null;
+  stockSource?: 'SUPPLIER' | 'DEDICATED' | null;
   supplierName: string | null;
   platingType: 'GOLD' | 'ROSE_GOLD' | 'RHODIUM' | null;
   unitPlatingPriceToman: number;
@@ -83,14 +84,18 @@ export type AdminPaymentAttempt = Readonly<{
   receiptOriginalName: string | null;
   receiptSizeBytes: number | null;
   receiptUploadedAt: string | null;
+  receiptAccountId?: string | null;
   createdAt: string;
 }>;
 
 export type AdminOrderPayment = Readonly<{
   id: string;
   status: AdminPaymentStatus;
-  amountToman: number;
-  refundedAmountToman: number;
+  amountToman: number | null;
+  refundedAmountToman: number | null;
+  receiptUnderReview?: boolean;
+  receivedToman?: number | null;
+  balanceToman?: number | null;
   paidAt: string | null;
   updatedAt: string;
   attempts: readonly AdminPaymentAttempt[];
@@ -103,7 +108,7 @@ export type AdminOrderShipment = Readonly<{
   serviceName: string | null;
   status: AdminShipmentStatus;
   providerCreationState: AdminShipmentProviderCreationState;
-  shippingCostToman: number;
+  shippingCostToman: number | null;
   totalWeightGrams: number;
   estimatedDeliveryDays: number | null;
   providerShipmentId: string | null;
@@ -148,7 +153,28 @@ export type AdminOrderShippingSelection = Readonly<{
   deliveryType: 'POST' | 'COURIER';
 }>;
 
+export const orderChannelLabels = {
+  WEBSITE: 'سایت',
+  INSTAGRAM: 'اینستاگرام',
+  TELEGRAM: 'تلگرام',
+  WHATSAPP: 'واتساپ',
+  BALE: 'بله',
+} as const;
+
+export type AdminOrderChannel = keyof typeof orderChannelLabels;
+export type AdminOrderChannelFilter = AdminOrderChannel | 'SOCIAL';
+
+export function isAdminOrderChannel(value: unknown): value is AdminOrderChannel {
+  return typeof value === 'string' && Object.hasOwn(orderChannelLabels, value);
+}
+
 export type AdminOrder = Readonly<{
+  channel?: AdminOrderChannel;
+  customerSmsEnabled?: boolean;
+  manualBalanceRequired?: boolean;
+  shippingPriority?: 'NORMAL' | 'URGENT';
+  planning?: { supplyDay: string; dispatchDay: string | null };
+  socialContact?: string | null;
   id: string;
   orderNumber: string;
   customerNote: string | null;
@@ -156,6 +182,7 @@ export type AdminOrder = Readonly<{
   merchandiseTotalToman: number;
   platingTotalToman: number;
   discountTotalToman: number;
+  walletAppliedToman?: number;
   shippingTotalToman: number;
   taxTotalToman: number;
   grandTotalToman: number;
@@ -275,7 +302,7 @@ function parseItem(value: unknown): AdminOrderItem | null {
   if (!item) return null;
   const id = text(item.id);
   const productName = text(item.productNameSnapshot);
-  const sku = text(item.skuSnapshot);
+  const sku = item.source === 'MANUAL' ? '' : text(item.skuSnapshot);
   const quantity = number(item.quantity);
   const unitSalePriceToman = number(item.unitSalePriceToman);
   const unitPlatingPriceToman = number(item.unitPlatingPriceToman);
@@ -284,7 +311,7 @@ function parseItem(value: unknown): AdminOrderItem | null {
   if (
     !id ||
     !productName ||
-    !sku ||
+    sku === null ||
     quantity === null ||
     unitSalePriceToman === null ||
     unitPlatingPriceToman === null ||
@@ -305,6 +332,8 @@ function parseItem(value: unknown): AdminOrderItem | null {
     unitSalePriceToman,
     unitSupplierPriceToman: number(item.unitSupplierPriceToman),
     supplierName: text(item.supplierNameSnapshot),
+    stockSource:
+      item.stockSource === 'DEDICATED' || item.stockSource === 'SUPPLIER' ? item.stockSource : null,
     platingType,
     unitPlatingPriceToman,
     platingLeadTimeDays: number(item.platingLeadTimeDays),
@@ -361,6 +390,7 @@ function parseAttempt(value: unknown): AdminPaymentAttempt | null {
     receiptOriginalName: text(attempt.receiptOriginalName),
     receiptSizeBytes,
     receiptUploadedAt,
+    receiptAccountId: text(attempt.receiptAccountId),
     createdAt,
   };
 }
@@ -378,8 +408,8 @@ function parsePayment(value: unknown): AdminOrderPayment | null {
     !id ||
     !status ||
     !PAYMENT_STATUSES.has(status) ||
-    amountToman === null ||
-    refundedAmountToman === null ||
+    (payment.amountToman !== null && amountToman === null) ||
+    (payment.refundedAmountToman !== null && refundedAmountToman === null) ||
     !updatedAt ||
     (payment.paidAt != null && !paidAt) ||
     !Array.isArray(payment.attempts)
@@ -392,6 +422,9 @@ function parsePayment(value: unknown): AdminOrderPayment | null {
     status,
     amountToman,
     refundedAmountToman,
+    receiptUnderReview: payment.receiptUnderReview === true,
+    receivedToman: number(payment.receivedToman),
+    balanceToman: number(payment.balanceToman),
     paidAt,
     updatedAt,
     attempts: attempts as AdminPaymentAttempt[],
@@ -423,7 +456,7 @@ function parseShipment(value: unknown): AdminOrderShipment | null {
     !SHIPMENT_STATUSES.has(status) ||
     !providerCreationState ||
     !SHIPMENT_PROVIDER_CREATION_STATES.has(providerCreationState) ||
-    shippingCostToman === null ||
+    (shipment.shippingCostToman !== null && shippingCostToman === null) ||
     totalWeightGrams === null ||
     !createdAt ||
     !updatedAt ||
@@ -582,15 +615,31 @@ function parseOrder(value: unknown): AdminOrder | null {
   )
     return null;
   const customerName =
-    [text(user.firstName), text(user.lastName)].filter(Boolean).join(' ') || null;
+    text(order.socialCustomerName) ??
+    ([text(user.firstName), text(user.lastName)].filter(Boolean).join(' ') || null);
+  const plan = record(order.fulfillmentPlan);
+  const supplyDay = date(plan?.supplyDay)?.slice(0, 10);
   return {
     id,
     orderNumber,
+    ...(supplyDay
+      ? { planning: { supplyDay, dispatchDay: date(plan?.dispatchDay)?.slice(0, 10) ?? null } }
+      : {}),
+    ...(isAdminOrderChannel(order.channel) ? { channel: order.channel } : {}),
+    ...(order.manualBalanceRequired === true ? { manualBalanceRequired: true } : {}),
+    ...(typeof order.customerSmsEnabled === 'boolean'
+      ? { customerSmsEnabled: order.customerSmsEnabled }
+      : {}),
+    ...(order.shippingPriority === 'NORMAL' || order.shippingPriority === 'URGENT'
+      ? { shippingPriority: order.shippingPriority }
+      : {}),
+    ...(order.socialContact ? { socialContact: text(order.socialContact) } : {}),
     customerNote: text(order.customerNote),
     status,
     merchandiseTotalToman,
     platingTotalToman,
     discountTotalToman,
+    walletAppliedToman: number(order.walletAppliedToman) ?? 0,
     shippingTotalToman,
     taxTotalToman,
     grandTotalToman,

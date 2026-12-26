@@ -1,0 +1,352 @@
+﻿requirement_id,source_status,task_ids,related_qa,implementation_evidence,recheck_evidence,user_acceptance
+OBJ-01,فعال,"SOF-001, SOF-002, SOF-051","QA-04, QA-06, QA-08, QA-09, QA-10, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+OBJ-02,فعال,"SOF-001, SOF-002, SOF-051","QA-12, QA-13, QA-14, QA-15, QA-16, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-03, UAT-06, UAT-07"
+OBJ-03,فعال,"SOF-001, SOF-002, SOF-051","QA-01, QA-03, QA-05, QA-17, QA-18, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-04, UAT-06, UAT-07"
+OBJ-04,فعال,"SOF-001, SOF-002, SOF-051","QA-02, QA-05, QA-10, QA-11, QA-17, QA-18, QA-19, QA-20, QA-25, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-04, UAT-06, UAT-07"
+OBJ-05,فعال,"SOF-001, SOF-002, SOF-051","QA-26, QA-27, QA-28, QA-29, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-05, UAT-06"
+OBJ-06,فعال,"SOF-001, SOF-002, SOF-051","QA-30, QA-31, QA-32, QA-33, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-05, UAT-06"
+OBJ-07,فعال,"SOF-001, SOF-002, SOF-051","QA-12, QA-14, QA-16, QA-22, QA-23, QA-27, QA-29, QA-33, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-03, UAT-04, UAT-05, UAT-06, UAT-07"
+OBJ-08,فعال,"SOF-001, SOF-002, SOF-051","QA-12, QA-14, QA-15, QA-16, QA-35",سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-03, UAT-06, UAT-07"
+ORD-01,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-02,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-03,فعال,SOF-013,"QA-04, QA-05, QA-09",docs/execution/reports/SOF-013.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-04"
+ORD-04,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-05,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-06,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-07,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-08,فعال,"SOF-015, SOF-016","QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-015.md | docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-09,فعال,"SOF-015, SOF-016","QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-015.md | docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-10,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-11,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-12,فعال,"SOF-011, SOF-016","QA-02, QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-011.md | docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06, UAT-07"
+ORD-13,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+ORD-14,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-15,فعال,SOF-014,QA-06,docs/execution/reports/SOF-014.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-01
+ORD-16,فعال,SOF-014,QA-06,docs/execution/reports/SOF-014.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-01
+ORD-17,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-18,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-19,فعال,"SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-20,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-21,فعال,"SOF-014, SOF-016, SOF-017","QA-06, QA-07, QA-08, QA-09, QA-10",docs/execution/reports/SOF-014.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+ORD-22,فعال,"SOF-017, SOF-034","QA-10, QA-11",docs/execution/reports/SOF-017.md | docs/execution/reports/SOF-034.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+ORD-23,فعال,SOF-017,QA-10,docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+ORD-24,فعال,"SOF-017, SOF-045","QA-10, QA-31, QA-32",docs/execution/reports/SOF-017.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-05"
+OPS-01,فعال,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-02,فعال,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-03,فعال,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-04,فعال,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-05,محدودشده,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-06,محدودشده,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-07,فعال,SOF-020,QA-12,docs/execution/reports/SOF-020.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-08,فعال,"SOF-030, SOF-031, SOF-022","QA-14, QA-17, QA-18",docs/execution/reports/SOF-030.md | docs/execution/reports/SOF-031.md | docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-04"
+OPS-09,فعال,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-10,فعال,"SOF-020, SOF-021, SOF-022, SOF-023","QA-12, QA-13, QA-14, QA-15",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-11,فعال,SOF-020,QA-12,docs/execution/reports/SOF-020.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+OPS-12,فعال,SOF-021,QA-13,docs/execution/reports/SOF-021.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+SUP-01,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-02,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-03,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-04,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-05,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-06,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-07,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-08,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-09,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUP-10,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLT-01,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLT-02,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLT-03,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLT-04,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLT-05,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLT-06,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+FIN-01,فعال,"SOF-010, SOF-032, SOF-033, SOF-035, SOF-036, SOF-037","QA-01, QA-05, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25",docs/execution/reports/SOF-010.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md | docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-02,فعال,"SOF-010, SOF-032, SOF-033, SOF-035, SOF-036, SOF-037","QA-01, QA-05, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25",docs/execution/reports/SOF-010.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md | docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-03,فعال,"SOF-017, SOF-034","QA-10, QA-11",docs/execution/reports/SOF-017.md | docs/execution/reports/SOF-034.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+FIN-04,فعال,"SOF-010, SOF-032, SOF-033, SOF-035, SOF-036, SOF-037","QA-01, QA-05, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25",docs/execution/reports/SOF-010.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md | docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-05,فعال,"SOF-010, SOF-032, SOF-033, SOF-035, SOF-036, SOF-037","QA-01, QA-05, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25",docs/execution/reports/SOF-010.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md | docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-06,فعال,"SOF-012, SOF-035","QA-03, QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-012.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+FIN-07,فعال,"SOF-010, SOF-032, SOF-033, SOF-035, SOF-036, SOF-037","QA-01, QA-05, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25",docs/execution/reports/SOF-010.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md | docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-08,فعال,"SOF-010, SOF-032, SOF-033, SOF-035, SOF-036, SOF-037","QA-01, QA-05, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25",docs/execution/reports/SOF-010.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md | docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-09,فعال,"SOF-010, SOF-032, SOF-033, SOF-035, SOF-036, SOF-037","QA-01, QA-05, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25",docs/execution/reports/SOF-010.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md | docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-10,فعال,SOF-012,QA-03,docs/execution/reports/SOF-012.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+FIN-11,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+FIN-12,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+FIN-13,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+FIN-14,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+FIN-15,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+FIN-16,فعال,"SOF-011, SOF-032","QA-02, QA-19",docs/execution/reports/SOF-011.md | docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+FIN-17,فعال,"SOF-032, SOF-033","QA-05, QA-19, QA-20",docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+FIN-18,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+FIN-19,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+FIN-20,فعال,SOF-033,"QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+FND-01,فعال,"SOF-041, SOF-042, SOF-043, SOF-046","QA-27, QA-28, QA-29, QA-33",docs/execution/reports/SOF-041.md | docs/execution/reports/SOF-042.md | docs/execution/reports/SOF-043.md | docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FND-02,فعال,"SOF-041, SOF-042, SOF-043, SOF-046","QA-27, QA-28, QA-29, QA-33",docs/execution/reports/SOF-041.md | docs/execution/reports/SOF-042.md | docs/execution/reports/SOF-043.md | docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FND-03,محدودشده,"SOF-044, SOF-030","QA-17, QA-30",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-05"
+FND-04,فعال,"SOF-041, SOF-042, SOF-043, SOF-046","QA-27, QA-28, QA-29, QA-33",docs/execution/reports/SOF-041.md | docs/execution/reports/SOF-042.md | docs/execution/reports/SOF-043.md | docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FND-05,فعال,"SOF-041, SOF-042, SOF-043, SOF-046","QA-27, QA-28, QA-29, QA-33",docs/execution/reports/SOF-041.md | docs/execution/reports/SOF-042.md | docs/execution/reports/SOF-043.md | docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FND-06,فعال,"SOF-041, SOF-042, SOF-043, SOF-046","QA-27, QA-28, QA-29, QA-33",docs/execution/reports/SOF-041.md | docs/execution/reports/SOF-042.md | docs/execution/reports/SOF-043.md | docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FND-07,فعال,"SOF-041, SOF-042, SOF-043, SOF-046","QA-27, QA-28, QA-29, QA-33",docs/execution/reports/SOF-041.md | docs/execution/reports/SOF-042.md | docs/execution/reports/SOF-043.md | docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+NAV-01,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-02,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-03,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-04,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-05,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-06,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-07,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-08,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-09,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-10,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+NAV-11,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+W1-01,فعال,SOF-014,QA-06,docs/execution/reports/SOF-014.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-01
+W1-02,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W1-03,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W1-04,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W1-05,محدودشده,"SOF-031, SOF-022","QA-14, QA-18",docs/execution/reports/SOF-031.md | docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-04"
+W1-06,فعال,"SOF-020, SOF-022","QA-12, QA-14",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+W1-07,فعال,SOF-021,QA-13,docs/execution/reports/SOF-021.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W1-08,فعال,SOF-010,QA-01,docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W1-09,فعال,"SOF-041, SOF-043","QA-27, QA-29",docs/execution/reports/SOF-041.md | docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W1-10,فعال,SOF-012,QA-03,docs/execution/reports/SOF-012.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W2-01,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-02,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-03,فعال,SOF-014,QA-06,docs/execution/reports/SOF-014.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-01
+W2-04,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-05,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-06,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-07,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-08,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-09,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-10,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-11,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-12,فعال,SOF-016,"QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-06"
+W2-13,فعال,"SOF-017, SOF-034","QA-10, QA-11",docs/execution/reports/SOF-017.md | docs/execution/reports/SOF-034.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+W2-14,فعال,SOF-014,QA-06,docs/execution/reports/SOF-014.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-01
+W2-15,فعال,SOF-014,QA-06,docs/execution/reports/SOF-014.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-01
+W2-16,فعال,SOF-014,QA-06,docs/execution/reports/SOF-014.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-01
+W2-17,فعال,"SOF-017, SOF-034","QA-10, QA-11",docs/execution/reports/SOF-017.md | docs/execution/reports/SOF-034.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+DASH-01,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+DASH-02,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+DASH-03,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+DASH-04,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+EXP-01,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXP-02,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXP-03,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXP-04,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXP-05,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXP-06,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PAYUI-01,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PAYUI-02,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PAYUI-03,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PAYUI-04,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PAYUI-05,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PAYUI-06,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUPPAGE-01,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUPPAGE-02,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUPPAGE-03,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUPPAGE-04,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+SUPPAGE-05,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTPAGE-01,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTPAGE-02,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTPAGE-03,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTPAGE-04,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTPAGE-05,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTUI-01,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTUI-02,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTUI-03,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTUI-04,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTUI-05,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PLTUI-06,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXPPAGE-01,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXPPAGE-02,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXPPAGE-03,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXPPAGE-04,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+EXPPAGE-05,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+CHPROF-01,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+CHPROF-02,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+CHPROF-03,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+CHPROF-04,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+CHPROF-05,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+CHPROF-06,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+CHPROF-07,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+TXPAGE-01,فعال,SOF-033,"QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+TXPAGE-02,فعال,SOF-033,"QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+TXPAGE-03,فعال,SOF-033,"QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+TXPAGE-04,فعال,SOF-033,"QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+TXPAGE-05,فعال,SOF-033,"QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+REF-01,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+REF-02,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+REF-03,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+REF-04,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+REF-05,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+REF-06,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+REF-07,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+REF-08,فعال,"SOF-034, SOF-017","QA-10, QA-11",docs/execution/reports/SOF-034.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-02
+PERIOD-01,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PERIOD-02,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PERIOD-03,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PERIOD-04,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+PERIOD-05,محدودشده,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+FNDPAGE-01,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDPAGE-02,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDPAGE-03,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDPAGE-04,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDPAGE-05,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDDEP-01,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDDEP-02,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDDEP-03,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+FNDDEP-04,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+REPORT-01,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+REPORT-02,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+REPORT-03,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+REPORT-04,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+REPORT-05,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+REPORT-06,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+REPORT-07,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+W3-01,فعال,SOF-022,QA-14,docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-02,فعال,SOF-021,QA-13,docs/execution/reports/SOF-021.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-03,فعال,SOF-022,QA-14,docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-04,فعال,SOF-022,QA-14,docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-05,فعال,SOF-022,QA-14,docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-06,فعال,"SOF-021, SOF-022","QA-13, QA-14",docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-07,لغوشده,SOF-022,QA-14,docs/execution/reports/SOF-022.md,تصمیم مقدم و یادداشت تقدم در ردیف مبدأ,وضعیت مصوب مبدأ
+W3-08,فعال,SOF-023,QA-15,docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-09,لغوشده,SOF-022,QA-14,docs/execution/reports/SOF-022.md,تصمیم مقدم و یادداشت تقدم در ردیف مبدأ,وضعیت مصوب مبدأ
+W3-10,محدودشده,"SOF-022, SOF-023","QA-14, QA-15",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-11,محدودشده,SOF-022,QA-14,docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-12,محدودشده,"SOF-022, SOF-031","QA-14, QA-18",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-04"
+W3-13,فعال,"SOF-022, SOF-017","QA-10, QA-14",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-017.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-03"
+W3-14,محدودشده,SOF-020,QA-12,docs/execution/reports/SOF-020.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+W3-15,محدودشده,"SOF-021, SOF-022","QA-13, QA-14",docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-16,فعال,"SOF-022, SOF-023","QA-14, QA-15",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-17,محدودشده,SOF-023,QA-15,docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-18,محدودشده,SOF-023,QA-15,docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-19,محدودشده,SOF-023,QA-15,docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-20,فعال,"SOF-021, SOF-022","QA-13, QA-14",docs/execution/reports/SOF-021.md | docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W3-21,محدودشده,SOF-020,QA-12,docs/execution/reports/SOF-020.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+W3-22,فعال,"SOF-011, SOF-020, SOF-022","QA-02, QA-12, QA-14",docs/execution/reports/SOF-011.md | docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-022.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-03, UAT-07"
+W3-23,فعال,"SOF-022, SOF-030","QA-14, QA-17",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-04"
+W3-24,محدودشده,"SOF-022, SOF-023","QA-14, QA-15",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W4-01,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-02,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-03,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-04,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-05,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-06,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-07,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-08,فعال,SOF-015,QA-07,docs/execution/reports/SOF-015.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-06
+W4-09,لغوشده,SOF-022,QA-14,docs/execution/reports/SOF-022.md,تصمیم مقدم و یادداشت تقدم در ردیف مبدأ,وضعیت مصوب مبدأ
+W4-10,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-11,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-12,محدودشده,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-13,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-14,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-15,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-16,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-17,فعال,SOF-031,QA-18,docs/execution/reports/SOF-031.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-18,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W4-19,فعال,"SOF-030, SOF-011","QA-02, QA-17",docs/execution/reports/SOF-030.md | docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+W5-01,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W5-02,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W5-03,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W5-04,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W5-05,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W5-06,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W5-07,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W5-08,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W5-09,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W5-10,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W5-11,فعال,SOF-032,QA-19,docs/execution/reports/SOF-032.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W5-12,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-13,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-14,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-15,فعال,"SOF-013, SOF-033","QA-04, QA-05, QA-09, QA-19, QA-20",docs/execution/reports/SOF-013.md | docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-04, UAT-07"
+W5-16,فعال,"SOF-013, SOF-033","QA-04, QA-05, QA-09, QA-19, QA-20",docs/execution/reports/SOF-013.md | docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-04, UAT-07"
+W5-17,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-18,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-19,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-20,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W5-21,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-22,فعال,"SOF-033, SOF-010","QA-01, QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md | docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W5-23,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W6-01,فعال,SOF-012,QA-03,docs/execution/reports/SOF-012.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W6-02,فعال,SOF-012,QA-03,docs/execution/reports/SOF-012.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W6-03,فعال,SOF-012,QA-03,docs/execution/reports/SOF-012.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W6-04,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-05,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-06,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-07,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-08,فعال,"SOF-044, SOF-045","QA-30, QA-31, QA-32",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W6-09,فعال,"SOF-044, SOF-045","QA-30, QA-31, QA-32",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W6-10,فعال,SOF-046,QA-33,docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W6-11,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-12,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-13,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-14,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-15,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-16,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-17,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-18,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-19,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-20,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-21,فعال,"SOF-018, SOF-035","QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-22,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+W6-23,فعال,SOF-010,QA-01,docs/execution/reports/SOF-010.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W6-24,فعال,SOF-037,QA-25,docs/execution/reports/SOF-037.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-07"
+W6-25,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W6-26,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W7-01,فعال,SOF-041,QA-27,docs/execution/reports/SOF-041.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-02,فعال,SOF-041,QA-27,docs/execution/reports/SOF-041.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-03,فعال,SOF-041,QA-27,docs/execution/reports/SOF-041.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-04,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-05,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-06,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-07,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-08,فعال,SOF-041,QA-27,docs/execution/reports/SOF-041.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-09,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-10,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-11,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-12,فعال,SOF-040,QA-26,docs/execution/reports/SOF-040.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-13,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-14,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-15,فعال,SOF-041,QA-27,docs/execution/reports/SOF-041.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-16,فعال,SOF-043,"QA-27, QA-29",docs/execution/reports/SOF-043.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-17,تعویق,"SOF-044, SOF-030, SOF-042","QA-17, QA-28, QA-30",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-030.md | docs/execution/reports/SOF-042.md,تصمیم مقدم و یادداشت تقدم در ردیف مبدأ,وضعیت مصوب مبدأ
+W7-18,تعویق,"SOF-044, SOF-030, SOF-042","QA-17, QA-28, QA-30",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-030.md | docs/execution/reports/SOF-042.md,تصمیم مقدم و یادداشت تقدم در ردیف مبدأ,وضعیت مصوب مبدأ
+W7-19,محدودشده,"SOF-044, SOF-030, SOF-042","QA-17, QA-28, QA-30",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-030.md | docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-05"
+W7-20,محدودشده,"SOF-044, SOF-045","QA-30, QA-31, QA-32",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-21,فعال,"SOF-044, SOF-045","QA-30, QA-31, QA-32",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-22,فعال,"SOF-044, SOF-045","QA-30, QA-31, QA-32",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-23,فعال,"SOF-044, SOF-045","QA-30, QA-31, QA-32",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-24,فعال,SOF-046,QA-33,docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-25,فعال,SOF-046,QA-33,docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W7-26,فعال,"SOF-038, SOF-047","QA-17, QA-18, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25, QA-26, QA-27, QA-28, QA-29, QA-30, QA-31, QA-32, QA-33",docs/execution/reports/SOF-038.md | docs/execution/reports/SOF-047.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-05, UAT-07"
+W8-01,فعال,SOF-024,QA-16,docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07"
+W8-02,فعال,SOF-030,QA-17,docs/execution/reports/SOF-030.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W8-03,فعال,"SOF-022, SOF-023","QA-14, QA-15",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W8-04,فعال,SOF-033,"QA-05, QA-19, QA-20",docs/execution/reports/SOF-033.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W8-05,فعال,SOF-021,QA-13,docs/execution/reports/SOF-021.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+W8-06,فعال,"SOF-016, SOF-013","QA-04, QA-05, QA-06, QA-07, QA-08, QA-09",docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-013.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-04, UAT-06"
+W8-07,فعال,"SOF-044, SOF-045","QA-30, QA-31, QA-32",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W8-08,فعال,SOF-044,QA-30,docs/execution/reports/SOF-044.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W8-09,فعال,SOF-046,QA-33,docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W8-10,فعال,SOF-036,QA-23,docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W8-11,فعال,SOF-012,QA-03,docs/execution/reports/SOF-012.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-04
+W8-12,فعال,SOF-035,"QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-035.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+W8-13,فعال,SOF-040,QA-26,docs/execution/reports/SOF-040.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+W8-14,فعال,SOF-011,QA-02,docs/execution/reports/SOF-011.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-07"
+W8-15,فعال,"SOF-011, SOF-024","QA-02, QA-16",docs/execution/reports/SOF-011.md | docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-03, UAT-07"
+W8-16,فعال,"SOF-001, SOF-019, SOF-025, SOF-038, SOF-047, SOF-052","QA-01, QA-02, QA-03, QA-04, QA-05, QA-06, QA-07, QA-08, QA-09, QA-10, QA-11, QA-12, QA-13, QA-14, QA-15, QA-16, QA-17, QA-18, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25, QA-26, QA-27, QA-28, QA-29, QA-30, QA-31, QA-32, QA-33, QA-36",سند SOF-001 در بسته اجرایی محلی | docs/execution/reports/SOF-019.md | docs/execution/reports/SOF-025.md | docs/execution/reports/SOF-038.md | docs/execution/reports/SOF-047.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-03, UAT-04, UAT-05, UAT-06, UAT-07؛ گیت SOF-052"
+W8-17,فعال,"SOF-003, SOF-050, SOF-052","QA-34, QA-36",سند SOF-003 در بسته اجرایی محلی | docs/execution/reports/SOF-050.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-07؛ گیت SOF-052
+W8-18,فعال,"SOF-051, SOF-053","QA-12, QA-16, QA-23, QA-25, QA-33, QA-35",docs/execution/reports/SOF-051.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-03, UAT-04, UAT-05, UAT-06, UAT-07؛ تحویل SOF-053"
+ADD-01,فعال,"SOF-022, SOF-023","QA-14, QA-15",docs/execution/reports/SOF-022.md | docs/execution/reports/SOF-023.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-03
+ADD-02,فعال,"SOF-044, SOF-045, SOF-046","QA-30, QA-31, QA-32, QA-33",docs/execution/reports/SOF-044.md | docs/execution/reports/SOF-045.md | docs/execution/reports/SOF-046.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+ADD-03,فعال,"SOF-020, SOF-016, SOF-024","QA-06, QA-07, QA-08, QA-09, QA-12, QA-16",docs/execution/reports/SOF-020.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-024.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-03, UAT-06, UAT-07"
+ADD-04,فعال,"SOF-001, SOF-051","QA-12, QA-14, QA-16, QA-23, QA-30, QA-33, QA-35",سند SOF-001 در بسته اجرایی محلی,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-03, UAT-04, UAT-05, UAT-06, UAT-07"
+ADD-05,فعال,"SOF-001, SOF-002",,سند SOF-001 در بسته اجرایی محلی | سند SOF-002 در بسته اجرایی محلی,گزارش تسک مبدأ و مرور قرارداد,پایان نسخه: بازبینی مدیر پروژه
+ADD-06,فعال,"SOF-003, SOF-024, SOF-050, SOF-052","QA-16, QA-34, QA-36",سند SOF-003 در بسته اجرایی محلی | docs/execution/reports/SOF-024.md | docs/execution/reports/SOF-050.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-03, UAT-07؛ گیت SOF-052"
+ADD-07,فعال,"SOF-040, SOF-018, SOF-038","QA-17, QA-18, QA-19, QA-20, QA-21, QA-22, QA-23, QA-24, QA-25, QA-26",docs/execution/reports/SOF-040.md | docs/execution/reports/SOF-018.md | docs/execution/reports/SOF-038.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-02, UAT-04, UAT-05, UAT-07"
+ADD-08,فعال,"SOF-012, SOF-035, SOF-036","QA-03, QA-21, QA-22, QA-23, QA-24",docs/execution/reports/SOF-012.md | docs/execution/reports/SOF-035.md | docs/execution/reports/SOF-036.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-04, UAT-07"
+ADD-09,فعال,"SOF-050, SOF-051, SOF-052, SOF-053","QA-34, QA-35, QA-36",docs/execution/reports/SOF-050.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-06, UAT-07؛ گیت SOF-052؛ تحویل SOF-053"
+ADD-10,فعال,SOF-042,QA-28,docs/execution/reports/SOF-042.md,گزارش SOF-051، جدول شواهد QA,پایان نسخه: UAT-05
+ADD-11,فعال,"SOF-011, SOF-016, SOF-030, SOF-031, SOF-032, SOF-034","QA-02, QA-06, QA-07, QA-08, QA-09, QA-10, QA-11, QA-17, QA-18, QA-19",docs/execution/reports/SOF-011.md | docs/execution/reports/SOF-016.md | docs/execution/reports/SOF-030.md | docs/execution/reports/SOF-031.md | docs/execution/reports/SOF-032.md | docs/execution/reports/SOF-034.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-04, UAT-06, UAT-07"
+ADD-12,فعال,"SOF-001, SOF-050, SOF-051, SOF-053","QA-02, QA-25, QA-34, QA-35",سند SOF-001 در بسته اجرایی محلی | docs/execution/reports/SOF-050.md,گزارش SOF-051، جدول شواهد QA,"پایان نسخه: UAT-01, UAT-02, UAT-04, UAT-06, UAT-07؛ تحویل SOF-053"

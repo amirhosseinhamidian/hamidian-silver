@@ -19,11 +19,12 @@ export function growthReviewPeriods(values: readonly string[]) {
 
 // Align the retained-purchase population with the reward worker, not cash event counts.
 const retainedPurchase = Prisma.sql`
-  orders.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
+  orders.channel = 'WEBSITE'
+  AND orders.status IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED')
   AND payment.status IN ('PAID', 'PARTIALLY_REFUNDED')
   AND orders."paidAt" IS NOT NULL
   AND EXISTS (SELECT 1 FROM "order_items" item
-    WHERE item."orderId" = orders.id AND item."returnedQuantity" < item.quantity)
+    WHERE item."orderId" = orders.id AND item."removedAt" IS NULL AND item."returnedQuantity" < item.quantity)
 `;
 
 export async function readGrowthReviewPeriod(tx: Prisma.TransactionClient, period: Period) {
@@ -33,7 +34,7 @@ export async function readGrowthReviewPeriod(tx: Prisma.TransactionClient, perio
     ), in_period AS MATERIALIZED (
       SELECT orders.id, orders."userId", orders."paidAt", orders."discountTotalToman",
         orders."walletAppliedToman",
-        payment."amountToman"::bigint - payment."refundedAmountToman" AS net_cash
+        COALESCE(payment."verifiedReceivedToman", payment."amountToman")::bigint - payment."refundedAmountToman" AS net_cash
       FROM "orders" orders JOIN "payments" payment ON payment."orderId" = orders.id
       CROSS JOIN report_period
       WHERE orders."paidAt" >= starts_at AND orders."paidAt" < LEAST(ends_before, CURRENT_TIMESTAMP)

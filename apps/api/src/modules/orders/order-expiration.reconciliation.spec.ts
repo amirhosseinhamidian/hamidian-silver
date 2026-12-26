@@ -6,6 +6,7 @@ describe('OrderExpirationService reconciliation safety', () => {
   it('does not expire an order while a captured payment needs reconciliation', async () => {
     const orderId = '10000000-0000-4000-8000-000000000001';
     const transaction = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       order: {
         findUnique: jest.fn().mockResolvedValue({
           id: orderId,

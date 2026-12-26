@@ -534,7 +534,7 @@ it('reconciles published festival prices with Checkout and protects quota across
     await expect(orders.listOrders({ orderId: pending.id, limit: 1 })).resolves.toMatchObject([
       { id: pending.id },
     ]);
-    await orders.cancelOrder(anotherOrder.id, {}, manager);
+    await orders.cancelOrder(anotherOrder.id, { reason: 'لغو آزمایشی' }, manager);
 
     const shipped = await db.order.update({
       where: { id: pending.id },
@@ -594,7 +594,7 @@ it('reconciles published festival prices with Checkout and protects quota across
       return orders.createOrder(id, { ...baskets[loser], quoteToken: quote.quoteToken });
     };
     const cancelled = await createPending();
-    await orders.cancelOrder(cancelled.id, {}, manager);
+    await orders.cancelOrder(cancelled.id, { reason: 'لغو آزمایشی' }, manager);
     await expect(quotas.get(campaignId, slug)).resolves.toMatchObject({
       reserved: 0,
       remaining: 1,

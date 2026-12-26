@@ -1,3 +1,4 @@
+import { loadProductSourcing } from '@/lib/suppliers/suppliers-data';
 import { randomUUID } from 'node:crypto';
 import { ProductDraftWorkspace } from '@/components/products/product-draft-workspace';
 import { Badge } from '@/components/ui/badge';
@@ -80,16 +81,25 @@ export default async function NewProductPage({ searchParams }: Props) {
   const sourceId = remote ? (remote.duplicateFromId ?? undefined) : inputSourceId;
   const canLoadWarehouses =
     user.permissions.includes('inventory.read') && user.permissions.includes('inventory.write');
-  const [data, importDraft, definitions, gift, warehouses, templates, sourceAttributes] =
-    await Promise.all([
-      loadProductForm(sourceId, Boolean(sourceId)),
-      importDraftId ? loadSupplierImportDraft(importDraftId) : Promise.resolve(null),
-      loadAttributeDefinitions(),
-      loadProductGiftOptions(),
-      canLoadWarehouses && !sourceId ? loadInventoryWarehouses() : undefined,
-      loadProductFormTemplateChoices(),
-      sourceId ? loadProductTypedAttributes(sourceId, true) : null,
-    ]);
+  const [
+    data,
+    importDraft,
+    definitions,
+    gift,
+    warehouses,
+    templates,
+    sourceAttributes,
+    productSourcing,
+  ] = await Promise.all([
+    loadProductForm(sourceId, Boolean(sourceId)),
+    importDraftId ? loadSupplierImportDraft(importDraftId) : Promise.resolve(null),
+    loadAttributeDefinitions(),
+    loadProductGiftOptions(),
+    canLoadWarehouses && !sourceId ? loadInventoryWarehouses() : undefined,
+    loadProductFormTemplateChoices(),
+    sourceId ? loadProductTypedAttributes(sourceId, true) : null,
+    user.permissions.includes('pricing.read') ? loadProductSourcing() : undefined,
+  ]);
   const source = sourceId ? data?.product : null;
   const duplicate =
     source &&
@@ -139,6 +149,8 @@ export default async function NewProductPage({ searchParams }: Props) {
           draftId={remote.id}
           ownerId={user.id}
           allowStorefrontPreview={user.permissions.includes('catalog.read')}
+          productSourcing={productSourcing}
+          canEditSourcing={user.permissions.includes('pricing.write')}
           remote={remote}
           requested
         />
@@ -179,6 +191,8 @@ export default async function NewProductPage({ searchParams }: Props) {
           draftId={requestedDraftId ?? randomUUID()}
           ownerId={user.id}
           allowStorefrontPreview={user.permissions.includes('catalog.read')}
+          productSourcing={productSourcing}
+          canEditSourcing={user.permissions.includes('pricing.write')}
           requested={Boolean(requestedDraftId)}
           remote={remote}
           data={

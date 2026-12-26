@@ -1,0 +1,2 @@
+ALTER TYPE "CampaignBannerSlot" ADD VALUE 'HOME_HERO';
+ALTER TYPE "CampaignBannerSlot" ADD VALUE 'CATALOG';

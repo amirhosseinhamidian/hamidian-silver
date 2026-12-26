@@ -4,6 +4,10 @@ export const countedPromotionOrders = {
   OR: [{ status: { notIn: ['CANCELLED', 'EXPIRED'] } }, { paidAt: { not: null } }],
 } satisfies Prisma.OrderWhereInput;
 
+export const offerCommitmentStates = ['RESERVED', 'CAPTURED'] satisfies NonNullable<
+  Prisma.CampaignOfferCommitmentWhereInput['state']
+>[];
+
 export function discountBudget(
   campaign: Pick<Campaign, 'budgetToman' | 'plannedChannelCostToman'>,
 ) {
@@ -40,4 +44,36 @@ export function promotionUsage(
     },
     _count: { _all: true },
   });
+}
+
+export async function offerCommitmentUsage(
+  tx: Pick<Prisma.TransactionClient, 'campaignOfferCommitment'>,
+  campaignId: string,
+  order: Prisma.OrderWhereInput = {},
+) {
+  const usage = await tx.campaignOfferCommitment.aggregate({
+    where: {
+      campaignId,
+      state: { in: offerCommitmentStates },
+      fullyReversedAt: null,
+      quote: { order },
+    },
+    _sum: {
+      merchandiseDiscountToman: true,
+      shippingDiscountToman: true,
+      reversedMerchandiseToman: true,
+      reversedShippingToman: true,
+    },
+    _count: { _all: true },
+  });
+  return {
+    _count: usage._count,
+    _sum: {
+      merchandiseDiscountToman:
+        (usage._sum.merchandiseDiscountToman ?? 0) - (usage._sum.reversedMerchandiseToman ?? 0),
+      shippingDiscountToman:
+        (usage._sum.shippingDiscountToman ?? 0) - (usage._sum.reversedShippingToman ?? 0),
+      referralRewardToman: null,
+    },
+  };
 }

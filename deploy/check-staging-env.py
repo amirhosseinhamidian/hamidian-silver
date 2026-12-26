@@ -22,9 +22,20 @@ assert spec and spec.loader
 shared = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shared)
 
+STAGING_FLAGS = frozenset({
+    'CAMPAIGN_PROMOTIONS_ENABLED', 'CAMPAIGN_V2_CHECKOUT_ENABLED',
+    'CATALOG_FACETS_ENABLED', 'PURCHASE_REWARD_WORKER_ENABLED', 'REFERRALS_ENABLED',
+    'REFERRAL_GRANT_WORKER_ENABLED', 'REFERRAL_RISK_WORKER_ENABLED',
+    'WALLET_CHECKOUT_ENABLED', 'WALLET_MAINTENANCE_ENABLED',
+})
+STAGING_ALLOWED_KEYS = shared.ALLOWED_KEYS | STAGING_FLAGS | {'REFERRAL_RISK_CONTEXT_SECRET'}
+
 
 def validate(values: dict[str, str], production: dict[str, str] | None = None) -> list[str]:
     errors: list[str] = []
+    for name in sorted(STAGING_FLAGS.union(shared.SOF_FLAGS)):
+        if name in values and values[name] not in ('true', 'false'):
+            errors.append(f'{name} must be true or false')
     for name in ('POSTGRES_PASSWORD', 'OTP_PEPPER'):
         if len(values.get(name, '')) < 32:
             errors.append(f'{name} must be at least 32 characters')
@@ -143,7 +154,9 @@ def main() -> int:
         print('Staging validation requires root; only --bootstrap is accepted', file=sys.stderr)
         return 1
     try:
-        values, errors = shared.parse_env(shared.read_private_env(STAGING))
+        values, errors = shared.parse_env(
+            shared.read_private_env(STAGING), allowed_keys=STAGING_ALLOWED_KEYS
+        )
         if Path(PRODUCTION).exists() or Path(PRODUCTION).is_symlink():
             production, production_errors = shared.parse_env(shared.read_private_env(PRODUCTION))
             if production_errors:
