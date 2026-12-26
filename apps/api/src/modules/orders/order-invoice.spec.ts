@@ -1,3 +1,4 @@
+import PDFDocument from 'pdfkit';
 import { Prisma } from '../../generated/prisma/client';
 import { toOrderInvoice } from './order-invoice-data';
 import { renderOrderInvoice } from './order-invoice';
@@ -83,5 +84,24 @@ describe('order invoice', () => {
     expect(data.startsWith('%PDF-')).toBe(true);
     expect(data.match(/\/Type \/Page\b/g)).toHaveLength(3);
     expect(data.match(/\/Subtype \/Image\b/g)).toHaveLength(1);
+  });
+
+  it('draws amounts, dates and identifiers with Persian digits in reading order', async () => {
+    const printText = jest.spyOn(PDFDocument.prototype, 'text');
+    try {
+      await renderOrderInvoice(toOrderInvoice(order));
+      const printed = printText.mock.calls.map(([text]) => text).join('');
+      for (const value of [
+        '۱۷۰,۰۰۰',
+        '۶.۲۵',
+        '۱۴۰۵/۱۰/۵',
+        '+۹۸۹۱۲۳۴۵۶۷۸۹',
+        'HS-AB۱۲۳۴۵۶۷۸۹۰ABCD',
+      ]) {
+        expect(printed).toContain(value);
+      }
+    } finally {
+      printText.mockRestore();
+    }
   });
 });

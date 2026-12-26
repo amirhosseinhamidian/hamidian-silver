@@ -45,7 +45,7 @@ const templateWidth = 1086;
 const templateHeight = 1448;
 const template = resolve(__dirname, '../../../assets/order-invoice-template.png');
 const notRecorded = '—';
-// Keep IDs and numbers in left-to-right glyph runs in the PDF, including inside Persian text.
+// Resolve bidirectional layout with Latin digits, then draw their Persian glyphs.
 const money = new Intl.NumberFormat('fa-IR-u-nu-latn');
 const grams = new Intl.NumberFormat('fa-IR-u-nu-latn', { maximumFractionDigits: 3 });
 const iranDate = new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', {
@@ -103,10 +103,20 @@ export async function renderOrderInvoice(invoice: OrderInvoice): Promise<Buffer>
   }
 
   function writeRuns(runs: ReturnType<typeof pdfLines>[number], right: number, y: number) {
-    let x = right - runs.reduce((width, run) => width + run.width, 0);
-    for (const run of runs) {
-      pdf.text(run.text, x, y, pdfTextOptions);
-      x += run.width;
+    // Shape Persian words together and place digits separately so PDFKit cannot reverse a number.
+    const segments = runs.flatMap(({ text }) =>
+      (text.match(/[0-9]|[^0-9]+/gu) ?? []).map((part) =>
+        /^[0-9]$/.test(part) ? '۰۱۲۳۴۵۶۷۸۹'[Number(part)] : part,
+      ),
+    );
+    const measured = segments.map((text) => ({
+      text,
+      width: pdf.widthOfString(text, pdfTextOptions),
+    }));
+    let x = right - measured.reduce((width, segment) => width + segment.width, 0);
+    for (const { text, width } of measured) {
+      pdf.text(text, x, y, pdfTextOptions);
+      x += width;
     }
   }
 
