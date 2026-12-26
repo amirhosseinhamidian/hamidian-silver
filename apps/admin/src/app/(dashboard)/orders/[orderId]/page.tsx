@@ -27,6 +27,7 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
   if (!data.failed && !order) notFound();
   const canUpdateStatus = user.permissions.includes('orders.status.write');
   const canReadFinance = user.permissions.includes('finance.read');
+  const invoiceHref = `/api/orders/${orderId}/invoice`;
 
   return (
     <main className="admin-container min-w-0 space-y-4 py-6 sm:py-8">
@@ -42,6 +43,22 @@ export default async function OrderPage({ params, searchParams }: OrderPageProps
           'جزئیات سفارش'
         )}
       </h1>
+      {order && canReadFinance ? (
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href={invoiceHref} prefetch={false} target="_blank" rel="noopener" size="sm">
+            مشاهده و چاپ فاکتور
+          </ButtonLink>
+          <ButtonLink
+            href={`${invoiceHref}?download=1`}
+            prefetch={false}
+            download
+            variant="outline"
+            size="sm"
+          >
+            دانلود فاکتور PDF
+          </ButtonLink>
+        </div>
+      ) : null}
       {order ? (
         <OrderDetails
           order={order}

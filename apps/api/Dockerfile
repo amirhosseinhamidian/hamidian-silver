@@ -59,6 +59,7 @@ COPY --from=builder --chown=node:node /deploy/api/ ./
 # pnpm deploy respects .gitignore (which excludes dist), so copy the Nest output explicitly.
 COPY --from=builder --chown=node:node /workspace/apps/api/dist/ ./dist/
 COPY --from=builder --chown=node:node /workspace/apps/admin/src/assets/fonts/ ./assets/
+COPY --from=builder --chown=node:node /workspace/apps/api/assets/order-invoice-template.png ./assets/
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

@@ -123,7 +123,6 @@ let campaignPlacements = false;
 let cartCampaignEnabled = false;
 let campaignPlacementEndsAt = null;
 let homepageGift = {};
-let giftSettingsReads = 0;
 let festivalHeader = null;
 
 function mockFestivalHeaderPlacement(slot) {
@@ -2009,7 +2008,7 @@ async function handler(request, response) {
 
   if (url.pathname === '/__e2e/homepage-gift') {
     if (request.method === 'POST') homepageGift = await body(request);
-    return json(response, 200, { giftSettingsReads });
+    return json(response, 200, {});
   }
 
   if (request.method === 'POST' && url.pathname === '/__e2e/festival-header') {
@@ -2433,7 +2432,6 @@ async function handler(request, response) {
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/gift-finder') {
-    giftSettingsReads++;
     return json(response, 200, {
       enabled: !homepageGift.disabled,
       options: {
@@ -3009,6 +3007,16 @@ async function handler(request, response) {
     if (!requireAuthentication(request, response)) return;
     if (!orderCreated) return json(response, 404, { message: 'Order not found.' });
     return json(response, 200, order());
+  }
+
+  if (request.method === 'GET' && url.pathname === `/api/v1/orders/me/${ORDER_ID}/invoice`) {
+    if (!requireAuthentication(request, response)) return;
+    if (!orderCreated) return json(response, 404, { message: 'Order not found.' });
+    response.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': 'inline; filename="invoice-HS-E2E-1001.pdf"',
+    });
+    return response.end('%PDF-1.4\n% E2E response fixture\n%%EOF\n');
   }
 
   return json(response, 404, { message: `No E2E fixture for ${request.method} ${url.pathname}` });

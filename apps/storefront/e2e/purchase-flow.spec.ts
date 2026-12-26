@@ -339,6 +339,28 @@ test('OTP → product → cart → checkout → card-to-card receipt', async ({ 
     await expect(page.getByRole('heading', { name: 'روند سفارش' })).toBeVisible();
   });
 
+  await test.step('opens the private invoice inline and downloads it as a PDF', async () => {
+    const print = page.getByRole('link', { name: 'مشاهده و چاپ فاکتور' });
+    const href = await print.getAttribute('href');
+    expect(href).toBe('/api/orders/30000000-0000-4000-8000-000000000001/invoice');
+    await expect(print).toHaveAttribute('target', '_blank');
+    expect((await request.get(href!)).status()).toBe(401);
+    const inline = await page.request.get(href!);
+    expect(inline.status()).toBe(200);
+    expect(inline.headers()).toMatchObject({
+      'cache-control': 'private, no-store',
+      'content-disposition': 'inline; filename="invoice-HS-E2E-1001.pdf"',
+      'content-type': 'application/pdf',
+    });
+    expect((await inline.body()).subarray(0, 5).toString()).toBe('%PDF-');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'دانلود فاکتور PDF' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('invoice-HS-E2E-1001.pdf');
+    expect(await download.failure()).toBeNull();
+  });
+
   await test.step('count only verified purchases across refresh and repeat confirmation', async () => {
     await expect
       .poll(funnelNames)

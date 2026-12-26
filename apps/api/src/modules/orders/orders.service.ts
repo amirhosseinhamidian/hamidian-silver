@@ -122,6 +122,8 @@ import {
 
 import type { CreateSocialOrderDto } from './dto/social-order.dto';
 import { customerOrderOwnership, isSocialOrderChannel, socialOrderChannels } from './order-channel';
+import { ORDER_INVOICE_SELECT, toOrderInvoice } from './order-invoice-data';
+import { renderOrderInvoice } from './order-invoice';
 import { normalizeSocialOrder, normalizeSocialOrderItem } from './social-order-input';
 
 const SOCIAL_ORDER_SELECT = {
@@ -2004,6 +2006,31 @@ export class OrdersService {
 
     const carrier = await this.shippingPricing?.getPublicCarrierPresentation();
     return this.toCustomerOrder(order, carrier ?? null);
+  }
+
+  async exportInvoice(orderId: string, ownerUserId: string | null) {
+    const order = await this.prisma.$transaction(
+      (tx) =>
+        tx.order.findFirst({
+          where: {
+            id: orderId,
+            ...(ownerUserId === null
+              ? {}
+              : {
+                  userId: ownerUserId,
+                  user: { phoneVerifiedAt: { not: null }, isActive: true, deletedAt: null },
+                }),
+          },
+          select: ORDER_INVOICE_SELECT,
+        }),
+      { isolationLevel: 'RepeatableRead' },
+    );
+    if (!order) throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
+
+    return {
+      data: await renderOrderInvoice(toOrderInvoice(order)),
+      orderNumber: order.orderNumber,
+    };
   }
 
   private toCustomerOrder(

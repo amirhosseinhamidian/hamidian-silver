@@ -10,7 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
+import request, { type Test as HttpTest } from 'supertest';
 import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
@@ -65,6 +65,15 @@ import { ShippingCarriersService } from '../src/modules/shipping/shipping-carrie
 import { ShippingService } from '../src/modules/shipping/shipping.service';
 import { rewardablePurchasesAt } from '../src/modules/wallet/purchase-reward-calculation';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
+
+function readPdf(test: HttpTest) {
+  return test.buffer(true).parse((response, done) => {
+    const parts: Buffer[] = [];
+    response.on('data', (chunk: Buffer) => parts.push(chunk));
+    response.on('end', () => done(null, Buffer.concat(parts)));
+    response.on('error', done);
+  });
+}
 
 describe('shared social and site orders', () => {
   let db: PrismaService;
@@ -464,7 +473,12 @@ describe('shared social and site orders', () => {
       orderBy: { id: 'asc' },
     });
     const location = base + '/orders/me/' + order.id;
+    const customerInvoice = `${location}/invoice`;
+    const adminInvoice = `${base}/orders/${order.id}/invoice`;
     await api().get(location).set('x-test-actor', customer.id).expect(409);
+    await api().get(customerInvoice).set('x-test-actor', customer.id).expect(409);
+    await api().get(customerInvoice).set('x-test-actor', 'outsider').expect(409);
+    await api().get(adminInvoice).set('x-test-actor', 'reader').expect(403);
     await api()
       .get(base + '/orders/me/count')
       .set('x-test-actor', customer.id)
@@ -494,6 +508,17 @@ describe('shared social and site orders', () => {
     });
     expect(body).not.toHaveProperty('socialContact');
     expect(body.items[0]).not.toHaveProperty('supplierIdSnapshot');
+    for (const invoice of [
+      () => api().get(customerInvoice).auth(login.accessToken, { type: 'bearer' }),
+      () => api().get(adminInvoice).set('x-test-actor', 'finance'),
+    ]) {
+      const { body: pdf } = await readPdf(invoice())
+        .expect(200)
+        .expect('Content-Type', /application\/pdf/)
+        .expect('Cache-Control', 'private, no-store')
+        .expect('Content-Disposition', `inline; filename="invoice-${order.orderNumber}.pdf"`);
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    }
     await api()
       .get(base + '/orders/me/count')
       .auth(login.accessToken, { type: 'bearer' })
@@ -752,6 +777,12 @@ describe('shared social and site orders', () => {
     });
     await payments.verifyCallback(online.attemptId, online.attemptId);
     expect(website.channel).toBe('WEBSITE');
+    const { body: pdf } = await readPdf(
+      api().get(`${base}/orders/me/${website.id}/invoice`).set('x-test-actor', active.id),
+    )
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/);
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(
       await db.purchaseRewardJob.findUnique({ where: { orderId: website.id } }),
     ).not.toBeNull();

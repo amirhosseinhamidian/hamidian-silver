@@ -1,15 +1,9 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import bidiFactory from 'bidi-js';
 import PDFDocument from 'pdfkit';
 import writeXlsxFile, { type Cell, type SheetData } from 'write-excel-file/node';
 
-export type ReportCells = (string | null)[][];
-const fontName = 'Vazirmatn[wght].ttf';
-const apiRoot = resolve(__dirname, '../../..');
-const bidi = bidiFactory();
-const shaping = { features: [], lineBreak: false };
+import { pdfLines, pdfTextOptions, readPersianPdfFont } from '../../common/persian-pdf';
 
+export type ReportCells = (string | null)[][];
 function spreadsheetCell(
   value: string | null,
   index: number,
@@ -50,12 +44,7 @@ export function excelFile(info: ReportCells, rows: ReportCells, moneyColumns: nu
 }
 
 export async function pdfFile(info: ReportCells, rows: ReportCells, widths: number[]) {
-  const font = await readFile(resolve(apiRoot, 'assets', fontName)).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-      return readFile(resolve(apiRoot, '../admin/src/assets/fonts', fontName));
-    },
-  );
+  const font = await readPersianPdfFont();
   const pdf = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 32, lang: 'fa' });
   const out: Buffer[] = [];
   const result = new Promise<Buffer>((done, fail) => {
@@ -85,7 +74,7 @@ export async function pdfFile(info: ReportCells, rows: ReportCells, widths: numb
       for (const [line, runs] of lines.entries()) {
         let x = edge - 5 - runs.reduce((sum, run) => sum + run.width, 0);
         for (const run of runs) {
-          pdf.fillColor('#13213B').text(run.text, x, y + 4 + line * lineHeight, shaping);
+          pdf.fillColor('#13213B').text(run.text, x, y + 4 + line * lineHeight, pdfTextOptions);
           x += run.width;
         }
       }
@@ -103,49 +92,4 @@ export async function pdfFile(info: ReportCells, rows: ReportCells, widths: numb
   rows.forEach((row, index) => render(row, widths, index === 0));
   pdf.end();
   return result;
-}
-
-function pdfLines(pdf: PDFKit.PDFDocument, text: string, width: number) {
-  const lines: string[] = [];
-  let current = '';
-  for (const word of text.trim().split(/\s+/u)) {
-    const next = current ? current + ' ' + word : word;
-    if (pdf.widthOfString(next, shaping) <= width) {
-      current = next;
-      continue;
-    }
-    if (current) lines.push(current);
-    current = '';
-    for (const character of word) {
-      if (current && pdf.widthOfString(current + character, shaping) > width) {
-        lines.push(current);
-        current = '';
-      }
-      current += character;
-    }
-  }
-  if (current) lines.push(current);
-  return lines.map((line) => {
-    const levels = bidi.getEmbeddingLevels(line);
-    const visual = bidi.getReorderedIndices(line, levels);
-    const runs: { text: string; width: number }[] = [];
-    let start = 0;
-    while (start < visual.length) {
-      const odd = levels.levels[visual[start]] % 2 === 1;
-      const step = odd ? -1 : 1;
-      let end = start + 1;
-      while (
-        end < visual.length &&
-        visual[end] === visual[end - 1] + step &&
-        levels.levels[visual[end]] === levels.levels[visual[start]]
-      )
-        end++;
-      const indexes = visual.slice(start, end);
-      if (odd) indexes.reverse();
-      const text = indexes.map((index) => line[index]).join('');
-      runs.push({ text, width: pdf.widthOfString(text, shaping) });
-      start = end;
-    }
-    return runs;
-  });
 }

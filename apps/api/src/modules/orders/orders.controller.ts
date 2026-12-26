@@ -15,8 +15,9 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiExtraModels, ApiOkResponse } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiExtraModels, ApiOkResponse, ApiProduces } from '@nestjs/swagger';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import { Public } from '../auth/public.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
@@ -174,6 +175,38 @@ export class OrdersController {
     @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
   ) {
     return this.ordersService.getMyOrder(principal.userId, orderId);
+  }
+
+  @Get('me/:orderId/invoice')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async getMyInvoice(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+  ) {
+    return this.invoiceFile(orderId, principal.userId);
+  }
+
+  @Get(':orderId/invoice')
+  @RequirePermissions(PERMISSION_CODES.ORDERS_READ, PERMISSION_CODES.FINANCE_READ)
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async getAdminInvoice(@Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string) {
+    return this.invoiceFile(orderId, null);
+  }
+
+  private async invoiceFile(orderId: string, ownerUserId: string | null) {
+    const { data, orderNumber } = await this.ordersService.exportInvoice(orderId, ownerUserId);
+    const filename = orderNumber.replace(/[^\w-]/g, '_');
+    return new StreamableFile(data, {
+      type: 'application/pdf',
+      length: data.length,
+      disposition: `inline; filename="invoice-${filename}.pdf"`,
+    });
   }
 
   @Post('me/:orderId/cancel')

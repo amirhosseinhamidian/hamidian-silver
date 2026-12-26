@@ -252,6 +252,7 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
   const address = order.shippingAddress;
   const trackingCode = order.status !== 'DELIVERED' ? order.trackingCode : null;
   const courierInTransit = order.status === 'SHIPPED' && order.shippingDeliveryType === 'COURIER';
+  const invoiceHref = `/api/orders/${encodeURIComponent(orderId)}/invoice`;
 
   return (
     <main id="main-content" className="sf-container pb-[var(--sf-section-space)] pt-8 sm:pt-10">
@@ -278,6 +279,15 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
           {customerOrderStatusLabel(order)}
         </span>
       </header>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        <ButtonLink href={invoiceHref} prefetch={false} target="_blank" rel="noopener" size="sm">
+          مشاهده و چاپ فاکتور
+        </ButtonLink>
+        <ButtonLink href={`${invoiceHref}?download=1`} prefetch={false} download size="sm">
+          دانلود فاکتور PDF
+        </ButtonLink>
+      </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
