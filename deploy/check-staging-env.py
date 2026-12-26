@@ -33,7 +33,7 @@ STAGING_ALLOWED_KEYS = shared.ALLOWED_KEYS | STAGING_FLAGS | {'REFERRAL_RISK_CON
 
 def validate(values: dict[str, str], production: dict[str, str] | None = None) -> list[str]:
     errors: list[str] = []
-    for name in sorted(STAGING_FLAGS):
+    for name in sorted(STAGING_FLAGS.union(shared.SOF_FLAGS)):
         if name in values and values[name] not in ('true', 'false'):
             errors.append(f'{name} must be true or false')
     for name in ('POSTGRES_PASSWORD', 'OTP_PEPPER'):

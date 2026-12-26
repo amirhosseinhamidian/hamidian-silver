@@ -14,6 +14,11 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 
 ENV_PATH = "/etc/hamidian-silver/production.env"
+SOF_FLAGS = (
+    "HAMIDIAN_SOF_ADMIN_NAVIGATION",
+    "HAMIDIAN_SOF_DEDICATED_STOCK",
+    "HAMIDIAN_SOF_MARKET_RATE_POLLING",
+)
 ALLOWED_KEYS = frozenset(
     {
         "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD", "DATABASE_URL", "OTP_PEPPER",
@@ -36,6 +41,7 @@ ALLOWED_KEYS = frozenset(
         "IRANDARGAH_REQUEST_TIMEOUT_MS", "MELLAT_TERMINAL_ID", "MELLAT_USERNAME", "MELLAT_PASSWORD",
         "SHIPPING_PROVIDER", "MANUAL_SHIPPING_COST_TOMAN",
         "NEXT_PUBLIC_GA_MEASUREMENT_ID", "GOOGLE_SITE_VERIFICATION",
+        *SOF_FLAGS,
     }
 )
 NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -99,6 +105,9 @@ def is_safe_https_url(value: str) -> bool:
 
 def validate(values: dict[str, str]) -> list[str]:
     errors: list[str] = []
+    for key in SOF_FLAGS:
+        if key in values and values[key] not in ("true", "false"):
+            errors.append(f"{key} must be true or false")
     for key in ("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD", "DATABASE_URL", "OTP_PEPPER"):
         if not values.get(key):
             errors.append(f"{key} is required")

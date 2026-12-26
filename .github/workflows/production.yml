@@ -2,7 +2,7 @@ name: CI and production release
 
 on:
   push:
-    branches: [frontend-v2, main, feature/marketing-campaign-v2]
+    branches: [frontend-v2, main, feature/marketing-campaign-v2, feature/sof-v2]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,14 +12,19 @@ on:
         type: string
         required: false
         default: ''
+      sof_release_sha:
+        description: 'Full approved SOF V2 commit SHA. Leave empty to verify only.'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
   group: hamidian-ci-${{ github.ref }}
-  # Never cancel an active production deployment on either release branch.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feature/watch-sunset' }}
+  # Never cancel an active production deployment on a release branch.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feature/watch-sunset' && github.ref != 'refs/heads/feature/sof-v2' }}
 
 jobs:
   verify:
@@ -55,6 +60,20 @@ jobs:
                 ! "$WCS_REQUESTED_SHA" =~ ^[0-9a-f]{40}$ ||
                 "$GITHUB_SHA" != "$WCS_REQUESTED_SHA" ]]; then
             echo '::error::Select feature/watch-sunset and enter the full SHA of the dispatched commit.'
+            exit 1
+          fi
+      - name: Verify the requested SOF V2 release commit
+        if: github.event_name == 'workflow_dispatch' && inputs.sof_release_sha != ''
+        shell: bash
+        env:
+          SOF_REQUESTED_SHA: ${{ inputs.sof_release_sha }}
+          WCS_REQUESTED_SHA: ${{ inputs.wcs_release_sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$WCS_REQUESTED_SHA" || "$GITHUB_REF" != 'refs/heads/feature/sof-v2' ||
+                ! "$SOF_REQUESTED_SHA" =~ ^[0-9a-f]{40}$ ||
+                "$GITHUB_SHA" != "$SOF_REQUESTED_SHA" ]]; then
+            echo '::error::Select feature/sof-v2 and enter only the full SOF SHA of the dispatched commit.'
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -122,7 +141,11 @@ jobs:
         (github.event_name == 'workflow_dispatch' &&
          github.ref == 'refs/heads/feature/watch-sunset' &&
          inputs.wcs_release_sha == github.sha &&
-         vars.PRODUCTION_WCS_APPROVED_SHA == github.sha)
+         vars.PRODUCTION_WCS_APPROVED_SHA == github.sha) ||
+        (github.event_name == 'workflow_dispatch' &&
+         github.ref == 'refs/heads/feature/sof-v2' &&
+         inputs.sof_release_sha == github.sha &&
+         vars.PRODUCTION_SOF_APPROVED_SHA == github.sha)
       )
     runs-on: ubuntu-24.04
     timeout-minutes: 80

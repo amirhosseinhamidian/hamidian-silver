@@ -46,6 +46,21 @@ class StagingEnvTests(unittest.TestCase):
     def test_safe_staging_is_accepted(self):
         self.assertEqual(checker.validate(fixture()), [])
 
+    def test_sof_flags_are_supported_in_staging(self):
+        template = Path(__file__).with_name('staging.env.example').read_text(encoding='ascii')
+        parsed, parse_errors = checker.shared.parse_env(
+            template, allowed_keys=checker.STAGING_ALLOWED_KEYS,
+        )
+        self.assertEqual(parse_errors, [])
+        for flag in checker.shared.SOF_FLAGS:
+            with self.subTest(flag=flag):
+                self.assertEqual(parsed[flag], 'false')
+                self.assertEqual(checker.validate({**fixture(), flag: 'true'}), [])
+                self.assertIn(
+                    f'{flag} must be true or false',
+                    checker.validate({**fixture(), flag: 'yes'}),
+                )
+
     def test_staging_template_and_campaign_enable_are_supported(self):
         template = Path(__file__).with_name('staging.env.example').read_text(encoding='ascii')
         parsed, errors = checker.shared.parse_env(
