@@ -13,6 +13,7 @@ import {
   type FinancialAccount,
 } from '@/components/finance-accounts/finance-account-picker';
 import { formatAdminDateTime, toAsciiDigits } from '@/lib/presentation/formatters';
+import { paymentTehranTimestamp } from '@/lib/payments/payment-accounting-client';
 
 type Schemas = components['schemas'];
 type OpeningStatus = Schemas['FinanceOpeningStatusDto'];
@@ -20,6 +21,7 @@ type Opening = Schemas['FinanceOpeningRecordDto'];
 type Preview = Schemas['FinanceOpeningPreviewDto'];
 type Row = Schemas['FinanceOpeningRowDto'];
 type Adjustment = Schemas['FinanceOpeningAdjustmentDto'];
+type Transition = Schemas['OpeningTransitionCandidatesDto'];
 type PositionDraft = { key: number; kind: Schemas['OpeningPositionInputDto']['kind'] };
 
 const positionLabels = {
@@ -49,6 +51,7 @@ export function FinanceOpeningView({
   const [positions, setPositions] = useState<PositionDraft[]>([]);
   const positionKey = useRef(0);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [transition, setTransition] = useState<Transition | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -106,6 +109,23 @@ export function FinanceOpeningView({
           ...amountFields(form, String(key)),
         })),
       };
+      if (transition && (transition.advances.length || transition.receipts.length)) {
+        data.transition = {
+          evidenceRef: field(form, 'transition-evidence'),
+          bankReceipts: transition.receipts
+            .filter(({ needsBankEvidence }) => needsBankEvidence)
+            .map(({ attemptId }) => {
+              const receivedAt = paymentTehranTimestamp(field(form, `received-${attemptId}`));
+              if (!receivedAt) throw new Error('تاریخ و ساعت واقعی وصول را وارد کنید.');
+              return {
+                attemptId,
+                accountId: field(form, `bank-${attemptId}`),
+                bankReference: field(form, `reference-${attemptId}`),
+                receivedAt,
+              };
+            }),
+        };
+      }
       setPreview(await requestOpening<Preview>('/preview', data));
     });
   }
@@ -162,6 +182,7 @@ export function FinanceOpeningView({
                   onChange={(value) => {
                     setStartDay(value);
                     setPreview(null);
+                    setTransition(null);
                   }}
                   required
                 />
@@ -170,6 +191,27 @@ export function FinanceOpeningView({
                 مانده‌ها را در ابتدای روز انتخاب‌شده به وقت تهران وارد کنید. مبلغ خالی با وضعیت
                 نامعلوم ثبت می‌شود. برای مبلغ تأییدشده، از جمله صفر، مرجع مستند وارد کنید.
               </p>
+              <section className="space-y-3" aria-label="سفارش‌ها و وصول‌های دورهٔ انتقال">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!startDay || busy}
+                  onClick={() =>
+                    void run(async () => {
+                      setPreview(null);
+                      setTransition(null);
+                      setTransition(
+                        await requestOpening<Transition>(
+                          `/transition?day=${encodeURIComponent(startDay)}`,
+                        ),
+                      );
+                    })
+                  }
+                >
+                  بررسی سفارش‌ها و وصول‌های دورهٔ انتقال
+                </Button>
+                {transition && <TransitionFields transition={transition} accounts={accounts} />}
+              </section>
               <h2 className="font-bold">حساب‌های مالی</h2>
               {!accounts.length && <p className="text-sm">حساب مالی ثبت نشده است.</p>}
               {accounts.map((account) => (
@@ -254,6 +296,21 @@ export function FinanceOpeningView({
               <p>شروع حسابداری دقیق از {formatAdminDateTime(preview.startAt)}</p>
               <OpeningTotals rows={preview.rows} />
               <OpeningRows rows={preview.rows} />
+              {preview.transition && preview.transition.receipts.length > 0 && (
+                <section aria-label="وصول‌های تأییدشدهٔ دورهٔ انتقال">
+                  <h3 className="font-semibold">وصول‌های دورهٔ جدید از تاریخ شروع</h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {preview.transition.receipts.map(
+                      ({ attemptId, orderNumber, amountToman, effectiveAt }) => (
+                        <li key={attemptId}>
+                          <bdi>{orderNumber}</bdi> · {displayAmount(String(amountToman))} ·{' '}
+                          {formatAdminDateTime(effectiveAt)}
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                </section>
+              )}
               <Dialog
                 open={confirmOpen}
                 onOpenChange={(open) => {
@@ -347,6 +404,77 @@ export function FinanceOpeningView({
             </section>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+function TransitionFields({
+  transition,
+  accounts,
+}: {
+  transition: Transition;
+  accounts: FinancialAccount[];
+}) {
+  if (!transition.advances.length && !transition.receipts.length) {
+    return (
+      <p role="status" className="text-sm">
+        سفارش یا وصولی برای انتقال از این مرز پیدا نشد.
+      </p>
+    );
+  }
+  const banks = accounts.filter(({ kind }) => kind === 'BANK');
+  return (
+    <div className="space-y-3">
+      <Field label="مرجع آشتی سفارش‌ها و وصول‌های انتقالی">
+        <Input name="transition-evidence" maxLength={160} required />
+      </Field>
+      <details className="rounded-lg border border-[var(--admin-color-border)] p-3">
+        <summary className="cursor-pointer font-semibold">
+          {money.format(transition.advances.length)} پیش‌دریافت سفارش در افتتاحیه
+        </summary>
+        <ul className="mt-2 space-y-1 text-sm">
+          {transition.advances.map(({ orderId, orderNumber, amountToman }) => (
+            <li key={orderId}>
+              <bdi>{orderNumber}</bdi> · {displayAmount(amountToman)}
+            </li>
+          ))}
+        </ul>
+      </details>
+      {transition.receipts.map(
+        ({ attemptId, orderNumber, amountToman, effectiveAt, needsBankEvidence }) => (
+          <fieldset
+            key={attemptId}
+            className="space-y-2 rounded-lg border border-[var(--admin-color-border)] p-3"
+          >
+            <legend className="px-1 text-sm font-semibold">
+              وصول سفارش <bdi>{orderNumber}</bdi> · {displayAmount(String(amountToman))}
+            </legend>
+            {needsBankEvidence ? (
+              <div className="grid gap-3 md:grid-cols-3">
+                <Field label="حساب بانکی وصول">
+                  <Select
+                    name={`bank-${attemptId}`}
+                    aria-label={`حساب بانکی سفارش ${orderNumber}`}
+                    placeholder="انتخاب حساب"
+                    required
+                    options={banks.map(({ id, label }) => ({ value: id, label }))}
+                  />
+                </Field>
+                <Field label="مرجع یکتای گردش بانک">
+                  <Input name={`reference-${attemptId}`} minLength={4} maxLength={120} required />
+                </Field>
+                <DualCalendarPicker
+                  name={`received-${attemptId}`}
+                  label="تاریخ و ساعت واقعی وصول"
+                  required
+                />
+              </div>
+            ) : (
+              <p className="text-sm">{formatAdminDateTime(effectiveAt)}</p>
+            )}
+          </fieldset>
+        ),
       )}
     </div>
   );

@@ -25,6 +25,7 @@ import type {
 import { PermissionsGuard } from '../src/modules/authorization/permissions.guard';
 import { FinanceAccountsService } from '../src/modules/finance/finance-accounts.service';
 import { FinanceOpeningService } from '../src/modules/finance/finance-opening.service';
+import { FinanceOpeningTransitionService } from '../src/modules/finance/finance-opening-transition.service';
 import { FinanceJournalService } from '../src/modules/finance/finance-journal.service';
 import { FinanceDocumentsService } from '../src/modules/finance/finance-documents.service';
 import { FundMovementsService } from '../src/modules/finance/funds/fund-movements.service';
@@ -306,8 +307,16 @@ describe('shared social and site orders', () => {
       }),
     );
     app.useGlobalGuards(new PermissionsGuard(app.get(Reflector)));
-    await app.init();
-    const opening = new FinanceOpeningService(db, accounts, journal);
+    await app.listen(0, '127.0.0.1');
+    const opening = new FinanceOpeningService(
+      db,
+      accounts,
+      journal,
+      new FinanceOpeningTransitionService(
+        new PaymentAccountingService(db, accounts, journal),
+        saleRecognition,
+      ),
+    );
     const preview = await opening.preview(
       { startDay: '2025-01-01', accounts: [], positions: [] },
       actorId,

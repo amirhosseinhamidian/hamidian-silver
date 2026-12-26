@@ -7,12 +7,13 @@ import { getAdminCurrentUser } from '@/lib/auth/session';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session-cookie';
 import { readJsonResponse, requestAdminCatalog } from '@/lib/catalog/catalog-api';
 
-type Action = 'preview' | 'confirm' | 'adjustments';
+type Action = 'preview' | 'confirm' | 'adjustments' | 'transition';
 
 const actionPermissions: Record<Action, AdminPermission> = {
   preview: 'finance.approve',
   confirm: 'finance.approve',
   adjustments: 'finance.correct',
+  transition: 'finance.approve',
 };
 
 export async function forwardFinanceOpening(request: Request, action?: Action) {
@@ -33,10 +34,10 @@ export async function forwardFinanceOpening(request: Request, action?: Action) {
   }
 
   try {
-    const path = action ? `/${action}` : new URL(request.url).search;
+    const path = `${action ? `/${action}` : ''}${new URL(request.url).search}`;
     const response = await requestAdminCatalog(`/api/v1/finance/opening${path}`, token, {
       method: request.method,
-      ...(action
+      ...(request.method === 'POST'
         ? { headers: { 'Content-Type': 'application/json' }, body: await request.text() }
         : {}),
     });

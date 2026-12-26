@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Length,
   Matches,
   MaxLength,
   ValidateNested,
@@ -57,6 +58,35 @@ export class OpeningPositionInputDto extends OpeningAmountDto {
   sourceRef!: string;
 }
 
+export class OpeningBankEvidenceDto {
+  @IsUUID()
+  attemptId!: string;
+
+  @IsUUID()
+  accountId!: string;
+
+  @IsString()
+  @Length(4, 120)
+  bankReference!: string;
+
+  @IsISO8601({ strict: true, strictSeparator: true })
+  @Matches(/T\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/)
+  receivedAt!: string;
+}
+
+export class FinanceOpeningTransitionInputDto {
+  @IsString()
+  @MaxLength(160)
+  evidenceRef!: string;
+
+  @ApiProperty({ type: [OpeningBankEvidenceDto] })
+  @IsArray()
+  @ArrayMaxSize(250)
+  @ValidateNested({ each: true })
+  @Type(() => OpeningBankEvidenceDto)
+  bankReceipts!: OpeningBankEvidenceDto[];
+}
+
 export class PreviewFinanceOpeningDto {
   @Matches(dayPattern)
   @IsISO8601({ strict: true })
@@ -75,6 +105,11 @@ export class PreviewFinanceOpeningDto {
   @ValidateNested({ each: true })
   @Type(() => OpeningPositionInputDto)
   positions!: OpeningPositionInputDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FinanceOpeningTransitionInputDto)
+  transition?: FinanceOpeningTransitionInputDto;
 }
 
 export class ConfirmFinanceOpeningDto {
@@ -140,6 +175,9 @@ export class FinanceOpeningRowDto {
   label!: string;
   sourceRef!: string;
 
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  orderId?: string;
+
   @ApiProperty({ type: String, nullable: true })
   amountToman!: string | null;
 
@@ -170,8 +208,40 @@ export class FinanceOpeningSnapshotDto {
   rows!: FinanceOpeningRowDto[];
 }
 
+export class OpeningTransitionQueryDto {
+  @Matches(dayPattern)
+  @IsISO8601({ strict: true })
+  day!: string;
+}
+
+export class OpeningAdvanceCandidateDto {
+  orderId!: string;
+  orderNumber!: string;
+  amountToman!: string;
+}
+
+export class OpeningReceiptCandidateDto {
+  attemptId!: string;
+  orderNumber!: string;
+  amountToman!: number;
+  effectiveAt!: Date;
+  provider!: string;
+  needsBankEvidence!: boolean;
+}
+
+export class OpeningTransitionCandidatesDto {
+  @ApiProperty({ type: [OpeningAdvanceCandidateDto] })
+  advances!: OpeningAdvanceCandidateDto[];
+
+  @ApiProperty({ type: [OpeningReceiptCandidateDto] })
+  receipts!: OpeningReceiptCandidateDto[];
+}
+
 export class FinanceOpeningPreviewDto extends FinanceOpeningSnapshotDto {
   token!: string;
+
+  @ApiPropertyOptional({ type: () => OpeningTransitionCandidatesDto })
+  transition?: OpeningTransitionCandidatesDto;
 }
 
 export class FinanceOpeningRecordDto extends FinanceOpeningSnapshotDto {

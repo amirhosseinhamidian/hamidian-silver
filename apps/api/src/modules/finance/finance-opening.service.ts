@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
-import type { FinanceOpeningAdjustment, Prisma } from '../../generated/prisma/client';
+import { createHash, randomUUID } from 'node:crypto';
+import { Prisma, type FinanceOpeningAdjustment } from '../../generated/prisma/client';
 import { FinanceJournalKind, FinanceJournalSide } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import {
@@ -14,10 +14,15 @@ import {
   OpeningRowKind,
   type AdjustFinanceOpeningDto,
   type FinanceOpeningRowDto,
+  type FinanceOpeningTransitionInputDto,
   type PreviewFinanceOpeningDto,
 } from './dto/finance-opening.dto';
 import { FinanceAccountsService } from './finance-accounts.service';
-import { FinanceJournalService } from './finance-journal.service';
+import { customerAdvancesAccount, FinanceJournalService } from './finance-journal.service';
+import {
+  FinanceOpeningTransitionService,
+  type OpeningTransitionPlan,
+} from './finance-opening-transition.service';
 
 const openingId = 1;
 const maxJournalAmount = 9_223_372_036_854_775_807n;
@@ -44,6 +49,7 @@ export class FinanceOpeningService {
     private readonly prisma: PrismaService,
     private readonly accounts: FinanceAccountsService,
     private readonly journal: FinanceJournalService,
+    private readonly transition: FinanceOpeningTransitionService,
   ) {}
 
   async status(day?: string) {
@@ -74,11 +80,32 @@ export class FinanceOpeningService {
     };
   }
 
+  transitionCandidates(day: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await useUtcTimestamps(tx);
+        await assertUnconfigured(tx);
+        return this.transition.present(
+          await this.transition.prepare(tx, await openingStartAt(tx, day)),
+        );
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   preview(dto: PreviewFinanceOpeningDto, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
       await useUtcTimestamps(tx);
       await lockOpening(tx);
       await assertUnconfigured(tx);
+      const startAt = await openingStartAt(tx, dto.startDay);
+      const plan = await this.transition.prepare(tx, startAt, dto.transition);
+      const hasTransition = Boolean(plan.advances.length || plan.receipts.length);
+      if (hasTransition && !plan.evidenceRef) {
+        throw new ConflictException(
+          'ابتدا پیش‌دریافت‌ها و وصول‌های دورهٔ انتقال را با مستند بررسی کنید.',
+        );
+      }
 
       const roster = await this.accounts.list(tx);
       const inputs = new Map(dto.accounts.map((entry) => [entry.accountId.toLowerCase(), entry]));
@@ -103,6 +130,16 @@ export class FinanceOpeningService {
       const references = new Set<string>();
       const kinds = new Set<OpeningPositionKind>();
       for (const input of dto.positions) {
+        if (
+          hasTransition &&
+          input.kind === OpeningPositionKind.CUSTOMER_ADVANCE &&
+          input.amountToman !== undefined &&
+          input.amountToman !== null
+        ) {
+          throw new BadRequestException(
+            'پیش‌دریافت سفارش‌های انتقالی در بخش آشتی محاسبه می‌شود؛ آن را دوباره به مانده‌ها اضافه نکنید.',
+          );
+        }
         const sourceRef = required(input.sourceRef, 'شناسهٔ منبع');
         const key = `${input.kind}:${sourceRef}`;
         if (references.has(key))
@@ -117,6 +154,17 @@ export class FinanceOpeningService {
           ...verifiedAmount(input.amountToman, input.evidenceRef, false),
         });
       }
+      if (plan.advances.length) kinds.add(OpeningPositionKind.CUSTOMER_ADVANCE);
+      for (const advance of plan.advances) {
+        rows.push({
+          id: `position:${advance.orderId}`,
+          kind: OpeningRowKind.CUSTOMER_ADVANCE,
+          label: `پیش‌دریافت سفارش ${advance.orderNumber}`,
+          sourceRef: advance.orderId,
+          orderId: advance.orderId,
+          ...verifiedAmount(advance.amountToman, plan.evidenceRef!, false),
+        });
+      }
       for (const kind of Object.values(OpeningPositionKind)) {
         if (kinds.has(kind)) continue;
         rows.push({
@@ -129,20 +177,30 @@ export class FinanceOpeningService {
         });
       }
 
-      const [{ epochMillis }] = await tx.$queryRaw<[{ epochMillis: bigint }]>`
-        SELECT (EXTRACT(EPOCH FROM
-          (${dto.startDay}::date::timestamp AT TIME ZONE 'Asia/Tehran')
-        ) * 1000)::bigint AS "epochMillis"
-      `;
-      const startAt = new Date(Number(epochMillis));
       const snapshot = { token: randomUUID(), startDay: dto.startDay, startAt };
-      const data = { ...snapshot, rows: rows.map((row) => ({ ...row })) };
+      const data = {
+        ...snapshot,
+        rows: rows.map((row) => ({ ...row })),
+        transition: dto.transition
+          ? {
+              input: {
+                ...dto.transition,
+                bankReceipts: dto.transition.bankReceipts.map((item) => ({ ...item })),
+              },
+              signature: transitionSignature(plan),
+            }
+          : Prisma.DbNull,
+      };
       await tx.financeOpeningPreview.upsert({
         where: { actorId },
         create: { actorId, ...data },
         update: data,
       });
-      return { ...snapshot, rows };
+      return {
+        ...snapshot,
+        rows,
+        ...(hasTransition ? { transition: this.transition.present(plan) } : {}),
+      };
     });
   }
 
@@ -176,6 +234,20 @@ export class FinanceOpeningService {
         }
 
         const { startDay, startAt } = preview;
+        const saved = preview.transition as unknown as {
+          input: FinanceOpeningTransitionInputDto;
+          signature: string;
+        } | null;
+        const plan = await this.transition.prepare(tx, startAt, saved?.input);
+        if (
+          saved
+            ? saved.signature !== transitionSignature(plan)
+            : plan.advances.length || plan.receipts.length
+        ) {
+          throw new ConflictException(
+            'وضعیت سفارش‌ها یا وصول‌ها تغییر کرده است. پیش‌نمایش جدید بگیرید.',
+          );
+        }
         const opening = await tx.financeOpening.create({
           data: {
             id: openingId,
@@ -195,6 +267,7 @@ export class FinanceOpeningService {
             evidenceRef: row.evidenceRef!,
           });
         }
+        await this.transition.post(tx, plan, actorId);
         await tx.financeOpeningPreview.deleteMany();
         return {
           startDay,
@@ -291,9 +364,9 @@ export class FinanceOpeningService {
     const side = signedDebit < 0n ? FinanceJournalSide.CREDIT : FinanceJournalSide.DEBIT;
     const offsetSide =
       side === FinanceJournalSide.DEBIT ? FinanceJournalSide.CREDIT : FinanceJournalSide.DEBIT;
-    const accountRef = row.id.startsWith('account:')
-      ? `finance-account:${row.sourceRef}`
-      : `opening:${row.kind.toLowerCase()}:${row.id.slice('position:'.length)}`;
+    let accountRef = `opening:${row.kind.toLowerCase()}:${row.id.slice('position:'.length)}`;
+    if (row.id.startsWith('account:')) accountRef = `finance-account:${row.sourceRef}`;
+    if (row.orderId) accountRef = customerAdvancesAccount;
     let remaining = signedDebit < 0n ? -signedDebit : signedDebit;
     for (let occurrence = 1; remaining > 0n; occurrence++) {
       const amountToman = remaining > maxJournalAmount ? maxJournalAmount : remaining;
@@ -301,6 +374,7 @@ export class FinanceOpeningService {
         ...source,
         occurrence,
         kind: FinanceJournalKind.OPENING_BALANCE,
+        orderId: row.orderId,
         postings: [
           { accountRef, side, amountToman },
           { accountRef: offsetAccount, side: offsetSide, amountToman },
@@ -309,6 +383,17 @@ export class FinanceOpeningService {
       remaining -= amountToman;
     }
   }
+}
+
+async function openingStartAt(tx: Prisma.TransactionClient, day: string) {
+  const [{ epochMillis }] = await tx.$queryRaw<[{ epochMillis: bigint }]>`
+    SELECT (EXTRACT(EPOCH FROM (${day}::date::timestamp AT TIME ZONE 'Asia/Tehran')) * 1000)::bigint AS "epochMillis"
+  `;
+  return new Date(Number(epochMillis));
+}
+
+function transitionSignature(plan: OpeningTransitionPlan) {
+  return createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 }
 
 async function useUtcTimestamps(tx: Prisma.TransactionClient) {

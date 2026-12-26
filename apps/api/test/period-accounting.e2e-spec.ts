@@ -187,7 +187,7 @@ describe('SOF-035 accounting month, reconciliation and close', () => {
       new ValidationPipe({ transform: true, forbidNonWhitelisted: true, whitelist: true }),
     );
     app.useGlobalGuards(new PermissionsGuard(app.get(Reflector)));
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   afterAll(async () => {

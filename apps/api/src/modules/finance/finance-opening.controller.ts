@@ -12,6 +12,8 @@ import {
   FinanceOpeningQueryDto,
   FinanceOpeningRecordDto,
   FinanceOpeningStatusDto,
+  OpeningTransitionCandidatesDto,
+  OpeningTransitionQueryDto,
   PreviewFinanceOpeningDto,
 } from './dto/finance-opening.dto';
 import { FinanceOpeningService } from './finance-opening.service';
@@ -26,6 +28,18 @@ export class FinanceOpeningController {
   @ApiOkResponse({ type: FinanceOpeningStatusDto })
   status(@Query() query: FinanceOpeningQueryDto) {
     return this.opening.status(query.day);
+  }
+
+  @Get('transition')
+  @Header('Cache-Control', 'private, no-store')
+  @RequirePermissions(PERMISSION_CODES.FINANCE_READ, PERMISSION_CODES.FINANCE_APPROVE)
+  @ApiOkResponse({ type: OpeningTransitionCandidatesDto })
+  transition(
+    @Query() query: OpeningTransitionQueryDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    assertManager(principal);
+    return this.opening.transitionCandidates(query.day);
   }
 
   @Post('preview')

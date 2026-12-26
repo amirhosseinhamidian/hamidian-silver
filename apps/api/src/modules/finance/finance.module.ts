@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { DatabaseModule } from '../../infrastructure/database/database.module';
+import { PaymentAccountingService } from '../payments/payment-accounting.service';
 import { WalletModule } from '../wallet/wallet.module';
 import { FinanceAccountsController } from './finance-accounts.controller';
 import { FinanceAccountsService } from './finance-accounts.service';
@@ -9,6 +10,7 @@ import { FinanceJournalService } from './finance-journal.service';
 import { SaleRecognitionService } from './sale-recognition.service';
 import { FinanceOpeningController } from './finance-opening.controller';
 import { FinanceOpeningService } from './finance-opening.service';
+import { FinanceOpeningTransitionService } from './finance-opening-transition.service';
 import { FinancialReportingController } from './financial-reporting.controller';
 import { FinancialReportingService } from './financial-reporting.service';
 import { OrderCostsController } from './order-costs.controller';
@@ -81,6 +83,8 @@ import { FundMovementsService } from './funds/fund-movements.service';
   providers: [
     FinanceAccountsService,
     FinanceOpeningService,
+    FinanceOpeningTransitionService,
+    PaymentAccountingService,
     FinanceDocumentsService,
     FinanceJournalService,
     SaleRecognitionService,
@@ -108,6 +112,7 @@ import { FundMovementsService } from './funds/fund-movements.service';
     OrderCostsService,
   ],
   exports: [
+    PaymentAccountingService,
     MarketRatesService,
     OrderFinanceService,
     OrderCostsService,

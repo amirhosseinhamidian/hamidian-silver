@@ -1782,6 +1782,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/opening/transition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FinanceOpeningController_transition_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/opening/preview": {
         parameters: {
             query?: never;
@@ -10861,6 +10877,8 @@ export interface components {
         FinanceOpeningRowDto: {
             /** @enum {string} */
             kind: "BANK" | "CASH" | "GATEWAY" | "OWN_INVENTORY" | "FUND_ASSET" | "CUSTOMER_ADVANCE" | "CUSTOMER_REFUND_DUE" | "SUPPLIER_PAYABLE" | "OTHER_LIABILITY";
+            /** Format: uuid */
+            orderId?: string;
             amountToman: string | null;
             evidenceRef: string | null;
             id: string;
@@ -10913,9 +10931,11 @@ export interface components {
             accounts: components["schemas"]["OpeningAccountInputDto"][];
             positions: components["schemas"]["OpeningPositionInputDto"][];
             startDay: string;
+            transition?: components["schemas"]["FinanceOpeningTransitionInputDto"];
         };
         FinanceOpeningPreviewDto: {
             rows: components["schemas"]["FinanceOpeningRowDto"][];
+            transition?: components["schemas"]["OpeningTransitionCandidatesDto"];
             token: string;
             startDay: string;
             /** Format: date-time */
@@ -16825,6 +16845,36 @@ export interface components {
         UpdateAdminRolePermissionsDto: {
             permissionCodes: ("catalog.read" | "catalog.write" | "inventory.read" | "inventory.write" | "orders.read" | "orders.social.write" | "orders.status.write" | "orders.tracking.write" | "orders.cancel" | "cms.read" | "cms.write" | "pricing.read" | "pricing.write" | "finance.read" | "finance.write" | "finance.accounts.select" | "finance.accounts.manage" | "finance.record" | "finance.correct" | "finance.void" | "finance.approve" | "finance.export" | "finance.documents.read" | "finance.documents.write" | "settings.read" | "settings.write" | "users.read" | "users.write" | "audit.read")[];
         };
+        OpeningAdvanceCandidateDto: {
+            orderId: string;
+            orderNumber: string;
+            amountToman: string;
+        };
+        OpeningReceiptCandidateDto: {
+            attemptId: string;
+            orderNumber: string;
+            amountToman: number;
+            /** Format: date-time */
+            effectiveAt: string;
+            provider: string;
+            needsBankEvidence: boolean;
+        };
+        OpeningTransitionCandidatesDto: {
+            advances: components["schemas"]["OpeningAdvanceCandidateDto"][];
+            receipts: components["schemas"]["OpeningReceiptCandidateDto"][];
+        };
+        OpeningBankEvidenceDto: {
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: uuid */
+            accountId: string;
+            bankReference: string;
+            receivedAt: string;
+        };
+        FinanceOpeningTransitionInputDto: {
+            bankReceipts: components["schemas"]["OpeningBankEvidenceDto"][];
+            evidenceRef: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -20378,6 +20428,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceOpeningStatusDto"];
+                };
+            };
+        };
+    };
+    FinanceOpeningController_transition_v1: {
+        parameters: {
+            query: {
+                day: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpeningTransitionCandidatesDto"];
                 };
             };
         };

@@ -13,6 +13,8 @@ import { PermissionsGuard } from '../src/modules/authorization/permissions.guard
 import { FinanceAccountsService } from '../src/modules/finance/finance-accounts.service';
 import { FinanceJournalService } from '../src/modules/finance/finance-journal.service';
 import { FinanceOpeningService } from '../src/modules/finance/finance-opening.service';
+import { SaleRecognitionService } from '../src/modules/finance/sale-recognition.service';
+import { FinanceOpeningTransitionService } from '../src/modules/finance/finance-opening-transition.service';
 import { OrderCostsService } from '../src/modules/finance/order-costs.service';
 import { OrderFinanceService } from '../src/modules/finance/order-finance.service';
 import { NotificationOutboxService } from '../src/modules/notifications/notification-outbox.service';
@@ -138,9 +140,14 @@ describe('site payment accounting', () => {
       new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }),
     );
     app.useGlobalGuards(new PermissionsGuard(app.get(Reflector)));
-    await app.init();
+    await app.listen(0, '127.0.0.1');
 
-    const opening = new FinanceOpeningService(db, accounts, journal);
+    const opening = new FinanceOpeningService(
+      db,
+      accounts,
+      journal,
+      new FinanceOpeningTransitionService(accounting, new SaleRecognitionService(journal)),
+    );
     const preview = await opening.preview(
       { startDay: '2025-01-01', accounts: [], positions: [] },
       actorId,

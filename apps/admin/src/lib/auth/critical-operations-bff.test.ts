@@ -21,6 +21,7 @@ vi.mock('@/lib/catalog/catalog-api', () => ({
 
 import { forwardInventoryMutation } from '@/lib/inventory/inventory-bff';
 import { GET as getOrderPaymentReconciliations } from '@/app/api/orders/[orderId]/payment-reconciliations/route';
+import { GET as getFinanceOpeningTransition } from '@/app/api/finance/opening/transition/route';
 import { forwardOrderMutation } from '@/lib/orders/orders-bff';
 import { forwardPaymentAccounting } from '@/lib/payments/payment-accounting-bff';
 import { forwardPaymentOperation } from '@/lib/payments/payment-operations-bff';
@@ -89,6 +90,43 @@ const operations: readonly CriticalOperation[] = [
       ),
   },
 ];
+
+describe('finance opening transition reads', () => {
+  const request = new Request('http://admin.local/api/finance/opening/transition?day=2026-12-22');
+
+  beforeEach(() => {
+    mocks.cookieGet.mockReset().mockReturnValue({ value: 'session' });
+    mocks.currentUser.mockReset();
+    mocks.readJsonResponse.mockReset();
+    mocks.requestAdminCatalog.mockReset();
+  });
+
+  it('requires the manager role in addition to finance permissions', async () => {
+    mocks.currentUser.mockResolvedValue({
+      roles: ['ADMIN'],
+      permissions: ['finance.read', 'finance.approve'],
+    });
+    expect((await getFinanceOpeningTransition(request)).status).toBe(403);
+    expect(mocks.requestAdminCatalog).not.toHaveBeenCalled();
+  });
+
+  it('forwards the opening date and keeps the response private', async () => {
+    mocks.currentUser.mockResolvedValue({
+      roles: ['MANAGER'],
+      permissions: ['finance.read', 'finance.approve'],
+    });
+    mocks.requestAdminCatalog.mockResolvedValue(new Response(null));
+    mocks.readJsonResponse.mockResolvedValue({ advances: [], receipts: [] });
+    const response = await getFinanceOpeningTransition(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(mocks.requestAdminCatalog).toHaveBeenCalledWith(
+      '/api/v1/finance/opening/transition?day=2026-12-22',
+      'session',
+      { method: 'GET' },
+    );
+  });
+});
 
 describe('order payment reconciliation reads', () => {
   const orderId = '10000000-0000-4000-8000-000000000001';

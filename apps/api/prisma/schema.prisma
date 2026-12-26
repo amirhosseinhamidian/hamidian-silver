@@ -4328,6 +4328,7 @@ model FinanceOpeningPreview {
   startDay String   @db.VarChar(10)
   startAt  DateTime @db.Timestamptz(3)
   rows     Json
+  transition Json?
 
   @@map("finance_opening_previews")
 }

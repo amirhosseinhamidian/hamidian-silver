@@ -17,6 +17,9 @@ import { FinanceAccountsService } from '../src/modules/finance/finance-accounts.
 import { FinanceJournalService } from '../src/modules/finance/finance-journal.service';
 import { FinanceOpeningController } from '../src/modules/finance/finance-opening.controller';
 import { FinanceOpeningService } from '../src/modules/finance/finance-opening.service';
+import { PaymentAccountingService } from '../src/modules/payments/payment-accounting.service';
+import { SaleRecognitionService } from '../src/modules/finance/sale-recognition.service';
+import { FinanceOpeningTransitionService } from '../src/modules/finance/finance-opening-transition.service';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
 
 describe('finance opening and cutover', () => {
@@ -129,6 +132,9 @@ describe('finance opening and cutover', () => {
       controllers: [FinanceOpeningController],
       providers: [
         FinanceOpeningService,
+        FinanceOpeningTransitionService,
+        PaymentAccountingService,
+        SaleRecognitionService,
         FinanceAccountsService,
         FinanceJournalService,
         { provide: PrismaService, useValue: db },
@@ -153,7 +159,7 @@ describe('finance opening and cutover', () => {
       new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }),
     );
     app.useGlobalGuards(new PermissionsGuard(app.get(Reflector)));
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   afterAll(async () => {
@@ -187,6 +193,12 @@ describe('finance opening and cutover', () => {
   });
 
   it('rejects invalid dates, unknown accounts, repeated sources, invalid values and undocumented amounts', async () => {
+    const transition = (role: string, day = startDay) =>
+      api().get(`${path}/transition?day=${day}`).set('x-test-role', role);
+    await transition('reader').expect(403);
+    await transition('delegated').expect(403);
+    await transition('manager', '2026-02-29').expect(400);
+    await transition('manager').expect(200, { advances: [], receipts: [] });
     await preview({ ...draft(), startDay: '2026-02-29' }).expect(400);
     await preview({ ...draft(), accounts: [{ accountId: randomUUID(), amountToman: '1' }] }).expect(
       400,

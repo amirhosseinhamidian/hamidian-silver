@@ -23,6 +23,7 @@ type Receipt = {
   amountToman: number;
   effectiveAt: Date;
   actorId?: string | null;
+  evidenceRef?: string;
 };
 
 const unallocatedReceipts = 'customer:unallocated-receipts';
@@ -158,21 +159,62 @@ export class PaymentAccountingService {
     await this.claim(tx, data);
     if (data.journaled && account) {
       await this.postReceipt(tx, input, account.id, input.unallocated);
-      if (feeToman !== null && feeToman > 0) {
-        await this.journal.post(tx, {
-          sourceNamespace: 'payment.gateway-fee',
-          sourceId: attemptId,
-          kind: 'OPERATING_EXPENSE',
-          effectiveAt,
-          orderId: input.orderId,
-          postings: [
-            { accountRef: feeExpense, side: 'DEBIT', amountToman: BigInt(feeToman) },
-            { accountRef: accountRef(account.id), side: 'CREDIT', amountToman: BigInt(feeToman) },
-          ],
-        });
-      }
+      await this.postGatewayFee(tx, input, account.id, feeToman);
     }
     return data;
+  }
+
+  /** Called by opening confirmation under its exclusive boundary lock. */
+  async recordOpeningReceipt(
+    tx: Prisma.TransactionClient,
+    receipt: Receipt & { provider: string; reference: string | null },
+    bank?: Pick<ConfirmCardToCardReceiptDto, 'accountId' | 'bankReference'>,
+  ) {
+    if (!(await this.inAccountingPeriod(tx, receipt.effectiveAt)) || receipt.amountToman <= 0) {
+      throw new ConflictException('وصول انتقالی باید متعلق به دورهٔ جدید باشد.');
+    }
+    const proof = await tx.paymentReceiptProof.findUnique({
+      where: { attemptId: receipt.attemptId },
+    });
+    if (proof) {
+      if (
+        proof.amountToman !== receipt.amountToman ||
+        +proof.effectiveAt !== +receipt.effectiveAt ||
+        proof.unallocated ||
+        !proof.accountId ||
+        proof.settlementId
+      ) {
+        throw new ConflictException('شاهد وصول قبلی قابل انتقال به دفتر نیست.');
+      }
+      if (proof.journaled) return;
+      await this.postReceipt(tx, receipt, proof.accountId, false);
+      if (proof.issuer.startsWith('gateway:')) {
+        await this.postGatewayFee(tx, receipt, proof.accountId, proof.feeToman);
+      }
+      await tx.paymentReceiptProof.update({
+        where: { attemptId: receipt.attemptId, journaled: false },
+        data: { journaled: true },
+      });
+      return;
+    }
+
+    if (receipt.provider === 'card_to_card' && bank) {
+      await this.confirmBank(tx, receipt, {
+        ...bank,
+        amountToman: receipt.amountToman,
+        receivedAt: receipt.effectiveAt.toISOString(),
+      });
+    } else if (isPaymentGatewayCode(receipt.provider) && receipt.reference) {
+      const saved = await this.confirmGateway(tx, {
+        ...receipt,
+        reference: receipt.reference,
+        unallocated: false,
+      });
+      if (!saved.journaled)
+        throw new ConflictException('حساب واسط درگاه برای وصول انتقالی تعریف نشده است.');
+    } else {
+      throw new ConflictException('حساب یا مرجع معتبر وصول انتقالی در دسترس نیست.');
+    }
   }
 
   async checkBankReplay(
@@ -206,6 +248,8 @@ export class PaymentAccountingService {
     if (input.amountToman !== receipt.amountToman) {
       throw new ConflictException('مبلغ گردش تأییدشدهٔ بانک با مبلغ سفارش مطابقت ندارد.');
     }
+    const effectiveAt = validPastTimestamp(input.receivedAt);
+    const journaled = await this.inAccountingPeriod(tx, effectiveAt);
     const account = await this.requireBank(tx, input.accountId.toLowerCase());
     const reference = bankReference(input.bankReference);
     await lockBankReference(tx, account.id, reference);
@@ -219,8 +263,6 @@ export class PaymentAccountingService {
       (await hasRefundBankReference(tx, account.id, reference))
     )
       throw new DuplicatePaymentReceiptException();
-    const effectiveAt = validPastTimestamp(input.receivedAt);
-    const journaled = await this.inAccountingPeriod(tx, effectiveAt);
     await this.claim(tx, {
       attemptId: receipt.attemptId,
       issuer: `bank:${account.id}`,
@@ -422,6 +464,7 @@ export class PaymentAccountingService {
       paidAt: receipt.effectiveAt,
       effectiveAt: receipt.effectiveAt,
       actorId: receipt.actorId,
+      evidenceRef: receipt.evidenceRef,
       postings: [
         { accountRef: accountRef(accountId), side: 'DEBIT', amountToman },
         {
@@ -429,6 +472,26 @@ export class PaymentAccountingService {
           side: 'CREDIT',
           amountToman,
         },
+      ],
+    });
+  }
+
+  private async postGatewayFee(
+    tx: Prisma.TransactionClient,
+    { attemptId, effectiveAt, orderId }: Receipt,
+    accountId: string,
+    feeToman: number | null,
+  ) {
+    if (!feeToman || feeToman <= 0) return;
+    await this.journal.post(tx, {
+      sourceNamespace: 'payment.gateway-fee',
+      sourceId: attemptId,
+      kind: 'OPERATING_EXPENSE',
+      effectiveAt,
+      orderId,
+      postings: [
+        { accountRef: feeExpense, side: 'DEBIT', amountToman: BigInt(feeToman) },
+        { accountRef: accountRef(accountId), side: 'CREDIT', amountToman: BigInt(feeToman) },
       ],
     });
   }
