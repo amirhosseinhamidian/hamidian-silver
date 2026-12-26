@@ -92,15 +92,24 @@ test('opens a managed preset, keeps marketing attribution and sends edited choic
   page,
 }, testInfo) => {
   await page.addInitScript(() => {
-    localStorage.setItem('hamidian-analytics-consent-v1', String(Date.now()));
+    const consentKey = 'hamidian-analytics-consent-v1';
+    if (localStorage.getItem(consentKey) === null) {
+      localStorage.setItem(consentKey, String(Date.now()));
+    }
     const events: unknown[][] = [];
     Object.assign(window, {
       giftEntryEvents: events,
       gtag: (...args: unknown[]) => events.push(args),
     });
   });
+  const newsletterAttribution = () =>
+    expect
+      .poll(() =>
+        page.evaluate(() => JSON.parse(localStorage.getItem('hamidian-attribution-v1') ?? '[]')),
+      )
+      .toMatchObject([{ source: 'newsletter', medium: 'email' }]);
   await page.goto('/gift-finder?collection=nowruz&utm_source=newsletter&utm_medium=email');
-  await waitForClientHydration(page);
+  await newsletterAttribution();
   const shortcut = page.getByRole('link', { name: 'هدیه برای مادر' });
   const presetPath = '/gift-finder?gift_source=quick-route&preset=mother&collection=nowruz';
   const presetUrl = new URL(presetPath, page.url()).href;
@@ -128,11 +137,7 @@ test('opens a managed preset, keeps marketing attribution and sends edited choic
   const robots = page.locator('meta[name="robots"]');
   await expect(robots).toHaveCount(1);
   await expect(robots).toHaveAttribute('content', 'noindex, follow');
-  await expect
-    .poll(() =>
-      page.evaluate(() => JSON.parse(localStorage.getItem('hamidian-attribution-v1') ?? '[]')),
-    )
-    .toMatchObject([{ source: 'newsletter', medium: 'email' }]);
+  await newsletterAttribution();
   await expect
     .poll(() =>
       page.evaluate(() =>
