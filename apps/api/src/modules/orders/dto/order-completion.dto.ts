@@ -135,6 +135,26 @@ class CompletionHistoryDto {
   followUpDay!: string | null;
 }
 
+class CompletionOrderItemDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  productName!: string;
+
+  @ApiProperty()
+  quantity!: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  sizeLabel!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  variantName!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl!: string | null;
+}
+
 export class CompletionRowDto extends OrderSupplyReferenceDto {
   @ApiProperty()
   orderNumber!: string;
@@ -145,8 +165,17 @@ export class CompletionRowDto extends OrderSupplyReferenceDto {
   @ApiProperty({ type: String, nullable: true })
   customer!: string | null;
 
+  @ApiPropertyOptional({ type: String, nullable: true })
+  recipientName?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  customerPhone?: string | null;
+
   @ApiProperty()
   itemCount!: number;
+
+  @ApiPropertyOptional({ type: [CompletionOrderItemDto] })
+  items?: CompletionOrderItemDto[];
 
   @ApiProperty()
   status!: string;

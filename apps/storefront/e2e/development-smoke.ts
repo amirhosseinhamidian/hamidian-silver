@@ -2092,6 +2092,89 @@ test('HG-BUG-027 admin order cards present identity and preserve planning contro
   await recordView(page, testInfo, errors);
 });
 
+test('HG-BUG-033 fulfillment cards keep item snapshots and the existing queue controls', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+  }
+  await signInAdmin(page, '/fulfillment?q=HS-HG033', '09120000004');
+  await waitForClientHydration(page);
+
+  const queue = page.getByRole('region', { name: 'صف سفارش‌ها' });
+  const firstHeading = queue.getByRole('heading', { name: 'مریم حسینی‌نیا' });
+  const first = firstHeading.locator('xpath=ancestor::li[1]');
+  const second = queue
+    .getByRole('heading', { name: 'نگار رستمی' })
+    .locator('xpath=ancestor::li[1]');
+  await expect(first.getByText('HS-HG033-001', { exact: true })).toBeVisible();
+  await expect(first.getByText('سامان احمدوند')).toHaveCount(0);
+  await expect(first.getByText(/۲ عدد.*۵۲.*براق/)).toBeVisible();
+  await expect(first.getByText('گردنبند سفارشی')).toBeVisible();
+  await expect(second.getByText('دستبند سفارشی')).toBeVisible();
+  await expect(second.getByText('اینستاگرام', { exact: false })).toBeVisible();
+  const thumbnail = first.locator('img');
+  await expect(thumbnail).toHaveCount(1);
+  await thumbnail.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  const number = first.getByText('HS-HG033-001', { exact: true });
+  const fontSize = (target: typeof number) =>
+    target.evaluate((element) => parseFloat(window.getComputedStyle(element).fontSize));
+  expect(await fontSize(firstHeading)).toBeGreaterThan(await fontSize(number));
+  if (testInfo.project.name === 'Desktop Chrome') {
+    const imageBox = await thumbnail.boundingBox();
+    const itemBox = await first.getByText('گردنبند سفارشی').boundingBox();
+    const customerBox = await firstHeading.boundingBox();
+    expect(imageBox!.x).toBeGreaterThan(itemBox!.x);
+    expect(itemBox!.x).toBeGreaterThan(customerBox!.x);
+  }
+  await expectNoHorizontalOverflow(page);
+  await first.screenshot({
+    path: testInfo.outputPath('fulfillment-card.png'),
+    animations: 'disabled',
+  });
+
+  const more = first.locator('summary').filter({ hasText: '۱ قلم دیگر' });
+  const hiddenItem = first.getByText('گوشواره قلم سوم');
+  await expect(hiddenItem).toBeHidden();
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(hiddenItem).toBeVisible();
+  await more.press('Enter');
+  await expect(hiddenItem).toBeHidden();
+
+  await first.getByRole('button', { name: 'ثبت اختلال' }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('اختلال تأمین');
+  await page.keyboard.press('Escape');
+  await expect(first.getByRole('button', { name: 'ثبت اختلال' })).toBeFocused();
+  await first.getByRole('button', { name: 'تأمین شد' }).click();
+  await expect(page.getByRole('dialog')).toContainText('HS-HG033-001');
+  await page.keyboard.press('Escape');
+  await page.getByRole('checkbox', { name: /انتخاب سفارش‌های مجاز/ }).check();
+  await expect(first.getByRole('checkbox')).toBeChecked();
+  await expect(second.getByRole('checkbox')).toBeChecked();
+  await page.getByRole('button', { name: 'تأیید تأمین گروهی' }).click();
+  await expect(page.getByRole('dialog')).toContainText('HS-HG033-002');
+  await page.keyboard.press('Escape');
+
+  const tabs = page.getByRole('navigation', { name: 'نماهای تکمیل سفارش' });
+  await tabs.getByRole('link', { name: 'نمای ارسال' }).click();
+  await expect(first.getByRole('link', { name: 'مدیریت مرسوله' })).toBeVisible();
+  await expect(first.getByText('گردنبند سفارشی')).toBeVisible();
+  await tabs.getByRole('link', { name: 'همه سفارش‌ها' }).click();
+  await expect(second.getByText('دستبند سفارشی')).toBeVisible();
+  await tabs.getByRole('link', { name: 'تاریخچه' }).click();
+  await expect(first.getByText('ارسال‌شده', { exact: true })).toBeVisible();
+  await expect(first.getByRole('link', { name: 'سابقه عملیات' })).toBeVisible();
+  await expect(first.getByRole('button', { name: 'تأمین شد' })).toHaveCount(0);
+  await expect(first.getByText('گردنبند سفارشی')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});
+
 test('phase F admin market rates stay compact and expose accessible controls', async ({
   page,
 }, testInfo) => {

@@ -10,6 +10,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { toAsciiDigits } from '../auth/phone-normalizer';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { PERMISSION_CODES } from '../authorization/rbac.constants';
+import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import type {
   CompletionRowDto,
   ConfirmOrderSupplyDto,
@@ -19,6 +20,7 @@ import type {
   ReportOrderSupplyIssueDto,
 } from './dto/order-completion.dto';
 import { isSocialOrderChannel, socialOrderChannels } from './order-channel';
+import { ORDER_ITEM_PRODUCT_PRESENTATION_SELECT } from './order-item-presentation';
 import { asTehranDay, civilDay, dateForDay, isValidDay } from './order-planning-calendar';
 import {
   orderOperationsStaff,
@@ -84,6 +86,28 @@ const select = {
   items: { where: { removedAt: null }, select: { quantity: true } },
 } satisfies Prisma.OrderSelect;
 type CompletionOrder = Prisma.OrderGetPayload<{ select: typeof select }>;
+const queueSelect = {
+  ...select,
+  user: { select: { ...select.user.select, phone: true } },
+  shippingAddress: { select: { recipientName: true, phone: true } },
+  items: {
+    ...select.items,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      ...select.items.select,
+      id: true,
+      source: true,
+      productNameSnapshot: true,
+      sizeLabelSnapshot: true,
+      variantNameSnapshot: true,
+      imageMedia: { select: { storageKey: true } },
+      variant: {
+        select: { product: { select: { media: ORDER_ITEM_PRODUCT_PRESENTATION_SELECT.media } } },
+      },
+    },
+  },
+} satisfies Prisma.OrderSelect;
+type CompletionQueueOrder = Prisma.OrderGetPayload<{ select: typeof queueSelect }>;
 
 function funding(order: CompletionOrder): CompletionRowDto['funding'] {
   if (
@@ -119,7 +143,10 @@ function dispatchAction(
 
 @Injectable()
 export class OrderCompletionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly publicMediaUrl: PublicMediaUrlService,
+  ) {}
 
   async list(query: OrderCompletionQueryDto): Promise<OrderCompletionQueueDto> {
     const today = asTehranDay(new Date());
@@ -216,7 +243,7 @@ export class OrderCompletionService {
         const total = counts.reduce((sum, count) => sum + count, 0);
         const page = Math.min(query.page ?? 1, Math.max(1, Math.ceil(total / pageSize)));
         let skip = (page - 1) * pageSize;
-        const rows: CompletionOrder[] = [];
+        const rows: CompletionQueueOrder[] = [];
         for (const [index, where] of queues.entries()) {
           if (skip >= counts[index]) {
             skip -= counts[index];
@@ -227,7 +254,7 @@ export class OrderCompletionService {
               where,
               skip,
               take: pageSize - rows.length,
-              select,
+              select: queueSelect,
               orderBy: history
                 ? [{ updatedAt: 'desc' }, { id: 'asc' }]
                 : [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -288,8 +315,23 @@ export class OrderCompletionService {
               revision: order.supplyRevision,
               orderNumber: order.orderNumber,
               channel: order.channel,
-              customer: order.socialCustomerName ?? displayName(order.user),
+              customer: order.socialCustomerName?.trim() || displayName(order.user)?.trim() || null,
+              recipientName: order.shippingAddress?.recipientName ?? null,
+              customerPhone: order.user.phone.trim() || order.shippingAddress?.phone || null,
               itemCount: order.items.reduce((quantity, item) => quantity + item.quantity, 0),
+              items: order.items.map((item) => {
+                const image =
+                  item.imageMedia ??
+                  (item.source === 'CATALOG' ? item.variant?.product.media[0]?.media : null);
+                return {
+                  id: item.id,
+                  productName: item.productNameSnapshot,
+                  quantity: item.quantity,
+                  sizeLabel: item.sizeLabelSnapshot,
+                  variantName: item.variantNameSnapshot,
+                  imageUrl: image ? this.publicMediaUrl.resolve(image.storageKey) : null,
+                };
+              }),
               status: order.status,
               funding: payment,
               urgent: order.shippingPriority === 'URGENT',

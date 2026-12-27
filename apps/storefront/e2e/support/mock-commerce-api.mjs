@@ -184,6 +184,51 @@ const planningCardOrders = [
   },
 ];
 
+function completionCardOrders(view, history) {
+  return planningCardOrders.map((order, index) => {
+    const supplied = view === 'dispatch' || history;
+    const items =
+      index === 0
+        ? [
+            ...order.items,
+            {
+              id: 'hg033-extra',
+              productName: 'گوشواره قلم سوم',
+              quantity: 1,
+              sizeLabel: null,
+              variantName: null,
+              imageUrl: null,
+            },
+          ]
+        : order.items;
+
+    return {
+      orderId: order.id,
+      revision: 1,
+      orderNumber: order.orderNumber.replace('HG027', 'HG033'),
+      channel: order.channel,
+      customer: order.customer,
+      recipientName: order.recipientName,
+      customerPhone: order.customerPhone,
+      items,
+      itemCount: items.reduce((total, item) => total + item.quantity, 0),
+      status: history ? 'SHIPPED' : order.status,
+      funding: history ? 'blocked' : 'settled',
+      urgent: order.priority === 'URGENT',
+      late: false,
+      dueDay: '2026-09-08',
+      ownerId: adminUser.id,
+      suppliedAt: supplied ? '2026-09-07T12:15:00.000Z' : null,
+      suppliedBy: supplied ? 'کاربر آزمایشی' : null,
+      issueReason: null,
+      followUpDay: null,
+      dispatch: supplied && !history ? 'existing' : 'blocked',
+      carrierName: supplied ? 'ارسال آزمایشی' : null,
+      shippedAt: history ? '2026-09-07T12:30:00.000Z' : null,
+    };
+  });
+}
+
 function planningOrderOverview(order) {
   return {
     id: order.id,
@@ -1661,6 +1706,26 @@ async function handler(request, response) {
 
   if (adminAccount && request.method === 'GET') {
     if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminAccount.user);
+    if (
+      url.pathname === '/api/v1/operations/orders/completion' &&
+      url.searchParams.get('q') === 'HS-HG033' &&
+      adminAccount.user.permissions.includes('orders.read')
+    ) {
+      const orders = completionCardOrders(
+        url.searchParams.get('view'),
+        url.searchParams.get('state') === 'history',
+      );
+      return json(response, 200, {
+        today: '2026-09-07',
+        total: orders.length,
+        page: 1,
+        pageSize: 20,
+        staff: [{ id: adminUser.id, label: 'کاربر آزمایشی' }],
+        stats: { supplyToday: 0, late: 0, urgent: 1, ready: 0 },
+        orders,
+        history: [],
+      });
+    }
     const planningSearch = url.searchParams.get('q');
     if (
       planningSearch?.startsWith('HS-HG027') &&

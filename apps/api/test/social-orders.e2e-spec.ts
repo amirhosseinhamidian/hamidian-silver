@@ -1464,7 +1464,16 @@ describe('shared social and site orders', () => {
     for (const fixture of fixtures) {
       expect(
         (await read(completion, { view: 'dispatch', orderId: fixture.id }).expect(200)).body.orders,
-      ).toMatchObject([{ orderId: fixture.id, funding: 'settled', dispatch: 'manual' }]);
+      ).toMatchObject([
+        {
+          orderId: fixture.id,
+          channel: fixture.channel,
+          funding: 'settled',
+          dispatch: 'manual',
+          itemCount: 1,
+          items: [{ quantity: 1 }],
+        },
+      ]);
       expect(
         (await read(purchase, { day: tomorrow, q: fixture.orderNumber }).expect(200)).body.quantity,
       ).toBe(0);
@@ -1680,8 +1689,9 @@ describe('shared social and site orders', () => {
     ).toMatchObject([{ status: 'CANCELLED' }]);
   });
 
-  it('projects planning card identity and active item snapshots through the existing read permission', async () => {
+  it('projects planning and completion card identity and active item snapshots through the existing read permission', async () => {
     const planning = base + '/operations/orders/planning';
+    const completion = base + '/operations/orders/completion';
     const createdAt = new Date('2026-09-07T12:00:00.000Z');
     const buyer = await db.user.create({ data: { phone: '+989122700027' } });
     const { warehouseId } = await db.inventory.findUniqueOrThrow({ where: { id: inventoryId } });
@@ -1730,6 +1740,7 @@ describe('shared social and site orders', () => {
         reservationExpiresAt: createdAt,
         createdAt,
         shippingAddress: { create: address },
+        payment: { create: { status: 'PAID', amountToman: 40_000, paidAt: createdAt } },
         items: {
           create: [
             {
@@ -1790,6 +1801,33 @@ describe('shared social and site orders', () => {
     );
     expect(body.orders[0]).not.toHaveProperty('shippingAddress');
     expect(body.orders[0].items[0]).not.toHaveProperty('unitSalePriceToman');
+
+    await api().get(completion).set('x-test-actor', 'approver').expect(403);
+    for (const query of [{ view: 'supply' }, { view: 'all' }]) {
+      const { body: queue } = await api()
+        .get(completion)
+        .set('x-test-actor', 'reader')
+        .query({ ...query, q: recorded.orderNumber, channel: 'SOCIAL', page: 5 })
+        .expect(200)
+        .expect('Cache-Control', 'private, no-store');
+      expect(queue).toMatchObject({
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        orders: [
+          {
+            orderId: recorded.id,
+            orderNumber: recorded.orderNumber,
+            customer: null,
+            recipientName: address.recipientName,
+            customerPhone: buyer.phone,
+            itemCount: 4,
+          },
+        ],
+      });
+      expect(queue.orders[0].items).toEqual(body.orders[0].items);
+      expect(queue.orders[0]).not.toHaveProperty('shippingAddress');
+    }
   });
 
   it('plans funded orders atomically and retains the original dates across edits and retries', async () => {

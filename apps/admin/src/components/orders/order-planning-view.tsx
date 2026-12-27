@@ -1,10 +1,9 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { AdminIcon } from '@/components/layout/admin-icon';
+import { OrderItemThumbnail } from '@/components/orders/order-item-thumbnail';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
@@ -233,13 +232,13 @@ export function OrderPlanningView({
                       items
                         .slice(0, 4)
                         .map((item) => (
-                          <PlanningItemThumbnail
+                          <OrderItemThumbnail
                             key={item.id + ':' + item.imageUrl}
                             imageUrl={item.imageUrl}
                           />
                         ))
                     ) : (
-                      <PlanningItemThumbnail imageUrl={null} />
+                      <OrderItemThumbnail imageUrl={null} />
                     )}
                     {items.length > 4 && (
                       <span className="w-full text-center text-xs text-[var(--admin-color-muted)]">
@@ -396,27 +395,6 @@ export function OrderPlanningView({
         )}
       </section>
     </div>
-  );
-}
-
-function PlanningItemThumbnail({ imageUrl }: { imageUrl: string | null }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] text-[var(--admin-color-muted)]">
-      {imageUrl && !failed ? (
-        <Image
-          src={imageUrl}
-          alt=""
-          sizes="44px"
-          fill
-          unoptimized
-          className="object-contain"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <AdminIcon name="products" className="size-4" />
-      )}
-    </span>
   );
 }
 

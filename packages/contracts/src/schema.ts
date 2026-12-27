@@ -14696,7 +14696,10 @@ export interface components {
             /** @enum {string} */
             channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
             customer: string | null;
+            recipientName?: string | null;
+            customerPhone?: string | null;
             itemCount: number;
+            items?: components["schemas"]["CompletionOrderItemDto"][];
             status: string;
             /** @enum {string} */
             funding: "settled" | "deposit" | "blocked";
@@ -14716,6 +14719,15 @@ export interface components {
             carrierName: string | null;
             /** Format: date-time */
             shippedAt: string | null;
+        };
+        CompletionOrderItemDto: {
+            /** Format: uuid */
+            id: string;
+            productName: string;
+            quantity: number;
+            sizeLabel: string | null;
+            variantName: string | null;
+            imageUrl: string | null;
         };
         CompletionStaffDto: {
             /** Format: uuid */

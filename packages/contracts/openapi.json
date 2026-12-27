@@ -50539,8 +50539,22 @@
             "type": "string",
             "nullable": true
           },
+          "recipientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerPhone": {
+            "type": "string",
+            "nullable": true
+          },
           "itemCount": {
             "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompletionOrderItemDto"
+            }
           },
           "status": {
             "type": "string"
@@ -50626,6 +50640,41 @@
           "dispatch",
           "carrierName",
           "shippedAt"
+        ]
+      },
+      "CompletionOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "sizeLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "variantName": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "productName",
+          "quantity",
+          "sizeLabel",
+          "variantName",
+          "imageUrl"
         ]
       },
       "CompletionStaffDto": {
