@@ -97,7 +97,7 @@ it('atomically updates selected variants, protects dependencies and rejects stal
       }),
     );
     app.useGlobalFilters(new HttpExceptionFilter());
-    await app.init();
+    await app.listen(0, '127.0.0.1');
 
     const api = request(app.getHttpServer());
     const route = `/api/v1/catalog/products/${product.id}/variants`;
