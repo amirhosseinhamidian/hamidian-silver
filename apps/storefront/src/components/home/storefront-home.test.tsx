@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { StorefrontHome } from '@/components/home/storefront-home';
@@ -155,4 +155,48 @@ describe('StorefrontHome', () => {
       heading.compareDocumentPosition(screen.getByRole('heading', { name: 'محبوب‌ترین محصولات' })),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
+});
+
+it('renders published guide cards and the guide index in the final homepage section', () => {
+  const article = {
+    id: 'silver-care',
+    title: 'نگهداری نقره',
+    slug: 'silver-care',
+    excerpt: 'نکته‌های مراقبت از نقره',
+    format: 'GUIDE',
+    status: 'PUBLISHED',
+    productRecommendationMode: 'AUTOMATIC',
+    cardMedia: {
+      id: 'silver-care-image',
+      url: 'https://media.example/silver-care.webp',
+      mimeType: 'image/webp',
+      altText: 'تصویر نگهداری نقره',
+    },
+    seoNoIndex: false,
+    isFeatured: false,
+    blockCount: 1,
+    version: 1,
+    topics: [],
+    updatedAt: '2026-12-26T10:00:00Z',
+  } satisfies NonNullable<PublicHomepage['guideArticles']>[number];
+  render(
+    <StorefrontHome
+      homepage={{
+        ...homepage,
+        guideArticles: [article, { ...article, id: 'draft', title: 'پیش‌نویس', status: 'DRAFT' }],
+      }}
+    />,
+  );
+  const region = screen.getByRole('region', { name: 'دانستنی‌ها' });
+  expect(region).toBe(screen.getByRole('main').lastElementChild);
+  expect(
+    within(screen.getByRole('heading', { name: article.title, level: 3 })).getByRole('link'),
+  ).toHaveAttribute('href', '/guide/silver-care');
+  expect(screen.getByRole('link', { name: 'مشاهدهٔ همهٔ دانستنی‌ها' })).toHaveAttribute(
+    'href',
+    '/guide',
+  );
+  expect(screen.getByText(article.excerpt)).toBeVisible();
+  expect(screen.getByRole('img', { name: 'تصویر نگهداری نقره' })).toBeVisible();
+  expect(screen.queryByText('پیش‌نویس')).not.toBeInTheDocument();
 });

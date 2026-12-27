@@ -45,6 +45,7 @@ describe('OrdersService', () => {
       config as unknown as ConfigService,
     );
     const transaction = {
+      catalogAttributeDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       warehouse: {
         findFirst: jest.fn().mockResolvedValue({ id: warehouseId }),
@@ -205,6 +206,7 @@ describe('OrdersService', () => {
 
   it('rejects an order when inventory is insufficient', async () => {
     const transaction = {
+      catalogAttributeDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       warehouse: {
         findFirst: jest.fn().mockResolvedValue({ id: warehouseId }),

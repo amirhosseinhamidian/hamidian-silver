@@ -437,10 +437,20 @@ test('renders the responsive festival hero and timer with reduced motion', async
       page.locator('#festival-section-countdown [aria-label="شمارش معکوس"]'),
     ).toBeVisible();
     await expect(page.locator('#storefront-footer')).toBeAttached();
-    const cart = await page.getByRole('link', { name: /^سبد خرید/ }).boundingBox();
+    const headerCart = page
+      .getByRole('link', { name: /^سبد خرید/ })
+      .and(page.locator('a:not([data-storefront-bottom-nav] a)'));
+    const cart = await headerCart.boundingBox();
     expect(cart).not.toBeNull();
     expect(cart!.x).toBeGreaterThanOrEqual(0);
     expect(cart!.x + cart!.width).toBeLessThanOrEqual(width);
+    if (width < 1024) {
+      await expect(
+        page
+          .getByRole('navigation', { name: 'ناوبری پایین فروشگاه' })
+          .getByRole('link', { name: 'سبد خرید', exact: true }),
+      ).toHaveAttribute('href', '/cart');
+    }
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -672,7 +682,11 @@ test('uses the standard home slideshow, links catalog banners and lists the elig
     await next.click();
     await expect(slideshow.getByRole('heading', { name: 'اسلاید عادی دوم' })).toBeVisible();
 
-    await request.post(`${mockApi}/__e2e/campaign-placements`, { data: { enabled: true } });
+    expect(
+      (
+        await request.post(`${mockApi}/__e2e/campaign-placements`, { data: { enabled: true } })
+      ).ok(),
+    ).toBe(true);
     await page.clock.setSystemTime(new Date());
     await page.goto('/products');
     await expect(page.getByRole('complementary', { name: 'پیشنهاد کاتالوگ نوروز' })).toBeVisible();
@@ -683,12 +697,14 @@ test('uses the standard home slideshow, links catalog banners and lists the elig
     await page.goto('/campaigns/festival-nowruz');
     await expect(page.getByRole('heading', { name: 'اسلاید اختصاصی نوروز' })).toHaveCount(0);
     for (const path of ['/categories/rings', '/products/silver-ring']) {
-      await page.goto(path);
-      await expect(
-        page
-          .getByRole('complementary', { name: 'کمپین نوروز' })
-          .getByRole('link', { name: 'دیدن مجموعه' }),
-      ).toHaveAttribute('href', '/campaigns/nowruz');
+      const link = page
+        .getByRole('complementary', { name: 'کمپین نوروز' })
+        .getByRole('link', { name: 'دیدن مجموعه' });
+      // Placements come from each server render, so a failed read needs a fresh navigation.
+      await expect(async () => {
+        await page.goto(path, { waitUntil: 'domcontentloaded' });
+        await expect(link).toHaveAttribute('href', '/campaigns/nowruz', { timeout: 2_500 });
+      }).toPass({ timeout: 20_000 });
     }
     await page.goto('/categories/women-rings');
     await expect(page.getByRole('complementary', { name: 'کمپین نوروز' })).toHaveCount(0);

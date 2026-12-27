@@ -79,6 +79,7 @@ import {
   PublicCatalogProductDetailDto,
   PublicCatalogProductListDto,
   PublicCatalogProductSuggestionsDto,
+  PublicCatalogSearchDiscoveryDto,
 } from './dto/public-catalog-response.dto';
 import { UploadMediaDto } from './dto/upload-media.dto';
 import { DuplicateProductDto } from './dto/duplicate-product.dto';
@@ -162,6 +163,15 @@ export class CatalogController {
   @ApiBadRequestResponse()
   searchPublicCatalog(@Body() query: PublicCatalogFacetsQueryDto) {
     return this.catalogService.searchPublicCatalog(query);
+  }
+
+  @Public()
+  @Get('public/search/discovery')
+  @Header('Cache-Control', 'public, max-age=60, s-maxage=300')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @ApiOkResponse({ type: PublicCatalogSearchDiscoveryDto })
+  listPublicSearchDiscovery(): Promise<PublicCatalogSearchDiscoveryDto> {
+    return this.catalogService.listPublicSearchDiscovery();
   }
 
   @Public()

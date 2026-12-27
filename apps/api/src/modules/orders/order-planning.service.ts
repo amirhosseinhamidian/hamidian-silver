@@ -8,7 +8,9 @@ import { lockOrderRowForUpdate } from '../../common/order-row-lock';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { toAsciiDigits } from '../auth/phone-normalizer';
+import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { socialOrderChannels } from './order-channel';
+import { ORDER_ITEM_PRODUCT_PRESENTATION_SELECT } from './order-item-presentation';
 import {
   orderOperationsStaff,
   socialOrderWithDeposit,
@@ -17,6 +19,7 @@ import {
 import type {
   OrderPlanEntryDto,
   OrderPlanningCalendarDto,
+  OrderPlanningQueueDto,
   OrderPlanningQueryDto,
   SaveOrderPlansDto,
 } from './dto/order-planning.dto';
@@ -41,18 +44,18 @@ const calendarSelect = {
 const activeOrder: Prisma.OrderWhereInput = {
   OR: [{ status: { in: ['PAID', 'PROCESSING'] } }, socialOrderWithDeposit],
 };
+const supplierItemSelect = {
+  supplierPreparationDaysSnapshot: true,
+  supplierIdSnapshot: true,
+} satisfies Prisma.OrderItemSelect;
+
 const orderSelect = {
   id: true,
-  orderNumber: true,
   channel: true,
-  status: true,
-  shippingPriority: true,
-  socialCustomerName: true,
-  user: { select: { firstName: true, lastName: true } },
   paidAt: true,
   items: {
     where: { removedAt: null },
-    select: { supplierPreparationDaysSnapshot: true, supplierIdSnapshot: true },
+    select: supplierItemSelect,
   },
   payment: {
     select: {
@@ -65,6 +68,32 @@ const orderSelect = {
     },
   },
   fulfillmentPlan: true,
+} satisfies Prisma.OrderSelect;
+const queueSelect = {
+  ...orderSelect,
+  orderNumber: true,
+  status: true,
+  shippingPriority: true,
+  createdAt: true,
+  socialCustomerName: true,
+  user: { select: { firstName: true, lastName: true, phone: true } },
+  shippingAddress: { select: { recipientName: true } },
+  items: {
+    ...orderSelect.items,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      ...supplierItemSelect,
+      id: true,
+      productNameSnapshot: true,
+      quantity: true,
+      sizeLabelSnapshot: true,
+      variantNameSnapshot: true,
+      imageMedia: { select: { storageKey: true } },
+      variant: {
+        select: { product: { select: { media: ORDER_ITEM_PRODUCT_PRESENTATION_SELECT.media } } },
+      },
+    },
+  },
 } satisfies Prisma.OrderSelect;
 type PlanningOrder = Prisma.OrderGetPayload<{ select: typeof orderSelect }>;
 type SavedPlan = NonNullable<PlanningOrder['fulfillmentPlan']>;
@@ -82,7 +111,10 @@ const changeSelect = {
 
 @Injectable()
 export class OrderPlanningService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly publicMediaUrl: PublicMediaUrlService,
+  ) {}
 
   private async calendar(tx: Prisma.TransactionClient): Promise<PlanningCalendar> {
     const row = await tx.siteSettings.findUnique({
@@ -171,7 +203,7 @@ export class OrderPlanningService {
         const page = Math.min(query.page ?? 1, Math.max(1, Math.ceil(total / pageSize)));
         const orders = await tx.order.findMany({
           where,
-          select: orderSelect,
+          select: queueSelect,
           skip: (page - 1) * pageSize,
           take: pageSize,
           orderBy: [
@@ -237,11 +269,25 @@ export class OrderPlanningService {
               channel: order.channel,
               status: order.status,
               priority: order.shippingPriority,
-              customer: order.socialCustomerName ?? fullName(order.user),
+              customer: order.socialCustomerName?.trim() || fullName(order.user),
+              recipientName: order.shippingAddress?.recipientName ?? null,
+              customerPhone: order.user.phone,
+              createdAt: order.createdAt,
+              items: order.items.map((item) => {
+                const image = item.imageMedia ?? item.variant?.product.media[0]?.media;
+                return {
+                  id: item.id,
+                  productName: item.productNameSnapshot,
+                  quantity: item.quantity,
+                  sizeLabel: item.sizeLabelSnapshot,
+                  variantName: item.variantNameSnapshot,
+                  imageUrl: image ? this.publicMediaUrl.resolve(image.storageKey) : null,
+                };
+              }),
               plan,
               proposal,
               late: query.state !== 'history' && plan !== null && plan.supplyDay < today,
-            };
+            } satisfies OrderPlanningQueueDto['orders'][number];
           }),
         };
       },

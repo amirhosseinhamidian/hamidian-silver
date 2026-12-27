@@ -65,8 +65,23 @@ export type AdminHomepageSlide = Readonly<{
   isActive: boolean;
 }>;
 
+export type HomepageGuideSection = Readonly<{
+  enabled: boolean;
+  mode: 'LATEST' | 'MANUAL';
+  articleIds: readonly string[];
+  selectedArticles: readonly SiteSettingsReference[];
+}>;
+
+export const defaultHomepageGuideSection: HomepageGuideSection = {
+  enabled: false,
+  mode: 'LATEST',
+  articleIds: [],
+  selectedArticles: [],
+};
+
 export type AdminHomepageSettings = Readonly<{
   giftFinderIntro?: AdminHomepageGiftFinder;
+  guideArticles?: HomepageGuideSection;
   primaryHeroSlides: readonly AdminHomepageSlide[];
   secondaryHero: AdminHomepageSlide | null;
   categoryIds: readonly string[];
@@ -403,8 +418,24 @@ export function parseAdminHomepageSettings(value: unknown): AdminHomepageSetting
   ) {
     return null;
   }
+  const guide = record(source.guideArticles);
+  const guideArticles: HomepageGuideSection | undefined =
+    guide &&
+    typeof guide.enabled === 'boolean' &&
+    (guide.mode === 'LATEST' || guide.mode === 'MANUAL') &&
+    Array.isArray(guide.articleIds)
+      ? {
+          enabled: guide.enabled,
+          mode: guide.mode,
+          articleIds: guide.articleIds
+            .filter((id): id is string => typeof id === 'string')
+            .slice(0, 3),
+          selectedArticles: parseGuideArticleReferences(guide.selectedArticles),
+        }
+      : undefined;
   return {
     giftFinderIntro,
+    guideArticles,
     primaryHeroSlides: slides as AdminHomepageSlide[],
     secondaryHero: secondary,
     categoryIds: categories as string[],
@@ -414,6 +445,17 @@ export function parseAdminHomepageSettings(value: unknown): AdminHomepageSetting
     manufacturerCountryIds: manufacturerCountries as string[],
     updatedAt,
   };
+}
+
+export function parseGuideArticleReferences(value: unknown): SiteSettingsReference[] {
+  return Array.isArray(value)
+    ? value.flatMap((item) => {
+        const source = record(item);
+        const id = text(source?.id);
+        const label = text(source?.title);
+        return id && label ? [{ id, label }] : [];
+      })
+    : [];
 }
 
 export function parseSiteMedia(value: unknown): SiteMedia | null {

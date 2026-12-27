@@ -53,9 +53,15 @@ vi.mock('next/navigation', () => ({
   permanentRedirect,
 }));
 
-vi.mock('@/components/cart/product-purchase-panel', () => ({
-  ProductPurchasePanel: productPurchasePanel,
-}));
+vi.mock('@/components/cart/product-purchase-panel', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/cart/product-purchase-panel')>();
+  return {
+    ProductPurchasePanel: (props: Parameters<typeof actual.ProductPurchasePanel>[0]) => {
+      productPurchasePanel(props);
+      return <actual.ProductPurchasePanel {...props} />;
+    },
+  };
+});
 
 vi.mock('@/components/wishlist/wishlist-button', () => ({
   WishlistButton: ({
@@ -112,9 +118,13 @@ describe('ProductDetailPage', () => {
       }),
     );
 
-    expect(screen.getByText(formatTomanPrice(1_000_000))).toHaveClass('line-through');
-    expect(screen.getByText(formatTomanPrice(800_000))).toBeInTheDocument();
-    expect(screen.getByText('۲۰٪')).toHaveClass('bg-[var(--sf-color-ink)]', 'text-white');
+    const previousPrices = screen.getAllByText(formatTomanPrice(1_000_000));
+    expect(previousPrices).toHaveLength(2);
+    previousPrices.forEach((price) => expect(price).toHaveClass('line-through'));
+    expect(screen.getAllByText(formatTomanPrice(800_000))).toHaveLength(2);
+    screen.getAllByText('۲۰٪').forEach((badge) => {
+      expect(badge).toHaveClass('bg-[var(--sf-color-ink)]', 'text-white');
+    });
     expect(screen.queryByText(/تخفیف/)).not.toBeInTheDocument();
     expect(screen.getByTestId('wishlist-snapshot')).toHaveAttribute(
       'data-compare-at-price',

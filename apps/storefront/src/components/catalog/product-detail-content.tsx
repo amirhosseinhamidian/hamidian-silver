@@ -2,11 +2,9 @@ import Link from 'next/link';
 import { ProductPurchaseWithComplements } from '@/components/cart/product-purchase-with-complements';
 import { ProductPurchasePanel } from '@/components/cart/product-purchase-panel';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
-import { CatalogPrice } from '@/components/catalog/catalog-price';
 import { ProductMediaGallery } from '@/components/catalog/product-media-gallery';
 import { WishlistButton } from '@/components/wishlist/wishlist-button';
 import { productAttributeFeatures } from '@/lib/catalog/product-attribute-presentation';
-import { availableCatalogOffer } from '@/lib/catalog/pricing';
 import { platingPresentation } from '@/lib/plating/presentation';
 import type { PublicCatalogProductDetail } from '@/lib/catalog/public-catalog';
 
@@ -108,20 +106,11 @@ export function ProductDetailContent({
         isGeneratedProductFeature(key, generatedFeatureKeys),
       ),
     );
-  const cheapest = preview
-    ? undefined
-    : product.variants
-        .flatMap((variant) => {
-          const currentPrice = variant.salePriceToman;
-          const sellable = variant.checkoutAvailableQuantity ?? variant.availableQuantity;
-          return sellable > 0 && currentPrice !== null ? [{ variant, currentPrice }] : [];
-        })
-        .sort((left, right) => left.currentPrice - right.currentPrice)[0]?.variant;
-
   return (
-    <div className="grid gap-9 lg:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)] lg:gap-14">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)] lg:gap-14">
       <section aria-label="رسانه محصول">
         <ProductMediaGallery
+          key={product.id}
           productName={product.name}
           media={publicImages}
           fallbackMedia={product.primaryMedia}
@@ -152,36 +141,13 @@ export function ProductDetailContent({
           </Link>
         ) : null}
 
-        <h1 id="product-title" className="mt-4 text-4xl font-normal sm:text-5xl">
-          {product.name}
-        </h1>
-
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            {product.variants.length > 1 && (cheapest || preview) && (
-              <span className="text-xs text-[var(--sf-color-muted)]">
-                {cheapest ? 'کمترین قیمت مدل‌های موجود' : 'قیمت پیش‌فرض محصول'}
-              </span>
-            )}
-            <CatalogPrice
-              sale={cheapest ? cheapest.salePriceToman : product.salePriceToman}
-              compare={cheapest ? cheapest.compareAtPriceToman : product.compareAtPriceToman}
-              offer={
-                product.variants.length <= 1
-                  ? availableCatalogOffer(
-                      cheapest ? cheapest.campaignOffer : product.campaignOffer,
-                      cheapest?.campaignQuota === undefined
-                        ? product.campaignQuota
-                        : cheapest.campaignQuota,
-                      product.isAvailable,
-                    )
-                  : null
-              }
-              showCampaignDetails={false}
-              priceClassName="text-2xl font-medium sm:text-3xl"
-              preview={preview}
-            />
-          </div>
+        <div className="mt-3 flex items-start justify-between gap-3 lg:mt-4">
+          <h1
+            id="product-title"
+            className="min-w-0 break-words text-[1.375rem] font-medium leading-snug lg:text-5xl"
+          >
+            {product.name}
+          </h1>
           {!preview && (
             <WishlistButton
               item={{
@@ -196,30 +162,6 @@ export function ProductDetailContent({
             />
           )}
         </div>
-
-        {product.shortDescription ? (
-          <p className="mt-7 text-base leading-8 text-[var(--sf-color-muted)]">
-            {product.shortDescription}
-          </p>
-        ) : null}
-
-        {product.categories.length > 0 ? (
-          <div className="mt-7 flex flex-wrap gap-2">
-            {product.categories.map((category) => (
-              <Link
-                key={category.id}
-                href={preview ? '#product-title' : `/categories/${category.slug}`}
-                prefetch={preview ? false : undefined}
-                className="
-                border border-[var(--sf-color-border)] px-3 py-2
-                text-xs text-[var(--sf-color-muted)]
-              "
-              >
-                {category.name}
-              </Link>
-            ))}
-          </div>
-        ) : null}
 
         {preview ? (
           <ProductPurchasePanel product={product} preview />
@@ -262,6 +204,23 @@ export function ProductDetailContent({
               {product.description}
             </p>
           </section>
+        ) : null}
+        {product.categories.length > 0 ? (
+          <div className="mt-7 flex flex-wrap gap-2">
+            {product.categories.map((category) => (
+              <Link
+                key={category.id}
+                href={preview ? '#product-title' : `/categories/${category.slug}`}
+                prefetch={preview ? false : undefined}
+                className="
+                border border-[var(--sf-color-border)] px-3 py-2
+                text-xs text-[var(--sf-color-muted)]
+              "
+              >
+                {category.name}
+              </Link>
+            ))}
+          </div>
         ) : null}
       </section>
     </div>

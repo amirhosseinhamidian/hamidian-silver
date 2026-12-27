@@ -137,24 +137,19 @@ test('shows distinct credit sources and referral review to the signed-in custome
   );
   await page.goto('/account');
   await waitForClientHydration(page);
-  const tabList = page.getByRole('tablist', { name: 'بخش‌های حساب کاربری' });
-  const entry = tabList.getByRole('tab', { name: 'باشگاه مشتریان', exact: true });
-  await expect(tabList.getByRole('tab').nth(1)).toHaveAccessibleName('باشگاه مشتریان');
-  await expect(page.getByRole('link', { name: 'معرفی دوستان', exact: true })).toHaveCount(0);
+  const account = page.getByRole('main');
+  const menu = account.getByRole('navigation', { name: 'بخش‌های حساب کاربری' });
+  await expect(menu.getByRole('link', { name: 'معرفی دوستان', exact: true })).toHaveAttribute(
+    'href',
+    '/account/referrals',
+  );
+  const entry = account.getByRole('link', { name: 'باشگاه مشتریان', exact: true });
+  await expect(entry).toHaveAttribute('href', '/account/club');
   await entry.click();
-  await expect(page).toHaveURL(/\/account$/);
-  await expect(entry).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\/account\/club$/);
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/);
-  const clubPanel = page.getByRole('tabpanel', { name: 'باشگاه مشتریان' });
-  await expect(clubPanel.getByRole('heading', { name: 'باشگاه مشتریان' })).toBeVisible();
-  const tabBounds = (await tabList.boundingBox())!;
-  const panelBounds = (await clubPanel.boundingBox())!;
-  if (page.viewportSize()!.width >= 768) {
-    expect(panelBounds.x + panelBounds.width).toBeLessThanOrEqual(tabBounds.x);
-  } else {
-    expect(panelBounds.y).toBeGreaterThanOrEqual(tabBounds.y + tabBounds.height);
-  }
-  const club = clubPanel.getByRole('region', { name: 'خلاصهٔ باشگاه مشتریان' });
+  await expect(account.getByRole('heading', { name: 'باشگاه مشتریان', exact: true })).toBeVisible();
+  const club = account.getByRole('region', { name: 'خلاصهٔ باشگاه مشتریان' });
   const balance = club.getByRole('region', { name: 'ماندهٔ اعتبار' });
   const history = club.getByRole('region', { name: 'تاریخچهٔ اعتبار', exact: true });
   await expect(balance.getByRole('heading', { name: 'در انتظار فعال‌سازی' })).toBeVisible();
@@ -216,10 +211,9 @@ test('shows distinct credit sources and referral review to the signed-in custome
   await expect(balance.getByRole('heading', { name: 'در انتظار فعال‌سازی' })).toHaveCount(0);
   await history.getByRole('link', { name: 'مشاهدهٔ تاریخچهٔ کامل اعتبار' }).click();
   await expect(page).toHaveURL(/\/account\/club\/history$/);
-  await expect(page.getByRole('tab', { name: 'باشگاه مشتریان' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  await expect(
+    account.getByRole('heading', { name: 'تاریخچهٔ اعتبار و تنظیمات کیف پول' }),
+  ).toBeVisible();
   await expect(page.getByRole('rowheader', { name: /انقضای اعتبار/ })).toBeVisible();
 });
 
@@ -235,7 +229,7 @@ test('keeps loyalty balances and referral details out of a signed-out account', 
   for (const path of ['/account/club', '/account/club/history']) {
     const response = await page.goto(path);
     expect(await response?.text()).toMatch(/content="noindex/);
-    await expect(page.getByText('برای مشاهدهٔ باشگاه وارد شوید')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'برای مشاهده حساب وارد شوید' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'تاریخچهٔ اعتبار' })).toHaveCount(0);
     expect(privateRequests).toBe(0);
   }

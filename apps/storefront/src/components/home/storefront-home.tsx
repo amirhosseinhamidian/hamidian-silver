@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { FiCheckCircle, FiCreditCard, FiPackage, FiShield } from 'react-icons/fi';
 
+import { GuideArticleCard } from '@/components/guide/guide-article-card';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { CatalogProductCard } from '@/components/catalog/catalog-product-card';
 import { HomepageHero } from '@/components/home/homepage-hero';
@@ -9,6 +10,7 @@ import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 import { HomepageGiftFinder } from '@/components/home/homepage-gift-finder';
 import { HomepageGiftFinderSection } from '@/components/home/homepage-gift-finder-section';
 import { HomepageGiftIdeas } from '@/components/home/homepage-gift-ideas';
+import { parsePublicGuideArticleSummaries } from '@/lib/guide/public-guide';
 import type {
   PublicHomepage,
   PublicHomepageFeaturedCategory,
@@ -107,6 +109,10 @@ export function StorefrontHome({ homepage, festivalSlide }: StorefrontHomeProps)
     { title: 'ضمانت کیفیت', description: 'کنترل کیفیت دقیق پیش از ارسال', Icon: FiShield },
   ];
   const featuredBrands = homepage.featuredBrands.slice(0, 4);
+  const articles =
+    parsePublicGuideArticleSummaries(
+      homepage.guideArticles?.filter(({ status }) => status === 'PUBLISHED').slice(0, 3),
+    ) ?? [];
 
   return (
     <main id="main-content">
@@ -235,6 +241,28 @@ export function StorefrontHome({ homepage, festivalSlide }: StorefrontHomeProps)
           ))}
         </ul>
       </section>
+      {articles.length > 0 && (
+        <section
+          aria-labelledby="homepage-guide-title"
+          className="sf-container py-[var(--sf-section-space)]"
+        >
+          <div className="mb-6 flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="homepage-guide-title" className="text-xl font-medium sm:text-3xl">
+              دانستنی‌ها
+            </h2>
+            <Link href="/guide" className="text-sm underline underline-offset-4">
+              مشاهدهٔ همهٔ دانستنی‌ها
+            </Link>
+          </div>
+          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {articles.map((article) => (
+              <li key={article.id} className="min-w-0">
+                <GuideArticleCard article={article} headingLevel={3} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }

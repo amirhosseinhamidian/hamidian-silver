@@ -91,15 +91,17 @@ export class AuditTrailInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       concatMap((value) =>
-        from(
-          this.safeRecord({
-            ...base,
-            ...resolveHumanAuditEvent(value, { ...target, method }, 'SUCCESS'),
-            statusCode: response.statusCode,
-            outcome: 'SUCCESS',
-            durationMs: Date.now() - startedAt,
-          }),
-        ).pipe(map(() => value)),
+        target.action === 'PUT /site-settings/maintenance'
+          ? [value]
+          : from(
+              this.safeRecord({
+                ...base,
+                ...resolveHumanAuditEvent(value, { ...target, method }, 'SUCCESS'),
+                statusCode: response.statusCode,
+                outcome: 'SUCCESS',
+                durationMs: Date.now() - startedAt,
+              }),
+            ).pipe(map(() => value)),
       ),
       catchError((error: unknown) => {
         const statusCode = error instanceof HttpException ? error.getStatus() : 500;

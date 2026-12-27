@@ -17,6 +17,7 @@ import { GiftFinderSort } from '../src/modules/catalog/dto/gift-finder-recommend
 import { PublicCatalogAvailability } from '../src/modules/catalog/dto/public-catalog-facets.dto';
 import type { LocalMediaStorageService } from '../src/modules/catalog/local-media-storage.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
+import { GuideService } from '../src/modules/guide/guide.service';
 import { ContentPagesService } from '../src/modules/site-settings/content-pages.service';
 import { GiftFinderSettingsService } from '../src/modules/site-settings/gift-finder-settings.service';
 import { HomepageService } from '../src/modules/site-settings/homepage.service';
@@ -118,7 +119,13 @@ it('protects settings publication and adds registry values only after a valid pr
         { provide: SiteSettingsService, useValue: {} },
         {
           provide: HomepageService,
-          useValue: new HomepageService(db, catalog, mediaUrls, giftFinder),
+          useValue: new HomepageService(
+            db,
+            catalog,
+            mediaUrls,
+            giftFinder,
+            new GuideService(db, mediaUrls),
+          ),
         },
         { provide: ContentPagesService, useValue: {} },
         { provide: CatalogMediaService, useValue: {} },

@@ -38,11 +38,29 @@ function callbackResultStatus(
   return payload?.success ? 'success' : 'pending';
 }
 
+function hasRecordedCallbackResult(payload: PaymentCallbackPayload | null) {
+  return (
+    typeof payload?.success === 'boolean' ||
+    payload?.reconciliationRequired === true ||
+    payload?.reconciled === true
+  );
+}
+
 function resultRedirect(status: PaymentResultStatus, orderId?: string): Response {
   const resultUrl = new URL('/payment/result', getStorefrontMetadataBase());
   resultUrl.searchParams.set('status', status);
   if (orderId) resultUrl.searchParams.set('orderId', orderId);
   return Response.redirect(resultUrl, 303);
+}
+
+function callbackUnavailable() {
+  return new Response(
+    'نتیجهٔ این پرداخت هنوز ثبت نشده است. همین صفحه را دوباره امتحان کنید و پرداخت تازه انجام ندهید.',
+    {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    },
+  );
 }
 
 async function forwardGetCallback(
@@ -65,12 +83,14 @@ async function forwardGetCallback(
   try {
     const response = await fetch(upstreamUrl, { cache: 'no-store' });
     const payload = await readCallbackPayload(response);
+    if (response.status >= 500 || (response.ok && !hasRecordedCallbackResult(payload)))
+      return callbackUnavailable();
     return resultRedirect(
       callbackResultStatus(response, payload),
       typeof payload?.orderId === 'string' ? payload.orderId : undefined,
     );
   } catch {
-    return resultRedirect('pending');
+    return callbackUnavailable();
   }
 }
 
@@ -106,12 +126,14 @@ export async function handleMellatPaymentCallback(
       cache: 'no-store',
     });
     const payload = await readCallbackPayload(response);
+    if (response.status >= 500 || (response.ok && !hasRecordedCallbackResult(payload)))
+      return callbackUnavailable();
     return resultRedirect(
       callbackResultStatus(response, payload),
       typeof payload?.orderId === 'string' ? payload.orderId : undefined,
     );
   } catch {
-    return resultRedirect('pending');
+    return callbackUnavailable();
   }
 }
 

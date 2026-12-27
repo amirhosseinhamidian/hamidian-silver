@@ -13,6 +13,7 @@ import type {
   PublicCatalogNamedSuggestion,
   PublicCatalogProductSuggestion,
   PublicCatalogProductSuggestions,
+  PublicCatalogSearchDiscovery,
 } from '@/lib/catalog/public-catalog';
 import { CatalogPrice } from '@/components/catalog/catalog-price';
 import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progress';
@@ -71,6 +72,8 @@ function parseSuggestions(value: unknown): PublicCatalogProductSuggestions | nul
 export function StorefrontSearch() {
   const listboxId = useId();
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [discovery, setDiscovery] = useState<PublicCatalogSearchDiscovery>();
   const [suggestions, setSuggestions] =
     useState<PublicCatalogProductSuggestions>(EMPTY_SUGGESTIONS);
   const [status, setStatus] = useState<SuggestionStatus>('idle');
@@ -81,6 +84,28 @@ export function StorefrontSearch() {
   const showSuggestions = normalizedQuery.length >= 2;
   const suggestionCount =
     suggestions.categories.length + suggestions.brands.length + suggestions.items.length;
+
+  useEffect(() => {
+    if (!open || normalizedQuery || discovery) return;
+    const controller = new AbortController();
+    void fetch('/api/catalog/search/discovery', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const result = (await response.json()) as PublicCatalogSearchDiscovery;
+        if (
+          !controller.signal.aborted &&
+          Array.isArray(result?.popular) &&
+          Array.isArray(result?.suggested)
+        ) {
+          setDiscovery({
+            popular: result.popular.filter((term) => typeof term === 'string').slice(0, 8),
+            suggested: result.suggested.filter((term) => typeof term === 'string').slice(0, 8),
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [open, normalizedQuery, discovery]);
 
   useEffect(() => {
     const search = normalizeCatalogSearchText(query);
@@ -120,7 +145,7 @@ export function StorefrontSearch() {
   }, [query]);
 
   function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (suggestionCount === 0) return;
+    if (!showSuggestions || suggestionCount === 0) return;
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
@@ -141,7 +166,7 @@ export function StorefrontSearch() {
   }
 
   return (
-    <DialogPrimitive.Root>
+    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Trigger asChild>
         <button
           type="button"
@@ -441,6 +466,34 @@ export function StorefrontSearch() {
                 <span className="hidden sm:inline">جستجو</span>
               </Button>
             </form>
+            {!normalizedQuery &&
+              discovery &&
+              [
+                { heading: 'جست‌وجوهای پرطرفدار', terms: discovery.popular },
+                { heading: 'جست‌وجوهای پیشنهادی', terms: discovery.suggested },
+              ].map(
+                ({ heading, terms }) =>
+                  terms.length > 0 && (
+                    <div key={heading} className="mt-4">
+                      <h3 className="text-sm font-medium">{heading}</h3>
+                      <ul className="mt-2 flex flex-wrap gap-2">
+                        {terms.map((term) => (
+                          <li key={term}>
+                            <DialogPrimitive.Close asChild>
+                              <Link
+                                href={`/products?${new URLSearchParams({ q: term })}`}
+                                prefetch={false}
+                                className="inline-flex min-h-11 items-center rounded-full border border-[var(--sf-color-border-strong)] px-3 text-sm hover:bg-[var(--sf-color-surface)]"
+                              >
+                                {term}
+                              </Link>
+                            </DialogPrimitive.Close>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ),
+              )}
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

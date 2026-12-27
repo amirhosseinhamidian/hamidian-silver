@@ -126,6 +126,41 @@ it('ranks bilingual catalog matches and records only bounded aggregate terms', a
           withoutResult: before?.withoutResult ?? 0n,
         });
 
+        await product('ساعت و دستبند', `watch-and-bracelet-${suffix}`);
+        await db.$executeRaw`
+          INSERT INTO "catalog_search_daily" ("day", "term", "searches", "withoutResult")
+          SELECT period.day, fixture.term, fixture.searches, fixture.misses
+          FROM (
+            SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - days.n AS day
+            FROM generate_series(1, 3) AS days(n)
+          ) AS period
+          CROSS JOIN (VALUES
+            ('انگشتر', 4, 1),
+            ('دستبند', 22, 0),
+            ('ساعت', 4, 0),
+            ('گردنبند', 4, 0),
+            ('زنجیر', 4, 4),
+            ('نام شخصی', 10, 0)
+          ) AS fixture(term, searches, misses)
+          ON CONFLICT ("day", "term") DO UPDATE SET
+            "searches" = EXCLUDED."searches", "withoutResult" = EXCLUDED."withoutResult"
+        `;
+        await db.$executeRaw`
+          INSERT INTO "catalog_search_daily" ("day", "term", "searches", "withoutResult")
+          VALUES ((CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 31, 'نقره', 15, 0)
+          ON CONFLICT DO NOTHING
+        `;
+        const discovery = new CatalogService(
+          db as unknown as PrismaService,
+          new PublicMediaUrlService(new ConfigService({ MEDIA_PUBLIC_BASE_URL: mediaBaseUrl })),
+        );
+        const discoveryRequest = discovery.listPublicSearchDiscovery();
+        expect(discovery.listPublicSearchDiscovery()).toBe(discoveryRequest);
+        await expect(discoveryRequest).resolves.toEqual({
+          popular: ['انگشتر'],
+          suggested: ['زیورآلات نمونه'],
+        });
+
         const other = await readCount('other');
         await expect(search('%_')).resolves.toMatchObject({ total: 0, items: [] });
         expect(await readCount('other')).toMatchObject({

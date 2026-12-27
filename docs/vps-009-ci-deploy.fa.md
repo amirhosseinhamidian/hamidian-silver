@@ -145,6 +145,41 @@ sudo docker compose --project-directory /opt/hamidian-silver/current --env-file 
 sudo df -h / /var/lib/hamidian-silver/media /var/backups/hamidian-silver /var/lib/docker
 ```
 
+## بستهٔ مستقل صفحهٔ نگهداری فروشگاه
+
+پاسخ ۵۰۳ فروشگاه و بستهٔ مستقل از قالب مشترک `maintenance-page.ts` استفاده می‌کنند. بسته از تنظیمات عمومی تأییدشدهٔ گالری برای اینستاگرام، تلگرام و بله در زمان آماده‌سازی نسخه استفاده می‌کند. در صورت تغییر نشانی‌ها، نسخهٔ ثبت‌شده در قالب را با تنظیمات عمومی تطبیق دهید و بسته را دوباره بسازید.
+
+نصب بسته از انتشار خودکار اپ جداست و تنها پس از تأیید انتشار انجام می‌شود. نصب‌کننده ابتدا دارایی‌های نسخه‌دار را در `/var/www/hamidian-silver/__maintenance_assets/` قرار می‌دهد و سپس HTML را به‌صورت اتمیک جایگزین می‌کند. نسخهٔ پیشین HTML و دارایی‌های نسخه‌های قبلی برای بازگشت حفظ می‌شوند. پاک‌سازی پوشه‌های Release روی این مسیر اثری ندارد.
+
+### آماده‌سازی و اعتبارسنجی پیش از انتشار
+
+با Node نسخهٔ `24.9.0` از همان checkout تأییدشده بسته بسازید و ابتدا نصب را در مسیر موقت تمرین کنید.
+
+```bash
+maintenance_work="$(mktemp -d)"
+node deploy/nginx/build-storefront-maintenance.mjs "$maintenance_work/bundle"
+python3 deploy/nginx/install-storefront-maintenance.py "$maintenance_work/bundle" --webroot "$maintenance_work/webroot"
+python3 -m unittest deploy.test_install_storefront_maintenance deploy.test_nginx_security_headers
+```
+
+آزمون Nginx را در محیط ایزوله انجام دهید. با نشانگر موقت، URL اصلی باید ۵۰۳ با `Cache-Control: no-store` و `X-Robots-Tag: noindex, nofollow` بدهد و دارایی‌ها جداگانه با ۲۰۰ بارگیری شوند. پس از برداشتن نشانگر، صفحهٔ عادی باید دوباره ۲۰۰ بدهد. با قطع upstream، همان صفحهٔ مستقل و دارایی‌ها باید در دسترس باشند. پاسخ ۵۰۳ برنامه با `Retry-After` معتبر باید دست‌نخورده عبور کند و درخواست‌های سلامت و callback در زمان فعال بودن نشانگر همچنان به upstream برسند. بازگشت پرداخت در قطعی خود upstream نیاز به بازیابی سرویس دارد.
+
+### نصب تأییدشده روی میزبان و بازگشت
+
+پس از انتقال بستهٔ بررسی‌شده به میزبان، مسیر آن را در متغیر `maintenance_bundle` قرار دهید. این فرمان‌ها باید از checkout تأییدشده اجرا شوند. ابتدا بسته نصب می‌شود، سپس پیکربندی Nginx اعتبارسنجی و بازخوانی می‌شود.
+
+```bash
+sudo python3 deploy/nginx/install-storefront-maintenance.py "$maintenance_bundle"
+sudo install -o root -g root -m 0644 deploy/nginx/hamidian-storefront-maintenance.conf /etc/nginx/snippets/hamidian-storefront-maintenance.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo test ! -e /etc/hamidian-silver/storefront-maintenance
+curl -sSI https://hamidian.shop/
+```
+
+در اولین نصب snippet، نسخهٔ فعلی فایل را پیش از جایگزینی نگه دارید. اگر `nginx -t` شکست خورد، snippet پیشین را برگردانید و سپس اعتبارسنجی را تکرار کنید. برای بازگرداندن نمای پیشین، `storefront-maintenance.html.previous` را ابتدا در فایلی موقت در همان webroot کپی و سپس با `mv` اتمیک جایگزین HTML فعال کنید. دارایی‌های نسخهٔ قبلی در همان مسیر در دسترس می‌مانند. این بازگشت نیازی به تغییر تنظیمات دیتابیس ندارد.
+
+فروشگاه در دیپلوی عادی زمانی در حالت `NORMAL` می‌ماند که وضعیت ذخیره‌شده در پنل `NORMAL` باشد، محدودیت‌های پذیرش فعال نباشند و نشانگر اضطراری وجود نداشته باشد. نبود تنظیم ذخیره‌شده به همین حالت پیش‌فرض برمی‌گردد. Restart، Migration و Rollback اپ وضعیت ذخیره‌شده و نشانگر میزبان را بازنشانی نمی‌کنند. نصب بسته و دیپلوی اپ هیچ‌کدام نشانگر را ایجاد نمی‌کنند. بعد از هر انتشار، همراه Health Check از باز شدن یک URL عمومی فروشگاه و نبود هدر `noindex` تعمیرات اطمینان حاصل کنید.
+
 منابع: [GitHub Actions environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)،
 [Docker Compose up و wait](https://docs.docker.com/reference/cli/docker/compose/up/)،
 [Docker builder prune](https://docs.docker.com/reference/cli/docker/builder/prune/)،

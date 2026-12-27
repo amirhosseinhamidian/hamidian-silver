@@ -12,9 +12,17 @@ export type AdminIconName =
   | 'user'
   | 'pulse'
   | 'more'
-  | 'clock';
+  | 'clock'
+  | 'chart'
+  | 'pause'
+  | 'play'
+  | 'trash';
 
 const iconPaths: Record<AdminIconName, ReactNode> = {
+  chart: <path d="M3 3v18h18M7 15l4-5 4 2 5-6" />,
+  pause: <path d="M9 5v14m6-14v14" />,
+  play: <path d="m8 5 12 7-12 7V5Z" />,
+  trash: <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />,
   megaphone: (
     <>
       <path d="M4 10h4l11-5v14l-11-5H4v-4Zm4 4 2 6h3l-2-5M22 10v4" />

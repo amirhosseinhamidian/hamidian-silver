@@ -4,6 +4,8 @@ import { Prisma } from '../generated/prisma/client';
 import { DomainException } from './errors/domain-exception';
 import { DetailedBadRequest } from './errors/detailed-bad-request';
 import { ErrorCode } from './errors/error-codes';
+import { guideArticleBodyMessage, isGuideArticleWrite } from '../config/guide-article-body';
+import { StoreMaintenanceException } from './errors/store-maintenance.exception';
 
 type ApiErrorResponse = {
   success: false;
@@ -59,14 +61,32 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     const isDomainException = exception instanceof DomainException;
     const closedPeriod = isClosedFinancePeriod(exception);
+    const maintenance = exception instanceof StoreMaintenanceException;
+    if (maintenance) {
+      response.setHeader('Cache-Control', 'no-store');
+      const delay = exception.retryAt
+        ? Math.ceil((Date.parse(exception.retryAt) - Date.now()) / 1000)
+        : 0;
+      if (delay > 0) response.setHeader('Retry-After', String(delay));
+    }
+
+    const rejectedArticleBody =
+      isGuideArticleWrite(request) &&
+      typeof exception === 'object' &&
+      exception !== null &&
+      'type' in exception &&
+      exception.type === 'entity.too.large';
 
     const status =
       isDomainException || closedPeriod
         ? HttpStatus.CONFLICT
-        : exception instanceof HttpException
-          ? exception.getStatus()
-          : HttpStatus.INTERNAL_SERVER_ERROR;
+        : rejectedArticleBody
+          ? HttpStatus.PAYLOAD_TOO_LARGE
+          : exception instanceof HttpException
+            ? exception.getStatus()
+            : HttpStatus.INTERNAL_SERVER_ERROR;
 
+    const articleTooLarge = status === HttpStatus.PAYLOAD_TOO_LARGE && isGuideArticleWrite(request);
     const payload: ApiErrorResponse = {
       success: false,
 
@@ -77,14 +97,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
             ? exception.code
             : closedPeriod
               ? 'FINANCE_PERIOD_CLOSED'
-              : resolveErrorCode(status),
+              : maintenance
+                ? 'STORE_MAINTENANCE'
+                : articleTooLarge
+                  ? 'PAYLOAD_TOO_LARGE'
+                  : resolveErrorCode(status),
 
-        message:
-          exception instanceof DomainException
+        message: articleTooLarge
+          ? guideArticleBodyMessage
+          : exception instanceof DomainException
             ? exception.message
             : closedPeriod
               ? 'دورهٔ حسابداری بسته است. بازگشایی مجاز یا تعدیل در دورهٔ باز لازم است.'
-              : exception instanceof HttpException && status < HttpStatus.INTERNAL_SERVER_ERROR
+              : exception instanceof HttpException &&
+                  (maintenance || status < HttpStatus.INTERNAL_SERVER_ERROR)
                 ? this.extractMessage(exception)
                 : 'Internal server error',
       },

@@ -1,13 +1,13 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FiAlertCircle } from 'react-icons/fi';
+import { FiAlertCircle, FiShoppingBag, FiTrash2 } from 'react-icons/fi';
 
 import { CampaignPurchaseSummary } from '@/components/catalog/campaign-purchase-summary';
 import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progress';
 import { CatalogPrice } from '@/components/catalog/catalog-price';
 import { StockNotificationButton } from '@/components/catalog/stock-notification-button';
+import { InlineProductSizeGuide } from '@/components/content/storefront-size-guide';
 import { PlatingTypeIndicator } from '@/components/plating/plating-type-indicator';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { QuantityControl } from '@/components/ui/quantity-control';
@@ -100,18 +100,50 @@ function PurchaseOptions({
   const [variantId, setVariantId] = useState(initiallySelectedVariant);
   const [platingType, setPlatingType] = useState<CartPlatingType | null>(null);
   const [variantMessage, setVariantMessage] = useState<string | null>(null);
-  const [selectionToast, setSelectionToast] = useState<string | null>(null);
+  const [barNotice, setBarNotice] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mainPriceVisible, setMainPriceVisible] = useState(false);
+  const mainPriceRef = useRef<HTMLDivElement>(null);
+  const buyBarRef = useRef<HTMLDivElement>(null);
   const variantSelectorRef = useRef<HTMLFieldSetElement>(null);
 
   useEffect(() => {
-    if (!selectionToast) {
-      return;
-    }
-
-    const timeoutId = window.setTimeout(() => setSelectionToast(null), 2600);
-
+    if (!barNotice) return;
+    const timeoutId = window.setTimeout(() => setBarNotice(null), 3000);
     return () => window.clearTimeout(timeoutId);
-  }, [selectionToast]);
+  }, [barNotice]);
+
+  useEffect(() => {
+    const price = mainPriceRef.current;
+    if (embedded || preview || !price) return;
+
+    const observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(
+            ([entry]) => setMainPriceVisible(entry.intersectionRatio >= 0.9),
+            { threshold: [0, 0.9] },
+          );
+    observer?.observe(price);
+
+    let anchor = Math.max(0, window.scrollY);
+    function handleScroll() {
+      const current = Math.max(0, window.scrollY);
+      if (current !== 0 && Math.abs(current - anchor) < 28) return;
+      if (current === 0 || current < anchor) {
+        setCollapsed(false);
+      } else if (!buyBarRef.current?.querySelector(':focus-visible')) {
+        setCollapsed(true);
+      }
+      anchor = current;
+    }
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [embedded, preview]);
 
   const selectedVariant = useMemo(
     () => product.variants.find((variant) => variant.id === variantId) ?? null,
@@ -144,6 +176,21 @@ function PurchaseOptions({
   const campaignOffer = selectedVariant
     ? availableCatalogOffer(selectedVariant.campaignOffer, campaignQuota, variantHasStock)
     : null;
+  const cheapest =
+    !selectedVariant && !embedded && !preview
+      ? product.variants.reduce<ProductVariant | undefined>((lowest, variant) => {
+          if (
+            (variant.checkoutAvailableQuantity ?? variant.availableQuantity) <= 0 ||
+            variant.salePriceToman === null
+          )
+            return lowest;
+          return lowest?.salePriceToman == null || variant.salePriceToman < lowest.salePriceToman
+            ? variant
+            : lowest;
+        }, undefined)
+      : undefined;
+  const displayPrice = cheapest ? cheapest.salePriceToman : selectedSalePriceToman;
+  const displayCompare = cheapest ? cheapest.compareAtPriceToman : selectedCompareAtPriceToman;
   const platingToman = selectedPlating?.unitPriceToman ?? 0;
   const canAdd =
     selectedVariant?.isAvailable === true &&
@@ -194,11 +241,14 @@ function PurchaseOptions({
     setVariantId(nextVariantId);
     setPlatingType(null);
     setVariantMessage(null);
-    setSelectionToast(null);
+    setBarNotice(null);
+    setCollapsed(false);
   }
 
   function selectPlating(nextPlatingType: CartPlatingType | null) {
     setPlatingType(nextPlatingType);
+    setBarNotice(null);
+    setCollapsed(false);
   }
 
   function requestVariantSelection(): boolean {
@@ -214,14 +264,17 @@ function PurchaseOptions({
             ? `لطفاً ${sizeLabel} را انتخاب کنید.`
             : 'لطفاً مدل را انتخاب کنید.';
       setVariantMessage(message);
-      setSelectionToast(message);
-      variantSelectorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      setCollapsed(false);
+      variantSelectorRef.current?.scrollIntoView?.({ behavior: 'auto', block: 'center' });
+      variantSelectorRef.current
+        ?.querySelector<HTMLInputElement>('input:not(:disabled)')
+        ?.focus({ preventScroll: true });
     }
 
     return false;
   }
 
-  function handleAddToCart() {
+  function handleAddToCart(increment = false) {
     if (
       !cart ||
       !requestVariantSelection() ||
@@ -229,6 +282,11 @@ function PurchaseOptions({
       !canAdd ||
       selectedSalePriceToman === null
     ) {
+      return;
+    }
+
+    if (increment && (!selectedCartItem || selectedCartItem.quantity >= maxQuantity)) {
+      setBarNotice('تعداد این قلم به سقف موجودی قابل خرید رسیده است.');
       return;
     }
 
@@ -246,7 +304,12 @@ function PurchaseOptions({
       quantity: 1,
       maxQuantity,
     });
-    if (quantity <= 0) return;
+    if (quantity <= 0) {
+      setBarNotice('امکان افزایش تعداد این قلم وجود ندارد.');
+      return;
+    }
+    setBarNotice(null);
+    setCollapsed(false);
     void trackFunnelEvent(
       {
         name: 'add_to_cart',
@@ -279,26 +342,63 @@ function PurchaseOptions({
           }),
       },
     );
-    onAdded?.();
+    if (!increment) onAdded?.();
   }
 
+  function removeSelectedItem() {
+    if (!selectedCartItem) return;
+    cart?.removeItem(selectedCartItem.key);
+    setCollapsed(false);
+    setBarNotice('این قلم از سبد خرید حذف شد.');
+    window.requestAnimationFrame(() => buyBarRef.current?.querySelector('button')?.focus());
+  }
+
+  const isCollapsed = collapsed && !barNotice && !variantMessage;
+  const cartCount = selectedCartItem ? persianNumber.format(selectedCartItem.quantity) : null;
+
   return (
-    <section
-      aria-labelledby={headingId}
-      className={embedded ? 'mt-4' : 'mt-9 border-t border-[var(--sf-color-border)] pt-7'}
-    >
-      <div className="flex items-center justify-between gap-4">
-        <h2 id={headingId} className="text-sm font-medium">
-          انتخاب و خرید
-        </h2>
-        <Link
-          href={preview ? '#product-title' : '/size-guide'}
-          prefetch={preview ? false : undefined}
-          className="border-b border-[var(--sf-color-border-strong)] text-xs"
-        >
-          راهنمای انتخاب سایز
-        </Link>
-      </div>
+    <section aria-labelledby={headingId} className={embedded ? 'mt-4' : 'mt-3'}>
+      {!embedded && (
+        <>
+          <div ref={mainPriceRef} className="space-y-1" aria-live="polite">
+            {cheapest && product.variants.length > 1 && (
+              <p className="text-sm text-[var(--sf-color-muted)]">کمترین قیمت مدل‌های موجود</p>
+            )}
+            <CatalogPrice
+              sale={displayPrice}
+              compare={displayCompare}
+              offer={campaignOffer}
+              extra={platingToman}
+              priceClassName="text-[1.625rem] font-semibold lg:text-3xl"
+              showCampaignDetails={false}
+              preview={preview}
+              details
+            />
+          </div>
+          {product.shortDescription && (
+            <p className="mt-3 text-sm leading-7 text-[var(--sf-color-muted)] lg:text-base">
+              {product.shortDescription}
+            </p>
+          )}
+        </>
+      )}
+      <h2
+        id={headingId}
+        className={
+          embedded
+            ? 'text-sm font-medium'
+            : 'mt-5 border-t border-[var(--sf-color-border)] pt-4 text-sm font-medium'
+        }
+      >
+        انتخاب و خرید
+      </h2>
+      {!embedded && !preview && (
+        <InlineProductSizeGuide
+          groupCode={selectedVariant?.size?.group.code ?? sizeGroup?.code}
+          productName={product.name}
+          categorySlugs={product.categories.map(({ slug }) => slug)}
+        />
+      )}
       {initialVariantId && !matchingGiftVariant && (
         <p role="status" className="mt-3 text-sm text-[var(--sf-color-muted)]">
           تنوع پیشنهادی در حال حاضر قابل خرید نیست.
@@ -451,20 +551,23 @@ function PurchaseOptions({
             </div>
           ) : null}
 
-          <div className="space-y-1 text-left" aria-live="polite">
-            <p className="text-xs text-[var(--sf-color-muted)]">قیمت هر واحد با انتخاب فعلی</p>
-            <CatalogPrice
-              sale={selectedSalePriceToman}
-              compare={selectedCompareAtPriceToman}
-              offer={campaignOffer}
-              extra={platingToman}
-              priceClassName="text-lg"
-              details
-              showCampaignDetails={embedded}
-              preview={preview}
-            />
-            {rewardStrip}
-          </div>
+          {embedded && (
+            <div className="space-y-1 text-left" aria-live="polite">
+              <p className="text-xs text-[var(--sf-color-muted)]">قیمت هر واحد با انتخاب فعلی</p>
+              <CatalogPrice
+                sale={selectedSalePriceToman}
+                compare={selectedCompareAtPriceToman}
+                offer={campaignOffer}
+                extra={platingToman}
+                priceClassName="text-lg"
+                details
+                showCampaignDetails={embedded}
+                preview={preview}
+              />
+              {rewardStrip}
+            </div>
+          )}
+          {!embedded && rewardStrip}
         </div>
       ) : needsVariantSelection ? (
         <p className="mt-6 hidden text-sm text-[var(--sf-color-muted)] lg:block">
@@ -476,7 +579,7 @@ function PurchaseOptions({
         </p>
       ) : null}
 
-      <div className={embedded ? 'mt-6' : 'mt-6 hidden lg:block'}>
+      <div className={embedded || preview ? 'mt-6' : 'mt-6 hidden lg:block'}>
         {showStockNotification ? (
           <StockNotificationButton
             key={notificationVariant?.id ?? product.id}
@@ -494,7 +597,7 @@ function PurchaseOptions({
             size="lg"
             className="w-full"
             disabled={preview || desktopAddButtonDisabled}
-            onClick={handleAddToCart}
+            onClick={() => handleAddToCart()}
           >
             افزودن به سبد خرید
           </Button>
@@ -507,94 +610,104 @@ function PurchaseOptions({
         </p>
       ) : null}
 
-      {!embedded && selectionToast ? (
+      {!embedded && !preview && (
         <div
-          aria-live="polite"
-          className="
-            fixed inset-x-4 bottom-28 z-50 mx-auto flex max-w-sm items-center gap-2
-            border border-red-200 bg-white px-4 py-3 text-sm font-medium text-red-700
-            shadow-[0_10px_30px_rgba(0,0,0,0.12)] lg:hidden
-          "
+          ref={buyBarRef}
+          data-product-buy-bar
+          data-state={isCollapsed ? 'collapsed' : 'expanded'}
+          className={
+            isCollapsed
+              ? 'fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] end-4 z-40 lg:hidden'
+              : 'fixed inset-x-0 bottom-0 z-40 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.06)] lg:hidden'
+          }
         >
-          <FiAlertCircle aria-hidden="true" className="shrink-0" size={18} />
-          <span>{selectionToast}</span>
-        </div>
-      ) : null}
-
-      {!embedded && (
-        <div
-          className="
-          fixed inset-x-0 bottom-0 z-40 box-border w-full max-w-[100dvw]
-          overflow-x-clip border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)]
-          px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3
-          shadow-[0_-10px_30px_rgba(0,0,0,0.06)] lg:hidden
-        "
-        >
-          <div className="mx-auto w-full min-w-0 max-w-xl">
-            <div className="space-y-1" aria-live="polite">
-              {needsVariantSelection && !selectedVariant ? (
-                <p className="text-sm text-[var(--sf-color-muted)]">
-                  قیمت پس از انتخاب مدل یا سایز
+          <div
+            className="mx-auto w-full max-w-xl motion-safe:animate-[sf-buy-bar-in_160ms_ease-out]"
+            key={String(isCollapsed)}
+          >
+            {!isCollapsed && (
+              <div className="mb-2 space-y-1">
+                {!mainPriceVisible && (
+                  <>
+                    {cheapest && product.variants.length > 1 && (
+                      <p className="text-xs text-[var(--sf-color-muted)]">
+                        کمترین قیمت مدل‌های موجود
+                      </p>
+                    )}
+                    <CatalogPrice
+                      sale={displayPrice}
+                      compare={displayCompare}
+                      offer={campaignOffer}
+                      extra={platingToman}
+                      priceClassName="text-xl font-semibold"
+                      showCampaignDetails={false}
+                      details
+                    />
+                  </>
+                )}
+                {rewardStrip}
+                {cartCount && (
+                  <p aria-live="polite" className="text-sm">
+                    {cartCount} عدد در سبد خرید
+                  </p>
+                )}
+                <p role="status" className={barNotice ? 'text-sm leading-6' : 'sr-only'}>
+                  {barNotice}
                 </p>
-              ) : (
-                <CatalogPrice
-                  sale={selectedSalePriceToman}
-                  compare={selectedCompareAtPriceToman}
-                  offer={campaignOffer}
-                  extra={platingToman}
-                  priceClassName="text-right text-xl font-semibold leading-none sm:text-2xl"
-                  details
-                  showCampaignDetails={false}
-                  preview={preview}
-                />
-              )}
-              {rewardStrip}
-            </div>
-
-            <div
-              className={
-                selectedCartItem
-                  ? 'mt-3 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3'
-                  : 'mt-3 grid min-w-0'
-              }
-            >
-              {selectedCartItem ? (
-                <QuantityControl
-                  value={selectedCartItem.quantity}
-                  max={selectedCartItem.maxQuantity}
-                  compact
-                  onChange={(nextQuantity) => cart?.setQuantity(selectedCartItem.key, nextQuantity)}
-                  onRemove={() => cart?.removeItem(selectedCartItem.key)}
-                />
-              ) : null}
-              {showStockNotification ? (
-                <StockNotificationButton
-                  key={notificationVariant?.id ?? product.id}
-                  productId={product.id}
-                  variantId={notificationVariant?.id}
-                  className="min-w-0 w-full"
-                />
-              ) : selectedCartItem ? (
-                <ButtonLink
-                  href="/cart"
-                  variant="solid"
-                  size="lg"
-                  className="min-w-0 w-full px-3 sm:px-7"
-                >
-                  مشاهده سبد خرید
+              </div>
+            )}
+            {selectedCartItem ? (
+              isCollapsed ? (
+                <ButtonLink href="/cart" size="lg" className="shadow-md">
+                  <FiShoppingBag size={18} aria-hidden="true" />
+                  {cartCount} عدد در سبد خرید
                 </ButtonLink>
               ) : (
-                <Button
-                  type="button"
-                  size="lg"
-                  className="min-w-0 w-full px-3 sm:px-7"
-                  disabled={preview || mobileAddButtonDisabled}
-                  onClick={handleAddToCart}
-                >
-                  افزودن به سبد خرید
-                </Button>
-              )}
-            </div>
+                <div dir="ltr" className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)_3rem] gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-12"
+                    disabled={!canAdd}
+                    aria-label="افزودن یک عدد"
+                    onClick={() => handleAddToCart(true)}
+                  >
+                    +۱
+                  </Button>
+                  <ButtonLink dir="rtl" href="/cart" size="lg" className="min-w-0 px-2">
+                    مشاهده سبد خرید
+                  </ButtonLink>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-12"
+                    aria-label="حذف این قلم از سبد خرید"
+                    onClick={removeSelectedItem}
+                  >
+                    <FiTrash2 size={18} aria-hidden="true" />
+                  </Button>
+                </div>
+              )
+            ) : showStockNotification ? (
+              <StockNotificationButton
+                key={notificationVariant?.id ?? product.id}
+                productId={product.id}
+                variantId={notificationVariant?.id}
+                className={isCollapsed ? 'shadow-md' : 'w-full'}
+              />
+            ) : (
+              <Button
+                type="button"
+                size="lg"
+                className={isCollapsed ? 'shadow-md' : 'w-full'}
+                disabled={mobileAddButtonDisabled}
+                onClick={() => handleAddToCart()}
+              >
+                افزودن به سبد خرید
+              </Button>
+            )}
           </div>
         </div>
       )}

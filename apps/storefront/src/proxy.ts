@@ -2,15 +2,29 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { CAMPAIGN_PARAMETERS } from '@/lib/analytics/campaign-parameters';
 import { createServerApiClient } from '@/lib/api/server-client';
+import { readStoreMaintenance, storefrontUnavailable } from '@/lib/maintenance/store-maintenance';
 
 const festivalPath = /^\/campaigns\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
 export async function proxy(request: NextRequest) {
-  const match = festivalPath.exec(request.nextUrl.pathname);
   const apiOrigin = process.env.HAMIDIAN_API_ORIGIN;
-  if (!apiOrigin || !match || match[1].length > 64 || !['GET', 'HEAD'].includes(request.method))
-    return NextResponse.next();
+  if (!apiOrigin || !['GET', 'HEAD'].includes(request.method)) return NextResponse.next();
+  const path = request.nextUrl.pathname;
+  // Payment return and result remain readable during a storefront shutdown.
+  if (path === '/payment/result') return NextResponse.next();
 
+  try {
+    const maintenance = await readStoreMaintenance(apiOrigin);
+    if (maintenance?.mode === 'MAINTENANCE')
+      return storefrontUnavailable(maintenance, request.method);
+    if (path === '/checkout' && maintenance?.websiteOrdersPaused)
+      return storefrontUnavailable(maintenance, request.method, 'ثبت سفارش موقتاً متوقف است');
+  } catch {
+    return storefrontUnavailable(null, request.method);
+  }
+
+  const match = festivalPath.exec(path);
+  if (!match || match[1].length > 64) return NextResponse.next();
   try {
     const { data } = await createServerApiClient({ apiOrigin }).GET(
       '/api/v1/campaigns/public/landing-redirect/{slug}',
@@ -46,4 +60,4 @@ export async function proxy(request: NextRequest) {
   }
 }
 
-export const config = { matcher: '/campaigns/:slug' };
+export const config = { matcher: '/((?!api(?:/|$)|_next(?:/|$)|media(?:/|$)|.*\\.).*)' };

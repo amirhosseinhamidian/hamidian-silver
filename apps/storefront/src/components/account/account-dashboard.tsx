@@ -1,241 +1,284 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-
-import type { KeyboardEvent } from 'react';
+import type { components } from '@hamidian/contracts';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+import {
+  FiArrowRight,
+  FiChevronLeft,
+  FiEdit2,
+  FiGift,
+  FiHeart,
+  FiHelpCircle,
+  FiMapPin,
+  FiPackage,
+  FiUser,
+  FiUsers,
+} from 'react-icons/fi';
 
 import { AccountAddressesPanel } from '@/components/account/account-addresses-panel';
 import { AccountClub } from '@/components/account/account-club';
-import { useClubResource } from '@/components/account/use-club-resource';
+import { orderStatusLabel } from '@/components/account/account-order-presentation';
 import { AccountOrdersPanel } from '@/components/account/account-orders-panel';
 import { AccountProfilePanel } from '@/components/account/account-profile-panel';
-import { CartRecoveryPanel } from '@/components/cart/cart-recovery-panel';
+import { AccountSignOut } from '@/components/account/account-sign-out';
 import type {
   CustomerAddress,
-  CustomerOrder,
   CustomerOrderList,
   CustomerProfile,
 } from '@/components/account/account-types';
 import { toPersianDigits } from '@/components/account/account-types';
-import { Button } from '@/components/ui/button';
+import { useClubResource } from '@/components/account/use-club-resource';
+import { CartRecoveryPanel } from '@/components/cart/cart-recovery-panel';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useWalletBalance } from '@/components/wallet/use-wallet-balance';
+import { clubPath } from '@/lib/account/club-paths';
 import { openAuthModal } from '@/lib/auth/events';
-import { cn } from '@/lib/ui/cn';
+import { formatTomanPrice } from '@/lib/catalog/presentation';
 
-type AccountTab = 'profile' | 'addresses' | 'orders' | 'club';
-type AccountState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | {
-      status: 'ready';
-      profile: CustomerProfile;
-      addresses: CustomerAddress[];
-      orders: CustomerOrder[];
-      orderCount: number;
-    };
-
-const TABS: ReadonlyArray<Readonly<{ id: AccountTab; label: string }>> = [
-  { id: 'orders', label: 'سفارش‌ها' },
-  { id: 'club', label: 'باشگاه مشتریان' },
-  { id: 'addresses', label: 'آدرس‌ها' },
-  { id: 'profile', label: 'اطلاعات حساب' },
+const sections = [
+  { href: '/account/orders', label: 'سفارش‌ها', Icon: FiPackage },
+  { href: '/account/referrals', label: 'معرفی دوستان', Icon: FiUsers },
+  { href: '/account/profile', label: 'اطلاعات شخصی', Icon: FiUser },
+  { href: '/account/addresses', label: 'آدرس‌ها', Icon: FiMapPin },
+  { href: '/wishlist', label: 'علاقه‌مندی‌ها', Icon: FiHeart },
+  { href: '/contact', label: 'پشتیبانی', Icon: FiHelpCircle },
 ];
 
-async function readJson<Value>(response: Response): Promise<Value> {
-  if (!response.ok) throw new Error('دریافت اطلاعات حساب انجام نشد.');
-  return (await response.json()) as Value;
-}
+type OrderSummary = components['schemas']['CustomerOrderCountDto'];
+type AccountSection = 'overview' | 'orders' | 'addresses' | 'profile' | 'club';
 
 export type AccountDashboardProps = Readonly<{
-  initialTab?: AccountTab;
+  section?: AccountSection;
   clubView?: 'overview' | 'history';
 }>;
 
-export function AccountDashboard({
-  initialTab = 'orders',
-  clubView = 'overview',
-}: AccountDashboardProps) {
-  const [revision, setRevision] = useState(0);
-  const session = useClubResource('/api/auth/me', revision);
-
-  if (session.status === 'loading') {
-    return (
-      <div aria-label="در حال دریافت حساب" className="grid gap-6 pt-8 md:grid-cols-[15rem_1fr]">
-        <Skeleton className="h-52" />
-        <Skeleton className="h-80" />
-      </div>
-    );
+function AccountRequestState({
+  state,
+  onRetry,
+}: {
+  state: 'loading' | 'anonymous' | 'error';
+  onRetry: () => void;
+}) {
+  if (state === 'loading') {
+    return <Skeleton aria-label="در حال دریافت حساب" className="h-52" />;
   }
-  if (session.status === 'anonymous') {
+  if (state === 'anonymous') {
     return (
       <EmptyState
-        title={
-          initialTab === 'club' ? 'برای مشاهدهٔ باشگاه وارد شوید' : 'برای مشاهده حساب وارد شوید'
-        }
-        description={
-          initialTab === 'club'
-            ? 'اعتبار و فعالیت‌های باشگاه در حساب شما نمایش داده می‌شوند.'
-            : 'پس از ورود، اطلاعات حساب، آدرس‌ها و سفارش‌های شما در دسترس است.'
-        }
+        title="برای مشاهده حساب وارد شوید"
         action={<Button onClick={openAuthModal}>ورود یا ثبت‌نام</Button>}
       />
     );
   }
-  if (session.status === 'error') {
-    return (
-      <EmptyState
-        title="خطا در دریافت حساب"
-        action={<Button onClick={() => setRevision((value) => value + 1)}>تلاش دوباره</Button>}
-      />
-    );
-  }
-  return <SignedInAccountDashboard initialTab={initialTab} clubView={clubView} />;
+  return (
+    <EmptyState
+      title="خطا در دریافت اطلاعات حساب"
+      action={<Button onClick={onRetry}>تلاش دوباره</Button>}
+    />
+  );
 }
 
-function SignedInAccountDashboard({ initialTab, clubView }: Required<AccountDashboardProps>) {
-  const [activeTab, setActiveTab] = useState<AccountTab>(initialTab);
-  const [state, setState] = useState<AccountState>({ status: 'loading' });
-  const tabRefs = useRef<Record<AccountTab, HTMLButtonElement | null>>({
-    orders: null,
-    club: null,
-    addresses: null,
-    profile: null,
-  });
-  const needsAccountData = activeTab !== 'club' && state.status === 'loading';
+function OrderOverview() {
+  const [revision, setRevision] = useState(0);
+  const orders = useClubResource<OrderSummary>('/api/orders/summary', revision);
+  const summary = orders.status === 'ready' ? orders.data : null;
+  const active = summary?.latestActive;
 
-  useEffect(() => {
-    if (!needsAccountData) return;
-    const controller = new AbortController();
-    async function load() {
-      const request = { cache: 'no-store' as const, signal: controller.signal };
-      try {
-        const [profile, addresses, orderList] = await Promise.all([
-          fetch('/api/profile', request).then(readJson<CustomerProfile>),
-          fetch('/api/profile/addresses', request).then(readJson<CustomerAddress[]>),
-          fetch('/api/orders', request).then(readJson<CustomerOrderList>),
-        ]);
-        if (!controller.signal.aborted) {
-          setState({
-            status: 'ready',
-            profile,
-            addresses,
-            orders: orderList.items,
-            orderCount: orderList.total,
-          });
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setState({ status: 'error', message: 'دریافت اطلاعات حساب انجام نشد.' });
-        }
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [needsAccountData]);
+  return (
+    <section className="min-w-0 space-y-3 border border-[var(--sf-color-border)] bg-[var(--sf-color-surface)] p-3 sm:p-5">
+      <Link
+        href="/account/orders"
+        className="flex min-h-11 items-center gap-2 text-sm font-semibold sm:text-base"
+      >
+        <FiPackage aria-hidden="true" className="shrink-0" />
+        سفارش‌ها
+      </Link>
+      {orders.status === 'loading' && (
+        <Skeleton aria-label="در حال دریافت سفارش‌ها" className="h-8" />
+      )}
+      {orders.status === 'error' && (
+        <Button size="sm" variant="text" onClick={() => setRevision((value) => value + 1)}>
+          تلاش دوباره
+        </Button>
+      )}
+      {summary && (
+        <div className="space-y-2 text-sm">
+          {summary.activeCount > 0 ? (
+            <p className="font-bold">{toPersianDigits(summary.activeCount)} سفارش فعال</p>
+          ) : (
+            <p>
+              {summary.count
+                ? `تعداد سفارش‌ها ${toPersianDigits(summary.count)}`
+                : 'تاکنون سفارشی نداشته‌اید'}
+            </p>
+          )}
+          {active && (
+            <Link
+              href={`/account/orders/${active.id}`}
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+            >
+              {active.paymentStatus === 'AWAITING_REVIEW'
+                ? 'در انتظار بررسی رسید'
+                : orderStatusLabel(active.status)}
+            </Link>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AccountOverview() {
+  const wallet = useWalletBalance();
+  return (
+    <div className="max-w-3xl space-y-6">
+      <CartRecoveryPanel />
+      <ButtonLink href="/account/profile" variant="outline" size="sm">
+        <FiEdit2 aria-hidden="true" /> ویرایش پروفایل
+      </ButtonLink>
+      <div className="grid grid-cols-2 gap-3 sm:gap-5">
+        <section className="min-w-0 space-y-3 border border-[var(--sf-color-border)] bg-[var(--sf-color-surface)] p-3 sm:p-5">
+          <Link
+            href={clubPath}
+            className="flex min-h-11 items-center gap-2 text-sm font-semibold sm:text-base"
+          >
+            <FiGift aria-hidden="true" className="shrink-0" />
+            باشگاه مشتریان
+          </Link>
+          {wallet.state.status === 'loading' && (
+            <Skeleton aria-label="در حال دریافت اعتبار" className="h-8" />
+          )}
+          {wallet.state.status === 'error' && (
+            <Button size="sm" variant="text" onClick={wallet.refresh}>
+              تلاش دوباره
+            </Button>
+          )}
+          {wallet.state.status === 'ready' && (
+            <div className="space-y-1">
+              <p className="text-xs text-[var(--sf-color-muted)]">اعتبار قابل مصرف</p>
+              <p className="break-words text-sm font-bold sm:text-base">
+                {formatTomanPrice(wallet.state.balance.availableToman)}
+              </p>
+            </div>
+          )}
+        </section>
+        <OrderOverview />
+      </div>
+      <nav
+        aria-label="بخش‌های حساب کاربری"
+        className="divide-y divide-[var(--sf-color-border)] border-y border-[var(--sf-color-border)]"
+      >
+        {sections.map(({ href, label, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className="flex min-h-12 items-center gap-3 px-2 text-sm font-medium hover:bg-[var(--sf-color-surface)]"
+          >
+            <Icon aria-hidden="true" size={18} />
+            <span className="flex-1">{label}</span>
+            <FiChevronLeft aria-hidden="true" size={18} className="text-[var(--sf-color-muted)]" />
+          </Link>
+        ))}
+      </nav>
+      <AccountSignOut />
+    </div>
+  );
+}
+
+function AccountResource<Value>({
+  path,
+  render,
+}: {
+  path: string;
+  render: (value: Value) => ReactNode;
+}) {
+  const [revision, setRevision] = useState(0);
+  const resource = useClubResource<Value>(path, revision);
+  return resource.status === 'ready' ? (
+    render(resource.data)
+  ) : (
+    <AccountRequestState
+      state={resource.status}
+      onRetry={() => setRevision((value) => value + 1)}
+    />
+  );
+}
+
+function AccountAddresses({
+  initialAddresses,
+  profile,
+}: {
+  initialAddresses: CustomerAddress[];
+  profile: CustomerProfile;
+}) {
+  const [addresses, setAddresses] = useState(initialAddresses);
 
   async function reloadAddresses() {
     const response = await fetch('/api/profile/addresses', { cache: 'no-store' });
-    const addresses = await readJson<CustomerAddress[]>(response);
-    setState((current) => (current.status === 'ready' ? { ...current, addresses } : current));
-  }
-
-  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
-    let nextIndex: number | null = null;
-
-    if (event.key === 'Home') nextIndex = 0;
-    if (event.key === 'End') nextIndex = TABS.length - 1;
-    if (event.key === 'ArrowLeft') nextIndex = (currentIndex + 1) % TABS.length;
-    if (event.key === 'ArrowRight') nextIndex = (currentIndex - 1 + TABS.length) % TABS.length;
-    if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % TABS.length;
-    if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + TABS.length) % TABS.length;
-
-    if (nextIndex === null) return;
-
-    event.preventDefault();
-    const nextTab = TABS[nextIndex];
-    setActiveTab(nextTab.id);
-    tabRefs.current[nextTab.id]?.focus();
+    if (!response.ok) throw new Error('دریافت آدرس‌ها انجام نشد.');
+    setAddresses((await response.json()) as CustomerAddress[]);
   }
 
   return (
-    <div className="grid gap-8 pt-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-12">
-      <CartRecoveryPanel className="md:col-span-2" />
-      <div className="min-w-0 md:border-l md:border-[var(--sf-color-border)]">
-        <div
-          role="tablist"
-          aria-label="بخش‌های حساب کاربری"
-          className="flex overflow-x-auto border-b border-[var(--sf-color-border)] md:block md:border-b-0"
-        >
-          {TABS.map((tab, index) => (
-            <button
-              key={tab.id}
-              id={`account-tab-${tab.id}`}
-              ref={(element) => {
-                tabRefs.current[tab.id] = element;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              aria-controls={`account-panel-${tab.id}`}
-              tabIndex={activeTab === tab.id ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={cn(
-                'inline-flex min-w-max items-center gap-2 border-b-2 px-3 py-4 text-base font-bold transition-colors sm:px-5 sm:text-lg md:flex md:w-full md:border-b-0 md:border-l-2 md:text-right',
-                activeTab === tab.id
-                  ? 'border-[var(--sf-color-ink)] text-[var(--sf-color-ink)]'
-                  : 'border-transparent text-[var(--sf-color-muted)] hover:text-[var(--sf-color-ink)]',
-              )}
-            >
-              <span>{tab.label}</span>
-              {tab.id === 'orders' && state.status === 'ready' ? (
-                <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-[var(--sf-color-surface-emphasis)] px-1.5 py-0.5 text-xs font-medium">
-                  {toPersianDigits(state.orderCount)}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-      </div>
+    <AccountAddressesPanel
+      addresses={addresses}
+      profilePhone={profile.phone}
+      profile={profile}
+      reloadAddresses={reloadAddresses}
+    />
+  );
+}
 
-      <div
-        id={`account-panel-${activeTab}`}
-        role="tabpanel"
-        aria-labelledby={`account-tab-${activeTab}`}
-        tabIndex={0}
-        className="min-w-0 outline-none"
-      >
-        {activeTab === 'club' ? <AccountClub view={clubView} /> : null}
-        {activeTab !== 'club' && state.status === 'loading' && <Skeleton className="h-80" />}
-        {activeTab !== 'club' && state.status === 'error' && (
-          <EmptyState
-            title="خطا در دریافت حساب"
-            description={state.message}
-            action={<Button onClick={() => setState({ status: 'loading' })}>تلاش دوباره</Button>}
-          />
-        )}
-        {activeTab === 'profile' && state.status === 'ready' ? (
-          <AccountProfilePanel
-            profile={state.profile}
-            onProfileChange={(profile) =>
-              setState((current) =>
-                current.status === 'ready' ? { ...current, profile } : current,
-              )
-            }
-          />
-        ) : null}
-        {activeTab === 'addresses' && state.status === 'ready' ? (
-          <AccountAddressesPanel
-            addresses={state.addresses}
-            profilePhone={state.profile.phone}
-            reloadAddresses={reloadAddresses}
-          />
-        ) : null}
-        {activeTab === 'orders' && state.status === 'ready' ? (
-          <AccountOrdersPanel orders={state.orders} />
-        ) : null}
-      </div>
+export function AccountDashboard({
+  section = 'overview',
+  clubView = 'overview',
+}: AccountDashboardProps) {
+  const [revision, setRevision] = useState(0);
+  const session = useClubResource<Pick<CustomerProfile, 'phone'>>('/api/auth/me', revision);
+  if (session.status !== 'ready') {
+    return (
+      <AccountRequestState
+        state={session.status}
+        onRetry={() => setRevision((value) => value + 1)}
+      />
+    );
+  }
+  if (section === 'overview') return <AccountOverview />;
+
+  return (
+    <div className="max-w-5xl">
+      <ButtonLink href="/account" size="sm" variant="text" className="mb-5">
+        <FiArrowRight aria-hidden="true" /> بازگشت به حساب من
+      </ButtonLink>
+      {section === 'club' && <AccountClub view={clubView} />}
+      {section === 'orders' && (
+        <AccountResource<CustomerOrderList>
+          path="/api/orders"
+          render={(orders) => <AccountOrdersPanel orders={orders.items} />}
+        />
+      )}
+      {section === 'profile' && (
+        <AccountResource<CustomerProfile>
+          path="/api/profile"
+          render={(profile) => <AccountProfilePanel profile={profile} />}
+        />
+      )}
+      {section === 'addresses' && (
+        <AccountResource<CustomerProfile>
+          path="/api/profile"
+          render={(profile) => (
+            <AccountResource<CustomerAddress[]>
+              path="/api/profile/addresses"
+              render={(addresses) => (
+                <AccountAddresses initialAddresses={addresses} profile={profile} />
+              )}
+            />
+          )}
+        />
+      )}
     </div>
   );
 }

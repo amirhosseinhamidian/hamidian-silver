@@ -1,0 +1,232 @@
+@font-face {
+  font-family: Peyda;
+  src: url('./Peyda-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Peyda;
+  src: url('./Peyda-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  /* Match the storefront tokens in this standalone document. */
+  --surface: #f8f7f5;
+  --emphasis: #f1efec;
+  --ink: #111111;
+  --muted: #686868;
+  --border: #dedbd6;
+  --border-strong: #b9b5af;
+  --control-radius: 0.25rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-block-size: 100vh;
+  min-block-size: 100svh;
+  margin: 0;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 0%, #fff, var(--surface) 72%, var(--emphasis));
+  font:
+    1rem/1.8 Peyda,
+    Tahoma,
+    Arial,
+    sans-serif;
+}
+
+main {
+  inline-size: min(100%, 44rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.brand {
+  margin-block-end: clamp(1rem, 3vw, 1.75rem);
+}
+
+.brand img {
+  display: block;
+  inline-size: clamp(7rem, 20vw, 10rem);
+  block-size: auto;
+  margin-inline: auto;
+}
+
+.brand p {
+  margin: 0.35rem 0 0;
+  font-weight: 700;
+}
+
+.card {
+  padding: clamp(1.25rem, 5vw, 3rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(34 27 16 / 5%);
+}
+
+.maintenance-icon {
+  display: inline-grid;
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+h1 {
+  margin: 0.75rem 0 0;
+  font-size: clamp(1.75rem, 5.5vw, 3rem);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.message {
+  max-inline-size: 31rem;
+  margin: 0.65rem auto 0;
+}
+
+.thanks,
+.return-time,
+.phone {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.return-time,
+.phone {
+  margin-block-start: 0.75rem;
+}
+
+.contact {
+  margin-block-start: clamp(1rem, 3vw, 1.65rem);
+  padding-block-start: clamp(0.9rem, 2.6vw, 1.3rem);
+  border-block-start: 1px solid var(--border);
+}
+
+.contact h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.contact-links {
+  display: grid;
+  gap: 0.625rem;
+  max-inline-size: 32rem;
+  margin: 0.85rem auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contact-link {
+  display: flex;
+  min-block-size: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.contact-link:hover {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+
+.contact-link:active {
+  background: var(--emphasis);
+}
+
+.contact-link.instagram {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.contact-link.instagram:hover {
+  background: #2e2e2e;
+}
+
+.contact-link.instagram:active {
+  background: #404040;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.social-icon {
+  display: inline-grid;
+  flex: 0 0 1.5rem;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  place-items: center;
+  border-radius: var(--control-radius);
+}
+
+.social-icon svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.instagram .social-icon {
+  color: #fff;
+  background: linear-gradient(145deg, #8546b6, #a32663 55%, #c24432);
+}
+
+.telegram .social-icon {
+  color: #1b6f9c;
+  background: #e7f2f8;
+}
+
+.bale .social-icon {
+  background: #dcedea;
+}
+
+.phone a {
+  display: inline-block;
+  padding-inline: 0.25rem;
+  color: var(--ink);
+  text-underline-offset: 0.2em;
+}
+
+@media (min-width: 36rem) {
+  .contact-links {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 32rem) {
+  .brand img {
+    inline-size: 6rem;
+  }
+
+  .brand {
+    margin-block-end: 0.75rem;
+  }
+
+  .card {
+    padding-block: 1rem;
+  }
+}

@@ -86,11 +86,13 @@ function PreferenceCheckbox({
   label,
   defaultChecked,
   disabled,
+  description,
 }: {
   name: string;
   label: string;
   defaultChecked: boolean;
   disabled: boolean;
+  description?: string;
 }) {
   return (
     <label className="flex items-start gap-2">
@@ -114,7 +116,12 @@ function PreferenceCheckbox({
           className="pointer-events-none absolute inset-0 hidden size-full p-0.5 text-[var(--sf-color-inverse)] peer-checked:block forced-colors:invisible"
         />
       </span>
-      <span>{label}</span>
+      <span>
+        {label}
+        {description && (
+          <span className="mt-1 block text-xs text-[var(--sf-color-muted)]">{description}</span>
+        )}
+      </span>
     </label>
   );
 }
@@ -148,6 +155,7 @@ export function WalletNotifications({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if (!data || saving) return;
     setSaving(true);
     setFeedback(undefined);
     try {
@@ -155,15 +163,19 @@ export function WalletNotifications({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          activationSmsEnabled: form.has('activationSmsEnabled'),
-          expiryInAppEnabled: form.has('expiryInAppEnabled'),
-          expirySmsEnabled: form.has('expirySmsEnabled'),
+          activationSmsEnabled: data.smsAvailable
+            ? form.has('activationSmsEnabled')
+            : data.activationSmsEnabled,
+          expiryInAppEnabled: data.expiryReminderAvailable
+            ? form.has('expiryInAppEnabled')
+            : data.expiryInAppEnabled,
+          ...(data.expirySmsAvailable && { expirySmsEnabled: form.has('expirySmsEnabled') }),
         }),
       });
       if (!response.ok) throw new Error('Wallet preferences unavailable');
-      const data = (await response.json()) as Notifications;
+      const updated = (await response.json()) as Notifications;
       setLoaded((existing) =>
-        existing?.key === refreshKey ? { key: refreshKey, data } : existing,
+        existing?.key === refreshKey ? { key: refreshKey, data: updated } : existing,
       );
       setFeedback('saved');
     } catch {
@@ -174,18 +186,6 @@ export function WalletNotifications({
   }
 
   const data = loaded?.key === refreshKey ? loaded.data : undefined;
-  const noticeDays = data?.expiryNoticeDays;
-  const expiryLabel =
-    noticeDays === 7
-      ? 'یادآوری انقضای اعتبار یک هفته مانده به پایان آن'
-      : typeof noticeDays === 'number'
-        ? `یادآوری انقضای اعتبار ${persianNumber.format(noticeDays)} روز مانده به پایان آن`
-        : 'یادآوری انقضای اعتبار';
-  const smsNoticeDays = data?.expirySmsNoticeDays ?? 7;
-  const smsExpiryLabel =
-    smsNoticeDays === 7
-      ? 'پیامک یادآوری انقضا یک هفته مانده به پایان اعتبار'
-      : `پیامک یادآوری انقضا ${persianNumber.format(smsNoticeDays)} روز مانده به پایان اعتبار`;
   const reminder = data?.expiryReminder;
   const expiryNotice = reminder ? (
     <WalletExpiryNotice
@@ -246,25 +246,35 @@ export function WalletNotifications({
           <form key={refreshKey} onSubmit={save} className="space-y-3 text-sm">
             <PreferenceCheckbox
               name="activationSmsEnabled"
-              label="پیامک فعال‌شدن اعتبار"
+              label="پیامک هنگام فعال‌شدن اعتبار"
               defaultChecked={data.activationSmsEnabled}
-              disabled={saving}
+              disabled={saving || !data.smsAvailable}
+              description={
+                data.smsAvailable ? undefined : 'ارسال پیامک فعال‌سازی در حال حاضر غیرفعال است.'
+              }
             />
-            {!data.smsAvailable && <p>ارسال پیامک فعال‌سازی در حال حاضر غیرفعال است.</p>}
             <PreferenceCheckbox
               name="expiryInAppEnabled"
-              label={expiryLabel}
+              label="یادآوری انقضای اعتبار در حساب کاربری"
               defaultChecked={data.expiryInAppEnabled}
-              disabled={saving}
+              disabled={saving || !data.expiryReminderAvailable}
+              description={
+                data.expiryReminderAvailable
+                  ? `از ${persianNumber.format(data.expiryNoticeDays)} روز مانده به انقضا در حساب نمایش داده می‌شود.`
+                  : 'یادآوری در حساب کاربری در حال حاضر غیرفعال است.'
+              }
             />
-            {!data.expiryReminderAvailable && <p>یادآوری انقضا در حال حاضر غیرفعال است.</p>}
             <PreferenceCheckbox
               name="expirySmsEnabled"
-              label={smsExpiryLabel}
+              label="پیامک یادآوری انقضای اعتبار"
               defaultChecked={data.expirySmsEnabled ?? false}
-              disabled={saving}
+              disabled={saving || !data.expirySmsAvailable}
+              description={
+                data.expirySmsAvailable
+                  ? `${persianNumber.format(data.expirySmsNoticeDays)} روز مانده به انقضا ارسال می‌شود.`
+                  : 'ارسال پیامک انقضا در حال حاضر غیرفعال است.'
+              }
             />
-            {!data.expirySmsAvailable && <p>ارسال پیامک انقضا در حال حاضر غیرفعال است.</p>}
             <Button type="submit" variant="outline" loading={saving} disabled={saving}>
               ذخیرهٔ تنظیمات اعلان
             </Button>

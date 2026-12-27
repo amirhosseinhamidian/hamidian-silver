@@ -42,6 +42,14 @@ import {
   type PublicShippingPricing,
 } from '@/lib/shipping/public-shipping-pricing';
 
+import {
+  AddressRecipientFields,
+  addressRecipient,
+  completeAddressIdentity,
+  recipientDraft,
+  type RecipientProfile,
+} from '@/components/account/address-recipient-fields';
+
 type CurrentUser = components['schemas']['CurrentUserResponseDto'];
 type CustomerOrderDetail = components['schemas']['CustomerOrderDetailDto'] & {
   referralDiscountToman?: number;
@@ -73,7 +81,7 @@ type UserAddress = Readonly<{
   postalCode: string;
   isDefault: boolean;
 }>;
-type AddressFields = Omit<UserAddress, 'id' | 'isDefault'>;
+type AddressFields = Omit<UserAddress, 'id' | 'isDefault' | 'recipientName' | 'phone'>;
 
 const NEW_ADDRESS_VALUE = '__new_address__';
 const CUSTOMER_NOTE_MAX_LENGTH = 1000;
@@ -100,11 +108,9 @@ function digitsOnly(value: string, maxLength: number): string {
   return toAsciiDigits(value).replace(/\D/g, '').slice(0, maxLength);
 }
 
-function emptyAddress(phone = ''): AddressFields {
+function emptyAddress(): AddressFields {
   return {
     title: '',
-    recipientName: '',
-    phone: toPersianDigits(phone),
     province: '',
     city: '',
     addressLine: '',
@@ -169,6 +175,14 @@ export function CheckoutFlow({
 }>) {
   const router = useRouter();
   const { items, itemCount, subtotalToman, clearCart, recoveredCart } = useCart();
+  const [step, setStep] = useState<'delivery' | 'payment'>('delivery');
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const shippingSubmitLock = useRef(false);
+  const checkoutSubmitLock = useRef(false);
+  const [identity, setIdentity] = useState<RecipientProfile | null>(null);
+  const [identityAttempt, setIdentityAttempt] = useState(0);
+  const [identityError, setIdentityError] = useState(false);
+  const [recipient, setRecipient] = useState(() => recipientDraft());
   const [auth, setAuth] = useState<AuthState>({ status: 'checking' });
   const wallet = useWalletBalance(auth.status === 'authenticated');
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
@@ -288,7 +302,6 @@ export function CheckoutFlow({
         if (!response.ok) return setAuth({ status: 'unavailable' });
         const user = (await response.json()) as CurrentUser;
         setAuth({ status: 'authenticated', user });
-        setAddressFields(emptyAddress(user.phone));
       })
       .catch(() => active && setAuth({ status: 'unavailable' }));
     return () => {
@@ -387,9 +400,35 @@ export function CheckoutFlow({
 
     setSelectedAddressId(value);
     setCheckoutError(null);
-    if (value === NEW_ADDRESS_VALUE && auth.status === 'authenticated') {
-      setAddressFields(emptyAddress(auth.user.phone));
-    }
+  }
+
+  const identityNeeded =
+    auth.status === 'authenticated' && !addressesLoading && selectedAddressId === NEW_ADDRESS_VALUE;
+  useEffect(() => {
+    if (!identityNeeded) return;
+    const controller = new AbortController();
+    void fetch('/api/profile', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const profile = (await response.json()) as RecipientProfile;
+        if (!controller.signal.aborted) {
+          setIdentity(profile);
+          setIdentityError(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setIdentityError(true);
+      });
+    return () => controller.abort();
+  }, [identityNeeded, identityAttempt]);
+
+  function changeStep(next: 'delivery' | 'payment') {
+    setStep(next);
+    setCheckoutError(null);
+    window.requestAnimationFrame(() => {
+      stepHeading.current?.scrollIntoView?.({ block: 'start' });
+      stepHeading.current?.focus({ preventScroll: true });
+    });
   }
 
   async function saveNewAddress(): Promise<UserAddress | null> {
@@ -398,8 +437,8 @@ export function CheckoutFlow({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: addressFields.title.trim(),
-        recipientName: addressFields.recipientName.trim(),
-        phone: toAsciiDigits(addressFields.phone),
+        recipientName: addressRecipient(recipient, identity).recipientName,
+        phone: addressRecipient(recipient, identity).phone,
         province: addressFields.province,
         city: addressFields.city,
         addressLine: addressFields.addressLine.trim(),
@@ -427,8 +466,8 @@ export function CheckoutFlow({
       ? { userAddressId: addressId }
       : {
           shippingAddress: {
-            recipientName: addressFields.recipientName.trim(),
-            phone: toAsciiDigits(addressFields.phone),
+            recipientName: addressRecipient(recipient, identity).recipientName,
+            phone: addressRecipient(recipient, identity).phone,
             province: addressFields.province,
             city: addressFields.city,
             addressLine: addressFields.addressLine.trim(),
@@ -464,8 +503,8 @@ export function CheckoutFlow({
     items.length > 0 &&
     availableWalletToman > 0;
   const inlineAddressReady =
-    addressFields.recipientName.trim().length >= 2 &&
-    toAsciiDigits(addressFields.phone).length >= 10 &&
+    addressRecipient(recipient, identity).recipientName.length >= 2 &&
+    addressRecipient(recipient, identity).phone.length >= 10 &&
     addressFields.province.trim().length >= 2 &&
     addressFields.city.trim().length >= 2 &&
     addressFields.addressLine.trim().length >= 5 &&
@@ -514,9 +553,40 @@ export function CheckoutFlow({
     setCheckoutError(null);
   }
 
+  async function continueToPayment() {
+    if (shippingSubmitLock.current || addressesLoading || checkoutLoading) return;
+    if (!selectedShippingOption && !shippingPricing) {
+      setCheckoutError('برای آدرس انتخاب‌شده یک روش ارسال انتخاب کنید.');
+      return;
+    }
+    if (!selectedAddress && (!inlineAddressReady || (saveAddress && !addressFields.title.trim()))) {
+      setCheckoutError('اطلاعات گیرنده و نشانی را کامل و معتبر وارد کنید.');
+      return;
+    }
+    shippingSubmitLock.current = true;
+    setCheckoutError(null);
+    setCheckoutLoading(true);
+    try {
+      if (!selectedAddress) {
+        const completed = await completeAddressIdentity(recipient, identity);
+        setIdentity(completed);
+      }
+      changeStep('payment');
+    } catch (error) {
+      setCheckoutError(error instanceof Error ? error.message : 'آماده‌سازی آدرس انجام نشد.');
+    } finally {
+      shippingSubmitLock.current = false;
+      setCheckoutLoading(false);
+    }
+  }
+
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!bankGateway && paymentMethod === 'gateway') return;
+    if (step === 'delivery') {
+      await continueToPayment();
+      return;
+    }
+    if (checkoutSubmitLock.current || (!bankGateway && paymentMethod === 'gateway')) return;
     if (!selectedShippingOption && !shippingPricing) {
       setCheckoutError('برای آدرس انتخاب‌شده یک روش ارسال انتخاب کنید.');
       return;
@@ -542,6 +612,7 @@ export function CheckoutFlow({
     setCheckoutLoading(true);
     setCheckoutError(null);
 
+    checkoutSubmitLock.current = true;
     let phase: 'quote' | 'order' | 'payment' = 'order';
     try {
       let orderId = pendingOrderId;
@@ -807,6 +878,7 @@ export function CheckoutFlow({
             : 'پاسخ ثبت سفارش دریافت نشد. پیش از تلاش دوباره، سفارش‌های خود را در حساب کاربری بررسی کنید.',
       );
     } finally {
+      checkoutSubmitLock.current = false;
       setCheckoutLoading(false);
     }
   }
@@ -895,621 +967,677 @@ export function CheckoutFlow({
       className="grid gap-10 pb-40 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-10"
       onSubmit={submitCheckout}
     >
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-medium">اطلاعات ارسال</h2>
-            <p className="mt-2 text-sm text-[var(--sf-color-muted)]">
-              ورود با {toPersianDigits(auth.user.phone)}
-            </p>
-          </div>
-          {pendingOrderId ? (
-            <p className="text-xs text-[var(--sf-color-muted)]">
-              سفارش {toPersianDigits(completedOrderNumber ?? '')} ثبت شده؛ پرداخت را دوباره تلاش
-              کنید.
-            </p>
-          ) : null}
-        </div>
-
-        <div className="mt-7">
-          <FormField id="savedAddress" label="آدرس‌های ذخیره‌شده">
-            {(controlProps) => (
-              <Select
-                {...controlProps}
-                value={selectedAddressId}
-                options={addressOptions}
-                disabled={addressesLoading || Boolean(pendingOrderId)}
-                placeholder={addressesLoading ? 'در حال دریافت آدرس‌ها…' : 'انتخاب آدرس'}
-                onValueChange={selectAddress}
-              />
-            )}
-          </FormField>
-          {addressError ? (
-            <p role="alert" className="mt-2 text-xs leading-5 text-red-600">
-              {addressError}
-            </p>
-          ) : null}
-        </div>
-
-        {selectedAddress ? (
-          <article className="mt-5 rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] bg-[var(--sf-color-surface)] p-4">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-bold">{selectedAddress.title}</h3>
-              {selectedAddress.isDefault ? (
-                <span className="text-xs text-[var(--sf-color-muted)]">آدرس پیش‌فرض</span>
+      <section className="min-w-0">
+        <p className="mb-3 text-xs text-[var(--sf-color-muted)]" aria-label="مرحلهٔ ثبت سفارش">
+          {step === 'delivery' ? 'مرحلهٔ ۱ از ۲' : 'مرحلهٔ ۲ از ۲'}
+        </p>
+        {step === 'delivery' ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 ref={stepHeading} tabIndex={-1} className="scroll-mt-32 text-xl font-medium">
+                  اطلاعات ارسال
+                </h2>
+                <p className="mt-2 text-sm text-[var(--sf-color-muted)]">
+                  ورود با {toPersianDigits(auth.user.phone)}
+                </p>
+              </div>
+              {pendingOrderId ? (
+                <p className="text-xs text-[var(--sf-color-muted)]">
+                  سفارش {toPersianDigits(completedOrderNumber ?? '')} ثبت شده؛ پرداخت را دوباره تلاش
+                  کنید.
+                </p>
               ) : null}
             </div>
-            <p className="mt-3 text-sm leading-7">
-              {selectedAddress.province}، {selectedAddress.city}،{' '}
-              {toPersianDigits(selectedAddress.addressLine)}
-            </p>
-            <dl className="mt-3 grid gap-2 text-xs text-[var(--sf-color-muted)] sm:grid-cols-3">
-              <div>
-                <dt className="inline">گیرنده: </dt>
-                <dd className="inline text-[var(--sf-color-ink)]">
-                  {selectedAddress.recipientName}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline">تلفن: </dt>
-                <dd dir="ltr" className="inline text-[var(--sf-color-ink)]">
-                  {toPersianDigits(selectedAddress.phone)}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline">کد پستی: </dt>
-                <dd className="inline text-[var(--sf-color-ink)]">
-                  {toPersianDigits(selectedAddress.postalCode)}
-                </dd>
-              </div>
-            </dl>
-          </article>
-        ) : (
-          <div className="mt-7 grid gap-5 sm:grid-cols-2">
-            <FormField id="recipientName" label="نام گیرنده" required>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={addressFields.recipientName}
-                  placeholder="مثلاً علی محمدی"
-                  autoComplete="name"
-                  required
-                  onChange={(event) =>
-                    updateField('recipientName', toPersianDigits(event.target.value))
-                  }
-                />
-              )}
-            </FormField>
-            <FormField id="shippingPhone" label="شماره تماس گیرنده" required>
-              {(props) => (
-                <Input
-                  {...props}
-                  dir="ltr"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  value={addressFields.phone}
-                  placeholder="۰۹۱۲ ۳۴۵ ۶۷۸۹"
-                  required
-                  onChange={(event) =>
-                    updateField('phone', toPersianDigits(toAsciiDigits(event.target.value)))
-                  }
-                />
-              )}
-            </FormField>
-            <FormField id="province" label="استان" required>
-              {(props) => (
-                <Select
-                  {...props}
-                  name="province"
-                  value={addressFields.province}
-                  options={provinceOptions}
-                  placeholder="استان را انتخاب کنید"
-                  required
-                  onValueChange={(province) => {
-                    updateField('province', province);
-                    updateField('city', '');
-                  }}
-                />
-              )}
-            </FormField>
-            <FormField id="city" label="شهر" required>
-              {(props) => (
-                <Select
-                  {...props}
-                  name="city"
-                  value={addressFields.city}
-                  options={cityOptions}
-                  placeholder={
-                    addressFields.province ? 'شهر را انتخاب کنید' : 'ابتدا استان را انتخاب کنید'
-                  }
-                  disabled={!addressFields.province}
-                  required
-                  onValueChange={(city) => updateField('city', city)}
-                />
-              )}
-            </FormField>
-            <FormField id="postalCode" label="کد پستی ۱۰ رقمی" required className="sm:col-span-2">
-              {(props) => (
-                <Input
-                  {...props}
-                  dir="rtl"
-                  inputMode="numeric"
-                  autoComplete="postal-code"
-                  value={addressFields.postalCode}
-                  placeholder="۱۲۳۴۵۶۷۸۹۰"
-                  maxLength={10}
-                  pattern="[۰-۹0-9]{10}"
-                  required
-                  onChange={(event) =>
-                    updateField('postalCode', toPersianDigits(digitsOnly(event.target.value, 10)))
-                  }
-                />
-              )}
-            </FormField>
-            <FormField id="addressLine" label="نشانی کامل" required className="sm:col-span-2">
-              {(props) => (
-                <Textarea
-                  {...props}
-                  value={addressFields.addressLine}
-                  placeholder="خیابان، کوچه، پلاک، واحد و جزئیات لازم برای تحویل"
-                  autoComplete="street-address"
-                  required
-                  onChange={(event) =>
-                    updateField('addressLine', toPersianDigits(event.target.value))
-                  }
-                />
-              )}
-            </FormField>
-            <div className="sm:col-span-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={saveAddress}
-                  onChange={(event) => setSaveAddress(event.target.checked)}
-                  className="size-4 accent-[var(--sf-color-ink)]"
-                />
-                این آدرس در حساب کاربری من ذخیره شود
-              </label>
-            </div>
-            {saveAddress ? (
-              <FormField
-                id="addressTitle"
-                label="عنوان آدرس"
-                hint="برای نمونه: خانه، محل کار یا منزل والدین"
-                required
-                className="sm:col-span-2"
-              >
-                {(props) => (
-                  <Input
-                    {...props}
-                    value={addressFields.title}
-                    placeholder="مثلاً خانه"
-                    maxLength={100}
-                    required
-                    onChange={(event) => updateField('title', toPersianDigits(event.target.value))}
+
+            <div className="mt-7">
+              <FormField id="savedAddress" label="آدرس‌های ذخیره‌شده">
+                {(controlProps) => (
+                  <Select
+                    {...controlProps}
+                    value={selectedAddressId}
+                    options={addressOptions}
+                    disabled={addressesLoading || Boolean(pendingOrderId)}
+                    placeholder={addressesLoading ? 'در حال دریافت آدرس‌ها…' : 'انتخاب آدرس'}
+                    onValueChange={selectAddress}
                   />
                 )}
               </FormField>
-            ) : null}
-          </div>
-        )}
-
-        <fieldset className="mt-10">
-          <legend className="text-xl font-medium">روش ارسال</legend>
-          {shippingOptions.length ? (
-            availableShippingOptions.length ? (
-              <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                {availableShippingOptions.map((option) => {
-                  const cost = calculateShippingOptionCost(option, subtotalToman);
-                  return (
-                    <label
-                      key={option.id}
-                      aria-disabled={pendingOrderId ? 'true' : undefined}
-                      className={`rounded-[var(--sf-radius-md)] border p-4 transition sm:p-5 ${
-                        pendingOrderId ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
-                      } ${
-                        selectedShippingOption?.id === option.id
-                          ? 'border-[var(--sf-color-ink)] bg-[var(--sf-color-surface)]'
-                          : 'border-[var(--sf-color-border)]'
-                      }`}
-                    >
-                      <span className="flex items-start gap-3">
-                        <input
-                          type="radio"
-                          name="shippingCarrier"
-                          value={option.id}
-                          disabled={Boolean(pendingOrderId)}
-                          checked={selectedShippingOption?.id === option.id}
-                          onChange={() => setShippingCarrierId(option.id)}
-                          className="mt-1.5 size-4 shrink-0 accent-[var(--sf-color-ink)]"
-                        />
-                        {option.logo?.url ? (
-                          // eslint-disable-next-line @next/next/no-img-element -- Carrier logos use admin-managed public media URLs.
-                          <img
-                            src={option.logo.url}
-                            alt=""
-                            className="size-11 shrink-0 rounded-full border border-[var(--sf-color-border)] bg-white object-contain p-1.5"
-                          />
-                        ) : null}
-                        <span className="min-w-0 flex-1">
-                          <strong className="block text-sm sm:text-base">{option.name}</strong>
-                          <span className="mt-1.5 flex flex-wrap items-baseline gap-x-1 text-xs">
-                            <span className="text-[var(--sf-color-muted)]">هزینه ارسال:</span>
-                            <span className="font-medium text-[var(--sf-color-ink)]">
-                              {option.pricingMode === 'COLLECT'
-                                ? 'پرداخت هنگام تحویل'
-                                : formatShippingToman(cost)}
-                            </span>
-                          </span>
-                          {option.subtitle ? (
-                            <span className="mt-2 block text-xs leading-6 text-[var(--sf-color-muted)]">
-                              {option.subtitle}
-                            </span>
-                          ) : null}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            ) : (
-              <p role="alert" className="mt-4 text-sm text-red-600">
-                برای این مقصد روش ارسال فعالی وجود ندارد.
-              </p>
-            )
-          ) : shippingPricing ? null : (
-            <p role="alert" className="mt-4 text-sm text-red-600">
-              در حال حاضر روش ارسال فعالی ثبت نشده است.
-            </p>
-          )}
-        </fieldset>
-
-        <div className="mt-10">
-          <FormField
-            id="customerNote"
-            label="توضیحات سفارش یا تحویل"
-            hint="اگر برای آماده‌سازی سفارش یا زمان و شیوه تحویل نکته‌ای دارید، اینجا بنویسید."
-          >
-            {(props) => (
-              <Textarea
-                {...props}
-                value={customerNote}
-                placeholder="مثلاً لطفاً پیش از تحویل تماس بگیرید."
-                maxLength={CUSTOMER_NOTE_MAX_LENGTH}
-                disabled={Boolean(pendingOrderId)}
-                onChange={(event) => setCustomerNote(event.target.value)}
-              />
-            )}
-          </FormField>
-          <p className="mt-2 text-end text-xs text-[var(--sf-color-subtle)]">
-            {PERSIAN_INTEGER_FORMATTER.format(customerNote.length)} از{' '}
-            {PERSIAN_INTEGER_FORMATTER.format(CUSTOMER_NOTE_MAX_LENGTH)} کاراکتر
-          </p>
-        </div>
-
-        <fieldset className="mt-10">
-          <legend className="text-xl font-medium">روش پرداخت</legend>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <label
-              aria-disabled={bankGateway ? undefined : 'true'}
-              className={`rounded-[var(--sf-radius-md)] border p-4 transition ${
-                bankGateway ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
-              } ${
-                paymentMethod === 'gateway'
-                  ? 'border-[var(--sf-color-ink)] bg-[var(--sf-color-surface)]'
-                  : 'border-[var(--sf-color-border)]'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="gateway"
-                  disabled={!bankGateway}
-                  checked={paymentMethod === 'gateway'}
-                  onChange={() => setPaymentMethod('gateway')}
-                  className="size-4 accent-[var(--sf-color-ink)]"
-                />
-                <strong className="text-sm">پرداخت از طریق درگاه بانکی</strong>
-              </span>
-              <span className="mt-2 block ps-7 text-xs leading-6 text-[var(--sf-color-muted)]">
-                {bankGateway
-                  ? `پرداخت امن و آنلاین از طریق ${bankGateway.displayName}`
-                  : 'درگاه بانکی در حال حاضر در دسترس نیست.'}
-              </span>
-            </label>
-
-            <label
-              className={`rounded-[var(--sf-radius-md)] border p-4 transition ${
-                cardToCardSettings?.enabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
-              } ${
-                paymentMethod === 'card_to_card'
-                  ? 'border-[var(--sf-color-ink)] bg-[var(--sf-color-surface)]'
-                  : 'border-[var(--sf-color-border)]'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <input
-                  type="radio"
-                  name="paymentMethod"
-                  value="card_to_card"
-                  disabled={!cardToCardSettings?.enabled}
-                  checked={paymentMethod === 'card_to_card'}
-                  onChange={() => setPaymentMethod('card_to_card')}
-                  className="size-4 accent-[var(--sf-color-ink)]"
-                />
-                <strong className="text-sm">پرداخت کارت‌به‌کارت</strong>
-              </span>
-              <span className="mt-2 block ps-7 text-xs leading-6 text-[var(--sf-color-muted)]">
-                در این روش هزینه مالیات و کارمزد پرداخت از طریق درگاه بانکی وجود ندارد.
-              </span>
-            </label>
-          </div>
-        </fieldset>
-        {promotionsAvailable && !pendingOrderId && (
-          <FormField id="checkout-coupon" label="کد تخفیف">
-            {(control) => (
-              <Input
-                {...control}
-                dir="ltr"
-                maxLength={32}
-                autoComplete="off"
-                value={couponCode}
-                onChange={(event) => {
-                  setCouponCode(event.currentTarget.value);
-                  setQuote(null);
-                }}
-              />
-            )}
-          </FormField>
-        )}
-        <section className="mt-10 space-y-3" aria-labelledby="checkout-wallet-heading">
-          <h2 id="checkout-wallet-heading" className="pb-2 text-xl font-medium">
-            اعتبار کیف پول
-          </h2>
-          {referralAvailable && !pendingOrderId && (
-            <>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1 size-4 shrink-0 accent-[var(--sf-color-ink)]"
-                  checked={useReferralCredit}
-                  disabled={checkoutLoading}
-                  onChange={(event) => {
-                    setUseReferralCredit(event.currentTarget.checked);
-                    setQuote(null);
-                  }}
-                />
-                استفاده از هدیهٔ معرفی خرید اول
-              </label>
-              {useReferralCredit && (
-                <p className="text-sm">
-                  {currentQuote && !referralDiscountToman
-                    ? 'شرایط اعمال هدیهٔ معرفی برای این سفارش برقرار نیست.'
-                    : 'مبلغ هدیهٔ معرفی خرید اول در پیش‌نمایش پرداخت مشخص می‌شود.'}
+              {addressError ? (
+                <p role="alert" className="mt-2 text-xs leading-5 text-red-600">
+                  {addressError}
                 </p>
-              )}
-            </>
-          )}
-          {wallet.state.status === 'ready' && (
-            <dl className="grid gap-2 text-sm sm:max-w-xl">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                <dt>اعتبار قابل استفادهٔ کیف پول</dt>
-                <dd className="font-semibold">{formatTomanPrice(availableWalletToman)}</dd>
-              </div>
-              {!pendingOrderId && (
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                  <dt>
-                    {canQuoteWallet ? 'حداکثر اعتبار این سفارش' : 'برآورد حداکثر اعتبار این سفارش'}
-                  </dt>
-                  <dd className="font-semibold" aria-live="polite">
-                    {walletMaximumToman !== undefined || availableWalletToman === 0
-                      ? formatTomanPrice(walletMaximumToman ?? 0)
-                      : walletPreview.preview === null
-                        ? 'در دسترس نیست'
-                        : 'در حال محاسبه…'}
-                  </dd>
+              ) : null}
+            </div>
+
+            {selectedAddress ? (
+              <article className="mt-5 rounded-[var(--sf-radius-md)] border border-[var(--sf-color-border)] bg-[var(--sf-color-surface)] p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-bold">{selectedAddress.title}</h3>
+                  {selectedAddress.isDefault ? (
+                    <span className="text-xs text-[var(--sf-color-muted)]">آدرس پیش‌فرض</span>
+                  ) : null}
                 </div>
-              )}
-            </dl>
-          )}
-          {wallet.state.status === 'loading' && (
-            <p role="status" className="text-sm">
-              در حال دریافت ماندهٔ کیف پول…
-            </p>
-          )}
-          {wallet.state.status === 'error' && (
-            <p role="status" className="text-sm">
-              دریافت ماندهٔ کیف پول انجام نشد.{' '}
-              <Button type="button" variant="text" onClick={wallet.refresh}>
-                تلاش دوباره
-              </Button>
-            </p>
-          )}
-          {canPreviewWallet && walletPreview.preview === null && (
-            <p role="status" className="text-sm">
-              دریافت سقف اعتبار انجام نشد.{' '}
-              <Button type="button" variant="text" onClick={walletPreview.refresh}>
-                محاسبهٔ دوبارهٔ سقف
-              </Button>
-            </p>
-          )}
-          {!pendingOrderId && (availableWalletToman > 0 || useWalletCredit) && (
-            <div className="max-w-xl space-y-3">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className="peer sr-only"
-                  checked={useWalletCredit}
-                  disabled={
-                    checkoutLoading ||
-                    (!useWalletCredit && canQuoteWallet && walletMaximumToman === 0)
-                  }
-                  onChange={(event) =>
-                    selectWalletMode(event.currentTarget.checked ? 'maximum' : 'off')
-                  }
-                />
-                <span
-                  aria-hidden="true"
-                  className="relative h-5 w-9 shrink-0 rounded-full border border-[var(--sf-color-muted)] bg-[var(--sf-color-surface)] after:absolute after:start-0.5 after:top-0.5 after:size-3.5 after:rounded-full after:bg-[var(--sf-color-muted)] peer-checked:border-[var(--sf-color-ink)] peer-checked:bg-[var(--sf-color-ink)] peer-checked:after:start-[1.125rem] peer-checked:after:bg-[var(--sf-color-inverse)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-50"
-                />
-                {walletMode === 'custom'
-                  ? 'استفاده از اعتبار کیف پول'
-                  : 'استفاده از حداکثر اعتبار کیف پول'}
-              </label>
-              {useWalletCredit && (
-                <label className="flex items-center gap-2 ps-6 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-[var(--sf-color-ink)]"
-                    checked={walletMode === 'custom'}
-                    disabled={checkoutLoading}
-                    onChange={(event) =>
-                      selectWalletMode(event.currentTarget.checked ? 'custom' : 'maximum')
-                    }
+                <p className="mt-3 text-sm leading-7">
+                  {selectedAddress.province}، {selectedAddress.city}،{' '}
+                  {toPersianDigits(selectedAddress.addressLine)}
+                </p>
+                <dl className="mt-3 grid gap-2 text-xs text-[var(--sf-color-muted)] sm:grid-cols-3">
+                  <div>
+                    <dt className="inline">گیرنده: </dt>
+                    <dd className="inline text-[var(--sf-color-ink)]">
+                      {selectedAddress.recipientName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline">تلفن: </dt>
+                    <dd dir="ltr" className="inline text-[var(--sf-color-ink)]">
+                      {toPersianDigits(selectedAddress.phone)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline">کد پستی: </dt>
+                    <dd className="inline text-[var(--sf-color-ink)]">
+                      {toPersianDigits(selectedAddress.postalCode)}
+                    </dd>
+                  </div>
+                </dl>
+              </article>
+            ) : (
+              <div className="mt-7 grid gap-5 sm:grid-cols-2">
+                {identity ? (
+                  <AddressRecipientFields
+                    prefix="checkout-recipient"
+                    draft={recipient}
+                    profile={identity}
+                    onChange={setRecipient}
                   />
-                  می‌خواهم مبلغ کمتری مصرف کنم
-                </label>
-              )}
-              {walletMode === 'custom' && (
-                <FormField
-                  id="checkout-wallet-amount"
-                  label="مبلغ دلخواه مصرف اعتبار (تومان)"
-                  hint={
-                    requestedWalletToman === undefined
-                      ? undefined
-                      : `${persianIntegerToWords(requestedWalletToman)} تومان`
-                  }
-                  error={
-                    walletAmountError && <span className="text-red-600">{walletAmountError}</span>
-                  }
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      inputMode="numeric"
-                      dir="ltr"
-                      autoComplete="off"
-                      value={
-                        requestedWalletToman === undefined
-                          ? ''
-                          : PERSIAN_INTEGER_FORMATTER.format(requestedWalletToman)
-                      }
-                      disabled={checkoutLoading}
-                      onChange={(event) => {
-                        const amount = toAsciiDigits(event.currentTarget.value).replace(
-                          /[,٬\s]/g,
-                          '',
-                        );
-                        if (!/^\d{0,10}$/.test(amount)) return;
-                        setWalletAmount(amount);
-                        setQuote(null);
-                        setCheckoutError(null);
+                ) : identityError ? (
+                  <div role="alert" className="sm:col-span-2">
+                    اطلاعات صاحب حساب دریافت نشد.
+                    <Button
+                      type="button"
+                      variant="text"
+                      onClick={() => {
+                        setIdentityError(false);
+                        setIdentityAttempt((value) => value + 1);
+                      }}
+                    >
+                      تلاش دوباره
+                    </Button>
+                  </div>
+                ) : (
+                  <p role="status" className="sm:col-span-2">
+                    در حال دریافت اطلاعات صاحب حساب…
+                  </p>
+                )}
+                <FormField id="province" label="استان" required>
+                  {(props) => (
+                    <Select
+                      {...props}
+                      name="province"
+                      value={addressFields.province}
+                      options={provinceOptions}
+                      placeholder="استان را انتخاب کنید"
+                      required
+                      onValueChange={(province) => {
+                        updateField('province', province);
+                        updateField('city', '');
                       }}
                     />
                   )}
                 </FormField>
-              )}
-              {useWalletCredit && !canQuoteWallet && (
-                <p className="text-xs">سقف قطعی پس از تکمیل اطلاعات ارسال محاسبه می‌شود.</p>
-              )}
-              {canQuoteWallet && walletMaximumToman === 0 && (
-                <p role="status" className="text-sm">
-                  {walletReason(walletPreview.preview?.reason)}
-                </p>
-              )}
-              {redemptionBaseToman !== undefined &&
-                walletMaximumToman !== undefined &&
-                walletMaximumToman > 0 &&
-                walletMaximumToman < availableWalletToman && (
-                  <p className="text-xs leading-6 text-[var(--sf-color-muted)]">
-                    جمع قیمت کالاهای قابل خرید با اعتبار، پس از تخفیف{' '}
-                    {formatTomanPrice(redemptionBaseToman)} است. سقف مصرف اعتبار از همین مبلغ محاسبه
-                    می‌شود.
-                  </p>
-                )}
-            </div>
-          )}
-        </section>
-        {!pendingOrderId &&
-          (quotedLines.size > 0 || Boolean(currentQuote?.offerPlan?.offers.length)) && (
-            <section
-              aria-label="جزئیات مبلغ کالاها"
-              className="mt-5 space-y-3 border border-[var(--sf-color-border)] p-4"
-            >
-              <h2 className="font-medium">جزئیات مبلغ کالاها</h2>
-              <ul className="divide-y divide-[var(--sf-color-border)]">
-                {items.map((item) => {
-                  const line = quotedLines.get(`${item.variantId}/${item.platingType ?? ''}`);
-                  return (
-                    line && (
-                      <li key={item.key} className="space-y-2 py-3">
-                        <p className="text-sm font-medium">
-                          {item.productName} · {item.variantLabel}
-                        </p>
-                        <CartLinePricing line={line} />
-                      </li>
-                    )
-                  );
-                })}
-              </ul>
-              {currentQuote?.offerPlan?.offers.map((offer) => (
-                <p className="text-sm" key={offer.campaignId}>
-                  {offer.name} ·{' '}
-                  {formatTomanPrice(offer.merchandiseDiscountToman + offer.shippingDiscountToman)}
-                </p>
-              ))}
-            </section>
-          )}
-        {!pendingOrderId && currentQuote && ordinaryUnits.length > 0 && (
-          <section
-            className="mt-5 space-y-3 border border-[var(--sf-color-border)] p-4"
-            aria-label="خرید مازاد سهمیه"
-          >
-            <h2 className="font-medium">واحدهای مازاد سهمیه</h2>
-            <ul className="space-y-2 text-sm">
-              {ordinaryUnits.map(({ lineId, variantId, quantity, unitRegularToman }) => {
-                const item =
-                  items.find(
-                    (entry) => `${entry.variantId}/${entry.platingType ?? ''}` === lineId,
-                  ) ?? items.find((entry) => entry.variantId === variantId);
-                return (
-                  <li
-                    key={lineId}
-                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+                <FormField id="city" label="شهر" required>
+                  {(props) => (
+                    <Select
+                      {...props}
+                      name="city"
+                      value={addressFields.city}
+                      options={cityOptions}
+                      placeholder={
+                        addressFields.province ? 'شهر را انتخاب کنید' : 'ابتدا استان را انتخاب کنید'
+                      }
+                      disabled={!addressFields.province}
+                      required
+                      onValueChange={(city) => updateField('city', city)}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  id="postalCode"
+                  label="کد پستی ۱۰ رقمی"
+                  required
+                  className="sm:col-span-2"
+                >
+                  {(props) => (
+                    <Input
+                      {...props}
+                      dir="rtl"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      value={addressFields.postalCode}
+                      placeholder="۱۲۳۴۵۶۷۸۹۰"
+                      maxLength={10}
+                      pattern="[۰-۹0-9]{10}"
+                      required
+                      onChange={(event) =>
+                        updateField(
+                          'postalCode',
+                          toPersianDigits(digitsOnly(event.target.value, 10)),
+                        )
+                      }
+                    />
+                  )}
+                </FormField>
+                <FormField id="addressLine" label="نشانی کامل" required className="sm:col-span-2">
+                  {(props) => (
+                    <Textarea
+                      {...props}
+                      value={addressFields.addressLine}
+                      placeholder="خیابان، کوچه، پلاک، واحد و جزئیات لازم برای تحویل"
+                      autoComplete="street-address"
+                      required
+                      onChange={(event) =>
+                        updateField('addressLine', toPersianDigits(event.target.value))
+                      }
+                    />
+                  )}
+                </FormField>
+                <div className="sm:col-span-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={saveAddress}
+                      onChange={(event) => setSaveAddress(event.target.checked)}
+                      className="size-4 accent-[var(--sf-color-ink)]"
+                    />
+                    این آدرس در حساب کاربری من ذخیره شود
+                  </label>
+                </div>
+                {saveAddress ? (
+                  <FormField
+                    id="addressTitle"
+                    label="عنوان آدرس"
+                    hint="برای نمونه: خانه، محل کار یا منزل والدین"
+                    required
+                    className="sm:col-span-2"
                   >
-                    <span>
-                      {item ? `${item.productName} · ${item.variantLabel}` : 'کالای مازاد سهمیه'}
-                    </span>
-                    <span>
-                      {new Intl.NumberFormat('fa-IR').format(quantity)} واحد، هر واحد{' '}
-                      {formatTomanPrice(unitRegularToman)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <label className="flex items-start gap-2 text-sm leading-6">
-              <input
-                type="checkbox"
-                className="mt-1 shrink-0"
-                checked={ordinaryConsentToken === currentQuote.quoteToken}
-                onChange={(event) =>
-                  setOrdinaryConsentToken(
-                    event.currentTarget.checked ? currentQuote.quoteToken : null,
-                  )
-                }
-              />
-              خرید واحدهای مازاد سهمیه را با قیمت عادیِ نمایش‌داده‌شده تأیید می‌کنم.
-            </label>
-          </section>
+                    {(props) => (
+                      <Input
+                        {...props}
+                        value={addressFields.title}
+                        placeholder="مثلاً خانه"
+                        maxLength={100}
+                        required
+                        onChange={(event) =>
+                          updateField('title', toPersianDigits(event.target.value))
+                        }
+                      />
+                    )}
+                  </FormField>
+                ) : null}
+              </div>
+            )}
+
+            <fieldset className="mt-10">
+              <legend className="text-xl font-medium">روش ارسال</legend>
+              {shippingOptions.length ? (
+                availableShippingOptions.length ? (
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                    {availableShippingOptions.map((option) => {
+                      const cost = calculateShippingOptionCost(option, subtotalToman);
+                      return (
+                        <label
+                          key={option.id}
+                          aria-disabled={pendingOrderId ? 'true' : undefined}
+                          className={`rounded-[var(--sf-radius-md)] border p-4 transition sm:p-5 ${
+                            pendingOrderId ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                          } ${
+                            selectedShippingOption?.id === option.id
+                              ? 'border-[var(--sf-color-ink)] bg-[var(--sf-color-surface)]'
+                              : 'border-[var(--sf-color-border)]'
+                          }`}
+                        >
+                          <span className="flex items-start gap-3">
+                            <input
+                              type="radio"
+                              name="shippingCarrier"
+                              value={option.id}
+                              disabled={Boolean(pendingOrderId)}
+                              checked={selectedShippingOption?.id === option.id}
+                              onChange={() => setShippingCarrierId(option.id)}
+                              className="mt-1.5 size-4 shrink-0 accent-[var(--sf-color-ink)]"
+                            />
+                            {option.logo?.url ? (
+                              // eslint-disable-next-line @next/next/no-img-element -- Carrier logos use admin-managed public media URLs.
+                              <img
+                                src={option.logo.url}
+                                alt=""
+                                className="size-11 shrink-0 rounded-full border border-[var(--sf-color-border)] bg-white object-contain p-1.5"
+                              />
+                            ) : null}
+                            <span className="min-w-0 flex-1">
+                              <strong className="block text-sm sm:text-base">{option.name}</strong>
+                              <span className="mt-1.5 flex flex-wrap items-baseline gap-x-1 text-xs">
+                                <span className="text-[var(--sf-color-muted)]">هزینه ارسال:</span>
+                                <span className="font-medium text-[var(--sf-color-ink)]">
+                                  {option.pricingMode === 'COLLECT'
+                                    ? 'پرداخت هنگام تحویل'
+                                    : formatShippingToman(cost)}
+                                </span>
+                              </span>
+                              {option.subtitle ? (
+                                <span className="mt-2 block text-xs leading-6 text-[var(--sf-color-muted)]">
+                                  {option.subtitle}
+                                </span>
+                              ) : null}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p role="alert" className="mt-4 text-sm text-red-600">
+                    برای این مقصد روش ارسال فعالی وجود ندارد.
+                  </p>
+                )
+              ) : shippingPricing ? null : (
+                <p role="alert" className="mt-4 text-sm text-red-600">
+                  در حال حاضر روش ارسال فعالی ثبت نشده است.
+                </p>
+              )}
+            </fieldset>
+
+            <div className="mt-10">
+              <FormField
+                id="customerNote"
+                label="توضیحات سفارش یا تحویل"
+                hint="اگر برای آماده‌سازی سفارش یا زمان و شیوه تحویل نکته‌ای دارید، اینجا بنویسید."
+              >
+                {(props) => (
+                  <Textarea
+                    {...props}
+                    value={customerNote}
+                    placeholder="مثلاً لطفاً پیش از تحویل تماس بگیرید."
+                    maxLength={CUSTOMER_NOTE_MAX_LENGTH}
+                    disabled={Boolean(pendingOrderId)}
+                    onChange={(event) => setCustomerNote(event.target.value)}
+                  />
+                )}
+              </FormField>
+              <p className="mt-2 text-end text-xs text-[var(--sf-color-subtle)]">
+                {PERSIAN_INTEGER_FORMATTER.format(customerNote.length)} از{' '}
+                {PERSIAN_INTEGER_FORMATTER.format(CUSTOMER_NOTE_MAX_LENGTH)} کاراکتر
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 ref={stepHeading} tabIndex={-1} className="scroll-mt-32 text-xl font-medium">
+                پرداخت
+              </h2>
+              {!pendingOrderId && !uncertainCheckout && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => changeStep('delivery')}
+                  disabled={checkoutLoading}
+                >
+                  بازگشت به اطلاعات ارسال
+                </Button>
+              )}
+            </div>
+            <fieldset className="mt-10">
+              <legend className="text-xl font-medium">روش پرداخت</legend>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <label
+                  aria-disabled={bankGateway ? undefined : 'true'}
+                  className={`rounded-[var(--sf-radius-md)] border p-4 transition ${
+                    bankGateway ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                  } ${
+                    paymentMethod === 'gateway'
+                      ? 'border-[var(--sf-color-ink)] bg-[var(--sf-color-surface)]'
+                      : 'border-[var(--sf-color-border)]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="gateway"
+                      disabled={!bankGateway}
+                      checked={paymentMethod === 'gateway'}
+                      onChange={() => setPaymentMethod('gateway')}
+                      className="size-4 accent-[var(--sf-color-ink)]"
+                    />
+                    <strong className="text-sm">پرداخت از طریق درگاه بانکی</strong>
+                  </span>
+                  <span className="mt-2 block ps-7 text-xs leading-6 text-[var(--sf-color-muted)]">
+                    {bankGateway
+                      ? `پرداخت امن و آنلاین از طریق ${bankGateway.displayName}`
+                      : 'درگاه بانکی در حال حاضر در دسترس نیست.'}
+                  </span>
+                </label>
+
+                <label
+                  className={`rounded-[var(--sf-radius-md)] border p-4 transition ${
+                    cardToCardSettings?.enabled ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                  } ${
+                    paymentMethod === 'card_to_card'
+                      ? 'border-[var(--sf-color-ink)] bg-[var(--sf-color-surface)]'
+                      : 'border-[var(--sf-color-border)]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="card_to_card"
+                      disabled={!cardToCardSettings?.enabled}
+                      checked={paymentMethod === 'card_to_card'}
+                      onChange={() => setPaymentMethod('card_to_card')}
+                      className="size-4 accent-[var(--sf-color-ink)]"
+                    />
+                    <strong className="text-sm">پرداخت کارت‌به‌کارت</strong>
+                  </span>
+                  <span className="mt-2 block ps-7 text-xs leading-6 text-[var(--sf-color-muted)]">
+                    در این روش هزینه مالیات و کارمزد پرداخت از طریق درگاه بانکی وجود ندارد.
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+            {promotionsAvailable && !pendingOrderId && (
+              <FormField id="checkout-coupon" label="کد تخفیف">
+                {(control) => (
+                  <Input
+                    {...control}
+                    dir="ltr"
+                    maxLength={32}
+                    autoComplete="off"
+                    value={couponCode}
+                    onChange={(event) => {
+                      setCouponCode(event.currentTarget.value);
+                      setQuote(null);
+                    }}
+                  />
+                )}
+              </FormField>
+            )}
+            <section className="mt-10 space-y-3" aria-labelledby="checkout-wallet-heading">
+              <h2 id="checkout-wallet-heading" className="pb-2 text-xl font-medium">
+                اعتبار کیف پول
+              </h2>
+              {referralAvailable && !pendingOrderId && (
+                <>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-4 shrink-0 accent-[var(--sf-color-ink)]"
+                      checked={useReferralCredit}
+                      disabled={checkoutLoading}
+                      onChange={(event) => {
+                        setUseReferralCredit(event.currentTarget.checked);
+                        setQuote(null);
+                      }}
+                    />
+                    استفاده از هدیهٔ معرفی خرید اول
+                  </label>
+                  {useReferralCredit && (
+                    <p className="text-sm">
+                      {currentQuote && !referralDiscountToman
+                        ? 'شرایط اعمال هدیهٔ معرفی برای این سفارش برقرار نیست.'
+                        : 'مبلغ هدیهٔ معرفی خرید اول در پیش‌نمایش پرداخت مشخص می‌شود.'}
+                    </p>
+                  )}
+                </>
+              )}
+              {wallet.state.status === 'ready' && (
+                <dl className="grid gap-2 text-sm sm:max-w-xl">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <dt>اعتبار قابل استفادهٔ کیف پول</dt>
+                    <dd className="font-semibold">{formatTomanPrice(availableWalletToman)}</dd>
+                  </div>
+                  {!pendingOrderId && (
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                      <dt>
+                        {canQuoteWallet
+                          ? 'حداکثر اعتبار این سفارش'
+                          : 'برآورد حداکثر اعتبار این سفارش'}
+                      </dt>
+                      <dd className="font-semibold" aria-live="polite">
+                        {walletMaximumToman !== undefined || availableWalletToman === 0
+                          ? formatTomanPrice(walletMaximumToman ?? 0)
+                          : walletPreview.preview === null
+                            ? 'در دسترس نیست'
+                            : 'در حال محاسبه…'}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              {wallet.state.status === 'loading' && (
+                <p role="status" className="text-sm">
+                  در حال دریافت ماندهٔ کیف پول…
+                </p>
+              )}
+              {wallet.state.status === 'error' && (
+                <p role="status" className="text-sm">
+                  دریافت ماندهٔ کیف پول انجام نشد.{' '}
+                  <Button type="button" variant="text" onClick={wallet.refresh}>
+                    تلاش دوباره
+                  </Button>
+                </p>
+              )}
+              {canPreviewWallet && walletPreview.preview === null && (
+                <p role="status" className="text-sm">
+                  دریافت سقف اعتبار انجام نشد.{' '}
+                  <Button type="button" variant="text" onClick={walletPreview.refresh}>
+                    محاسبهٔ دوبارهٔ سقف
+                  </Button>
+                </p>
+              )}
+              {!pendingOrderId && (availableWalletToman > 0 || useWalletCredit) && (
+                <div className="max-w-xl space-y-3">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="peer sr-only"
+                      checked={useWalletCredit}
+                      disabled={
+                        checkoutLoading ||
+                        (!useWalletCredit && canQuoteWallet && walletMaximumToman === 0)
+                      }
+                      onChange={(event) =>
+                        selectWalletMode(event.currentTarget.checked ? 'maximum' : 'off')
+                      }
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="relative h-5 w-9 shrink-0 rounded-full border border-[var(--sf-color-muted)] bg-[var(--sf-color-surface)] after:absolute after:start-0.5 after:top-0.5 after:size-3.5 after:rounded-full after:bg-[var(--sf-color-muted)] peer-checked:border-[var(--sf-color-ink)] peer-checked:bg-[var(--sf-color-ink)] peer-checked:after:start-[1.125rem] peer-checked:after:bg-[var(--sf-color-inverse)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-50"
+                    />
+                    {walletMode === 'custom'
+                      ? 'استفاده از اعتبار کیف پول'
+                      : 'استفاده از حداکثر اعتبار کیف پول'}
+                  </label>
+                  {useWalletCredit && (
+                    <label className="flex items-center gap-2 ps-6 text-sm">
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 accent-[var(--sf-color-ink)]"
+                        checked={walletMode === 'custom'}
+                        disabled={checkoutLoading}
+                        onChange={(event) =>
+                          selectWalletMode(event.currentTarget.checked ? 'custom' : 'maximum')
+                        }
+                      />
+                      می‌خواهم مبلغ کمتری مصرف کنم
+                    </label>
+                  )}
+                  {walletMode === 'custom' && (
+                    <FormField
+                      id="checkout-wallet-amount"
+                      label="مبلغ دلخواه مصرف اعتبار (تومان)"
+                      hint={
+                        requestedWalletToman === undefined
+                          ? undefined
+                          : `${persianIntegerToWords(requestedWalletToman)} تومان`
+                      }
+                      error={
+                        walletAmountError && (
+                          <span className="text-red-600">{walletAmountError}</span>
+                        )
+                      }
+                    >
+                      {(control) => (
+                        <Input
+                          {...control}
+                          inputMode="numeric"
+                          dir="ltr"
+                          autoComplete="off"
+                          value={
+                            requestedWalletToman === undefined
+                              ? ''
+                              : PERSIAN_INTEGER_FORMATTER.format(requestedWalletToman)
+                          }
+                          disabled={checkoutLoading}
+                          onChange={(event) => {
+                            const amount = toAsciiDigits(event.currentTarget.value).replace(
+                              /[,٬\s]/g,
+                              '',
+                            );
+                            if (!/^\d{0,10}$/.test(amount)) return;
+                            setWalletAmount(amount);
+                            setQuote(null);
+                            setCheckoutError(null);
+                          }}
+                        />
+                      )}
+                    </FormField>
+                  )}
+                  {useWalletCredit && !canQuoteWallet && (
+                    <p className="text-xs">سقف قطعی پس از تکمیل اطلاعات ارسال محاسبه می‌شود.</p>
+                  )}
+                  {canQuoteWallet && walletMaximumToman === 0 && (
+                    <p role="status" className="text-sm">
+                      {walletReason(walletPreview.preview?.reason)}
+                    </p>
+                  )}
+                  {redemptionBaseToman !== undefined &&
+                    walletMaximumToman !== undefined &&
+                    walletMaximumToman > 0 &&
+                    walletMaximumToman < availableWalletToman && (
+                      <p className="text-xs leading-6 text-[var(--sf-color-muted)]">
+                        جمع قیمت کالاهای قابل خرید با اعتبار، پس از تخفیف{' '}
+                        {formatTomanPrice(redemptionBaseToman)} است. سقف مصرف اعتبار از همین مبلغ
+                        محاسبه می‌شود.
+                      </p>
+                    )}
+                </div>
+              )}
+            </section>
+            {!pendingOrderId &&
+              (quotedLines.size > 0 || Boolean(currentQuote?.offerPlan?.offers.length)) && (
+                <section
+                  aria-label="جزئیات مبلغ کالاها"
+                  className="mt-5 space-y-3 border border-[var(--sf-color-border)] p-4"
+                >
+                  <h2 className="font-medium">جزئیات مبلغ کالاها</h2>
+                  <ul className="divide-y divide-[var(--sf-color-border)]">
+                    {items.map((item) => {
+                      const line = quotedLines.get(`${item.variantId}/${item.platingType ?? ''}`);
+                      return (
+                        line && (
+                          <li key={item.key} className="space-y-2 py-3">
+                            <p className="text-sm font-medium">
+                              {item.productName} · {item.variantLabel}
+                            </p>
+                            <CartLinePricing line={line} />
+                          </li>
+                        )
+                      );
+                    })}
+                  </ul>
+                  {currentQuote?.offerPlan?.offers.map((offer) => (
+                    <p className="text-sm" key={offer.campaignId}>
+                      {offer.name} ·{' '}
+                      {formatTomanPrice(
+                        offer.merchandiseDiscountToman + offer.shippingDiscountToman,
+                      )}
+                    </p>
+                  ))}
+                </section>
+              )}
+            {!pendingOrderId && currentQuote && ordinaryUnits.length > 0 && (
+              <section
+                className="mt-5 space-y-3 border border-[var(--sf-color-border)] p-4"
+                aria-label="خرید مازاد سهمیه"
+              >
+                <h2 className="font-medium">واحدهای مازاد سهمیه</h2>
+                <ul className="space-y-2 text-sm">
+                  {ordinaryUnits.map(({ lineId, variantId, quantity, unitRegularToman }) => {
+                    const item =
+                      items.find(
+                        (entry) => `${entry.variantId}/${entry.platingType ?? ''}` === lineId,
+                      ) ?? items.find((entry) => entry.variantId === variantId);
+                    return (
+                      <li
+                        key={lineId}
+                        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+                      >
+                        <span>
+                          {item
+                            ? `${item.productName} · ${item.variantLabel}`
+                            : 'کالای مازاد سهمیه'}
+                        </span>
+                        <span>
+                          {new Intl.NumberFormat('fa-IR').format(quantity)} واحد، هر واحد{' '}
+                          {formatTomanPrice(unitRegularToman)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <label className="flex items-start gap-2 text-sm leading-6">
+                  <input
+                    type="checkbox"
+                    className="mt-1 shrink-0"
+                    checked={ordinaryConsentToken === currentQuote.quoteToken}
+                    onChange={(event) =>
+                      setOrdinaryConsentToken(
+                        event.currentTarget.checked ? currentQuote.quoteToken : null,
+                      )
+                    }
+                  />
+                  خرید واحدهای مازاد سهمیه را با قیمت عادیِ نمایش‌داده‌شده تأیید می‌کنم.
+                </label>
+              </section>
+            )}
+            <p className="mt-5 text-sm text-[var(--sf-color-muted)]">
+              با ثبت سفارش،{' '}
+              <ButtonLink
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="text"
+                size="sm"
+                className="px-0"
+              >
+                شرایط خرید
+              </ButtonLink>{' '}
+              را می‌پذیرم.
+            </p>
+          </>
         )}
       </section>
 
-      <aside className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_rgb(17_17_17/0.1)] lg:sticky lg:inset-auto lg:top-20 lg:z-auto lg:h-fit lg:border lg:p-5 lg:shadow-none">
-        <h2 className="hidden text-lg font-medium lg:block">خلاصه پرداخت</h2>
+      <aside className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:h-fit lg:border lg:border-[var(--sf-color-border)] lg:p-5">
+        <h2 className="text-lg font-medium">
+          {step === 'payment' ? 'خلاصه پرداخت' : 'برآورد سفارش'}
+        </h2>
         <div className="mt-4 grid gap-2 border-b border-[var(--sf-color-border)] pb-3 text-xs lg:mt-5 lg:text-sm">
           <div className="flex items-center justify-between gap-4">
             <span className="text-[var(--sf-color-muted)]">
@@ -1583,57 +1711,9 @@ export function CheckoutFlow({
             </p>
           </div>
         ) : null}
-        <GatewayVpnWarning visible={paymentMethod === 'gateway' && Boolean(bankGateway)} />
-        <div className="mt-3 grid gap-3 min-[480px]:flex min-[480px]:items-center lg:block">
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 lg:items-center lg:gap-4">
-            <span className="block text-xs text-[var(--sf-color-muted)] lg:text-sm">
-              مبلغ قابل پرداخت
-            </span>
-            <strong className="mt-1 block whitespace-nowrap text-lg font-bold lg:mt-0 lg:text-2xl">
-              {formatTomanPrice(priceChange?.orderTotalToman ?? payableAmount)}
-            </strong>
-          </div>
-          {uncertainCheckout || staleCart || quotaUnavailable || review.unavailable ? (
-            <ButtonLink
-              href={
-                staleCart || review.unavailable
-                  ? '/cart'
-                  : pendingOrderId
-                    ? `/account/orders/${pendingOrderId}`
-                    : '/account/orders'
-              }
-              className="w-full px-5 text-center min-[480px]:w-auto lg:mt-6 lg:w-full"
-            >
-              {staleCart || review.unavailable ? 'بازبینی و اصلاح سبد خرید' : 'بررسی وضعیت سفارش'}
-            </ButtonLink>
-          ) : (
-            <Button
-              type="submit"
-              loading={checkoutLoading}
-              disabled={
-                review.checking ||
-                review.error ||
-                (walletMode === 'maximum' && canQuoteWallet && !currentQuote)
-              }
-              className="w-full px-5 text-center min-[480px]:w-auto lg:mt-6 lg:w-full"
-            >
-              {priceChange
-                ? 'تأیید مبلغ جدید و پرداخت'
-                : (promotionsAvailable || useWalletCredit || referralAvailable || recoveredCart) &&
-                    !pendingOrderId &&
-                    !currentQuote &&
-                    walletMode !== 'maximum'
-                  ? 'بررسی مبلغ نهایی'
-                  : paymentMethod === 'card_to_card'
-                    ? pendingOrderId
-                      ? 'ادامه پرداخت کارت‌به‌کارت'
-                      : 'ثبت سفارش و پرداخت کارت‌به‌کارت'
-                    : pendingOrderId
-                      ? 'تلاش مجدد برای پرداخت'
-                      : 'ثبت سفارش و پرداخت'}
-            </Button>
-          )}
-        </div>
+        <GatewayVpnWarning
+          visible={step === 'payment' && paymentMethod === 'gateway' && Boolean(bankGateway)}
+        />
         <CartReviewNotice review={review} />
         {checkoutError ? (
           <p role="alert" className="mt-3 text-xs leading-5 text-red-600 lg:mt-5 lg:leading-6">
@@ -1644,6 +1724,67 @@ export function CheckoutFlow({
           <ButtonLink href="/cart" variant="text" className="mt-3 w-full">
             بازگشت به سبد خرید
           </ButtonLink>
+        </div>
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-3 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgb(17_17_17/0.1)] lg:static lg:border-0 lg:p-0 lg:shadow-none">
+          <div className="flex min-h-[4.25rem] items-center justify-between gap-2 lg:block">
+            <div className="min-w-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+              <span className="block text-xs text-[var(--sf-color-muted)] lg:text-sm">
+                {step === 'delivery' ? 'برآورد مبلغ' : 'مبلغ قابل پرداخت'}
+              </span>
+              <strong className="block text-sm font-bold sm:text-lg lg:text-2xl">
+                {formatTomanPrice(priceChange?.orderTotalToman ?? payableAmount)}
+              </strong>
+            </div>
+            {uncertainCheckout || staleCart || quotaUnavailable || review.unavailable ? (
+              <ButtonLink
+                href={
+                  staleCart || review.unavailable
+                    ? '/cart'
+                    : pendingOrderId
+                      ? `/account/orders/${pendingOrderId}`
+                      : '/account/orders'
+                }
+                className="max-w-[61%] whitespace-normal px-2 text-center text-xs sm:px-5 sm:text-sm lg:mt-5 lg:w-full lg:max-w-none"
+              >
+                {staleCart || review.unavailable ? 'بازبینی و اصلاح سبد خرید' : 'بررسی وضعیت سفارش'}
+              </ButtonLink>
+            ) : (
+              <Button
+                type="submit"
+                loading={checkoutLoading}
+                disabled={
+                  review.checking ||
+                  review.error ||
+                  (step === 'delivery' && (addressesLoading || (!selectedAddress && !identity))) ||
+                  (step === 'payment' &&
+                    walletMode === 'maximum' &&
+                    canQuoteWallet &&
+                    !currentQuote)
+                }
+                className="max-w-[61%] whitespace-normal px-2 text-center text-xs sm:px-5 sm:text-sm lg:mt-5 lg:w-full lg:max-w-none"
+              >
+                {step === 'delivery'
+                  ? 'ادامه و پرداخت'
+                  : priceChange
+                    ? 'تأیید مبلغ جدید و پرداخت'
+                    : (promotionsAvailable ||
+                          useWalletCredit ||
+                          referralAvailable ||
+                          recoveredCart) &&
+                        !pendingOrderId &&
+                        !currentQuote &&
+                        walletMode !== 'maximum'
+                      ? 'بررسی مبلغ نهایی'
+                      : paymentMethod === 'card_to_card'
+                        ? pendingOrderId
+                          ? 'ادامه پرداخت کارت‌به‌کارت'
+                          : 'ثبت سفارش و پرداخت کارت‌به‌کارت'
+                        : pendingOrderId
+                          ? 'تلاش مجدد برای پرداخت'
+                          : 'ثبت سفارش و پرداخت'}
+              </Button>
+            )}
+          </div>
         </div>
       </aside>
 

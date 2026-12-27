@@ -56,6 +56,7 @@ export default defineConfig({
             timeout: 120_000,
             env: {
               ADMIN_E2E: 'true',
+              HAMIDIAN_SOF_ADMIN_NAVIGATION: 'true',
               HAMIDIAN_API_ORIGIN: mockApiOrigin,
               NEXT_PUBLIC_STOREFRONT_URL: storefrontOrigin,
             },

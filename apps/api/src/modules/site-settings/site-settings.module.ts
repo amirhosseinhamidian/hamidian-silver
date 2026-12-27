@@ -7,11 +7,21 @@ import { HomepageService } from './homepage.service';
 import { SiteSettingsService } from './site-settings.service';
 import { ContentPagesService } from './content-pages.service';
 import { GiftFinderSettingsService } from './gift-finder-settings.service';
+import { GuideModule } from '../guide/guide.module';
+import { AuditModule } from '../audit/audit.module';
+import { StoreMaintenanceController } from './store-maintenance.controller';
+import { StoreMaintenanceService } from './store-maintenance.service';
 
 @Module({
-  imports: [DatabaseModule, CatalogModule],
-  controllers: [SiteSettingsController],
-  providers: [ContentPagesService, HomepageService, SiteSettingsService, GiftFinderSettingsService],
-  exports: [ContentPagesService, HomepageService, SiteSettingsService],
+  imports: [DatabaseModule, CatalogModule, GuideModule, AuditModule],
+  controllers: [SiteSettingsController, StoreMaintenanceController],
+  providers: [
+    ContentPagesService,
+    HomepageService,
+    SiteSettingsService,
+    GiftFinderSettingsService,
+    StoreMaintenanceService,
+  ],
+  exports: [ContentPagesService, HomepageService, SiteSettingsService, StoreMaintenanceService],
 })
 export class SiteSettingsModule {}

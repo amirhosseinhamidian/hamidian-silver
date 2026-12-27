@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { components } from '@hamidian/contracts';
 import { useEffect, useState } from 'react';
 
+import { CartPersonalLists } from '@/components/cart/cart-personal-lists';
 import { CartRecoveryPanel } from '@/components/cart/cart-recovery-panel';
 import { CartReviewNotice } from '@/components/cart/cart-review-notice';
 import { CartLinePricing } from '@/components/cart/cart-line-pricing';
@@ -25,8 +26,9 @@ import { usePromotions } from '@/lib/promotions/promotion-context';
 const persianNumber = new Intl.NumberFormat('fa-IR');
 
 export default function CartPage() {
-  const { items, itemCount, subtotalToman, setQuantity, removeItem } = useCart();
+  const { items, itemCount, subtotalToman, setQuantity, removeItem, saveForLater } = useCart();
   const review = useCartReview(items);
+  const [laterMessage, setLaterMessage] = useState('');
   const checkoutBlocked = review.checking || review.error || review.unavailable;
 
   const { available: promotionsAvailable, items: publicOffers } = usePromotions();
@@ -119,7 +121,7 @@ export default function CartPage() {
   return (
     <main
       id="main-content"
-      className="sf-container pb-32 pt-8 sm:pb-[var(--sf-section-space)] sm:pt-10"
+      className="sf-container pb-40 pt-5 sm:pt-8 lg:pb-[var(--sf-section-space)]"
     >
       {items.length === 0 ? (
         <EmptyState
@@ -132,9 +134,8 @@ export default function CartPage() {
           }
         />
       ) : (
-        <header className="border-b border-[var(--sf-color-border)] pb-8">
-          <p className="text-sm text-[var(--sf-color-muted)]">خرید شما</p>
-          <h1 className="mt-3 text-4xl font-normal sm:text-5xl">سبد خرید</h1>
+        <header className="border-b border-[var(--sf-color-border)] pb-4">
+          <h1 className="text-2xl font-semibold sm:text-4xl">سبد خرید</h1>
           <p className="mt-3 text-sm text-[var(--sf-color-muted)]">
             {persianNumber.format(itemCount)} کالا
           </p>
@@ -147,9 +148,9 @@ export default function CartPage() {
           برآورد پیشنهادها در دسترس نیست. مبلغ نهایی در تسویه‌حساب بررسی می‌شود.
         </p>
       )}
-      {!review.checking && !review.error && <CartRecoveryPanel items={items} />}
-      {items.length > 0 && !review.checking && !review.error && (
-        <div className="grid gap-10 py-8 lg:min-h-[calc(100dvh+6rem)] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-0">
+
+      {items.length > 0 && (
+        <div className="grid gap-6 py-3 lg:min-h-[calc(100dvh+6rem)] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:gap-y-0">
           <ul className="divide-y divide-[var(--sf-color-border)] lg:col-start-1 lg:row-start-1">
             {items.map((item) => {
               const pricing = lines.get(`${item.variantId}/${item.platingType ?? ''}`);
@@ -167,7 +168,7 @@ export default function CartPage() {
                 grid grid-cols-[4.5rem_minmax(0,1fr)]
                 gap-3
                 py-4
-                sm:grid-cols-[8rem_minmax(0,1fr)]
+                sm:grid-cols-[6rem_minmax(0,1fr)]
                 "
                 >
                   <Link
@@ -183,17 +184,21 @@ export default function CartPage() {
                           : null
                       }
                       alt={item.productName}
-                      sizes="(min-width: 640px) 128px, 72px"
+                      sizes="(min-width: 640px) 96px, 72px"
                     />
                   </Link>
 
                   <div className="flex min-w-0 flex-col justify-between gap-3">
                     <div>
-                      <Link href={`/products/${item.productSlug}`} className="text-base sn:text-lg">
+                      <Link
+                        href={`/products/${item.productSlug}`}
+                        className="text-sm font-medium sm:text-base"
+                      >
                         {item.productName}
                       </Link>
-                      {item.variantLabel ? (
-                        <p className="mt-2 text-sm text-(--sf-color-muted)">
+                      {item.variantLabel &&
+                      !/^[A-Z0-9]+(?:[-_][A-Z0-9]+)+$/u.test(item.variantLabel.trim()) ? (
+                        <p className="mt-1 text-xs text-(--sf-color-muted)">
                           {item.variantLabel.includes(':')
                             ? item.variantLabel
                             : `گزینه: ${item.variantLabel}`}
@@ -243,6 +248,21 @@ export default function CartPage() {
                         label={`تعداد ${item.productName}`}
                       />
 
+                      <Button
+                        type="button"
+                        variant="text"
+                        size="sm"
+                        onClick={() =>
+                          setLaterMessage(
+                            saveForLater(item.key)
+                              ? 'کالا به فهرست خرید بعدی رفت.'
+                              : 'انتقال انجام نشد. ظرفیت فهرست خرید بعدی را بررسی کنید.',
+                          )
+                        }
+                      >
+                        بعداً می‌خرم
+                      </Button>
+
                       {!pricing && (
                         <div>
                           <p className="text-xs text-(--sf-color-muted)">جمع این مورد</p>
@@ -256,7 +276,7 @@ export default function CartPage() {
             })}
           </ul>
 
-          <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:pt-14">
+          <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:pt-8">
             <div className="contents lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-6">
               <aside className="hidden shrink-0 border border-[var(--sf-color-border)] p-5 lg:block">
                 <h2 className="text-lg font-medium">خلاصه سبد</h2>
@@ -290,7 +310,7 @@ export default function CartPage() {
             fixed inset-x-0 bottom-0 z-40
             border-t border-[var(--sf-color-border)]
             bg-white
-            p-4
+            px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]
             shadow-[0_-8px_24px_rgba(0,0,0,0.08)]
             lg:hidden
           "
@@ -320,6 +340,11 @@ export default function CartPage() {
           </div>
         </div>
       )}
+      <p role="status" className={laterMessage ? 'mt-3 text-sm' : 'sr-only'}>
+        {laterMessage}
+      </p>
+      {!review.checking && !review.error && <CartRecoveryPanel items={items} />}
+      <CartPersonalLists />
     </main>
   );
 }

@@ -130,6 +130,25 @@ export class GuideService {
     return this.listArticles(query, true);
   }
 
+  async listHomepageArticles(articleIds?: string[]) {
+    if (articleIds?.length === 0) return [];
+    const rows = await this.prisma.guideArticle.findMany({
+      where: {
+        ...this.publicArticleWhere(),
+        ...(articleIds ? { id: { in: articleIds } } : {}),
+      },
+      orderBy: [{ publishedAt: 'desc' }, { id: 'asc' }],
+      take: 3,
+      include: articleSummaryInclude,
+    });
+    if (!articleIds) return rows.map((row) => this.projectSummary(row));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return articleIds.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [this.projectSummary(row)] : [];
+    });
+  }
+
   listAdminArticles(query: AdminGuideArticlesQueryDto) {
     return this.listArticles(query, false);
   }

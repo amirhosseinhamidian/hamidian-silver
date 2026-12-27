@@ -616,7 +616,7 @@ describe('SOF-041 finance funds', () => {
           from: fundingDay,
           to: reversalDay,
           search: 'SOF-047 cash bridge',
-          account: accountId,
+          ...(accountId === undefined ? {} : { account: accountId }),
         })
         .expect(200);
     const { body: global } = await list();

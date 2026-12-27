@@ -5,6 +5,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
+import { GuideService } from '../guide/guide.service';
 import { AdminHomepageDto } from './dto/admin-homepage.dto';
 import {
   PublicHomepageDto,
@@ -16,6 +17,7 @@ import {
   UpdateHomepageDto,
   UpdateHomepageGiftFinderDto,
   UpdateHomepageHeroSlideDto,
+  UpdateHomepageGuideArticlesDto,
 } from './dto/update-homepage.dto';
 
 const SITE_SETTINGS_ID = 'site';
@@ -30,6 +32,11 @@ const defaultGiftFinderIntro: UpdateHomepageGiftFinderDto = {
 
 function giftFinderIntroOf(value?: Prisma.JsonValue): UpdateHomepageGiftFinderDto {
   return (value as UpdateHomepageGiftFinderDto | null | undefined) ?? defaultGiftFinderIntro;
+}
+
+function guideSettings(value?: Prisma.JsonValue): UpdateHomepageGuideArticlesDto {
+  const section = value as UpdateHomepageGuideArticlesDto | null | undefined;
+  return section ?? { enabled: false, mode: 'LATEST', articleIds: [] };
 }
 
 function nullableText(value: string | null | undefined): string | null {
@@ -47,6 +54,7 @@ export class HomepageService {
     private readonly catalogService: CatalogService,
     private readonly publicMediaUrlService: PublicMediaUrlService,
     private readonly giftFinderSettings: GiftFinderSettingsService,
+    private readonly guide: GuideService,
   ) {}
 
   async getPublicHomepage(): Promise<PublicHomepageDto> {
@@ -56,6 +64,7 @@ export class HomepageService {
         select: {
           manufacturerCountriesEnabled: true,
           homepageGiftFinder: true,
+          homepageGuideArticles: true,
           giftFinderConfiguration: true,
         },
       })
@@ -153,7 +162,15 @@ export class HomepageService {
       settings?.manufacturerCountriesEnabled && manufacturerCountrySelections.length >= 4,
     );
 
+    const guideSection = guideSettings(settings?.homepageGuideArticles);
+    const guideArticles = guideSection.enabled
+      ? await this.guide.listHomepageArticles(
+          guideSection.mode === 'MANUAL' ? guideSection.articleIds : undefined,
+        )
+      : [];
+
     return {
+      guideArticles,
       giftFinderIntro,
       primaryHeroSlides,
       secondaryHero: secondaryHeroRecord ? this.projectPublicHeroSlide(secondaryHeroRecord) : null,
@@ -228,7 +245,12 @@ export class HomepageService {
         this.prisma.homepageManufacturerCountry.findMany({ orderBy: { priority: 'asc' } }),
         this.prisma.siteSettings.findUnique({
           where: { id: SITE_SETTINGS_ID },
-          select: { manufacturerCountriesEnabled: true, updatedAt: true, homepageGiftFinder: true },
+          select: {
+            manufacturerCountriesEnabled: true,
+            updatedAt: true,
+            homepageGiftFinder: true,
+            homepageGuideArticles: true,
+          },
         }),
       ]);
 
@@ -263,7 +285,16 @@ export class HomepageService {
       isActive: slide.isActive,
     });
 
+    const guideSection = guideSettings(settings?.homepageGuideArticles);
+    const selectedArticles = guideSection.articleIds.length
+      ? await this.guide.listHomepageArticles(guideSection.articleIds)
+      : [];
+
     return {
+      guideArticles: {
+        ...guideSection,
+        selectedArticles: selectedArticles.map(({ id, title }) => ({ id, title })),
+      },
       giftFinderIntro: await this.projectGiftFinderIntro(
         giftFinderIntroOf(settings?.homepageGiftFinder),
         true,
@@ -351,6 +382,26 @@ export class HomepageService {
     const giftFinderUpdate =
       giftFinderIntro === undefined ? {} : { homepageGiftFinder: giftFinderIntro ?? Prisma.DbNull };
 
+    const guideUpdate = dto.guideArticles && {
+      enabled: dto.guideArticles.enabled,
+      mode: dto.guideArticles.mode,
+      articleIds: dto.guideArticles.articleIds.map((id) => id.toLowerCase()),
+    };
+    if (guideUpdate && hasDuplicates(guideUpdate.articleIds)) {
+      throw new BadRequestException('هر مقاله فقط یک بار در صفحهٔ اصلی انتخاب می‌شود.');
+    }
+    if (guideUpdate?.articleIds.length) {
+      const current = await this.prisma.siteSettings.findUnique({
+        where: { id: SITE_SETTINGS_ID },
+        select: { homepageGuideArticles: true },
+      });
+      const previous = guideSettings(current?.homepageGuideArticles);
+      const added = guideUpdate.articleIds.filter((id) => !previous.articleIds.includes(id));
+      if (added.length && (await this.guide.listHomepageArticles(added)).length !== added.length) {
+        throw new BadRequestException('برای صفحهٔ اصلی فقط مقالهٔ منتشرشده انتخاب کنید.');
+      }
+    }
+    const homepageGuideUpdate = guideUpdate ? { homepageGuideArticles: guideUpdate } : {};
     await this.prisma.$transaction(async (transaction) => {
       const imageIds = [
         ...new Set(
@@ -420,11 +471,13 @@ export class HomepageService {
         create: {
           id: SITE_SETTINGS_ID,
           ...giftFinderUpdate,
+          ...homepageGuideUpdate,
           manufacturerCountriesEnabled: dto.manufacturerCountriesEnabled,
           updatedByUserId: actorUserId,
         },
         update: {
           ...giftFinderUpdate,
+          ...homepageGuideUpdate,
           manufacturerCountriesEnabled: dto.manufacturerCountriesEnabled,
           updatedByUserId: actorUserId,
         },

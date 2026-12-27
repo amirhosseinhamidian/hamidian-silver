@@ -203,24 +203,38 @@ export function serializeCart(items: readonly CartItem[]): string {
   return JSON.stringify(items);
 }
 
-export function deserializeCart(serialized: string | null): readonly CartItem[] {
-  if (!serialized) {
-    return [];
-  }
+function readStoredItems(value: unknown): readonly CartItem[] {
+  return Array.isArray(value)
+    ? value
+        .slice(0, MAX_CART_LINES)
+        .map(normalizeStoredCartItem)
+        .filter((item): item is CartItem => item !== null)
+        .reduce<readonly CartItem[]>((items, item) => addCartItem(items, item), [])
+    : [];
+}
 
+export function serializeCartLists(
+  active: readonly CartItem[],
+  later: readonly CartItem[],
+): string {
+  return later.length
+    ? JSON.stringify([...active, { savedForLater: later }])
+    : serializeCart(active);
+}
+
+export function deserializeCartLists(serialized: string | null) {
   try {
-    const parsed: unknown = JSON.parse(serialized);
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    return parsed
-      .slice(0, MAX_CART_LINES)
-      .map(normalizeStoredCartItem)
-      .filter((item): item is CartItem => item !== null)
-      .reduce<readonly CartItem[]>((items, item) => addCartItem(items, item), []);
+    const saved: unknown = JSON.parse(serialized ?? 'null');
+    const tail: unknown = Array.isArray(saved) ? saved.at(-1) : null;
+    return {
+      active: readStoredItems(saved),
+      later: readStoredItems(isRecord(tail) ? tail.savedForLater : null),
+    };
   } catch {
-    return [];
+    return { active: [], later: [] } as const;
   }
+}
+
+export function deserializeCart(serialized: string | null): readonly CartItem[] {
+  return deserializeCartLists(serialized).active;
 }

@@ -24,6 +24,28 @@ describe('ProfileService', () => {
     service = new ProfileService(prisma as unknown as PrismaService);
   });
 
+  it('fills only the missing account name and does not overwrite the existing name', async () => {
+    const transaction = { user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };
+    prisma.$transaction.mockImplementation(
+      async (callback: (client: typeof transaction) => Promise<unknown>) => callback(transaction),
+    );
+    prisma.user.findUnique
+      .mockResolvedValueOnce({ firstName: 'Existing', lastName: null })
+      .mockResolvedValueOnce({ firstName: 'Existing', lastName: 'Completed' });
+    await expect(
+      service.updateProfile(userId, {
+        firstName: 'Do not overwrite',
+        lastName: 'Completed',
+        completeMissingName: true,
+      }),
+    ).resolves.toMatchObject({ firstName: 'Existing', lastName: 'Completed' });
+    expect(transaction.user.updateMany).toHaveBeenCalledTimes(1);
+    expect(transaction.user.updateMany).toHaveBeenCalledWith({
+      where: { id: userId, lastName: null },
+      data: { lastName: 'Completed' },
+    });
+  });
+
   it('makes the first saved address the default automatically', async () => {
     const transaction = {
       userAddress: {

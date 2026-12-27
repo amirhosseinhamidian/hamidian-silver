@@ -172,6 +172,26 @@ export class SavedOrderPlanDto extends PlanningDatesDto {
   dispatchOwnerId!: string | null;
 }
 
+class PlanningOrderItemDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  productName!: string;
+
+  @ApiProperty()
+  quantity!: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  variantName!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  sizeLabel!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  imageUrl!: string | null;
+}
+
 class PlanningOrderRowDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -190,6 +210,18 @@ class PlanningOrderRowDto {
 
   @ApiProperty({ type: String, nullable: true })
   customer!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  recipientName?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  customerPhone?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  createdAt?: Date;
+
+  @ApiPropertyOptional({ type: [PlanningOrderItemDto] })
+  items?: PlanningOrderItemDto[];
 
   @ApiProperty({ type: SavedOrderPlanDto, nullable: true })
   plan!: SavedOrderPlanDto | null;

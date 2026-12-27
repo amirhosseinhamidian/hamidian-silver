@@ -62,6 +62,20 @@ export async function listCustomerOrders(): Promise<Response> {
   });
 }
 
+export async function getCustomerOrderSummary(): Promise<Response> {
+  const accessToken = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  if (!accessToken) return authenticationRequired();
+
+  const { data, error, response } = await createCustomerOrdersClient(accessToken).GET(
+    '/api/v1/orders/me/count',
+    { cache: 'no-store' },
+  );
+  return Response.json(data ?? error ?? null, {
+    status: response.status,
+    headers: { 'Cache-Control': 'private, no-store' },
+  });
+}
+
 export async function getCustomerOrder(orderId: string): Promise<Response> {
   const accessToken = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!accessToken) return authenticationRequired();

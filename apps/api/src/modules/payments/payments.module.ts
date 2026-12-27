@@ -31,9 +31,17 @@ import { PaymentsController } from './payments.controller';
 import { ZibalPaymentCallbackController } from './zibal-payment-callback.controller';
 import { PaymentsService } from './payments.service';
 import { CardToCardAccountsService } from './card-to-card-accounts.service';
+import { SiteSettingsModule } from '../site-settings/site-settings.module';
 
 @Module({
-  imports: [DatabaseModule, WalletModule, OrdersModule, CatalogModule, ShippingPricingModule],
+  imports: [
+    DatabaseModule,
+    WalletModule,
+    OrdersModule,
+    CatalogModule,
+    ShippingPricingModule,
+    SiteSettingsModule,
+  ],
   controllers: [
     PaymentsController,
     SocialOrderIntakeController,

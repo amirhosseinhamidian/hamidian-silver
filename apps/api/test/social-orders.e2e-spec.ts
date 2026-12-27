@@ -10,6 +10,8 @@ import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import PDFDocument from 'pdfkit';
+import { Prisma } from '../src/generated/prisma/client';
 import request, { type Test as HttpTest } from 'supertest';
 import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
@@ -41,6 +43,7 @@ import { OrderCompletionController } from '../src/modules/orders/order-completio
 import { OrderCompletionService } from '../src/modules/orders/order-completion.service';
 import { DailyPurchaseListController } from '../src/modules/orders/daily-purchase-list.controller';
 import { DailyPurchaseListService } from '../src/modules/orders/daily-purchase-list.service';
+import { readCatalogSilverFineness } from '../src/modules/catalog/catalog-silver-fineness';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { ShipmentTrackingViewController } from '../src/modules/shipping/shipment-tracking-view.controller';
 import { ShipmentTrackingViewService } from '../src/modules/shipping/shipment-tracking-view.service';
@@ -66,6 +69,9 @@ import { ShippingCarriersService } from '../src/modules/shipping/shipping-carrie
 import { ShippingService } from '../src/modules/shipping/shipping.service';
 import { rewardablePurchasesAt } from '../src/modules/wallet/purchase-reward-calculation';
 import { createIsolatedTestDatabase } from './support/isolated-test-database';
+import { AuditService } from '../src/modules/audit/audit.service';
+import { StoreMaintenanceController } from '../src/modules/site-settings/store-maintenance.controller';
+import { StoreMaintenanceService } from '../src/modules/site-settings/store-maintenance.service';
 
 function readPdf(test: HttpTest) {
   return test.buffer(true).parse((response, done) => {
@@ -92,6 +98,7 @@ describe('shared social and site orders', () => {
   let payments: PaymentsService;
   let shipping: ShippingService;
   let journal: FinanceJournalService;
+  let maintenance: StoreMaintenanceService;
   const mobile = '+989122001400';
   const config = new ConfigService({
     AUTH_SESSION_TTL_DAYS: 1,
@@ -107,6 +114,7 @@ describe('shared social and site orders', () => {
 
   beforeAll(async () => {
     ({ db, close } = await createIsolatedTestDatabase());
+    maintenance = new StoreMaintenanceService(db, new AuditService(db));
     ({ id: actorId } = await db.user.create({ data: { phone: '+989122001401' } }));
     ({ id: outsiderId } = await db.user.create({
       data: { phone: '+989122001402', phoneVerifiedAt: new Date() },
@@ -186,6 +194,7 @@ describe('shared social and site orders', () => {
       saleRecognition,
       shipping,
       new PlatingFulfillmentService(db, new OrderCostsService(db)),
+      maintenance,
     );
     payments = new PaymentsService(
       db,
@@ -204,6 +213,7 @@ describe('shared social and site orders', () => {
       undefined,
       undefined,
       new PaymentAccountingService(db, accounts, journal),
+      maintenance,
     );
 
     const module = await Test.createTestingModule({
@@ -216,6 +226,7 @@ describe('shared social and site orders', () => {
         ShippingController,
         DailyPurchaseListController,
         ShipmentTrackingViewController,
+        StoreMaintenanceController,
       ],
       providers: [
         SocialOrderIntakeService,
@@ -233,6 +244,7 @@ describe('shared social and site orders', () => {
         { provide: ShippingPricingService, useValue: {} },
         { provide: OrdersService, useValue: orders },
         { provide: PrismaService, useValue: db },
+        { provide: StoreMaintenanceService, useValue: maintenance },
         { provide: ShippingCarriersService, useValue: new ShippingCarriersService(db) },
         { provide: CatalogMediaService, useValue: {} },
         { provide: PaymentsService, useValue: payments },
@@ -246,8 +258,12 @@ describe('shared social and site orders', () => {
       const authenticate = async (): Promise<AuthenticatedPrincipal | undefined> => {
         if (token) return auth.authenticateAccessToken(token);
         if (!fixture) return undefined;
-        const permissions: AuthenticatedPrincipal['permissionCodes'] =
-          fixture === 'operator'
+        const permissions: AuthenticatedPrincipal['permissionCodes'] = [
+          'maintenance-manager',
+          'maintenance-admin',
+        ].includes(fixture)
+          ? ['settings.read', 'settings.write']
+          : fixture === 'operator'
             ? ['orders.read', 'orders.social.write', 'finance.accounts.select']
             : fixture === 'stock-manager'
               ? ['orders.read', 'orders.status.write', 'inventory.write']
@@ -282,11 +298,13 @@ describe('shared social and site orders', () => {
                     'finance',
                     'supply-staff',
                     'stock-manager',
+                    'maintenance-manager',
+                    'maintenance-admin',
                   ].includes(fixture)
                 ? actorId
                 : fixture,
           sessionId: randomUUID(),
-          roleCodes: ['ADMIN'],
+          roleCodes: [fixture === 'maintenance-manager' ? 'MANAGER' : 'ADMIN'],
           phone: '+989122001401',
           permissionCodes: [...permissions],
         };
@@ -365,6 +383,222 @@ describe('shared social and site orders', () => {
       .post(base + '/orders/social')
       .set('x-test-actor', actor)
       .send(data);
+
+  it('allows only a manager to change maintenance with reliable revision and audit history', async () => {
+    const url = base + '/site-settings/maintenance';
+    const read = () => api().get(url).set('x-test-actor', 'maintenance-manager');
+    const write = (value: object, actor = 'maintenance-manager') =>
+      api().put(url).set('x-test-actor', actor).send(value);
+    await api().get(url).set('x-test-actor', 'maintenance-admin').expect(403);
+    const { body: start } = await read().expect(200);
+    const values = {
+      mode: 'NORMAL',
+      websiteOrdersPaused: true,
+      newPaymentsPaused: false,
+      socialOrdersPaused: false,
+      message: 'آزمون محلی',
+      until: null,
+      revision: start.revision,
+    };
+    await write(values, 'maintenance-admin').expect(403);
+    await write({ ...values, newPaymentsPaused: 'false' }).expect(400);
+    const results = await Promise.all([write(values), write(values)]);
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+    await api()
+      .get(base + '/site-settings/public/maintenance')
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ websiteOrdersPaused: true, newPaymentsPaused: false });
+        expect(body).not.toHaveProperty('openPaymentAttempts');
+      });
+    expect(await db.auditLog.count({ where: { action: 'PUT /site-settings/maintenance' } })).toBe(
+      1,
+    );
+    await write({ ...values, revision: start.revision + 1, websiteOrdersPaused: false }).expect(
+      200,
+    );
+  });
+
+  it('blocks new transactions during drain and preserves a redirected payment and replay', async () => {
+    const buyer = await db.user.create({
+      data: { phone: '+989122001499', phoneVerifiedAt: new Date() },
+    });
+    const { variants } = await db.product.create({
+      data: {
+        slug: 'maintenance-stock-fixture',
+        name: 'Maintenance fixture',
+        status: 'ACTIVE',
+        salePriceToman: 10_000,
+        variants: { create: { sku: 'MAINTENANCE-T1', weightGrams: '4.125' } },
+      },
+      include: { variants: true },
+    });
+    const { warehouseId } = await db.inventory.findUniqueOrThrow({ where: { id: inventoryId } });
+    await db.inventory.create({ data: { warehouseId, variantId: variants[0].id, onHand: 3 } });
+    const websiteInput = {
+      items: [{ variantId: variants[0].id, quantity: 1 }],
+      shippingAddress: address,
+      shippingCarrierId: carrierId,
+    };
+    const createWebsite = () =>
+      api()
+        .post(base + '/orders')
+        .set('x-test-actor', buyer.id)
+        .send(websiteInput);
+    const settingsUrl = base + '/site-settings/maintenance';
+    const change = (values: object) =>
+      api().put(settingsUrl).set('x-test-actor', 'maintenance-manager').send(values);
+    const { body: before } = await api()
+      .get(settingsUrl)
+      .set('x-test-actor', 'maintenance-manager')
+      .expect(200);
+    const site = (await createWebsite().expect(201)).body;
+    const pending = (await createWebsite().expect(201)).body;
+    const startedKey = randomUUID();
+    const initiate = (id: string, key: string) =>
+      api()
+        .post(`${base}/payments/orders/${id}/initiate`)
+        .set('x-test-actor', buyer.id)
+        .send({ idempotencyKey: key });
+    const { body: attempt } = await initiate(site.id, startedKey).expect(201);
+    const resume = () =>
+      api()
+        .post(`${base}/payments/orders/${site.id}/initiate`)
+        .set('x-test-actor', buyer.id)
+        .send({ idempotencyKey: randomUUID(), resumeExisting: true })
+        .expect(201);
+    const resumed = await Promise.all([resume(), resume()]);
+    expect(resumed.map(({ body }) => body.attemptId)).toEqual([
+      attempt.attemptId,
+      attempt.attemptId,
+    ]);
+    expect(await db.paymentAttempt.count({ where: { payment: { orderId: site.id } } })).toBe(1);
+    const until = new Date(Date.now() + 60_000).toISOString();
+    const state = {
+      revision: before.revision,
+      mode: 'DRAIN',
+      websiteOrdersPaused: false,
+      newPaymentsPaused: false,
+      socialOrdersPaused: false,
+      message: null,
+      until,
+    };
+    await change(state)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          openPaymentAttempts: 1,
+          activeReservations: 2,
+          canStopDatabase: false,
+        });
+      });
+    try {
+      await createWebsite()
+        .expect(503)
+        .expect('Retry-After', /^\d+$/)
+        .expect(({ body }) => {
+          expect(body.error.code).toBe('STORE_MAINTENANCE');
+        });
+      await register(payload('INSTAGRAM')).expect(503);
+      await api()
+        .post(base + '/orders/social/intake')
+        .set('x-test-actor', 'intake-manager')
+        .field('input', JSON.stringify({ order: payload('WHATSAPP') }))
+        .expect(503);
+      await initiate(pending.id, randomUUID()).expect(503);
+      await initiate(site.id, startedKey)
+        .expect(201)
+        .expect(({ body }) => {
+          expect(body.attemptId).toBe(attempt.attemptId);
+        });
+      const callback = () =>
+        api()
+          .get(`${base}/payments/callback/${attempt.attemptId}`)
+          .query({ authority: attempt.attemptId });
+      await callback().expect(200);
+      await callback().expect(200);
+      expect(
+        await db.paymentAttempt.count({
+          where: { payment: { orderId: site.id }, status: 'VERIFIED' },
+        }),
+      ).toBe(1);
+      const afterReservation = new Date(Date.parse(pending.reservationExpiresAt) + 1);
+      expect(await new OrderExpirationService(db).expireOrder(pending.id, afterReservation)).toBe(
+        true,
+      );
+      await api()
+        .get(settingsUrl)
+        .set('x-test-actor', 'maintenance-manager')
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({
+            openPaymentAttempts: 0,
+            activeReservations: 0,
+            canStopDatabase: true,
+          });
+        });
+    } finally {
+      await change({
+        ...state,
+        revision: before.revision + 1,
+        mode: 'NORMAL',
+        socialOrdersPaused: false,
+        until: null,
+      }).expect(200);
+    }
+  });
+
+  it('changes maintenance only after a previously admitted transaction has committed', async () => {
+    let release!: () => void;
+    let admitted!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      admitted = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const current = await maintenance.adminStatus();
+    const earlier = db.$transaction(async (tx) => {
+      const state = await maintenance.enter(tx);
+      maintenance.requireAllowed(state, 'websiteOrdersPaused');
+      admitted();
+      await held;
+    });
+    await ready;
+    const change = maintenance.update(
+      {
+        mode: 'DRAIN',
+        websiteOrdersPaused: false,
+        newPaymentsPaused: false,
+        socialOrdersPaused: false,
+        message: null,
+        until: null,
+        revision: current.revision,
+      },
+      actorId,
+    );
+    try {
+      let blocked = false;
+      for (let count = 0; count < 60 && !blocked; count++) {
+        const [result] = await db.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
+            AND classid = 413820 AND objid = 25 AND mode = 'ExclusiveLock' AND NOT granted) AS blocked
+        `;
+        blocked = result.blocked;
+        if (!blocked) await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      expect(blocked).toBe(true);
+    } finally {
+      release();
+      await earlier;
+      const changed = await change;
+      expect(await maintenance.publicStatus()).toMatchObject({
+        mode: 'DRAIN',
+        newPaymentsPaused: true,
+      });
+      await maintenance.update({ ...changed, mode: 'NORMAL' }, actorId);
+    }
+  });
 
   it('creates one order per request and one canonical profile across all channels', async () => {
     await register(payload('INSTAGRAM'), 'reader').expect(403);
@@ -491,7 +725,7 @@ describe('shared social and site orders', () => {
     await api()
       .get(base + '/orders/me/count')
       .set('x-test-actor', customer.id)
-      .expect(200, { count: 0 });
+      .expect(200, { count: 0, activeCount: 0, latestActive: null });
     await api()
       .post(location + '/cancel')
       .set('x-test-actor', customer.id)
@@ -531,7 +765,14 @@ describe('shared social and site orders', () => {
     await api()
       .get(base + '/orders/me/count')
       .auth(login.accessToken, { type: 'bearer' })
-      .expect(200, { count: 4 });
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          count: 4,
+          activeCount: 4,
+          latestActive: { id: expect.any(String), status: expect.any(String) },
+        });
+      });
     await expect(
       payments.initiateOrderPayment(customer.id, order.id, { idempotencyKey: randomUUID() }),
     ).rejects.toMatchObject({ code: 'ORDER_NOT_FOUND' });
@@ -1439,6 +1680,118 @@ describe('shared social and site orders', () => {
     ).toMatchObject([{ status: 'CANCELLED' }]);
   });
 
+  it('projects planning card identity and active item snapshots through the existing read permission', async () => {
+    const planning = base + '/operations/orders/planning';
+    const createdAt = new Date('2026-09-07T12:00:00.000Z');
+    const buyer = await db.user.create({ data: { phone: '+989122700027' } });
+    const { warehouseId } = await db.inventory.findUniqueOrThrow({ where: { id: inventoryId } });
+    const image = (storageKey: string) => ({ storageKey, mimeType: 'image/png', sizeBytes: 120 });
+    const snapshot = await db.media.create({ data: image('orders/hg027-snapshot.png') });
+    const { variants } = await db.product.create({
+      data: {
+        slug: 'hg027-card-fixture',
+        name: 'نام فعلی کاتالوگ',
+        status: 'ACTIVE',
+        salePriceToman: 10_000,
+        variants: { create: { sku: 'HG027-CATALOG', weightGrams: '4.125' } },
+        media: { create: { isPrimary: true, media: { create: image('products/hg027.png') } } },
+      },
+      include: { variants: true },
+    });
+    const line = {
+      quantity: 1,
+      skuSnapshot: 'HG027-CATALOG',
+      unitSalePriceToman: 10_000,
+      lineTotalToman: 10_000,
+    };
+    const manual = {
+      ...line,
+      source: 'MANUAL' as const,
+      skuSnapshot: '',
+      supplierIdSnapshot: supplierId,
+      supplierNameSnapshot: 'تأمین‌کنندهٔ آزمایشی',
+      unitWeightGrams: '4.125',
+    };
+    const recorded = await db.order.create({
+      data: {
+        orderNumber: 'HG027-001',
+        userId: buyer.id,
+        warehouseId,
+        channel: 'INSTAGRAM',
+        socialRequestId: randomUUID(),
+        socialRequestHash: 'a'.repeat(64),
+        socialCustomerName: ' ',
+        status: 'PAID',
+        paidAt: createdAt,
+        merchandiseTotalToman: 40_000,
+        shippingTotalToman: 0,
+        shippingPricingModeSnapshot: 'COLLECT',
+        grandTotalToman: 40_000,
+        reservationExpiresAt: createdAt,
+        createdAt,
+        shippingAddress: { create: address },
+        items: {
+          create: [
+            {
+              ...manual,
+              imageMediaId: snapshot.id,
+              productNameSnapshot: 'نام ثبت‌شده',
+              sizeLabelSnapshot: '۵۲',
+              variantNameSnapshot: 'نقره‌ای',
+              quantity: 2,
+              lineTotalToman: 20_000,
+            },
+            { ...line, variantId: variants[0].id, productNameSnapshot: 'قلم با تصویر کاتالوگ' },
+            { ...manual, productNameSnapshot: 'قلم سفارشی' },
+            { ...manual, productNameSnapshot: 'قلم حذف‌شده', removedAt: createdAt },
+          ],
+        },
+      },
+    });
+    await api().get(planning).set('x-test-actor', 'approver').expect(403);
+    const { body } = await api()
+      .get(planning)
+      .set('x-test-actor', 'reader')
+      .query({ q: recorded.orderNumber, channel: 'INSTAGRAM', page: 5 })
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store');
+    expect(body).toMatchObject({
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      orders: [
+        {
+          id: recorded.id,
+          orderNumber: recorded.orderNumber,
+          channel: 'INSTAGRAM',
+          customer: null,
+          recipientName: address.recipientName,
+          customerPhone: buyer.phone,
+          createdAt: createdAt.toISOString(),
+        },
+      ],
+    });
+    expect(body.orders[0].items).toHaveLength(3);
+    expect(body.orders[0].items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          productName: 'نام ثبت‌شده',
+          quantity: 2,
+          sizeLabel: '۵۲',
+          variantName: 'نقره‌ای',
+          imageUrl: 'https://media.test/orders/hg027-snapshot.png',
+        }),
+        expect.objectContaining({
+          productName: 'قلم با تصویر کاتالوگ',
+          imageUrl: 'https://media.test/products/hg027.png',
+        }),
+        expect.objectContaining({ productName: 'قلم سفارشی', imageUrl: null }),
+      ]),
+    );
+    expect(body.orders[0]).not.toHaveProperty('shippingAddress');
+    expect(body.orders[0].items[0]).not.toHaveProperty('unitSalePriceToman');
+  });
+
   it('plans funded orders atomically and retains the original dates across edits and retries', async () => {
     const planning = base + '/operations/orders/planning';
     const read = (orderId: string, state?: string) =>
@@ -1472,7 +1825,17 @@ describe('shared social and site orders', () => {
       }),
     ).expect(201);
     const unknown = await read(whatsapp, 'unplanned').expect(200);
-    expect(unknown.body.orders).toMatchObject([{ id: whatsapp, plan: null, proposal: null }]);
+    expect(unknown.body.orders).toMatchObject([
+      {
+        id: whatsapp,
+        customer: 'آزمایش برنامه',
+        customerPhone: '+989122002101',
+        recipientName: address.recipientName,
+        items: [expect.objectContaining({ imageUrl: null })],
+        plan: null,
+        proposal: null,
+      },
+    ]);
     expect((await read(unpaid.id).expect(200)).body.orders).toHaveLength(0);
     expect((await read(bale, 'urgent').expect(200)).body.orders).toMatchObject([
       { priority: 'URGENT' },
@@ -2684,5 +3047,203 @@ describe('shared social and site orders', () => {
         }),
       ).toBe(1);
     });
+  });
+
+  it('uses the latest eligible catalog revision for old invoices and freezes fineness for new and replaced lines', async () => {
+    const attributeCode = 'silver-fineness';
+    const silver = await db.category.create({
+      data: { name: 'نقره آزمایشی', slug: 'hg026-silver' },
+    });
+    const child = await db.category.create({
+      data: { name: 'فرزند دسته نقره', slug: 'hg026-silver-child', parentId: silver.id },
+    });
+    const excluded = await db.category.create({
+      data: { name: 'دستهٔ مستثنی', slug: 'hg026-excluded', parentId: silver.id },
+    });
+    await db.catalogAttributeVersion.create({
+      data: {
+        attributeCode,
+        version: 2,
+        label: 'عیار نقره',
+        kind: 'NUMBER',
+        unit: 'PER_MILLE',
+        source: 'MANUAL',
+        categoryIds: [silver.id],
+        excludedCategoryIds: [excluded.id],
+        options: [],
+        legacyMappings: [],
+      },
+    });
+    await db.catalogAttributeDefinition.update({
+      where: { code: attributeCode },
+      data: { currentVersion: 2 },
+    });
+
+    async function productFixture(
+      name: string,
+      categoryId?: string,
+      kind: 'JEWELRY' | 'WATCH' = 'JEWELRY',
+    ) {
+      return db.product.create({
+        data: {
+          name,
+          slug: name,
+          kind,
+          status: 'ACTIVE',
+          salePriceToman: 50_000,
+          categories: categoryId ? { create: { categoryId } } : undefined,
+          variants: { create: { sku: name, weightGrams: '5' } },
+        },
+        include: { variants: true },
+      });
+    }
+    const [main, noFineness, wrongUnit, wrongValue, cleared, nonSilver, watch] = await Promise.all([
+      productFixture('hg026-main', child.id),
+      productFixture('hg026-unknown', child.id),
+      productFixture('hg026-unit', child.id),
+      productFixture('hg026-value', child.id),
+      productFixture('hg026-cleared', child.id),
+      productFixture('hg026-non-silver', excluded.id),
+      productFixture('hg026-watch', child.id, 'WATCH'),
+    ]);
+    const unitValue = (number: number, unit = 'PER_MILLE') => ({ number, unit });
+    const revision = (
+      productId: string,
+      revision: number,
+      value: Prisma.InputJsonValue | typeof Prisma.DbNull,
+      definitionVersion = 2,
+    ) => ({ productId, revision, attributeCode, definitionVersion, value });
+    await db.catalogProductAttributeValue.createMany({
+      data: [
+        revision(main.id, 1, unitValue(950), 1),
+        revision(wrongUnit.id, 1, unitValue(925)),
+        revision(wrongUnit.id, 2, unitValue(925, 'GRAM')),
+        revision(wrongValue.id, 1, unitValue(925)),
+        revision(wrongValue.id, 2, unitValue(1001)),
+        revision(cleared.id, 1, unitValue(925)),
+        revision(cleared.id, 2, Prisma.DbNull),
+        revision(nonSilver.id, 1, unitValue(925)),
+        revision(watch.id, 1, unitValue(925)),
+      ],
+    });
+    const ids = [main, noFineness, wrongUnit, wrongValue, cleared, nonSilver, watch].map(
+      ({ id }) => id,
+    );
+    expect(await readCatalogSilverFineness(db, ids)).toEqual(new Map([[main.id, 950]]));
+
+    const warehouse = await db.warehouse.findFirstOrThrow({ where: { isDefault: true } });
+    const mainVariantId = main.variants[0].id;
+    const unknownVariantId = noFineness.variants[0].id;
+    await db.inventory.createMany({
+      data: [mainVariantId, unknownVariantId].map((id) => ({
+        warehouseId: warehouse.id,
+        variantId: id,
+        onHand: 20,
+      })),
+    });
+    const website = (id: string) =>
+      orders.createOrder(outsiderId, {
+        items: [{ variantId: id, quantity: 2 }],
+        shippingAddress: address,
+        shippingCarrierId: carrierId,
+      });
+    const site = await website(mainVariantId);
+    const old = await website(mainVariantId);
+    const unknown = await website(unknownVariantId);
+    const social = await orders.createSocialOrder(
+      actorId,
+      payload('WHATSAPP', {
+        items: [
+          { source: 'CATALOG', variantId: mainVariantId, quantity: 2 },
+          ...payload('WHATSAPP').items,
+        ],
+      }),
+    );
+    const item = (orderId: string, source: 'CATALOG' | 'MANUAL' = 'CATALOG') =>
+      db.orderItem.findFirstOrThrow({ where: { orderId, source } });
+
+    expect(await item(site.id)).toMatchObject({
+      silverFinenessCaptured: true,
+      silverFinenessPermilleSnapshot: 950,
+    });
+    expect(await item(social.id)).toMatchObject({
+      silverFinenessCaptured: true,
+      silverFinenessPermilleSnapshot: 950,
+    });
+    expect(await item(social.id, 'MANUAL')).toMatchObject({
+      silverFinenessCaptured: true,
+      silverFinenessPermilleSnapshot: null,
+      variantId: null,
+    });
+    expect(await item(unknown.id)).toMatchObject({
+      silverFinenessCaptured: true,
+      silverFinenessPermilleSnapshot: null,
+    });
+
+    // Simulate the column defaults on a line placed before the migration.
+    const oldLine = await item(old.id);
+    await db.orderItem.update({
+      where: { id: oldLine.id },
+      data: { silverFinenessCaptured: false, silverFinenessPermilleSnapshot: null },
+    });
+    await db.catalogProductAttributeValue.createMany({
+      data: [revision(main.id, 2, unitValue(999)), revision(noFineness.id, 1, unitValue(925))],
+    });
+    expect(await readCatalogSilverFineness(db, ids)).toEqual(
+      new Map([
+        [main.id, 999],
+        [noFineness.id, 925],
+      ]),
+    );
+
+    const printText = jest.spyOn(PDFDocument.prototype, 'text');
+    try {
+      const printed = async (test: HttpTest) => {
+        printText.mockClear();
+        const { body: pdf } = await readPdf(test)
+          .expect(200)
+          .expect('Content-Type', /application\/pdf/);
+        expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+        return printText.mock.calls.map(([text]) => text).join('');
+      };
+      const adminInvoice = (id: string) =>
+        api().get(`${base}/orders/${id}/invoice`).set('x-test-actor', 'finance');
+      expect(
+        await printed(
+          api().get(`${base}/orders/me/${site.id}/invoice`).set('x-test-actor', outsiderId),
+        ),
+      ).toContain('۱۰.۲۷');
+      expect(await printed(adminInvoice(social.id))).toContain('۱۰.۲۷');
+      expect(await printed(adminInvoice(old.id))).toContain('۱۰.۸');
+      expect(await printed(adminInvoice(unknown.id))).not.toContain('۹۲۵');
+
+      const before = await item(site.id);
+      await orders.replaceOrderItem(site.id, before.id, actorId, {
+        requestId: randomUUID(),
+        reason: 'ثبت تنوع جایگزین در آزمون عیار',
+        item: {
+          source: 'CATALOG',
+          variantId: mainVariantId,
+          quantity: 2,
+          unitSalePriceToman: 50_000,
+        },
+      });
+      expect(await item(site.id)).toMatchObject({
+        silverFinenessCaptured: true,
+        silverFinenessPermilleSnapshot: 999,
+      });
+      expect(await printed(adminInvoice(site.id))).toContain('۱۰.۸');
+
+      await db.catalogProductAttributeValue.create({ data: revision(main.id, 3, Prisma.DbNull) });
+      expect(await printed(adminInvoice(old.id))).not.toContain('۹۹۹');
+      expect(await printed(adminInvoice(site.id))).toContain('۱۰.۸');
+      expect(await item(old.id)).toMatchObject({
+        silverFinenessCaptured: false,
+        silverFinenessPermilleSnapshot: null,
+        lineTotalToman: oldLine.lineTotalToman,
+      });
+    } finally {
+      printText.mockRestore();
+    }
   });
 });

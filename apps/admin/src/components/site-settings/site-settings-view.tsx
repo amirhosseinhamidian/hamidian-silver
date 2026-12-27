@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { type Dispatch, type SetStateAction, useState } from 'react';
 
 import { OrderedSiteSelection } from '@/components/site-settings/ordered-site-selection';
+import { HomepageGuideArticlesEditor } from '@/components/site-settings/homepage-guide-articles-editor';
+import { defaultHomepageGuideSection } from '@/lib/site-settings/site-settings-model';
 import { HomepageGiftFinderEditor } from '@/components/site-settings/homepage-gift-finder-editor';
 import { SiteMediaField } from '@/components/site-settings/site-media-field';
 import { Alert } from '@/components/ui/alert';
@@ -55,6 +57,8 @@ const SECTION_LABELS: Readonly<Record<Section, string>> = {
 function errorMessage(payload: unknown): string {
   if (typeof payload === 'object' && payload !== null) {
     const message = (payload as Record<string, unknown>).message;
+    const apiError = (payload as { error?: { message?: unknown } }).error?.message;
+    if (typeof apiError === 'string') return apiError;
     if (typeof message === 'string') return message;
     if (Array.isArray(message)) return message.join('، ');
   }
@@ -461,6 +465,14 @@ function HomepageSection({
           />
         </div>
       </Card>
+
+      <HomepageGuideArticlesEditor
+        value={homepage.guideArticles ?? defaultHomepageGuideSection}
+        disabled={!canWrite || pending !== null}
+        onChange={(guideArticles) =>
+          setHomepage((current) => current && { ...current, guideArticles })
+        }
+      />
 
       <Card
         title="کشورهای سازنده"
@@ -1353,6 +1365,7 @@ export function SiteSettingsView({
       isActive: slide.isActive,
     });
     try {
+      const guide = currentHomepage.guideArticles;
       await requestJson('/api/site-settings/homepage', 'PUT', {
         primaryHeroSlides: currentHomepage.primaryHeroSlides.map(project),
         secondaryHero: currentHomepage.secondaryHero
@@ -1363,6 +1376,11 @@ export function SiteSettingsView({
         featuredBrandIds: currentHomepage.featuredBrandIds,
         manufacturerCountriesEnabled: currentHomepage.manufacturerCountriesEnabled,
         manufacturerCountryIds: currentHomepage.manufacturerCountryIds,
+        guideArticles: guide && {
+          enabled: guide.enabled,
+          mode: guide.mode,
+          articleIds: guide.articleIds,
+        },
         giftFinderIntro: intro && {
           enabled: intro.enabled,
           eyebrow: intro.eyebrow?.trim() || null,

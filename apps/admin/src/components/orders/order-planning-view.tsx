@@ -1,8 +1,10 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { AdminIcon } from '@/components/layout/admin-icon';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
@@ -19,7 +21,7 @@ import {
   type SaveOrderPlans,
 } from '@/lib/orders/order-planning-model';
 import { submitOrderOperation } from '@/lib/orders/order-operation-request';
-import { orderChannelLabels } from '@/lib/orders/orders-model';
+import { orderCardCustomer, orderChannelLabels } from '@/lib/orders/orders-model';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import { OrderPlanningCalendar, planningFieldClass } from './order-planning-calendar';
 
@@ -197,56 +199,115 @@ export function OrderPlanningView({
         <ul className="space-y-2">
           {data.orders.map((order) => {
             const dates = order.plan ?? order.proposal;
+            const items = order.items ?? [];
+            const customer = orderCardCustomer(
+              order.customer,
+              order.recipientName,
+              order.customerPhone,
+            );
             return (
               <li
                 key={order.id}
-                className="grid items-start gap-3 rounded-xl border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-4 md:grid-cols-[minmax(12rem,1.15fr)_minmax(16rem,1fr)_auto]"
+                className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-3 rounded-xl border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-3 sm:grid-cols-[5.75rem_minmax(0,1fr)] sm:gap-4 sm:p-4 xl:grid-cols-[5.75rem_minmax(0,1fr)_minmax(11rem,0.65fr)]"
               >
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="grid min-w-0 justify-items-start gap-2">
                   {editable && (
-                    <input
-                      type="checkbox"
-                      aria-label={'انتخاب سفارش ' + order.orderNumber}
-                      className="mt-1 size-4 shrink-0 accent-[var(--admin-color-primary)]"
-                      checked={selection.includes(order.id)}
-                      onChange={(event) =>
-                        setSelection(
-                          event.target.checked
-                            ? [...selection, order.id]
-                            : selection.filter((id) => id !== order.id),
-                        )
-                      }
-                    />
+                    <label className="grid h-8 w-11 cursor-pointer place-items-center rounded-md bg-[var(--admin-color-surface-subtle)]">
+                      <input
+                        type="checkbox"
+                        aria-label={'انتخاب سفارش ' + order.orderNumber}
+                        className="size-4 accent-[var(--admin-color-primary)]"
+                        checked={selection.includes(order.id)}
+                        onChange={(event) =>
+                          setSelection(
+                            event.target.checked
+                              ? [...selection, order.id]
+                              : selection.filter((id) => id !== order.id),
+                          )
+                        }
+                      />
+                    </label>
                   )}
-                  <div className="min-w-0 space-y-1">
-                    <Link
-                      href={'/orders/' + order.id}
-                      className="block break-words font-bold text-[var(--admin-color-primary)]"
-                    >
-                      {order.orderNumber}
-                    </Link>
-                    <p className="break-words text-sm text-[var(--admin-color-muted)]">
-                      {orderChannelLabels[order.channel]}
-                      {order.customer && ' · ' + order.customer}
+                  <div className="flex flex-wrap gap-1">
+                    {items.length > 0 ? (
+                      items
+                        .slice(0, 4)
+                        .map((item) => (
+                          <PlanningItemThumbnail
+                            key={item.id + ':' + item.imageUrl}
+                            imageUrl={item.imageUrl}
+                          />
+                        ))
+                    ) : (
+                      <PlanningItemThumbnail imageUrl={null} />
+                    )}
+                    {items.length > 4 && (
+                      <span className="w-full text-center text-xs text-[var(--admin-color-muted)]">
+                        {formatAdminInteger(items.length - 4)} قلم دیگر
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="min-w-0 space-y-2">
+                  {items.length > 0 && (
+                    <ul aria-label="اقلام سفارش" className="space-y-1">
+                      {items.map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm wrap-anywhere"
+                        >
+                          <span className="font-semibold">{item.productName}</span>
+                          <span className="text-xs text-[var(--admin-color-muted)]">
+                            {[
+                              formatAdminInteger(item.quantity) + ' عدد',
+                              item.sizeLabel && 'سایز ' + item.sizeLabel,
+                              item.variantName,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-bold wrap-anywhere">
+                      <bdi>{customer.title}</bdi>
                     </p>
-                    <div className="flex flex-wrap gap-1">
-                      {order.priority === 'URGENT' && <Badge tone="warning">فوری</Badge>}
-                      {order.late && <Badge tone="danger">موعد تأمین گذشته</Badge>}
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-[var(--admin-color-muted)]">
+                      <Link
+                        href={'/orders/' + order.id}
+                        className="font-medium text-[var(--admin-color-primary)] wrap-anywhere hover:underline"
+                      >
+                        <bdi>{order.orderNumber}</bdi>
+                      </Link>
+                      <span>{orderChannelLabels[order.channel]}</span>
+                      {order.createdAt && (
+                        <time dateTime={order.createdAt}>
+                          {formatAdminDateTime(order.createdAt)}
+                        </time>
+                      )}
                     </div>
                   </div>
                 </div>
-                <div className="space-y-2 text-sm">
-                  {order.plan ? (
-                    <Badge tone="success">ثبت‌شده</Badge>
-                  ) : order.proposal ? (
-                    <Badge tone="info">
-                      {order.proposal.supplyDay < data.today
-                        ? 'پیشنهاد گذشته · نیازمند تعیین دستی'
-                        : 'پیشنهاد · در انتظار تأیید'}
-                    </Badge>
-                  ) : (
-                    <Badge tone="warning">بدون پیشنهاد · نیازمند تعیین دستی</Badge>
-                  )}
+                <div className="col-start-2 min-w-0 space-y-2 border-t border-[var(--admin-color-border)] pt-2 text-sm xl:col-start-auto xl:border-s xl:border-t-0 xl:ps-4 xl:pt-0">
+                  <div className="flex flex-wrap gap-1">
+                    {order.plan ? (
+                      <Badge tone="success">ثبت‌شده</Badge>
+                    ) : order.proposal ? (
+                      <Badge tone="info" className="whitespace-normal">
+                        {order.proposal.supplyDay < data.today
+                          ? 'پیشنهاد گذشته · نیازمند تعیین دستی'
+                          : 'پیشنهاد · در انتظار تأیید'}
+                      </Badge>
+                    ) : (
+                      <Badge tone="warning" className="whitespace-normal">
+                        بدون پیشنهاد · نیازمند تعیین دستی
+                      </Badge>
+                    )}
+                    {order.priority === 'URGENT' && <Badge tone="warning">فوری</Badge>}
+                    {order.late && <Badge tone="danger">موعد تأمین گذشته</Badge>}
+                  </div>
                   {dates && (
                     <dl className="flex flex-wrap gap-x-5 gap-y-2">
                       <div>
@@ -260,7 +321,7 @@ export function OrderPlanningView({
                     </dl>
                   )}
                   {order.plan && (
-                    <p className="text-xs text-[var(--admin-color-muted)]">
+                    <p className="text-xs text-[var(--admin-color-muted)] wrap-anywhere">
                       {[
                         [order.plan.supplyOwnerId, 'مسئول تأمین'],
                         [order.plan.dispatchOwnerId, 'مسئول ارسال'],
@@ -277,12 +338,12 @@ export function OrderPlanningView({
                         .join(' · ')}
                     </p>
                   )}
+                  {order.plan && !orderId && (
+                    <ButtonLink variant="ghost" size="sm" href={orderLink(order.id)}>
+                      تاریخچه برنامه
+                    </ButtonLink>
+                  )}
                 </div>
-                {order.plan && !orderId && (
-                  <ButtonLink variant="ghost" size="sm" href={orderLink(order.id)}>
-                    تاریخچه برنامه
-                  </ButtonLink>
-                )}
               </li>
             );
           })}
@@ -335,6 +396,27 @@ export function OrderPlanningView({
         )}
       </section>
     </div>
+  );
+}
+
+function PlanningItemThumbnail({ imageUrl }: { imageUrl: string | null }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-md border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] text-[var(--admin-color-muted)]">
+      {imageUrl && !failed ? (
+        <Image
+          src={imageUrl}
+          alt=""
+          sizes="44px"
+          fill
+          unoptimized
+          className="object-contain"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <AdminIcon name="products" className="size-4" />
+      )}
+    </span>
   );
 }
 

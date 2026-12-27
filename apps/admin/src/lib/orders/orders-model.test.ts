@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  orderCardCustomer,
   orderItemCount,
   orderRequiresAttention,
   parseAdminOrders,
@@ -225,7 +226,32 @@ describe('admin orders model', () => {
   it('rejects incomplete or unknown order records', () => {
     expect(parseAdminOrders([{ id: 'order-1', status: 'UNKNOWN' }])).toBeNull();
   });
+
+  it('accepts missing identity fields only in the order overview', () => {
+    const [order] = payload;
+    const historicalOrder = {
+      ...order,
+      user: { ...order.user, firstName: null, lastName: '', phone: null },
+      shippingAddress: { ...order.shippingAddress, recipientName: '', phone: null },
+    };
+    expect(parseAdminOrders([historicalOrder])).toBeNull();
+    expect(parseAdminOrders([historicalOrder], { allowIncompleteIdentity: true })).toMatchObject([
+      { customer: { name: null, phone: '' }, address: { recipientName: '', phone: '' } },
+    ]);
+  });
 });
+
+it.each([
+  [' علی رضایی ', 'گیرنده دیگر', '09121234567', 'علی رضایی', '۰۹۱۲۱۲۳۴۵۶۷'],
+  [' ', ' گیرنده دیگر ', '09121234567', 'گیرنده دیگر', '۰۹۱۲۱۲۳۴۵۶۷'],
+  [null, '', '+989121234567', '۰۹۱۲۱۲۳۴۵۶۷', null],
+  [null, undefined, ' ', 'نام مشتری ثبت نشده', null],
+])(
+  'uses the available customer identity in the proper order',
+  (name, recipient, phone, title, secondaryPhone) => {
+    expect(orderCardCustomer(name, recipient, phone)).toEqual({ title, phone: secondaryPhone });
+  },
+);
 
 it('projects a manual social line and the channel even when there is no catalog SKU', () => {
   const [base] = payload;

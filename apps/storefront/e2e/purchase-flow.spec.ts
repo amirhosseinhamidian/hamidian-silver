@@ -127,6 +127,7 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
 
     await page.getByRole('link', { name: 'ثبت سفارش' }).click();
     await expect(page).toHaveURL(/\/checkout$/);
+    await page.getByRole('button', { name: 'ادامه و پرداخت' }).click();
     await page.getByRole('radio', { name: /پرداخت کارت‌به‌کارت/ }).check();
     await page.getByRole('textbox', { name: 'کد تخفیف' }).fill('FESTIVAL');
     const review = page.getByRole('button', { name: 'بررسی مبلغ نهایی' });
@@ -156,7 +157,13 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
       const buttonBox = await submit.boundingBox();
       expect(payableBox).not.toBeNull();
       expect(buttonBox).not.toBeNull();
-      expect(payableBox!.y + payableBox!.height).toBeLessThanOrEqual(buttonBox!.y);
+      expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(payableBox!.x);
+      expect(
+        Math.abs(payableBox!.y + payableBox!.height / 2 - buttonBox!.y - buttonBox!.height / 2),
+      ).toBeLessThan(3);
+      expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(
+        (page.viewportSize()?.height ?? 720) + 1,
+      );
     }
     await details.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('festival-checkout-pricing.png') });
@@ -288,6 +295,7 @@ test('OTP → product → cart → checkout → card-to-card receipt', async ({ 
     await expect(page.getByText('آدرس پیش‌فرض')).toBeVisible();
     await expect(page.getByText('پست پیشتاز')).toBeVisible();
     await expectNoHorizontalOverflow(page);
+    await page.getByRole('button', { name: 'ادامه و پرداخت' }).click();
     const cardToCardMethod = page.getByRole('radio', { name: /پرداخت کارت‌به‌کارت/ });
     await expect(cardToCardMethod).toBeEnabled();
     await cardToCardMethod.check();

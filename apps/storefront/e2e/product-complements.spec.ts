@@ -89,13 +89,25 @@ test('offers a complement on the product, after add and in cart with an explicit
       new URL(outgoing.url()).pathname === '/api/catalog/complements' &&
       outgoing.postDataJSON().excluded.includes(chainSlug),
   );
+  const reviewed = page.waitForResponse((response) => {
+    const incoming = response.request();
+    return (
+      new URL(incoming.url()).pathname === '/api/cart/review' &&
+      incoming.method() === 'POST' &&
+      incoming
+        .postDataJSON()
+        .items.some(({ variantId }: { variantId: string }) => variantId === chosenId)
+    );
+  });
   await add.click();
   await afterAdd;
+  expect((await reviewed).ok()).toBe(true);
   await expect(choice).toBeHidden();
   await expect(complements).toBeHidden();
   await expect(page.getByRole('link', { name: chainName, exact: true })).toBeVisible();
   await expect(page.getByText('مدل ب', { exact: false })).toBeVisible();
   await expect(page).toHaveURL(/\/cart$/);
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('keeps the normal cart action available if the complement request fails', async ({ page }) => {

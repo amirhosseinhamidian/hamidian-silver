@@ -24,15 +24,15 @@ import {
   socialOrderWholeToman,
   type SalesChannel,
   type SocialOrderInput,
-  type SocialOrderLine,
   type SocialOrderOptions,
 } from '@/lib/orders/social-order-intake';
 import { paymentTehranTimestamp } from '@/lib/payments/payment-accounting-client';
 import { formatAdminToman, toAsciiDigits } from '@/lib/presentation/formatters';
+import { ADMIN_MEDIA_UPLOAD_LIMIT_BYTES } from '@/lib/security/media-upload';
+import { SocialImageField } from './social-image-field';
 import { SocialOrderLineFields } from './social-order-line-fields';
 
 const maxToman = 2_147_483_647;
-const maxFileSize = 10 * 1024 * 1024;
 
 type IntakeResult = {
   id: string;
@@ -153,13 +153,15 @@ export function SocialOrderForm({
     }
   }
 
-  async function uploadImage(file: File) {
-    if (file.size > maxFileSize) throw new Error('اندازهٔ تصویر نباید از ۱۰ مگابایت بیشتر باشد.');
+  async function uploadImage(file: File, signal: AbortSignal) {
+    if (file.size > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES)
+      throw new Error('اندازهٔ تصویر نباید از ۱۰ مگابایت بیشتر باشد.');
     setUploading((current) => current + 1);
     try {
       const body = new FormData();
       body.set('file', file);
-      return (await requestSocialIntake<{ id: string }>('images', { method: 'POST', body })).id;
+      return (await requestSocialIntake<{ id: string }>('images', { method: 'POST', body, signal }))
+        .id;
     } finally {
       setUploading((current) => current - 1);
     }
@@ -200,7 +202,7 @@ export function SocialOrderForm({
       if (!requestedReceipt || requestedReceipt > total || !receiptFile || !accountId) {
         throw new Error('برای ثبت رسید، مبلغ معتبر، حساب مقصد و تصویر رسید لازم است.');
       }
-      if (receiptFile.size > maxFileSize)
+      if (receiptFile.size > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES)
         throw new Error('اندازهٔ رسید نباید از ۱۰ مگابایت بیشتر باشد.');
       const bankReference = confirm ? readText(form, 'bankReference') : undefined;
       const timestamp = confirm ? paymentTehranTimestamp(receivedAt) : undefined;
@@ -507,20 +509,16 @@ export function SocialOrderForm({
                       فهرست حساب‌های بانکی هنوز دریافت نشده است.
                     </p>
                   )}
-                  <FormField
+                  <SocialImageField
                     id="social-receipt-file"
-                    label="تصویر رسید بانکی"
-                    hint="JPEG، PNG یا WebP تا ۱۰ مگابایت"
-                  >
-                    {(control) => (
-                      <Input
-                        {...control}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={(event) => setReceiptFile(event.target.files?.[0] ?? null)}
-                      />
-                    )}
-                  </FormField>
+                    imageLabel="تصویر رسید بانکی"
+                    file={receiptFile}
+                    uploadedLabel={
+                      pending ? 'در حال ارسال همراه سفارش…' : 'آمادهٔ ارسال با ثبت سفارش'
+                    }
+                    onSelect={setReceiptFile}
+                    onRemove={() => setReceiptFile(null)}
+                  />
                 </div>
                 {requestedReceipt > 0 && requestedReceipt <= total && (
                   <p>مانده پس از تأیید {formatAdminToman(total - requestedReceipt)}</p>

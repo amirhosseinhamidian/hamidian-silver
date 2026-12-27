@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { FiChevronDown } from 'react-icons/fi';
 
 import { ResponsiveHeroImage } from '@/components/media/responsive-hero-image';
 import { StorefrontBreadcrumbs } from '@/components/seo/storefront-breadcrumbs';
@@ -116,9 +117,18 @@ function GuideHero({ page }: Readonly<{ page: PublicContentPage }>) {
 
 function SectionHeading({
   number,
+  compact = false,
   title,
   description,
-}: Readonly<{ number: string; title: string; description: string }>) {
+}: Readonly<{ number: string; compact?: boolean; title: string; description: string }>) {
+  if (compact) {
+    return (
+      <div>
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <p className="mt-2 text-sm leading-7 text-[var(--sf-color-muted)]">{description}</p>
+      </div>
+    );
+  }
   return (
     <header className="grid gap-5 border-b border-[var(--sf-color-border)] pb-8 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-10">
       <p className="text-xs tracking-[0.16em] text-[var(--sf-color-subtle)]">{number}</p>
@@ -214,18 +224,28 @@ function RingDiameterRuler() {
   );
 }
 
-function RingGuide() {
+function RingGuide({ compact = false }: { compact?: boolean }) {
   return (
-    <section id="rings" className="scroll-mt-28 py-16 sm:py-24">
+    <section
+      id={compact ? undefined : 'rings'}
+      className={compact ? undefined : 'scroll-mt-28 py-16 sm:py-24'}
+    >
       <SectionHeading
+        compact={compact}
         number="۰۱"
         title="اندازه انگشتر"
         description="انگشتری را انتخاب کنید که روی همان انگشت به‌خوبی می‌نشیند. آن را صاف روی خط‌کش بگذارید و فاصله میان دو لبه داخلی حلقه را به میلی‌متر بخوانید؛ سپس نزدیک‌ترین اندازه را در جدول پیدا کنید."
       />
-      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
+      <div
+        className={
+          compact
+            ? 'mt-4 grid gap-4'
+            : 'mt-10 grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16'
+        }
+      >
         <RingDiameterRuler />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-80 border-collapse text-right text-sm">
+          <table className="w-full border-collapse text-right text-sm">
             <caption className="pb-5 text-right text-xs leading-6 text-[var(--sf-color-muted)]">
               جدول تبدیل قطر داخلی به سایز استاندارد انگشتر
             </caption>
@@ -256,23 +276,37 @@ function RingGuide() {
   );
 }
 
-function BraceletGuide() {
+function BraceletGuide({ compact = false }: { compact?: boolean }) {
   return (
     <section
-      id="bracelets"
-      className="scroll-mt-28 border-t border-[var(--sf-color-border)] py-16 sm:py-24"
+      id={compact ? undefined : 'bracelets'}
+      className={
+        compact ? undefined : 'scroll-mt-28 border-t border-[var(--sf-color-border)] py-16 sm:py-24'
+      }
     >
       <SectionHeading
+        compact={compact}
         number="۰۲"
         title="اندازه دستبند"
         description="متر پارچه‌ای را درست روی استخوان مچ و بدون فشار قرار دهید. سپس با توجه به میزان آزادی دلخواه، مقدار پیشنهادی جدول را به اندازه مچ اضافه کنید."
       />
-      <div className="mt-10 grid gap-px bg-[var(--sf-color-border)] md:grid-cols-3">
+      <div
+        className={
+          compact
+            ? 'mt-4 grid divide-y divide-[var(--sf-color-border)]'
+            : 'mt-10 grid gap-px bg-[var(--sf-color-border)] md:grid-cols-3'
+        }
+      >
         {braceletFits.map((item) => (
-          <article key={item.fit} className="min-h-56 bg-[var(--sf-color-canvas)] p-7 sm:p-9">
+          <article
+            key={item.fit}
+            className={compact ? 'py-3' : 'min-h-56 bg-[var(--sf-color-canvas)] p-7 sm:p-9'}
+          >
             <p className="text-xs text-[var(--sf-color-subtle)]">فرم قرارگیری</p>
-            <h3 className="mt-5 text-2xl font-normal">{item.fit}</h3>
-            <p className="mt-7 text-lg">افزودن {item.extra}</p>
+            <h3 className={compact ? 'text-sm font-semibold' : 'mt-5 text-2xl font-normal'}>
+              {item.fit}
+            </h3>
+            <p className={compact ? 'mt-1 text-sm' : 'mt-7 text-lg'}>افزودن {item.extra}</p>
             <p className="mt-3 text-sm leading-7 text-[var(--sf-color-muted)]">
               {item.description}
             </p>
@@ -283,22 +317,29 @@ function BraceletGuide() {
   );
 }
 
-function NecklaceGuide() {
+function NecklaceGuide({ compact = false }: { compact?: boolean }) {
   return (
     <section
-      id="necklaces"
-      className="scroll-mt-28 border-t border-[var(--sf-color-border)] py-16 sm:py-24"
+      id={compact ? undefined : 'necklaces'}
+      className={
+        compact ? undefined : 'scroll-mt-28 border-t border-[var(--sf-color-border)] py-16 sm:py-24'
+      }
     >
       <SectionHeading
+        compact={compact}
         number="۰۳"
         title="طول گردنبند"
         description="محل قرارگیری زنجیر به فرم گردن، قد و نوع یقه بستگی دارد. برای تصور بهتر، یک نخ را با طول انتخابی برش دهید و مقابل آینه امتحان کنید."
       />
-      <div className="mt-10 border-t border-[var(--sf-color-border)]">
+      <div className={compact ? 'mt-3' : 'mt-10 border-t border-[var(--sf-color-border)]'}>
         {necklaceLengths.map((item) => (
           <article
             key={item.length}
-            className="grid gap-3 border-b border-[var(--sf-color-border)] py-6 sm:grid-cols-[9rem_10rem_minmax(0,1fr)] sm:items-center sm:gap-8"
+            className={
+              compact
+                ? 'grid gap-1 border-b border-[var(--sf-color-border)] py-3'
+                : 'grid gap-3 border-b border-[var(--sf-color-border)] py-6 sm:grid-cols-[9rem_10rem_minmax(0,1fr)] sm:items-center sm:gap-8'
+            }
           >
             <p className="text-2xl font-normal">
               {item.length} <span className="text-xs text-[var(--sf-color-muted)]">سانتی‌متر</span>
@@ -309,6 +350,62 @@ function NecklaceGuide() {
         ))}
       </div>
     </section>
+  );
+}
+
+export function InlineProductSizeGuide({
+  groupCode,
+  categorySlugs,
+  productName,
+}: {
+  groupCode?: string;
+  categorySlugs: readonly string[];
+  productName: string;
+}) {
+  const isBangle = [productName, ...categorySlugs].some((value) => /bangle|النگو/i.test(value));
+  const sizeGroups = {
+    RING: 'rings',
+    BRACELET_LENGTH: 'bracelets',
+    NECKLACE_LENGTH: 'necklaces',
+  } as const;
+  const categoryMatches = Object.values(sizeGroups).filter((slug) => categorySlugs.includes(slug));
+  const kind = groupCode
+    ? sizeGroups[groupCode as keyof typeof sizeGroups]
+    : categoryMatches.length === 1
+      ? categoryMatches[0]
+      : undefined;
+  const guide =
+    kind === 'rings' ? (
+      <RingGuide compact />
+    ) : kind === 'bracelets' && !isBangle ? (
+      <BraceletGuide compact />
+    ) : kind === 'necklaces' ? (
+      <NecklaceGuide compact />
+    ) : null;
+
+  return (
+    <details className="group mt-2 border-b border-[var(--sf-color-border)]">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        راهنمای انتخاب سایز
+        <FiChevronDown
+          aria-hidden="true"
+          className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="pb-4 pt-2">
+        {guide ?? (
+          <p className="text-sm leading-7 text-[var(--sf-color-muted)]">
+            برای این محصول راهنمای اندازه‌گیری اختصاصی در دسترس نیست.
+          </p>
+        )}
+        <Link
+          href="/size-guide"
+          className="mt-3 inline-flex min-h-11 items-center text-xs underline underline-offset-4"
+        >
+          مشاهده راهنمای کامل سایزها
+        </Link>
+      </div>
+    </details>
   );
 }
 

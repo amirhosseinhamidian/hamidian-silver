@@ -23,6 +23,8 @@ import {
   toPersianDigits,
 } from '@/lib/presentation/formatters';
 
+import { SocialImageField } from './social-image-field';
+
 const noSupplier = 'no-supplier';
 
 export function SocialOrderLineFields({
@@ -44,12 +46,12 @@ export function SocialOrderLineFields({
   onChange: (patch: Partial<SocialOrderLine>) => void;
   onRemove: () => void;
   onSupplierCreated: (supplier: IntakeSupplier) => void;
-  onUploadImage: (file: File) => Promise<string>;
+  onUploadImage: (file: File, signal: AbortSignal) => Promise<string>;
 }>) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<CatalogVariant[] | null>(null);
   const [pending, setPending] = useState(false);
-  const [imagePending, setImagePending] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const id = line.id;
   const manual = line.source === 'MANUAL';
@@ -91,6 +93,7 @@ export function SocialOrderLineFields({
               ]}
               onValueChange={(source) => {
                 setError('');
+                setImageFile(null);
                 onChange({
                   ...emptySocialLine(id),
                   source: source === 'MANUAL' ? 'MANUAL' : 'CATALOG',
@@ -144,38 +147,22 @@ export function SocialOrderLineFields({
               />
             )}
           </FormField>
-          <FormField
+          <SocialImageField
             id={`${id}-image`}
-            label="تصویر محصول"
-            hint={line.imageMediaId ? 'تصویر ثبت شد.' : 'اختیاری'}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={imagePending}
-                onChange={async (event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (!file) return;
-                  setError('');
-                  setImagePending(true);
-                  try {
-                    onChange({ imageMediaId: await onUploadImage(file) });
-                  } catch (issue) {
-                    setError(issue instanceof Error ? issue.message : 'بارگذاری تصویر انجام نشد.');
-                  } finally {
-                    setImagePending(false);
-                  }
-                }}
-              />
-            )}
-          </FormField>
-          {line.imageMediaId && (
-            <Button size="sm" variant="ghost" onClick={() => onChange({ imageMediaId: undefined })}>
-              حذف تصویر
-            </Button>
-          )}
+            imageLabel="تصویر محصول"
+            file={imageFile}
+            uploadedLabel="بارگذاری شد"
+            onSelect={async (file, signal) => {
+              const imageMediaId = await onUploadImage(file, signal);
+              if (signal.aborted) return;
+              onChange({ imageMediaId });
+              setImageFile(file);
+            }}
+            onRemove={() => {
+              onChange({ imageMediaId: undefined });
+              setImageFile(null);
+            }}
+          />
         </div>
       ) : (
         <>

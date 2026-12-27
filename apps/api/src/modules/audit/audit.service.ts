@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import type { Prisma } from '../../generated/prisma/client';
 import {
   resolveHumanAuditEvent,
   sanitizeHumanAuditEvent,
@@ -65,7 +66,10 @@ type AuditSummaryRow = {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async record(input: RecordAuditLogInput): Promise<void> {
+  async record(
+    input: RecordAuditLogInput,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<void> {
     const roleCodes = input.metadata?.roleCodes;
     const metadata =
       Array.isArray(roleCodes) && roleCodes.every((roleCode) => typeof roleCode === 'string')
@@ -73,7 +77,7 @@ export class AuditService {
         : null;
     const humanEvent = sanitizeHumanAuditEvent(input);
     const changes = humanEvent.changes.length ? JSON.stringify(humanEvent.changes) : null;
-    await this.prisma.$executeRaw`
+    await db.$executeRaw`
       INSERT INTO "audit_logs" (
         "actorUserId", "action", "title", "operationType", "entityName", "changes",
         "resource", "resourceId", "method", "path", "statusCode", "outcome",

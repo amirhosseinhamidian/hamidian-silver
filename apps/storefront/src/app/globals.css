@@ -51,6 +51,29 @@ textarea {
   color: inherit;
 }
 
+/* Keep Safari from zooming the sheet when a filter input receives focus. */
+[data-catalog-filter-sheet] .sf-form-control {
+  font-size: max(16px, 1rem);
+}
+
+body:has([role='dialog'][data-state='open']) [data-product-buy-bar],
+body:has([role='dialog'][data-state='open']) [data-storefront-bottom-nav],
+body:has(
+    input:is(
+        :not([type]),
+        [type='text'],
+        [type='search'],
+        [type='tel'],
+        [type='email'],
+        [type='password'],
+        [type='number']
+      ):focus,
+    textarea:focus
+  )
+  :is([data-storefront-bottom-nav], [data-product-buy-bar]) {
+  visibility: hidden;
+}
+
 button,
 [role='button'] {
   cursor: pointer;
@@ -689,5 +712,16 @@ a {
   }
   50% {
     box-shadow: 0 0 0 var(--sf-campaign-pulse-width, 3px) #6c414a55;
+  }
+}
+
+@keyframes sf-buy-bar-in {
+  from {
+    opacity: 0.6;
+    transform: translateY(0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

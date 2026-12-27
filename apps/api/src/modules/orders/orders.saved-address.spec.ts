@@ -23,6 +23,7 @@ describe('OrdersService saved address checkout', () => {
 
   it('copies a saved user address into the immutable order-address snapshot', async () => {
     const transaction = {
+      catalogAttributeDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       userAddress: {
         findFirst: jest.fn().mockResolvedValue({

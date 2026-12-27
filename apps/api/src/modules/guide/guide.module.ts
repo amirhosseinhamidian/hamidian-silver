@@ -8,5 +8,6 @@ import { GuideService } from './guide.service';
   imports: [DatabaseModule, CatalogModule],
   controllers: [GuideController],
   providers: [GuideService],
+  exports: [GuideService],
 })
 export class GuideModule {}

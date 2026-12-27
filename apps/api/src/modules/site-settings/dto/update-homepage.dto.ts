@@ -1,7 +1,9 @@
 import { Type } from 'class-transformer';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
+  ArrayUnique,
+  IsIn,
   IsArray,
   IsBoolean,
   IsInt,
@@ -104,7 +106,33 @@ export class UpdateHomepageGiftFinderDto {
   mobileMediaId?: string | null;
 }
 
+const homepageGuideModes = ['LATEST', 'MANUAL'] as const;
+
+export class UpdateHomepageGuideArticlesDto {
+  @Type(() => Object)
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiProperty({ enum: [...homepageGuideModes] })
+  @IsIn(homepageGuideModes)
+  mode!: (typeof homepageGuideModes)[number];
+
+  @ApiProperty({ type: [String], maxItems: 3 })
+  @IsArray()
+  @ArrayMaxSize(3)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  articleIds!: string[];
+}
+
 export class UpdateHomepageDto {
+  @ApiPropertyOptional({ type: () => UpdateHomepageGuideArticlesDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => UpdateHomepageGuideArticlesDto)
+  guideArticles?: UpdateHomepageGuideArticlesDto;
+
   @ApiPropertyOptional({ type: () => UpdateHomepageGiftFinderDto, nullable: true })
   @IsOptional()
   @IsObject()
