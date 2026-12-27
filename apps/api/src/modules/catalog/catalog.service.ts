@@ -47,6 +47,7 @@ import {
   type CampaignCollectionSelection,
   type CatalogFacetPageRow,
 } from './catalog-facets-query';
+import { applyCategoryDimensions, readCategoryDimensions } from './catalog-category-dimensions';
 import { CATALOG_RANKING_VERSION, isCommercialCatalogSort } from './catalog-ranking';
 import {
   buildGiftFinderRecommendationsQuery,
@@ -1785,12 +1786,20 @@ export class CatalogService {
     const search = normalizeCatalogSearch(query.q ?? '');
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 24;
-    const statement = buildPublicCatalogFacetsQuery(
-      query,
-      search ? publicSearchMatchesSql(search) : undefined,
-    );
     const listing = await this.prisma.$transaction(
       async (reader) => {
+        const dimensions = query.categoryDimensions
+          ? await readCategoryDimensions(reader, query)
+          : undefined;
+        const appliedDimensions = dimensions
+          ? applyCategoryDimensions(query, dimensions)
+          : undefined;
+        const statement = buildPublicCatalogFacetsQuery(
+          appliedDimensions ? { ...query, ...appliedDimensions } : query,
+          search ? publicSearchMatchesSql(search) : undefined,
+          undefined,
+          dimensions,
+        );
         const [result] = await reader.$queryRaw<CatalogFacetPageRow[]>(statement);
         const products = await this.hydrateFacetPage(reader, result, page, pageSize);
         const requestedSort = query.sort;
@@ -1804,11 +1813,21 @@ export class CatalogService {
                   : requestedSort,
             }
           : undefined;
-        return { ...products, facets: result.facets, ...(ranking ? { ranking } : {}) };
+        if (dimensions) {
+          const numericLabels = new Intl.Collator('fa', { numeric: true });
+          result.facets.sizes.sort((a, b) => numericLabels.compare(a.label, b.label));
+        }
+        return {
+          ...products,
+          facets: result.facets,
+          ...(ranking ? { ranking } : {}),
+          ...(appliedDimensions ? { appliedDimensions } : {}),
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10_000 },
     );
-    if (search && page === 1) await this.recordCatalogSearch(search, listing.total === 0);
+    if (search && page === 1 && !query.facetPreview)
+      await this.recordCatalogSearch(search, listing.total === 0);
     return listing;
   }
 

@@ -9814,6 +9814,9 @@ export interface components {
             /** @enum {string} */
             availability?: "in-stock" | "out-of-stock";
             sizeIds?: string[];
+            categoryDimensions?: boolean;
+            facetPreview?: boolean;
+            lengthsMm?: number[];
             minPriceToman?: number;
             maxPriceToman?: number;
             minWeightGrams?: number;
@@ -9850,12 +9853,20 @@ export interface components {
             priceToman: components["schemas"]["PublicCatalogFacetRangeDto"] | null;
             weightGrams: components["schemas"]["PublicCatalogFacetRangeDto"] | null;
             lengthMm: components["schemas"]["PublicCatalogFacetRangeDto"] | null;
+            lengths?: components["schemas"]["PublicCatalogFacetOptionDto"][];
             attributes: components["schemas"]["PublicCatalogAttributeFacetDto"][];
+        };
+        AppliedCatalogDimensionsDto: {
+            sizeIds: string[];
+            lengthsMm: number[];
+            minLengthMm?: number;
+            maxLengthMm?: number;
         };
         PublicFacetedCatalogDto: {
             items: components["schemas"]["PublicCatalogProductSummaryDto"][];
             ranking?: components["schemas"]["PublicCatalogRankingDto"];
             facets: components["schemas"]["PublicCatalogFacetsDto"];
+            appliedDimensions?: components["schemas"]["AppliedCatalogDimensionsDto"];
             page: number;
             pageSize: number;
             total: number;

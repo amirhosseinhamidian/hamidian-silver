@@ -30597,6 +30597,22 @@
               "format": "uuid"
             }
           },
+          "categoryDimensions": {
+            "type": "boolean"
+          },
+          "facetPreview": {
+            "type": "boolean"
+          },
+          "lengthsMm": {
+            "uniqueItems": true,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 100000,
+              "minimum": 1
+            }
+          },
           "minPriceToman": {
             "type": "number",
             "minimum": 1,
@@ -30777,6 +30793,12 @@
               }
             ]
           },
+          "lengths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicCatalogFacetOptionDto"
+            }
+          },
           "attributes": {
             "type": "array",
             "items": {
@@ -30795,6 +30817,33 @@
           "attributes"
         ]
       },
+      "AppliedCatalogDimensionsDto": {
+        "type": "object",
+        "properties": {
+          "sizeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lengthsMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "minLengthMm": {
+            "type": "number"
+          },
+          "maxLengthMm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sizeIds",
+          "lengthsMm"
+        ]
+      },
       "PublicFacetedCatalogDto": {
         "type": "object",
         "properties": {
@@ -30809,6 +30858,9 @@
           },
           "facets": {
             "$ref": "#/components/schemas/PublicCatalogFacetsDto"
+          },
+          "appliedDimensions": {
+            "$ref": "#/components/schemas/AppliedCatalogDimensionsDto"
           },
           "page": {
             "type": "number"

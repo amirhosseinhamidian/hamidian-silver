@@ -18,6 +18,7 @@ import {
   catalogFacetSearchParams,
   catalogSearchParamsFromEntries,
   parseCatalogFacetFilters,
+  withAppliedCatalogDimensions,
   type CatalogFacetFilters,
   type CatalogFacetScope,
   type CatalogListing,
@@ -71,12 +72,25 @@ function filterChips(filters: CatalogFacetFilters, facets: PublicCatalogFacets):
     ...options('category', query.categories, facets.categories),
     ...options('brand', query.brands, facets.brands),
     ...options('size', query.sizeIds, facets.sizes),
+    ...(query.lengthsMm ?? []).map((value) => ({
+      name: 'length',
+      value: String(value),
+      label: `طول ${number.format(value / 10)} سانتی‌متر`,
+    })),
     ...options('availability', query.availability ? [query.availability] : [], [
       { value: 'in-stock', label: 'موجود', count: 0 },
       { value: 'out-of-stock', label: 'ناموجود', count: 0 },
     ]),
-    ...catalogFacetRanges.flatMap(({ label, min, max }) =>
-      range(label, min, max, query[min], query[max]),
+    ...catalogFacetRanges.flatMap(({ facet, label, min, max }) =>
+      facet === 'lengthMm'
+        ? range(
+            'طول (سانتی‌متر)',
+            min,
+            max,
+            query[min] === undefined ? undefined : query[min] / 10,
+            query[max] === undefined ? undefined : query[max] / 10,
+          )
+        : range(label, min, max, query[min], query[max]),
     ),
     ...(query.attributes ?? []).flatMap(({ code, values, min, max }) => {
       const facet = facets.attributes.find((item) => item.code === code);
@@ -101,7 +115,7 @@ type Props = Readonly<{
 
 export function CatalogFacetedListing({
   path,
-  filters,
+  filters: requestedFilters,
   listing,
   scope = defaultScope,
   fallbackSources,
@@ -114,9 +128,31 @@ export function CatalogFacetedListing({
   const [pending, startTransition] = useTransition();
   const resultRef = useRef<HTMLParagraphElement>(null);
   const focusAfterNavigation = useRef(false);
+  const filters = withAppliedCatalogDimensions(requestedFilters, listing.appliedDimensions, scope);
   const href = buildFacetedCatalogHref(path, filters);
+  const requestedHref = buildFacetedCatalogHref(path, requestedFilters);
   const chips = filterChips(filters, listing.facets);
   const pageOutOfRange = listing.total > 0 && listing.page > listing.totalPages;
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.pathname !== new URL(path, url.origin).pathname) return;
+    const cleaned = new URL(href, url.origin).searchParams;
+    const requested = new URL(requestedHref, url.origin).searchParams;
+    let updated = false;
+    for (const key of ['size', 'length', 'minLengthMm', 'maxLengthMm']) {
+      const current = url.searchParams.getAll(key);
+      const expected = cleaned.getAll(key);
+      if (!current.length || JSON.stringify(current) === JSON.stringify(expected)) continue;
+      // Ignore a newer navigation whose request the current listing does not represent.
+      if (JSON.stringify(current) !== JSON.stringify(requested.getAll(key)) && requested.has(key))
+        continue;
+      url.searchParams.delete(key);
+      for (const value of expected) url.searchParams.append(key, value);
+      updated = true;
+    }
+    if (updated) window.history.replaceState(null, '', url.href);
+  }, [href, path, requestedHref]);
 
   useEffect(() => {
     if (focusAfterNavigation.current) {

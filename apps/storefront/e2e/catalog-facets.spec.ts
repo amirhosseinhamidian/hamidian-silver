@@ -2,6 +2,81 @@ import { expect, test } from '@playwright/test';
 
 import { expectNoHorizontalOverflow, waitForClientHydration } from './support/accessibility';
 
+test('scopes dimensions to category and edits price locally in RTL', async ({ page }, testInfo) => {
+  const size = '52000000-0000-4000-8000-000000000001';
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+  }
+  await page.goto(`/products?size=${size}&length=185&sort=price-asc`);
+  await waitForClientHydration(page);
+  await expect(page).toHaveURL(/\/products\?sort=price-asc$/);
+  const desktop = (page.viewportSize()?.width ?? 0) >= 1024;
+  const filterButton = page.getByRole('button', { name: /^فیلتر(?:\s|$)/ });
+  const panel = desktop
+    ? page.getByRole('complementary', { name: 'فیلتر محصولات' })
+    : page.getByRole('dialog', { name: 'فیلتر محصولات' });
+  if (!desktop) await filterButton.click();
+  await expect(panel.getByRole('group', { name: 'سایز' })).toHaveCount(0);
+
+  await panel.getByRole('checkbox', { name: /^انگشتر\s*،/ }).check();
+  const sizeOption = panel.getByRole('checkbox', { name: /۵۲.*محصول/ });
+  await expect(sizeOption).toBeVisible();
+  await sizeOption.check();
+  await expect(page).toHaveURL(/\/products\?sort=price-asc$/);
+
+  const price = panel.getByRole('group', { name: 'قیمت (تومان)' });
+  const upper = price.getByRole('slider', { name: /حداکثر/ });
+  const max = price.getByRole('textbox', { name: /حداکثر/ });
+  await upper.scrollIntoViewIfNeeded();
+  const rect = await upper.boundingBox();
+  expect(rect).not.toBeNull();
+  const x = rect!.x + 14;
+  const y = rect!.y + rect!.height / 2;
+  let requests = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/catalog/facets') requests++;
+  });
+  if (testInfo.project.name === 'Mobile Chrome') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: x + rect!.width / 3, y }],
+    });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + rect!.width / 3, y, { steps: 4 });
+    await page.mouse.up();
+  }
+  await expect(max).not.toHaveValue('');
+  await upper.focus();
+  await page.keyboard.press('End');
+  await expect(max).toHaveValue('۱٬۲۰۰٬۰۰۰');
+  await expect(price.getByRole('textbox', { name: /حداقل/ })).toHaveCSS('font-weight', '700');
+  expect(requests).toBe(0);
+  await expect(page).toHaveURL(/\/products\?sort=price-asc$/);
+  await price.getByRole('button', { name: 'پاک کردن بازهٔ قیمت' }).click();
+  await expect(max).toHaveValue('');
+  await expectNoHorizontalOverflow(page);
+  await price.screenshot({
+    path: testInfo.outputPath('catalog-price-filter.png'),
+    animations: 'disabled',
+  });
+
+  await panel.getByRole('button', { name: 'اعمال فیلترها' }).click();
+  await expect(page).toHaveURL(new RegExp(`category=rings&size=${size}&sort=price-asc`));
+  await expect(page.getByRole('button', { name: 'حذف فیلتر ۵۲' })).toBeVisible();
+  await page.getByRole('button', { name: 'حذف فیلتر انگشتر', exact: true }).click();
+  await expect(page).toHaveURL(/\/products\?sort=price-asc$/);
+  await expect(page.getByRole('button', { name: 'حذف فیلتر ۵۲' })).toHaveCount(0);
+  await page.goto('/categories/rings');
+  if (!desktop) await filterButton.click();
+  await expect(panel.getByRole('checkbox', { name: /۵۲.*محصول/ })).toBeVisible();
+});
+
 test('applies multiple facets, preserves sort and restores results with browser history', async ({
   page,
 }) => {

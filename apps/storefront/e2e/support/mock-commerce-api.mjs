@@ -568,6 +568,28 @@ const giftAttributeFixtures = [
 ];
 
 function facetedProducts(query) {
+  const selectedCategories = query.categories?.length
+    ? query.categories
+    : [query.scopeCategory].filter(Boolean);
+  const ringSizes = [
+    { value: '52000000-0000-4000-8000-000000000001', label: '۵۲' },
+    { value: '54000000-0000-4000-8000-000000000001', label: '۵۴' },
+  ];
+  const supportsSize =
+    selectedCategories.length &&
+    selectedCategories.every((slug) => ['rings', 'women-rings'].includes(slug));
+  const productSizes = (item) =>
+    item.slug === 'silver-ring'
+      ? [ringSizes[0].value]
+      : item.slug === seoProduct.slug
+        ? [ringSizes[1].value]
+        : [];
+  const appliedDimensions = {
+    sizeIds: supportsSize
+      ? (query.sizeIds ?? []).filter((id) => ringSizes.some(({ value }) => value === id))
+      : [],
+    lengthsMm: [],
+  };
   const matches = (omit) =>
     facetProducts.filter((record) => {
       const { item, weight, audience, country } = record;
@@ -584,6 +606,12 @@ function facetedProducts(query) {
       )
         return false;
       if (omit !== 'brand' && query.brands?.length && !query.brands.includes(item.brand.slug))
+        return false;
+      if (
+        omit !== 'size' &&
+        appliedDimensions.sizeIds.length &&
+        !productSizes(item).some((size) => appliedDimensions.sizeIds.includes(size))
+      )
         return false;
       if (
         omit !== 'availability' &&
@@ -666,10 +694,13 @@ function facetedProducts(query) {
       matches('availability'),
       ({ item }, value) => item.isAvailable === (value === 'in-stock'),
     ),
-    sizes: [],
+    sizes: supportsSize
+      ? options(ringSizes, matches('size'), ({ item }, value) => productSizes(item).includes(value))
+      : [],
     priceToman: range(matches('price'), ({ item }) => item.salePriceToman),
     weightGrams: range(matches('weight'), ({ weight }) => weight),
     lengthMm: null,
+    lengths: [],
     attributes: audience.length
       ? [
           {
@@ -711,6 +742,8 @@ function facetedProducts(query) {
       : undefined;
   // Preserve the two-page fixture used by catalog navigation tests.
   if (
+    !query.facetPreview &&
+    !appliedDimensions.sizeIds.length &&
     !query.q &&
     !query.scopeCountry &&
     !query.availability &&
@@ -730,6 +763,7 @@ function facetedProducts(query) {
       total: pageSize + 1,
       totalPages: 2,
       facets,
+      appliedDimensions,
       ...(ranking ? { ranking } : {}),
     };
   }
@@ -742,12 +776,13 @@ function facetedProducts(query) {
     );
   }
   return {
-    items: items.slice((page - 1) * pageSize, page * pageSize),
+    items: query.facetPreview ? [] : items.slice((page - 1) * pageSize, page * pageSize),
     page,
     pageSize,
     total: items.length,
     totalPages: Math.ceil(items.length / pageSize),
     facets,
+    appliedDimensions,
     ...(ranking ? { ranking } : {}),
   };
 }

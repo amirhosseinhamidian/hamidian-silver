@@ -154,6 +154,7 @@ export type CatalogFacetFilters = CatalogFilters &
     | 'categories'
     | 'brands'
     | 'sizeIds'
+    | 'lengthsMm'
     | 'availability'
     | 'checkoutStockOnly'
     | 'minPriceToman'
@@ -223,6 +224,17 @@ function choices(value: string | string[] | undefined, maxLength: number, patter
   return [...new Set(valid)].slice(0, 16).sort();
 }
 
+export function normalizeCatalogFilterNumber(text: string) {
+  return text
+    .trim()
+    .replace(/[۰-۹٠-٩]/g, (digit) => {
+      const code = digit.charCodeAt(0);
+      return String(code - (code >= 0x6f0 ? 0x6f0 : 0x660));
+    })
+    .replace(/[٬,]/g, '')
+    .replace('٫', '.');
+}
+
 function readRange(
   searchParams: CatalogSearchParams,
   names: { min: string; max: string },
@@ -232,13 +244,7 @@ function readRange(
   function read(name: string) {
     const raw = firstValue(searchParams[name])?.trim();
     if (!raw) return undefined;
-    const text = raw
-      .replace(/[۰-۹٠-٩]/g, (digit) => {
-        const code = digit.charCodeAt(0);
-        return String(code - (code >= 0x6f0 ? 0x6f0 : 0x660));
-      })
-      .replace(/[٬,]/g, '')
-      .replace('٫', '.');
+    const text = normalizeCatalogFilterNumber(raw);
     const number = Number(text);
     if (
       !/^-?\d+(?:\.\d+)?$/.test(text) ||
@@ -259,6 +265,30 @@ function readRange(
   return { min, max, invalid };
 }
 
+export function withAppliedCatalogDimensions(
+  filters: CatalogFacetFilters,
+  applied: CatalogListing['appliedDimensions'],
+  scope?: CatalogFacetScope,
+): CatalogFacetFilters {
+  if (applied) {
+    return {
+      ...filters,
+      sizeIds: applied.sizeIds,
+      lengthsMm: applied.lengthsMm,
+      minLengthMm: applied.minLengthMm,
+      maxLengthMm: applied.maxLengthMm,
+    };
+  }
+  if (scope?.category || filters.categories?.length || filters.category) return filters;
+  return {
+    ...filters,
+    sizeIds: [],
+    lengthsMm: [],
+    minLengthMm: undefined,
+    maxLengthMm: undefined,
+  };
+}
+
 export function readCatalogFacetFilters(searchParams: CatalogSearchParams): {
   filters: CatalogFacetFilters;
   invalidRange: boolean;
@@ -277,6 +307,13 @@ export function readCatalogFacetFilters(searchParams: CatalogSearchParams): {
     categories,
     brands,
     sizeIds: choices(searchParams.size, 36, sizeId),
+    lengthsMm: [
+      ...new Set(
+        choices(searchParams.length, 6, /^\d{1,6}$/)
+          .map(Number)
+          .filter((value) => value > 0 && value <= 100000),
+      ),
+    ].sort((a, b) => a - b),
     availability:
       availability === 'in-stock' || availability === 'out-of-stock' ? availability : undefined,
   };
@@ -350,6 +387,7 @@ export function catalogFacetQuery(
     categories: filters.categories ?? (filters.category ? [filters.category] : []),
     brands: filters.brands ?? (filters.brand ? [filters.brand] : []),
     sizeIds: filters.sizeIds,
+    ...(filters.lengthsMm?.length ? { lengthsMm: filters.lengthsMm } : {}),
     availability: filters.availability,
     ...(filters.checkoutStockOnly ? { checkoutStockOnly: true } : {}),
     minPriceToman: filters.minPriceToman,
@@ -370,6 +408,7 @@ export function catalogFacetSearchParams(filters: CatalogFacetFilters): URLSearc
   for (const category of query.categories ?? []) params.append('category', category);
   for (const brand of query.brands ?? []) params.append('brand', brand);
   for (const size of query.sizeIds ?? []) params.append('size', size);
+  for (const length of query.lengthsMm ?? []) params.append('length', String(length));
   if (query.availability) params.set('availability', query.availability);
   for (const { min, max } of catalogFacetRanges) {
     if (query[min] !== undefined) params.set(min, String(query[min]));

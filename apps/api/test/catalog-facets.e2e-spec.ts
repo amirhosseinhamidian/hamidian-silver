@@ -295,6 +295,104 @@ it('uses sellable variants and counts distinct products under every other facet'
           items: [],
           facets: { priceToman: { min: 100_000, max: 100_000, count: 1 } },
         });
+        const lengthCode = `fixture-length-${suffix}`;
+        await db.catalogAttributeDefinition.create({
+          data: {
+            code: lengthCode,
+            versions: {
+              create: {
+                version: 1,
+                label: 'طول آزمایشی',
+                kind: CatalogAttributeKind.NUMBER,
+                unit: CatalogAttributeUnit.MILLIMETER,
+                source: CatalogAttributeSource.VARIANT_LENGTH,
+                categoryIds: [root.id],
+                options: [],
+                legacyMappings: [],
+              },
+            },
+          },
+        });
+        await db.productVariant.updateMany({
+          where: { productId: second.id },
+          data: { lengthMm: 45 },
+        });
+        const otherGroup = await db.sizeGroup.create({
+          data: {
+            code: `other-${suffix}`,
+            name: 'Other',
+            selectionLabel: 'Other',
+            cartLabel: 'Other',
+          },
+        });
+        const otherSize = await db.size.create({
+          data: { groupId: otherGroup.id, code: 'a', label: 'a' },
+        });
+        await db.productVariant.updateMany({
+          where: { productId: separate.id },
+          data: { sizeId: otherSize.id },
+        });
+        const dimensionQuery = { categoryDimensions: true, categories: [root.slug, child.slug] };
+        const dimensions = await service.searchPublicCatalog(dimensionQuery);
+        expect(dimensions.facets.lengths).toEqual([
+          { value: '20', label: '2', count: 2 },
+          { value: '45', label: '4.5', count: 1 },
+        ]);
+        expect(dimensions.facets.sizes).toEqual([
+          { value: sizeA.id, label: 'a', count: 3 },
+          { value: sizeC.id, label: 'c', count: 1 },
+        ]);
+        await expect(
+          service.searchPublicCatalog({
+            ...dimensionQuery,
+            sizeIds: [sizeA.id, otherSize.id],
+            lengthsMm: [45, 50],
+            minLengthMm: 10,
+          }),
+        ).resolves.toMatchObject({
+          total: 1,
+          items: [{ id: second.id }],
+          appliedDimensions: { sizeIds: [sizeA.id], lengthsMm: [45], minLengthMm: undefined },
+          facets: { priceToman: { min: 130_000, max: 130_000 } },
+        });
+        const plain = await service.searchPublicCatalog({
+          categoryDimensions: true,
+          brands: [a.slug],
+        });
+        await expect(
+          service.searchPublicCatalog({
+            categoryDimensions: true,
+            brands: [a.slug],
+            sizeIds: [otherSize.id],
+            minLengthMm: 45,
+          }),
+        ).resolves.toMatchObject({
+          total: plain.total,
+          facets: { sizes: [], lengths: [], lengthMm: null },
+          appliedDimensions: { sizeIds: [], lengthsMm: [] },
+        });
+        await expect(
+          service.searchPublicCatalog({
+            categoryDimensions: true,
+            categories: [child.slug, outside.slug],
+            lengthsMm: [20],
+            sizeIds: [sizeA.id, otherSize.id],
+          }),
+        ).resolves.toMatchObject({
+          facets: { sizes: [], lengths: [], lengthMm: null },
+          appliedDimensions: { sizeIds: [], lengthsMm: [] },
+        });
+        await expect(
+          service.searchPublicCatalog({
+            ...dimensionQuery,
+            scopeCategory: root.slug,
+            facetPreview: true,
+          }),
+        ).resolves.toMatchObject({
+          total: dimensions.total,
+          items: [],
+          facets: { lengths: dimensions.facets.lengths },
+        });
         throw rollback;
       },
       { timeout: 20_000 },

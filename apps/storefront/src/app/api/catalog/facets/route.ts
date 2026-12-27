@@ -22,6 +22,7 @@ export async function GET(request: Request): Promise<Response> {
       parseCatalogFacetFilters(catalogSearchParamsFromEntries(searchParams)),
       { category: readScope('scopeCategory'), brand: readScope('scopeBrand') },
       request.signal,
+      searchParams.get('previewCategories') === '1',
     );
     return Response.json(products, { status: products.invalidFilters ? 400 : 200, headers });
   } catch {
