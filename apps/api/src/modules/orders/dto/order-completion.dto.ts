@@ -97,6 +97,12 @@ export class ConfirmOrderSupplyDto {
   @IsOptional()
   @IsBoolean()
   approveDeposit?: boolean;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }
 
 export class ReportOrderSupplyIssueDto extends OrderSupplyReferenceDto {
@@ -171,6 +177,9 @@ export class CompletionRowDto extends OrderSupplyReferenceDto {
   @ApiPropertyOptional({ type: String, nullable: true })
   customerPhone?: string | null;
 
+  @ApiPropertyOptional()
+  customerSmsEnabled?: boolean;
+
   @ApiProperty()
   itemCount!: number;
 
@@ -212,6 +221,9 @@ export class CompletionRowDto extends OrderSupplyReferenceDto {
 
   @ApiProperty({ type: String, nullable: true })
   carrierName!: string | null;
+
+  @ApiPropertyOptional({ enum: ['POST', 'COURIER'] })
+  deliveryType?: 'POST' | 'COURIER';
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   shippedAt!: Date | null;

@@ -1460,11 +1460,12 @@ describe('shared social and site orders', () => {
 
     await change(completion + '/supply', {
       entries: fixtures.map(({ id }) => ({ orderId: id, revision: 0 })),
+      note: '  اقلام با فهرست خرید تطبیق داده شد.  ',
     }).expect(200, { changed: 5 });
     for (const fixture of fixtures) {
-      expect(
-        (await read(completion, { view: 'dispatch', orderId: fixture.id }).expect(200)).body.orders,
-      ).toMatchObject([
+      const queue = (await read(completion, { view: 'dispatch', orderId: fixture.id }).expect(200))
+        .body;
+      expect(queue.orders).toMatchObject([
         {
           orderId: fixture.id,
           channel: fixture.channel,
@@ -1472,20 +1473,41 @@ describe('shared social and site orders', () => {
           dispatch: 'manual',
           itemCount: 1,
           items: [{ quantity: 1 }],
+          customerSmsEnabled: fixture.channel !== 'WHATSAPP',
         },
+      ]);
+      expect(queue.history).toMatchObject([
+        { action: 'ORDER_SUPPLIED', reason: 'اقلام با فهرست خرید تطبیق داده شد.' },
       ]);
       expect(
         (await read(purchase, { day: tomorrow, q: fixture.orderNumber }).expect(200)).body.quantity,
       ).toBe(0);
 
       const route = base + '/shipping/orders/' + fixture.id;
+      const status = base + '/orders/' + fixture.id + '/status';
+      const start = {
+        status: 'PROCESSING',
+        ...(fixture.channel === 'INSTAGRAM' && { sendCustomerSms: false }),
+      };
+      await change(status, start).expect(200);
+      await change(status, start).expect(200);
       const dispatch = () =>
         api()
           .post(route + '/dispatch')
           .set('x-test-actor', 'intake-manager')
-          .send({ revision: 1, trackingCode: fixture.code });
+          .send({
+            revision: 1,
+            trackingCode: fixture.code,
+            note: '  بسته تحویل حامل شد.  ',
+            ...(fixture.channel === 'TELEGRAM' && { sendCustomerSms: false }),
+          });
       await dispatch().expect(200, { changed: 1 });
       await dispatch().expect(200, { changed: 0 });
+      const shipment = await db.shipment.findUniqueOrThrow({
+        where: { orderId: fixture.id },
+        include: { statusHistory: { where: { toStatus: 'HANDED_OVER' } } },
+      });
+      expect(shipment.statusHistory).toMatchObject([{ reason: 'بسته تحویل حامل شد.' }]);
       expect(
         (await read(tracking, { q: fixture.code, channel: fixture.channel }).expect(200)).body
           .shipments,
@@ -1498,6 +1520,7 @@ describe('shared social and site orders', () => {
         },
       ]);
       await change(route + '/status', { status: 'DELIVERED' }).expect(200);
+      await change(route + '/status', { status: 'DELIVERED', sendCustomerSms: true }).expect(200);
       expect(
         (await read(tracking, { state: 'history', q: fixture.code }).expect(200)).body.shipments,
       ).toMatchObject([{ orderId: fixture.id, status: 'DELIVERED', late: false }]);
@@ -1506,12 +1529,29 @@ describe('shared social and site orders', () => {
         await db.payment.findUnique({ where: { orderId: fixture.id }, select: { status: true } }),
       ).toEqual({ status: 'PAID' });
       const notifications = await db.notificationOutboxEvent.findMany({
-        where: { aggregateId: fixture.id, type: { in: ['ORDER_SHIPPED', 'ORDER_DELIVERED'] } },
+        where: {
+          aggregateId: fixture.id,
+          type: {
+            in: [
+              'ORDER_PROCESSING',
+              'ORDER_SHIPPED',
+              'ORDER_DELIVERED',
+              'SHIPMENT_TRACKING_AVAILABLE',
+            ],
+          },
+        },
         select: { type: true, status: true },
       });
-      expect(notifications).toHaveLength(2);
-      if (fixture.channel === 'WHATSAPP')
-        expect(notifications.every(({ status }) => status === 'SKIPPED')).toBe(true);
+      const expectedStatus = fixture.channel === 'WHATSAPP' ? 'SKIPPED' : 'PENDING';
+      const expected = [
+        ...(fixture.channel === 'INSTAGRAM' ? [] : ['ORDER_PROCESSING']),
+        ...(fixture.channel === 'TELEGRAM' ? [] : ['ORDER_SHIPPED', 'SHIPMENT_TRACKING_AVAILABLE']),
+        'ORDER_DELIVERED',
+      ];
+      expect(notifications).toHaveLength(expected.length);
+      expect(notifications).toEqual(
+        expect.arrayContaining(expected.map((type) => ({ type, status: expectedStatus }))),
+      );
     }
     expect(
       await db.orderPlatingFulfillment.count({

@@ -409,7 +409,8 @@ export function OrderCompletionDashboard({
                   </p>
                   {event.reason && (
                     <p className="break-words text-[var(--admin-color-muted)]">
-                      {event.reason} · پیگیری {formatPlanningDay(event.followUpDay)}
+                      {event.reason}
+                      {event.followUpDay && <> · پیگیری {formatPlanningDay(event.followUpDay)}</>}
                     </p>
                   )}
                 </li>

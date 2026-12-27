@@ -14,6 +14,8 @@ export type CompletionSupplyRow = Pick<
   | 'followUpDay'
   | 'dispatch'
   | 'carrierName'
+  | 'customerSmsEnabled'
+  | 'deliveryType'
 >;
 export type SupplyConfirmation = Schemas['ConfirmOrderSupplyDto'];
 export type SupplyIssue = Schemas['ReportOrderSupplyIssueDto'];

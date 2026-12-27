@@ -9,6 +9,7 @@ export type OrderWorkflow = Readonly<{
   channel: NonNullable<AdminOrder['channel']>;
   status: AdminOrder['status'];
   paid: boolean;
+  customerSmsEnabled: boolean;
   supply: CompletionSupplyRow | null;
   plating: AdminPlatingOrder['fulfillmentStatus'] | 'BLOCKED' | null;
   items: ReadonlyArray<Pick<AdminOrder['items'][number], 'id' | 'productName' | 'quantity'>>;

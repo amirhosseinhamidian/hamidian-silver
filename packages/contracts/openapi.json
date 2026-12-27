@@ -50547,6 +50547,9 @@
             "type": "string",
             "nullable": true
           },
+          "customerSmsEnabled": {
+            "type": "boolean"
+          },
           "itemCount": {
             "type": "number"
           },
@@ -50613,6 +50616,13 @@
           "carrierName": {
             "type": "string",
             "nullable": true
+          },
+          "deliveryType": {
+            "enum": [
+              "POST",
+              "COURIER"
+            ],
+            "type": "string"
           },
           "shippedAt": {
             "type": "string",
@@ -50803,6 +50813,10 @@
           },
           "approveDeposit": {
             "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "required": [
@@ -54126,6 +54140,10 @@
           },
           "sendCustomerSms": {
             "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "required": [

@@ -6,7 +6,6 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Input, Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
@@ -22,9 +21,14 @@ import {
 } from '@/lib/fulfillment/order-workflow-model';
 import { submitOrderOperation } from '@/lib/orders/order-operation-request';
 import { orderChannelLabels } from '@/lib/orders/orders-model';
-import { formatAdminInteger, toAsciiDigits } from '@/lib/presentation/formatters';
+import {
+  formatAdminInteger,
+  parseAdminWholeToman,
+  toAsciiDigits,
+} from '@/lib/presentation/formatters';
 import type { AdminShippingCarrier } from '@/lib/shipping/shipping-pricing-model';
 import { OrderCompletionActionForm } from './order-completion-action-form';
+import { OrderStageSmsField } from './order-stage-sms-field';
 
 const statusLabels = {
   PENDING_PAYMENT: 'در انتظار پرداخت',
@@ -284,7 +288,6 @@ function WorkflowDetails({
               key={action}
               action={queueAction}
               carriers={carriers}
-              hideTracking={data.shipment?.deliveryType === 'COURIER'}
               onBusyChange={onBusyChange}
               onSaved={onSaved}
               onRefreshRequired={onRefreshRequired}
@@ -342,6 +345,9 @@ function WorkflowOperationForm({
   const [carrier, setCarrier] = useState(carriers[0]?.id ?? 'custom');
   const [cost, setCost] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<'cost' | 'serviceName' | 'days' | 'note', string>>
+  >({});
   const submitting = useRef(false);
   const sendsSms = action === 'processing' || action === 'shipmentDelivered';
   const platingAction = action === 'platingStart' || action === 'platingComplete';
@@ -352,7 +358,13 @@ function WorkflowOperationForm({
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? '').trim();
     const note = value('note');
-    const sms = form.has('sendCustomerSms');
+    const sms = data.customerSmsEnabled && form.has('sendCustomerSms');
+    setError('');
+    setFieldErrors({});
+    if (note && note.length < 3 && (platingAction || action === 'shipmentCreate')) {
+      setFieldErrors({ note: 'در صورت وارد کردن یادداشت، دست‌کم سه حرف بنویسید.' });
+      return;
+    }
     const id = encodeURIComponent(data.orderId);
     let path: string;
     let method: 'POST' | 'PATCH' = 'POST';
@@ -366,10 +378,11 @@ function WorkflowOperationForm({
       path = `/api/plating-operations/orders/${id}/${action === 'platingStart' ? 'start' : 'complete'}`;
       payload = note ? { note } : {};
       if (action === 'platingComplete') {
-        const digits = toAsciiDigits(cost).replace(/[,٬\s]/g, '');
-        const actualCost = Number(digits);
-        if (!digits || !Number.isSafeInteger(actualCost) || actualCost < 0) {
-          setError('هزینهٔ واقعی آبکاری را به‌صورت عدد صحیح و غیرمنفی وارد کنید.');
+        const actualCost = parseAdminWholeToman(cost);
+        if (actualCost === null || actualCost > 2_147_483_647) {
+          setFieldErrors({
+            cost: 'هزینهٔ واقعی آبکاری را از صفر تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ تومان وارد کنید.',
+          });
           return;
         }
         const reference = toAsciiDigits(value('externalReference'));
@@ -381,22 +394,24 @@ function WorkflowOperationForm({
       }
     } else if (action === 'shipmentCreate') {
       path = `/api/shipping/orders/${id}/manual`;
-      const days = Number(toAsciiDigits(value('days')));
+      const daysText = toAsciiDigits(value('days'));
+      const days = Number(daysText);
       const carrierId =
         data.shippingSelection?.carrierId ?? (carrier !== 'custom' ? carrier : undefined);
       const serviceName = value('serviceName');
-      if (
-        (!carrierId && serviceName.length < 2) ||
-        !Number.isInteger(days) ||
-        days < 1 ||
-        days > 30
-      ) {
-        setError('شیوهٔ ارسال و زمان تقریبی تحویل بین ۱ تا ۳۰ روز را بررسی کنید.');
+      const serviceError =
+        !carrierId && serviceName.length < 2 ? 'نام روش ارسال را وارد کنید.' : undefined;
+      const daysError =
+        daysText && (!/^\d+$/.test(daysText) || days < 1 || days > 30)
+          ? 'زمان تقریبی تحویل را بین ۱ تا ۳۰ روز وارد کنید.'
+          : undefined;
+      if (serviceError || daysError) {
+        setFieldErrors({ serviceName: serviceError, days: daysError });
         return;
       }
       payload = {
         ...(carrierId ? { carrierId } : { serviceName }),
-        estimatedDeliveryDays: days,
+        ...(daysText && { estimatedDeliveryDays: days }),
         ...(note && { reason: note }),
       };
     } else {
@@ -413,7 +428,6 @@ function WorkflowOperationForm({
 
     submitting.current = true;
     onBusyChange(true);
-    setError('');
     try {
       const result = await submitOrderOperation(path, payload, method);
       if (!result.error) onSaved(`${workflowActions[action]} با موفقیت ثبت شد.`);
@@ -430,10 +444,16 @@ function WorkflowOperationForm({
       <fieldset className="space-y-4" disabled={busy}>
         {action === 'platingComplete' && (
           <>
-            <FormField id="completion-plating-cost" label="هزینه واقعی آبکاری (تومان)" required>
+            <FormField
+              id="completion-plating-cost"
+              label="هزینه واقعی آبکاری (تومان)"
+              required
+              error={fieldErrors.cost}
+            >
               {(props) => (
                 <MoneyInput
                   {...props}
+                  wholeToman
                   value={cost}
                   onChange={(event) => setCost(event.target.value)}
                 />
@@ -467,27 +487,39 @@ function WorkflowOperationForm({
               </FormField>
             )}
             {!data.shippingSelection && carrier === 'custom' && (
-              <FormField id="completion-service-name" label="نام شیوه ارسال" required>
+              <FormField
+                id="completion-service-name"
+                label="نام شیوه ارسال"
+                required
+                error={fieldErrors.serviceName}
+              >
                 {(props) => (
                   <Input
                     {...props}
                     name="serviceName"
                     defaultValue="ارسال استاندارد"
+                    required
                     minLength={2}
                     maxLength={200}
                   />
                 )}
               </FormField>
             )}
-            <FormField id="completion-estimated-days" label="زمان تقریبی تحویل (روز)" required>
-              {(props) => <Input {...props} name="days" inputMode="numeric" defaultValue="۳" />}
+            <FormField
+              id="completion-estimated-days"
+              label="زمان تقریبی تحویل (روز، اختیاری)"
+              error={fieldErrors.days}
+            >
+              {(props) => <Input {...props} name="days" inputMode="numeric" maxLength={2} />}
             </FormField>
           </>
         )}
-        {sendsSms && (
-          <Checkbox name="sendCustomerSms" defaultChecked label="ارسال پیامک این مرحله به مشتری" />
-        )}
-        <FormField id="completion-operation-note" label="یادداشت عملیات (اختیاری)">
+        {sendsSms && <OrderStageSmsField enabled={data.customerSmsEnabled} />}
+        <FormField
+          id="completion-operation-note"
+          label="یادداشت عملیات (اختیاری)"
+          error={fieldErrors.note}
+        >
           {(props) => <Textarea {...props} name="note" maxLength={platingAction ? 1000 : 500} />}
         </FormField>
       </fieldset>

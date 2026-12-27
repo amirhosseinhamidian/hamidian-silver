@@ -76,6 +76,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
       return reply({ message: 'وضعیت سفارش تغییر کرده است. مراحل را دوباره دریافت کنید.' }, 409);
     }
     const { shipment, shippingSelection } = order;
+    const customerSmsEnabled =
+      order.customerSmsEnabled !== false && supply?.customerSmsEnabled !== false;
     const data: OrderWorkflow = {
       orderId,
       orderNumber: order.orderNumber,
@@ -87,6 +89,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
       channel: order.channel ?? 'WEBSITE',
       status: order.status,
       paid: order.payment?.status === 'PAID',
+      customerSmsEnabled,
       supply: supply && {
         orderId: supply.orderId,
         orderNumber: supply.orderNumber,
@@ -97,6 +100,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ orde
         followUpDay: supply.followUpDay,
         dispatch: supply.dispatch,
         carrierName: supply.carrierName,
+        customerSmsEnabled,
+        deliveryType:
+          shipment?.deliveryType ?? shippingSelection?.deliveryType ?? supply.deliveryType,
       },
       plating: platingBlocked ? 'BLOCKED' : hasPlatingStatus ? platingStatus : null,
       items: order.items.map(({ id, productName, quantity }) => ({ id, productName, quantity })),

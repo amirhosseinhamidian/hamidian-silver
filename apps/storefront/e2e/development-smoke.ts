@@ -2200,14 +2200,32 @@ test('HG-BUG-033 workflow stays open as the order leaves the supply queue', asyn
   await page.keyboard.press('Escape');
   await expect(open).toBeFocused();
   await open.click();
-  await dialog.getByRole('button', { name: 'ثبت تأمین' }).click();
+  await expect(dialog.getByRole('checkbox', { name: /ارسال پیامک/ })).toHaveCount(0);
+  await dialog.getByLabel('یادداشت عملیات (اختیاری)').fill('تطبیق با فهرست خرید');
+  const [supply] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith('/api/order-completion/supply')),
+    dialog.getByRole('button', { name: 'ثبت تأمین' }).click(),
+  ]);
+  expect(supply.postDataJSON()).toMatchObject({ note: 'تطبیق با فهرست خرید' });
   await expect(stage).toContainText('مرسوله');
   await expect(queue.getByText('سفارشی برای فیلترهای انتخاب‌شده وجود ندارد.')).toBeVisible();
+  await expect(dialog.getByLabel(/زمان تقریبی تحویل/)).toBeEmpty();
   await dialog.getByRole('button', { name: 'ساخت مرسوله' }).click();
   await expect(stage).toContainText('ارسال');
-  await dialog.getByRole('button', { name: 'تأیید ثبت ارسال' }).click();
+  const sms = dialog.getByRole('checkbox', { name: 'ارسال پیامک این مرحله به مشتری' });
+  await expect(sms).toBeChecked();
+  await sms.uncheck();
+  const [dispatch] = await Promise.all([
+    page.waitForRequest(
+      (request) => request.url().endsWith('/dispatch') && request.method() === 'POST',
+    ),
+    dialog.getByRole('button', { name: 'تأیید ثبت ارسال' }).click(),
+  ]);
+  expect(dispatch.postDataJSON()).toMatchObject({ sendCustomerSms: false });
   await expect(stage).toContainText('تحویل');
+  await expect(sms).toHaveCount(0);
   await dialog.getByRole('button', { name: 'ثبت تحویل به مشتری', exact: true }).click();
+  await expect(sms).toBeChecked();
   await dialog.locator('form').getByRole('button', { name: 'ثبت تحویل به مشتری' }).click();
   await expect(dialog.getByText('سفارش تحویل شده است.')).toBeVisible();
   await expect(dialog.locator('[aria-current="step"]')).toHaveCount(0);

@@ -31,6 +31,7 @@ const order: OrderWorkflow = {
   channel: 'INSTAGRAM',
   status: 'PROCESSING',
   paid: true,
+  customerSmsEnabled: true,
   supply,
   plating: null,
   items: [],

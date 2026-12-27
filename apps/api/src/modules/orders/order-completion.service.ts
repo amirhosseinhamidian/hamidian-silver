@@ -88,6 +88,9 @@ const select = {
 type CompletionOrder = Prisma.OrderGetPayload<{ select: typeof select }>;
 const queueSelect = {
   ...select,
+  customerSmsEnabled: true,
+  shippingDeliveryTypeSnapshot: true,
+  shipment: { select: { ...select.shipment.select, deliveryTypeSnapshot: true } },
   user: { select: { ...select.user.select, phone: true } },
   shippingAddress: { select: { recipientName: true, phone: true } },
   items: {
@@ -318,6 +321,7 @@ export class OrderCompletionService {
               customer: order.socialCustomerName?.trim() || displayName(order.user)?.trim() || null,
               recipientName: order.shippingAddress?.recipientName ?? null,
               customerPhone: order.user.phone.trim() || order.shippingAddress?.phone || null,
+              customerSmsEnabled: order.customerSmsEnabled,
               itemCount: order.items.reduce((quantity, item) => quantity + item.quantity, 0),
               items: order.items.map((item) => {
                 const image =
@@ -349,6 +353,11 @@ export class OrderCompletionService {
                 : null,
               dispatch: history ? 'blocked' : dispatchAction(order, payment),
               carrierName: order.shipment?.providerServiceName ?? order.shippingCarrierNameSnapshot,
+              deliveryType:
+                (order.shipment?.deliveryTypeSnapshot ?? order.shippingDeliveryTypeSnapshot) ===
+                'COURIER'
+                  ? 'COURIER'
+                  : 'POST',
               shippedAt: order.shipment?.shippedAt ?? null,
             };
           }),
@@ -370,6 +379,7 @@ export class OrderCompletionService {
   }
 
   async confirm(dto: ConfirmOrderSupplyDto, principal: AuthenticatedPrincipal) {
+    const note = dto.note?.trim();
     const entries = [...dto.entries].sort((a, b) => a.orderId.localeCompare(b.orderId));
     if (new Set(entries.map(({ orderId }) => orderId)).size !== entries.length)
       throw new BadRequestException('هر سفارش فقط یک‌بار در گروه انتخاب شود.');
@@ -403,6 +413,7 @@ export class OrderCompletionService {
         await this.audit(tx, order, principal.userId, 'ORDER_SUPPLIED', {
           funding: funding(order),
           resolvedIssue: order.supplyIssueReason,
+          ...(note && { reason: note }),
         });
       }
       return { changed: pending.length };

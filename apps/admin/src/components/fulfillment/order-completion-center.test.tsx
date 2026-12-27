@@ -96,6 +96,7 @@ function workflow(shipment: OrderWorkflow['shipment'] = null): OrderWorkflow {
     channel: 'WEBSITE',
     status: 'PROCESSING',
     paid: true,
+    customerSmsEnabled: true,
     supply: {
       orderId: 'order-1',
       orderNumber: 'HS-1701',
@@ -134,6 +135,8 @@ describe('OrderCompletionCenter', () => {
       await screen.findByRole('heading', { name: 'اقدام بعدی: ساخت مرسوله' }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/یادداشت عملیات/)).not.toBeRequired();
+    expect(screen.getByLabelText(/زمان تقریبی تحویل/)).not.toBeRequired();
+    expect(screen.queryByRole('checkbox', { name: /ارسال پیامک/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'ساخت مرسوله' }));
 
     expect(
@@ -145,7 +148,6 @@ describe('OrderCompletionCenter', () => {
         method: 'POST',
         body: JSON.stringify({
           serviceName: 'ارسال استاندارد',
-          estimatedDeliveryDays: 3,
         }),
       }),
     );
@@ -167,7 +169,7 @@ describe('OrderCompletionCenter', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'مدیریت سفارش' })[0]);
     expect(await screen.findByLabelText(/کد رهگیری/)).not.toBeRequired();
-    const sms = screen.getByRole('checkbox', { name: 'ارسال پیامک طبق تنظیمات سفارش' });
+    const sms = screen.getByRole('checkbox', { name: 'ارسال پیامک این مرحله به مشتری' });
     expect(sms).toBeChecked();
     fireEvent.click(sms);
     fireEvent.click(screen.getByRole('button', { name: 'تأیید ثبت ارسال' }));
@@ -179,6 +181,64 @@ describe('OrderCompletionCenter', () => {
         method: 'POST',
         body: JSON.stringify({ revision: 3, sendCustomerSms: false }),
       }),
+    );
+  });
+
+  it('keeps courier tracking hidden and allows a muted social order to be dispatched with a note', async () => {
+    const ready = workflow({ ...readyShipment, deliveryType: 'COURIER' });
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(
+        Response.json({
+          ...ready,
+          channel: 'WHATSAPP',
+          customerSmsEnabled: false,
+          supply: { ...ready.supply, deliveryType: 'COURIER', customerSmsEnabled: false },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ changed: 1 }))
+      .mockResolvedValueOnce(Response.json(ready));
+    renderCenter(order(readyShipment));
+    fireEvent.click(screen.getAllByRole('button', { name: 'مدیریت سفارش' })[0]);
+    const sms = await screen.findByRole('checkbox', { name: /ارسال پیامک این مرحله/ });
+    expect(sms).toBeDisabled();
+    expect(sms).not.toBeChecked();
+    expect(screen.queryByLabelText(/کد رهگیری/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/یادداشت عملیات/), {
+      target: { value: ' تحویل به پیک ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید ثبت ارسال' }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/shipping/orders/order-1/dispatch',
+        expect.objectContaining({
+          body: JSON.stringify({ revision: 3, sendCustomerSms: false, note: 'تحویل به پیک' }),
+        }),
+      ),
+    );
+  });
+
+  it('requires the actual plating cost and accepts an explicit zero without optional fields', async () => {
+    const active = { ...workflow(), plating: 'IN_PROGRESS' };
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(Response.json(active))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ ...active, plating: 'COMPLETED' }));
+    renderCenter(order());
+    fireEvent.click(screen.getAllByRole('button', { name: 'مدیریت سفارش' })[0]);
+    const submit = await screen.findByRole('button', { name: 'تکمیل عملیات آبکاری' });
+    fireEvent.submit(submit.closest('form')!);
+    const cost = screen.getByLabelText(/هزینه واقعی آبکاری/);
+    expect(cost).toHaveAttribute('aria-invalid', 'true');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.change(cost, { target: { value: '۰' } });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/plating-operations/orders/order-1/complete',
+        expect.objectContaining({ body: JSON.stringify({ actualCostToman: 0 }) }),
+      ),
     );
   });
 

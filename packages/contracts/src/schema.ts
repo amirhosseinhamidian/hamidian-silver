@@ -14698,6 +14698,7 @@ export interface components {
             customer: string | null;
             recipientName?: string | null;
             customerPhone?: string | null;
+            customerSmsEnabled?: boolean;
             itemCount: number;
             items?: components["schemas"]["CompletionOrderItemDto"][];
             status: string;
@@ -14717,6 +14718,8 @@ export interface components {
             /** @enum {string} */
             dispatch: "manual" | "ready" | "existing" | "plating" | "blocked";
             carrierName: string | null;
+            /** @enum {string} */
+            deliveryType?: "POST" | "COURIER";
             /** Format: date-time */
             shippedAt: string | null;
         };
@@ -14762,6 +14765,7 @@ export interface components {
         ConfirmOrderSupplyDto: {
             entries: components["schemas"]["OrderSupplyReferenceDto"][];
             approveDeposit?: boolean;
+            note?: string;
         };
         OrderSupplyResultDto: {
             changed: number;
@@ -15612,6 +15616,7 @@ export interface components {
             serviceName?: string;
             trackingCode?: string;
             sendCustomerSms?: boolean;
+            note?: string;
         };
         CreateManualShipmentDto: {
             /** Format: uuid */
