@@ -2251,8 +2251,18 @@ test('phase F admin shows independent previews and only sends the receipt with t
   await receipt
     .locator('input')
     .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: pixel });
-  await expect(receipt.getByRole('button', { name: 'مشاهدهٔ تصویر رسید بانکی' })).toBeVisible();
+  const receiptThumbnail = receipt.getByRole('button', { name: 'مشاهدهٔ تصویر رسید بانکی' });
+  await expect(receiptThumbnail).toBeVisible();
+  await receiptThumbnail.click();
+  const receiptViewer = page.getByRole('dialog', { name: 'تصویر رسید بانکی', exact: true });
+  await expect(receiptViewer.getByRole('img', { name: 'تصویر رسید بانکی' })).toBeVisible();
+  await receiptViewer.getByRole('button', { name: 'بزرگ‌نمایی' }).click();
+  await expect(receiptViewer.getByRole('status')).toHaveText('۱۵۰٪');
+  await page.keyboard.press('Escape');
+  await expect(receiptViewer).toHaveCount(0);
+  await expect(receiptThumbnail).toBeFocused();
   expect(imageAttempts).toBe(2);
+  expect(receivedOrder).toBeUndefined();
 
   for (const [label, value] of [
     ['نام محصول', 'کالای آزمایشی'],
