@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,7 +8,7 @@ import { DualCalendarPicker } from '@/components/ui/dual-calendar-picker';
 import { Input, Textarea } from '@/components/ui/form-control';
 import { Select } from '@/components/ui/select';
 import type {
-  CompletionRow,
+  CompletionSupplyRow,
   RecordDispatch,
   SupplyConfirmation,
   SupplyIssue,
@@ -18,19 +18,27 @@ import { toAsciiDigits } from '@/lib/presentation/formatters';
 import type { AdminShippingCarrier } from '@/lib/shipping/shipping-pricing-model';
 
 export type CompletionAction =
-  { kind: 'supply'; rows: CompletionRow[] } | { kind: 'issue' | 'dispatch'; row: CompletionRow };
+  | { kind: 'supply'; rows: CompletionSupplyRow[] }
+  | { kind: 'issue' | 'dispatch'; row: CompletionSupplyRow };
 
 export function OrderCompletionActionForm({
   action,
   carriers,
   onSaved,
+  onBusyChange,
+  onRefreshRequired,
+  hideTracking = false,
 }: {
   action: CompletionAction;
   carriers: readonly AdminShippingCarrier[];
   onSaved: (message: string) => void;
+  onBusyChange?: (busy: boolean) => void;
+  onRefreshRequired?: (message: string) => void;
+  hideTracking?: boolean;
 }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
   const [carrier, setCarrier] = useState(carriers[0]?.id ?? 'manual');
   const hasDeposit =
     action.kind === 'supply' && action.rows.some(({ funding }) => funding === 'deposit');
@@ -39,11 +47,18 @@ export function OrderCompletionActionForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (submitting.current) return;
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? '').trim();
+    submitting.current = true;
     setPending(true);
+    onBusyChange?.(true);
     setError('');
+    function finish(result: Awaited<ReturnType<typeof submitOrderOperation>>, message: string) {
+      if (!result.error) onSaved(message);
+      else if (result.needsRefresh && onRefreshRequired) onRefreshRequired(result.error);
+      else setError(result.error);
+    }
     try {
       if (action.kind === 'supply') {
         const body: SupplyConfirmation = {
@@ -51,8 +66,7 @@ export function OrderCompletionActionForm({
           approveDeposit: value('approveDeposit') === 'on',
         };
         const result = await submitOrderOperation('/api/order-completion/supply', body);
-        if (result.error) setError(result.error);
-        else onSaved('تأمین سفارش ثبت شد.');
+        finish(result, 'تأمین سفارش ثبت شد.');
       } else if (action.kind === 'issue') {
         const body: SupplyIssue = {
           orderId: action.row.orderId,
@@ -61,8 +75,7 @@ export function OrderCompletionActionForm({
           followUpDay: value('followUpDay'),
         };
         const result = await submitOrderOperation('/api/order-completion/issue', body);
-        if (result.error) setError(result.error);
-        else onSaved('اختلال تأمین ثبت شد.');
+        finish(result, 'اختلال تأمین ثبت شد.');
       } else {
         const body: RecordDispatch = {
           revision: action.row.revision,
@@ -78,11 +91,12 @@ export function OrderCompletionActionForm({
           body,
           'POST',
         );
-        if (result.error) setError(result.error);
-        else onSaved('ارسال سفارش ثبت شد.');
+        finish(result, 'ارسال سفارش ثبت شد.');
       }
     } finally {
+      submitting.current = false;
       setPending(false);
+      onBusyChange?.(false);
     }
   }
 
@@ -155,10 +169,12 @@ export function OrderCompletionActionForm({
           ) : (
             action.row.carrierName && <p className="text-sm">روش ارسال {action.row.carrierName}</p>
           )}
-          <label className="grid gap-1.5 text-sm font-semibold">
-            کد رهگیری (اختیاری)
-            <Input name="trackingCode" maxLength={255} dir="ltr" />
-          </label>
+          {!hideTracking && (
+            <label className="grid gap-1.5 text-sm font-semibold">
+              کد رهگیری (اختیاری)
+              <Input name="trackingCode" maxLength={255} dir="ltr" />
+            </label>
+          )}
           <Checkbox name="sendCustomerSms" defaultChecked label="ارسال پیامک طبق تنظیمات سفارش" />
         </>
       )}

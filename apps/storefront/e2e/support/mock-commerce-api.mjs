@@ -117,6 +117,14 @@ const adminAccounts = [
       permissions: ['orders.read', 'orders.status.write'],
     },
   },
+  {
+    token: 'e2e-order-workflow-token',
+    user: {
+      ...adminUser,
+      phone: '09120000007',
+      permissions: ['orders.read', 'orders.status.write', 'orders.tracking.write'],
+    },
+  },
 ];
 
 const planningCardOrders = [
@@ -227,6 +235,39 @@ function completionCardOrders(view, history) {
       shippedAt: history ? '2026-09-07T12:30:00.000Z' : null,
     };
   });
+}
+
+const workflowOrderId = '30000000-0000-4000-8000-000000000033';
+const workflowOrderNumber = 'HS-HG033-WORKFLOW';
+let workflowStage = 'supply';
+
+function workflowQueue(view, history) {
+  const supplied = workflowStage !== 'supply';
+  const closed = workflowStage === 'delivered' || workflowStage === 'handed-over';
+  const sample = completionCardOrders(supplied ? 'dispatch' : 'supply', closed)[0];
+  const row = {
+    ...sample,
+    orderId: workflowOrderId,
+    orderNumber: workflowOrderNumber,
+    revision: supplied ? 1 : 0,
+    status: workflowStage === 'delivered' ? 'DELIVERED' : sample.status,
+    dispatch:
+      workflowStage === 'ready' ? 'ready' : workflowStage === 'supplied' ? 'manual' : 'blocked',
+  };
+  const visible = history
+    ? closed
+    : !closed &&
+      (view === 'all' || (view === 'supply' && !supplied) || (view === 'dispatch' && supplied));
+  return {
+    today: '2026-09-07',
+    page: 1,
+    pageSize: 20,
+    staff: [],
+    history: [],
+    stats: { supplyToday: 0, late: 0, urgent: 0, ready: 0 },
+    orders: visible ? [row] : [],
+    total: visible ? 1 : 0,
+  };
 }
 
 function planningOrderOverview(order) {
@@ -1152,6 +1193,113 @@ async function handler(request, response) {
   const adminAccount =
     ADMIN_SMOKE &&
     adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
+
+  if (ADMIN_SMOKE && request.method === 'POST' && url.pathname === '/__e2e/order-workflow') {
+    workflowStage = 'supply';
+    return json(response, 200, {});
+  }
+
+  if (adminAccount?.token === 'e2e-order-workflow-token') {
+    const shipmentPath = `/api/v1/shipping/orders/${workflowOrderId}`;
+    const date = planningCardOrders[0].createdAt;
+    const shipmentStatus = { ready: 'READY', 'handed-over': 'HANDED_OVER', delivered: 'DELIVERED' }[
+      workflowStage
+    ];
+    if (request.method === 'GET' && url.pathname === '/api/v1/shipping/carriers/active')
+      return json(response, 200, []);
+    if (
+      request.method === 'GET' &&
+      url.pathname === '/api/v1/orders' &&
+      url.searchParams.get('orderId') === workflowOrderId
+    ) {
+      const row = workflowQueue('all', ['handed-over', 'delivered'].includes(workflowStage))
+        .orders[0];
+      const order = planningOrderOverview({
+        ...planningCardOrders[0],
+        id: workflowOrderId,
+        orderNumber: workflowOrderNumber,
+        status: row.status,
+        items: row.items,
+      });
+      return json(response, 200, [
+        {
+          ...order,
+          payment: {
+            id: 'payment-hg033',
+            status: 'PAID',
+            amountToman: order.grandTotalToman,
+            refundedAmountToman: 0,
+            updatedAt: date,
+            attempts: [],
+          },
+          shipment: shipmentStatus
+            ? {
+                id: 'shipment-hg033',
+                provider: 'manual',
+                providerServiceCode: 'manual-standard',
+                providerServiceName: 'ارسال استاندارد',
+                status: shipmentStatus,
+                providerCreationState: 'CREATED',
+                providerShipmentId: `manual:${workflowOrderId}`,
+                shippingCostToman: 0,
+                totalWeightGrams: 4,
+                deliveryTypeSnapshot: 'POST',
+                createdAt: date,
+                updatedAt: date,
+                statusHistory: [],
+              }
+            : null,
+        },
+      ]);
+    }
+    if (
+      request.method === 'GET' &&
+      url.pathname === '/api/v1/operations/orders/completion' &&
+      (url.searchParams.get('q') === workflowOrderNumber ||
+        url.searchParams.get('orderId') === workflowOrderId)
+    ) {
+      return json(
+        response,
+        200,
+        workflowQueue(url.searchParams.get('view'), url.searchParams.get('state') === 'history'),
+      );
+    }
+    if (
+      request.method === 'PATCH' &&
+      url.pathname === '/api/v1/operations/orders/completion/supply'
+    ) {
+      const input = await body(request);
+      if (
+        workflowStage !== 'supply' ||
+        input.entries?.[0]?.orderId !== workflowOrderId ||
+        input.entries[0].revision !== 0
+      )
+        return json(response, 409, {});
+      workflowStage = 'supplied';
+      return json(response, 200, { changed: 1 });
+    }
+    if (
+      request.method === 'POST' &&
+      url.pathname === `${shipmentPath}/manual` &&
+      workflowStage === 'supplied'
+    ) {
+      workflowStage = 'ready';
+      return json(response, 201, {});
+    }
+    if (request.method === 'POST' && url.pathname === `${shipmentPath}/dispatch`) {
+      const input = await body(request);
+      if (workflowStage !== 'ready' || input.revision !== 1) return json(response, 409, {});
+      workflowStage = 'handed-over';
+      return json(response, 200, { changed: 1 });
+    }
+    if (request.method === 'PATCH' && url.pathname === `${shipmentPath}/status`) {
+      const input = await body(request);
+      if (workflowStage !== 'handed-over' || input.status !== 'DELIVERED')
+        return json(response, 409, {});
+      workflowStage = 'delivered';
+      return json(response, 200, {});
+    }
+  }
 
   if (
     adminAccount &&

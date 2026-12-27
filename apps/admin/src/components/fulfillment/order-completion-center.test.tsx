@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AdminOrder } from '@/lib/orders/orders-model';
+import type { OrderWorkflow } from '@/lib/fulfillment/order-workflow-model';
 import { OrderCompletionCenter } from './order-completion-center';
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
@@ -75,14 +76,42 @@ function renderCenter(currentOrder: AdminOrder) {
   return render(
     <OrderCompletionCenter
       orders={[currentOrder]}
-      platingOrders={[]}
       carriers={[]}
       failed={false}
-      canUpdateStatus
-      canCreateShipment
-      canCompletePlating
+      permissions={{
+        canUpdateStatus: true,
+        canCreateShipment: true,
+        canCompletePlating: true,
+        canApproveDeposit: true,
+      }}
     />,
   );
+}
+
+function workflow(shipment: OrderWorkflow['shipment'] = null): OrderWorkflow {
+  return {
+    orderId: 'order-1',
+    orderNumber: 'HS-1701',
+    customer: 'علی رضایی',
+    channel: 'WEBSITE',
+    status: 'PROCESSING',
+    paid: true,
+    supply: {
+      orderId: 'order-1',
+      orderNumber: 'HS-1701',
+      revision: 3,
+      funding: 'settled',
+      suppliedAt: '2026-09-07T12:30:00.000Z',
+      issueReason: null,
+      followUpDay: null,
+      dispatch: shipment ? 'ready' : 'manual',
+      carrierName: null,
+    },
+    plating: null,
+    items: [],
+    shippingSelection: null,
+    shipment,
+  };
 }
 
 describe('OrderCompletionCenter', () => {
@@ -92,15 +121,24 @@ describe('OrderCompletionCenter', () => {
   });
 
   it('creates the next shipment from the unified flow without requiring a note', async () => {
-    const fetchMock = vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 201 }));
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(Response.json(workflow()))
+      .mockResolvedValueOnce(Response.json({}, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(workflow(readyShipment)));
     renderCenter(order());
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'تکمیل سفارش' })[0]);
-    expect(screen.getByRole('heading', { name: 'اقدام بعدی: ساخت مرسوله' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole('button', { name: 'مدیریت سفارش' })[0]);
+    expect(
+      await screen.findByRole('heading', { name: 'اقدام بعدی: ساخت مرسوله' }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/یادداشت عملیات/)).not.toBeRequired();
     fireEvent.click(screen.getByRole('button', { name: 'ساخت مرسوله' }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    expect(
+      await screen.findByRole('heading', { name: 'اقدام بعدی: تحویل مرسوله به ارسال‌کننده' }),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/shipping/orders/order-1/manual',
       expect.objectContaining({
@@ -115,23 +153,110 @@ describe('OrderCompletionCenter', () => {
   });
 
   it('hands a shipment over without tracking and can suppress the customer SMS', async () => {
-    const fetchMock = vi.mocked(fetch).mockResolvedValue(new Response('{}', { status: 200 }));
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(Response.json(workflow(readyShipment)))
+      .mockResolvedValueOnce(Response.json({ changed: 1 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...workflow({ ...readyShipment, status: 'HANDED_OVER' }),
+          status: 'SHIPPED',
+        }),
+      );
     renderCenter(order(readyShipment));
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'تکمیل سفارش' })[0]);
-    expect(screen.getByLabelText(/کد رهگیری/)).not.toBeRequired();
-    const sms = screen.getByRole('checkbox', { name: 'ارسال پیامک این مرحله به مشتری' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'مدیریت سفارش' })[0]);
+    expect(await screen.findByLabelText(/کد رهگیری/)).not.toBeRequired();
+    const sms = screen.getByRole('checkbox', { name: 'ارسال پیامک طبق تنظیمات سفارش' });
     expect(sms).toBeChecked();
     fireEvent.click(sms);
-    fireEvent.click(screen.getByRole('button', { name: 'تحویل مرسوله به ارسال‌کننده' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید ثبت ارسال' }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/shipping/orders/order-1/status',
+      '/api/shipping/orders/order-1/dispatch',
       expect.objectContaining({
-        method: 'PATCH',
-        body: JSON.stringify({ status: 'HANDED_OVER', sendCustomerSms: false }),
+        method: 'POST',
+        body: JSON.stringify({ revision: 3, sendCustomerSms: false }),
       }),
     );
+  });
+
+  it('blocks duplicate shipment submissions and requires a fresh read after a conflict', async () => {
+    let resolveMutation!: (response: Response) => void;
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(Response.json(workflow(readyShipment)))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveMutation = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ...workflow({ ...readyShipment, status: 'HANDED_OVER' }),
+          status: 'SHIPPED',
+        }),
+      );
+    renderCenter(order(readyShipment));
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'مدیریت سفارش' })[0]);
+    const button = await screen.findByRole('button', { name: 'تأیید ثبت ارسال' });
+    const form = button.closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    resolveMutation(Response.json({ message: 'وضعیت مرسوله تغییر کرده است.' }, { status: 409 }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'دریافت دوباره مراحل' }));
+    expect(
+      await screen.findByRole('heading', { name: 'اقدام بعدی: ثبت مرسوله در مسیر' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'تأیید ثبت ارسال' })).not.toBeInTheDocument();
+  });
+
+  it('aborts the old read and shows only the newly opened order', async () => {
+    let resolveOld!: (response: Response) => void;
+    const second = { ...order(), id: 'order-2', orderNumber: 'HS-1702' };
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ...workflow(),
+          orderId: second.id,
+          orderNumber: second.orderNumber,
+          customer: 'مشتری دوم',
+        }),
+      );
+    render(
+      <OrderCompletionCenter
+        orders={[order(), second]}
+        carriers={[]}
+        failed={false}
+        permissions={{
+          canUpdateStatus: true,
+          canCreateShipment: true,
+          canCompletePlating: true,
+          canApproveDeposit: true,
+        }}
+      />,
+    );
+
+    const buttons = screen.getAllByRole('button', { name: 'مدیریت سفارش' });
+    fireEvent.click(buttons[0]);
+    const firstSignal = fetchMock.mock.calls[0][1]?.signal;
+    fireEvent.click(screen.getByRole('button', { name: 'بستن' }));
+    expect(firstSignal?.aborted).toBe(true);
+    fireEvent.click(buttons[1]);
+    await act(async () => resolveOld(Response.json(workflow())));
+    expect(await screen.findByRole('dialog', { name: 'مشتری دوم' })).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'علی رضایی' })).not.toBeInTheDocument();
   });
 });

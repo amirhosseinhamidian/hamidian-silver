@@ -44,9 +44,12 @@ function renderQueue(orders: CompletionRow[]) {
       data={data}
       query="view=supply"
       carriers={[]}
-      canSupply={false}
-      canDispatch={false}
-      canApproveDeposit={false}
+      permissions={{
+        canUpdateStatus: false,
+        canCreateShipment: false,
+        canCompletePlating: false,
+        canApproveDeposit: false,
+      }}
     />,
   );
 }

@@ -17,11 +17,13 @@ import {
   type CompletionQueue,
   type CompletionRow,
 } from '@/lib/fulfillment/order-completion-model';
+import type { WorkflowPermissions } from '@/lib/fulfillment/order-workflow-model';
 import { formatPlanningDay } from '@/lib/orders/order-planning-model';
 import { orderCardCustomer, orderChannelLabels } from '@/lib/orders/orders-model';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import type { AdminShippingCarrier } from '@/lib/shipping/shipping-pricing-model';
 import { OrderCompletionActionForm, type CompletionAction } from './order-completion-action-form';
+import { OrderWorkflowDialog } from './order-workflow-dialog';
 
 const eventLabels: Record<string, string> = {
   ORDER_SUPPLIED: 'تأمین کامل',
@@ -45,22 +47,23 @@ export function OrderCompletionDashboard({
   data,
   query,
   carriers,
-  canSupply,
-  canDispatch,
-  canApproveDeposit,
+  permissions,
 }: {
   data: CompletionQueue;
   query: string;
   carriers: readonly AdminShippingCarrier[];
-  canSupply: boolean;
-  canDispatch: boolean;
-  canApproveDeposit: boolean;
+  permissions: WorkflowPermissions;
 }) {
   const router = useRouter();
+  const canSupply = permissions.canUpdateStatus;
+  const canDispatch = canSupply && permissions.canCreateShipment;
   const [selection, setSelection] = useState<string[]>([]);
   const [action, setAction] = useState<CompletionAction | null>(null);
   const [notice, setNotice] = useState('');
   const focusReturn = useRef<HTMLButtonElement | null>(null);
+  const workflowTrigger = useRef<HTMLButtonElement | null>(null);
+  const queueRegion = useRef<HTMLElement | null>(null);
+  const [workflowOrder, setWorkflowOrder] = useState<string | null>(null);
   const params = new URLSearchParams(query);
   const state = params.get('state') ?? 'active';
   const view = params.get('view') ?? 'supply';
@@ -72,7 +75,7 @@ export function OrderCompletionDashboard({
     !historical &&
     !row.suppliedAt &&
     canSupply &&
-    (row.funding === 'settled' || (row.funding === 'deposit' && canApproveDeposit));
+    (row.funding === 'settled' || (row.funding === 'deposit' && permissions.canApproveDeposit));
   const selectable = data.orders.filter(isSelectable);
   const selected = selectable.filter(({ orderId }) => selection.includes(orderId));
 
@@ -202,7 +205,7 @@ export function OrderCompletionDashboard({
         </Button>
       </form>
       {notice && <Alert tone="success">{notice}</Alert>}
-      <section aria-label="صف سفارش‌ها" className="space-y-3">
+      <section ref={queueRegion} tabIndex={-1} aria-label="صف سفارش‌ها" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--admin-color-muted)]">
           <p>
             {formatAdminInteger(data.total)} سفارش · امروز {formatPlanningDay(data.today)}
@@ -289,6 +292,16 @@ export function OrderCompletionDashboard({
                 )}
               </div>
               <div className="flex min-w-0 flex-wrap gap-1.5 sm:justify-end lg:col-span-3 xl:col-span-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={(event) => {
+                    workflowTrigger.current = event.currentTarget;
+                    setWorkflowOrder(row.orderId);
+                  }}
+                >
+                  مدیریت سفارش
+                </Button>
                 {isSelectable(row) && (
                   <>
                     <Button
@@ -443,6 +456,21 @@ export function OrderCompletionDashboard({
           </BottomSheetContent>
         )}
       </BottomSheet>
+      {workflowOrder && (
+        <OrderWorkflowDialog
+          key={workflowOrder}
+          orderId={workflowOrder}
+          carriers={carriers}
+          permissions={permissions}
+          onClose={() => setWorkflowOrder(null)}
+          restoreFocus={() =>
+            (workflowTrigger.current?.isConnected
+              ? workflowTrigger.current
+              : queueRegion.current
+            )?.focus()
+          }
+        />
+      )}
     </div>
   );
 }

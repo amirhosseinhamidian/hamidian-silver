@@ -21,6 +21,7 @@ vi.mock('@/lib/catalog/catalog-api', () => ({
 
 import { forwardInventoryMutation } from '@/lib/inventory/inventory-bff';
 import { GET as getOrderPaymentReconciliations } from '@/app/api/orders/[orderId]/payment-reconciliations/route';
+import { GET as getOrderWorkflow } from '@/app/api/orders/[orderId]/workflow/route';
 import { GET as getFinanceOpeningTransition } from '@/app/api/finance/opening/transition/route';
 import { forwardOrderMutation } from '@/lib/orders/orders-bff';
 import { forwardPaymentAccounting } from '@/lib/payments/payment-accounting-bff';
@@ -90,6 +91,94 @@ const operations: readonly CriticalOperation[] = [
       ),
   },
 ];
+
+describe('order workflow reads', () => {
+  const orderId = '10000000-0000-4000-8000-000000000033';
+  const timestamp = '2026-12-27T08:30:00.000Z';
+  const order = {
+    id: orderId,
+    orderNumber: 'HS-033',
+    status: 'SHIPPED',
+    user: { id: 'buyer', firstName: 'مشتری', phone: '09123456789' },
+    merchandiseTotalToman: 100,
+    platingTotalToman: 0,
+    discountTotalToman: 0,
+    shippingTotalToman: 0,
+    taxTotalToman: 0,
+    grandTotalToman: 100,
+    reservationExpiresAt: timestamp,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    items: [],
+    statusHistory: [],
+  };
+  const read = (id = orderId) =>
+    getOrderWorkflow(new Request('http://admin.local/api/orders/example/workflow'), {
+      params: Promise.resolve({ orderId: id }),
+    });
+
+  beforeEach(() => {
+    mocks.cookieGet.mockReset().mockReturnValue({ value: 'session' });
+    mocks.currentUser
+      .mockReset()
+      .mockResolvedValue({ roles: ['ADMIN'], permissions: ['orders.read'] });
+    mocks.readJsonResponse.mockReset();
+    mocks.requestAdminCatalog.mockReset().mockImplementation(async () => new Response());
+  });
+
+  it('requires an authenticated order reader and a valid ID before calling the API', async () => {
+    mocks.cookieGet.mockReturnValueOnce(undefined);
+    expect((await read()).status).toBe(401);
+    mocks.currentUser.mockResolvedValueOnce({ roles: ['ADMIN'], permissions: [] });
+    expect((await read()).status).toBe(403);
+    expect((await read('invalid')).status).toBe(400);
+    expect(mocks.requestAdminCatalog).not.toHaveBeenCalled();
+  });
+
+  it('reads a single historical order and returns only the operational data without caching', async () => {
+    mocks.readJsonResponse.mockResolvedValueOnce([order]).mockResolvedValueOnce({
+      orders: [{ orderId, status: 'SHIPPED', revision: 3, customerPhone: '09123456789' }],
+    });
+    const result = await read();
+    expect(result.status).toBe(200);
+    expect(result.headers.get('cache-control')).toBe('private, no-store');
+    const payload = await result.json();
+    expect(payload).toMatchObject({ orderId, status: 'SHIPPED', supply: { revision: 3 } });
+    expect(payload).not.toHaveProperty('grandTotalToman');
+    expect(payload.supply).not.toHaveProperty('customerPhone');
+    expect(mocks.requestAdminCatalog).toHaveBeenCalledTimes(2);
+    expect(mocks.requestAdminCatalog.mock.calls[0][0]).toBe(
+      `/api/v1/orders?orderId=${orderId}&limit=1`,
+    );
+    expect(mocks.requestAdminCatalog.mock.calls[1][0]).toBe(
+      `/api/v1/operations/orders/completion?view=all&orderId=${orderId}&state=history`,
+    );
+  });
+
+  it('rejects a queue read that no longer agrees with the order status', async () => {
+    mocks.readJsonResponse
+      .mockResolvedValueOnce([order])
+      .mockResolvedValueOnce({ orders: [{ orderId, status: 'DELIVERED' }] });
+    expect((await read()).status).toBe(409);
+  });
+
+  it('reads only the operational plating status even for a custom item without a SKU', async () => {
+    mocks.readJsonResponse
+      .mockResolvedValueOnce([{ ...order, platingTotalToman: 20 }])
+      .mockResolvedValueOnce({ orders: [] })
+      .mockResolvedValueOnce({
+        orderId,
+        fulfillmentStatus: 'IN_PROGRESS',
+        items: [{ skuSnapshot: '' }],
+      });
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ plating: 'IN_PROGRESS' });
+    expect(mocks.requestAdminCatalog.mock.calls[2][0]).toBe(
+      `/api/v1/operations/plating/orders/${orderId}`,
+    );
+  });
+});
 
 describe('finance opening transition reads', () => {
   const request = new Request('http://admin.local/api/finance/opening/transition?day=2026-12-22');

@@ -2175,6 +2175,53 @@ test('HG-BUG-033 fulfillment cards keep item snapshots and the existing queue co
   await recordView(page, testInfo, errors);
 });
 
+test('HG-BUG-033 workflow stays open as the order leaves the supply queue', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+  }
+  expect((await page.request.post(mockApiOrigin + '/__e2e/order-workflow')).ok()).toBe(true);
+  await signInAdmin(page, '/fulfillment?q=HS-HG033-WORKFLOW', '09120000007');
+  await waitForClientHydration(page);
+  const queue = page.locator('section[aria-label="صف سفارش‌ها"]');
+  const open = queue.getByRole('button', { name: 'مدیریت سفارش' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'مریم حسینی‌نیا' });
+  const stage = dialog.locator('[aria-current="step"]');
+  await expect(stage).toContainText('تأمین');
+  await expect(dialog.getByText('گردنبند سفارشی · ۱ عدد')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await dialog.screenshot({
+    path: testInfo.outputPath('workflow-supply.png'),
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await open.click();
+  await dialog.getByRole('button', { name: 'ثبت تأمین' }).click();
+  await expect(stage).toContainText('مرسوله');
+  await expect(queue.getByText('سفارشی برای فیلترهای انتخاب‌شده وجود ندارد.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'ساخت مرسوله' }).click();
+  await expect(stage).toContainText('ارسال');
+  await dialog.getByRole('button', { name: 'تأیید ثبت ارسال' }).click();
+  await expect(stage).toContainText('تحویل');
+  await dialog.getByRole('button', { name: 'ثبت تحویل به مشتری', exact: true }).click();
+  await dialog.locator('form').getByRole('button', { name: 'ثبت تحویل به مشتری' }).click();
+  await expect(dialog.getByText('سفارش تحویل شده است.')).toBeVisible();
+  await expect(dialog.locator('[aria-current="step"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(queue).toBeFocused();
+
+  await page.getByRole('link', { name: 'تاریخچه', exact: true }).click();
+  await queue.getByRole('button', { name: 'مدیریت سفارش' }).click();
+  await expect(dialog.getByText('سفارش تحویل شده است.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'ثبت تحویل به مشتری' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await recordView(page, testInfo, errors);
+});
+
 test('phase F admin market rates stay compact and expose accessible controls', async ({
   page,
 }, testInfo) => {
