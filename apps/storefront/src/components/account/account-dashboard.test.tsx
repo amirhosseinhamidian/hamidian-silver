@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe('AccountDashboard', () => {
-  it('renders the account tabs and product thumbnails in order history', async () => {
+  it('keeps order history, product links and carrier tracking on the orders route', async () => {
     const responses: Record<string, unknown> = {
       '/api/auth/me': { id: 'user-1', phone: '+989121234567' },
       '/api/profile': {
@@ -39,9 +39,10 @@ describe('AccountDashboard', () => {
           {
             id: 'order-1',
             orderNumber: 'HS-1001',
-            status: 'DELIVERED',
+            status: 'SHIPPED',
             grandTotalToman: 3_000_000,
             trackingCode: 'POST-123',
+            shippingTrackingUrl: 'https://tracking.post.ir/',
             createdAt: '2026-09-05T12:00:00.000Z',
             items: [
               {
@@ -78,6 +79,26 @@ describe('AccountDashboard', () => {
               },
             ],
           },
+          {
+            id: 'order-2',
+            orderNumber: 'HS-1002',
+            status: 'SHIPPED',
+            trackingCode: '   ',
+            shippingTrackingUrl: 'https://tracking.post.ir/',
+            grandTotalToman: 0,
+            createdAt: '2026-09-06T12:00:00.000Z',
+            items: [],
+          },
+          {
+            id: 'order-3',
+            orderNumber: 'HS-1003',
+            status: 'SHIPPED',
+            trackingCode: 'TRACK-456',
+            shippingTrackingUrl: 'javascript:void(0)',
+            grandTotalToman: 0,
+            createdAt: '2026-09-07T12:00:00.000Z',
+            items: [],
+          },
         ],
       },
       '/api/cart/recovery': { current: null, itemCount: 0, expiresAt: null, showReminder: false },
@@ -92,24 +113,15 @@ describe('AccountDashboard', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<AccountDashboard />);
-
-    await screen.findByRole('tab', { name: 'سفارش‌ها ۱' });
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(4);
-    expect(tabs[1]).toHaveAccessibleName('باشگاه مشتریان');
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[0]).toHaveAttribute('tabindex', '0');
-    expect(tabs[1]).not.toHaveClass('bg-[var(--sf-color-surface)]');
-    expect(tabs[1].querySelector('svg')).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'کیف پول' })).not.toBeInTheDocument();
+    render(<AccountDashboard section="orders" />);
+    const panel = await screen.findByRole('region', { name: 'سفارش‌ها' });
+    expect(screen.getByRole('link', { name: 'بازگشت به حساب من' })).toHaveAttribute(
+      'href',
+      '/account',
+    );
     expect(fetchMock).not.toHaveBeenCalledWith('/api/wallet', expect.anything());
-    for (const tab of tabs) {
-      expect(tab).toHaveClass('text-base', 'font-bold', 'sm:text-lg');
-    }
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/profile/addresses', expect.anything());
 
-    fireEvent.click(screen.getByRole('tab', { name: /سفارش‌ها/ }));
-    const panel = screen.getByRole('tabpanel');
     expect(within(panel).getByText('انگشتر نقره مهتاب')).toBeInTheDocument();
     expect(within(panel).getByRole('img', { name: 'انگشتر نقره مهتاب' })).toHaveAttribute(
       'src',
@@ -131,52 +143,86 @@ describe('AccountDashboard', () => {
     expect(
       within(watchName.closest('li')!).getByText(formatTomanPrice(1_200_000)),
     ).toBeInTheDocument();
-    expect(within(panel).queryByText('POST-۱۲۳')).not.toBeInTheDocument();
+    expect(within(panel).getByText('POST-۱۲۳')).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: 'استعلام وضعیت مرسوله' })).toHaveAttribute(
+      'href',
+      'https://tracking.post.ir/',
+    );
     expect(within(panel).queryByText('کد رهگیری ثبت نشده است.')).not.toBeInTheDocument();
-    expect(within(panel).getByRole('link', { name: 'مشاهده جزئیات سفارش' })).toHaveAttribute(
+    expect(within(panel).getAllByRole('link', { name: 'مشاهده جزئیات سفارش' })[0]).toHaveAttribute(
       'href',
       '/account/orders/order-1',
     );
+  });
 
-    tabs[0].focus();
-    fireEvent.keyDown(tabs[0], { key: 'ArrowLeft' });
-    expect(tabs[1]).toHaveFocus();
-    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
-    const club = screen.getByRole('tabpanel', { name: 'باشگاه مشتریان' });
-    expect(within(club).getByRole('heading', { name: 'باشگاه مشتریان' })).toBeInTheDocument();
-    expect(await within(club).findByText('فعلاً اعتبار قابل مصرف ندارید.')).toBeInTheDocument();
-
-    fireEvent.keyDown(tabs[1], { key: 'End' });
-    const profileTab = screen.getByRole('tab', { name: 'اطلاعات حساب' });
-    expect(profileTab).toHaveFocus();
-    expect(profileTab).toHaveAttribute('aria-selected', 'true');
-
-    fireEvent.keyDown(profileTab, { key: 'Home' });
-    expect(tabs[0]).toHaveFocus();
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-
-    fireEvent.click(screen.getByRole('tab', { name: 'آدرس‌ها' }));
-    fireEvent.click(screen.getByRole('button', { name: 'افزودن آدرس جدید' }));
-    expect(screen.getByTestId('address-form-transition')).toHaveClass(
-      'grid-rows-[1fr]',
-      'opacity-100',
+  it.each([
+    {
+      summary: {
+        count: 75,
+        activeCount: 2,
+        latestActive: { id: 'active-order', status: 'PROCESSING', paymentStatus: 'PAID' },
+      },
+      title: '۲ سفارش فعال',
+    },
+    { summary: { count: 75, activeCount: 0, latestActive: null }, title: 'تعداد سفارش‌ها ۷۵' },
+    {
+      summary: { count: 0, activeCount: 0, latestActive: null },
+      title: 'تاکنون سفارشی نداشته‌اید',
+    },
+  ])('shows the corresponding order and wallet summaries', async ({ summary, title }) => {
+    const responses: Record<string, unknown> = {
+      '/api/auth/me': { id: 'user-1', phone: '+989121234567' },
+      '/api/orders/summary': summary,
+      '/api/wallet': {
+        availableToman: 120_000,
+        pendingToman: 0,
+        reservedToman: 0,
+        nextExpiryAt: null,
+      },
+      '/api/cart/recovery': { current: null, itemCount: 0, expiresAt: null, showReminder: false },
+    };
+    const fetchMock = vi.fn(async (path: string) =>
+      Object.hasOwn(responses, path) ? jsonResponse(responses[path]) : jsonResponse(null, 404),
     );
-    expect(screen.getByLabelText(/^عنوان آدرس/)).toHaveAttribute(
-      'placeholder',
-      'مثلاً خانه یا محل کار',
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AccountDashboard />);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(await screen.findByText(formatTomanPrice(120_000))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'باشگاه مشتریان' })).toHaveAttribute(
+      'href',
+      '/account/club',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'انصراف' }));
-    expect(screen.getByTestId('address-form-transition')).toHaveClass(
-      'grid-rows-[0fr]',
-      'opacity-0',
-    );
-
-    fireEvent.click(screen.getByRole('tab', { name: 'اطلاعات حساب' }));
+    if (summary.latestActive) {
+      expect(screen.getByRole('link', { name: 'در حال آماده‌سازی' })).toHaveAttribute(
+        'href',
+        '/account/orders/active-order',
+      );
+    }
+    const nav = screen.getByRole('navigation', { name: 'بخش‌های حساب کاربری' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '/account/orders',
+      '/account/referrals',
+      '/account/profile',
+      '/account/addresses',
+      '/wishlist',
+      '/contact',
+    ]);
     fireEvent.click(screen.getByRole('button', { name: 'خروج از حساب کاربری' }));
     const logoutDialog = screen.getByRole('dialog', { name: 'خروج از حساب کاربری' });
     expect(within(logoutDialog).getByRole('button', { name: 'تأیید خروج' })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/logout', expect.anything());
-    fireEvent.click(within(logoutDialog).getByRole('button', { name: 'انصراف' }));
-    expect(screen.getByLabelText(/^نام\s*\*?$/)).toHaveAttribute('placeholder', 'مثلاً امیرحسین');
+  });
+
+  it('requires authentication before loading account content', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(null, 401));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AccountDashboard section="addresses" />);
+    expect(await screen.findByRole('button', { name: 'ورود یا ثبت‌نام' })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', expect.anything());
   });
 });

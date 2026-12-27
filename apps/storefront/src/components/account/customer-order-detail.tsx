@@ -9,6 +9,7 @@ import {
   formatOrderDate,
   orderStatusLabel,
   paymentMethodLabel,
+  publicTrackingUrl,
 } from '@/components/account/account-order-presentation';
 import { CustomerOrderItemDetails } from '@/components/account/customer-order-item-details';
 import { CustomerOrderProductLink } from '@/components/account/customer-order-product-link';
@@ -155,7 +156,7 @@ export function canShowCustomerTracking(
   return (
     order.shippingDeliveryType !== 'COURIER' &&
     order.status !== 'DELIVERED' &&
-    Boolean(order.trackingCode)
+    Boolean(order.trackingCode?.trim())
   );
 }
 
@@ -229,7 +230,7 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
         <EmptyState
           title="سفارش پیدا نشد"
           description="این سفارش وجود ندارد یا متعلق به حساب شما نیست."
-          action={<ButtonLink href="/account">بازگشت به سفارش‌ها</ButtonLink>}
+          action={<ButtonLink href="/account/orders">بازگشت به سفارش‌ها</ButtonLink>}
         />
       </main>
     );
@@ -250,7 +251,8 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
   const { order } = state;
   const fromSocial = Boolean(order.channel && order.channel !== 'WEBSITE');
   const address = order.shippingAddress;
-  const trackingCode = order.status !== 'DELIVERED' ? order.trackingCode : null;
+  const trackingCode = order.status !== 'DELIVERED' ? order.trackingCode?.trim() : null;
+  const trackingUrl = publicTrackingUrl(order.shippingTrackingUrl);
   const courierInTransit = order.status === 'SHIPPED' && order.shippingDeliveryType === 'COURIER';
   const invoiceHref = `/api/orders/${encodeURIComponent(orderId)}/invoice`;
 
@@ -441,12 +443,13 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
                   ? 'پرداخت این سفارش از طریق همان کانال ثبت سفارش پیگیری می‌شود.'
                   : 'این سفارش هنوز پرداخت نشده است و تا پایان مهلت رزرو امکان پرداخت دارد.'}
               </p>
-              {!fromSocial && (
-                <RetryOrderPaymentButton
-                  orderId={order.id}
-                  reservationExpiresAt={order.reservationExpiresAt}
-                />
-              )}
+              {!fromSocial &&
+                (order.payment?.status === undefined || order.payment.status === 'PENDING') && (
+                  <RetryOrderPaymentButton
+                    orderId={order.id}
+                    reservationExpiresAt={order.reservationExpiresAt}
+                  />
+                )}
               <div className="mt-3 border-t border-[var(--sf-color-border)] pt-3">
                 <CancelPendingOrder
                   orderId={order.id}
@@ -585,14 +588,14 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
                   {trackingCopyStatus === 'copied' ? 'کد رهگیری کپی شد.' : ''}
                 </span>
               )}
-              {order.shippingTrackingUrl ? (
+              {trackingUrl ? (
                 <div className="mt-5 border-t border-[var(--sf-color-border)] pt-4">
                   <p className="text-sm leading-7 text-[var(--sf-color-muted)]">
                     برای مشاهده آخرین وضعیت مرسوله، کد رهگیری را کپی کنید و در وب‌سایت شرکت ارسال
                     وارد کنید.
                   </p>
                   <ButtonLink
-                    href={order.shippingTrackingUrl}
+                    href={trackingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     variant="solid"
@@ -605,7 +608,7 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
             </section>
           ) : null}
 
-          <ButtonLink href="/account" variant="outline" className="w-full">
+          <ButtonLink href="/account/orders" variant="outline" className="w-full">
             بازگشت به سفارش‌ها
           </ButtonLink>
         </aside>

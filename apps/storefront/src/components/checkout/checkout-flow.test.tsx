@@ -154,6 +154,7 @@ describe('CheckoutFlow price integrity', () => {
     expect(screen.getByText('ارسال اقتصادی با پوشش سراسری کشور')).toBeInTheDocument();
     expect(screen.getByText('تحویل سریع‌تر با رهگیری آنلاین مرسوله')).toBeInTheDocument();
     expect(screen.getAllByText('هزینه ارسال:')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه و پرداخت' }));
     const cardToCardRadio = screen.getByRole('radio', { name: /پرداخت کارت‌به‌کارت/ });
     await waitFor(() => expect(cardToCardRadio).toBeEnabled());
     fireEvent.click(cardToCardRadio);
@@ -167,9 +168,9 @@ describe('CheckoutFlow price integrity', () => {
         body: expect.stringContaining(shippingOptions[0]!.id),
       }),
     );
-    for (const radio of screen.getAllByRole('radio', { name: /پست پیشتاز|ماهکس/ })) {
-      expect(radio).toBeDisabled();
-    }
+    expect(
+      screen.queryByRole('button', { name: 'بازگشت به اطلاعات ارسال' }),
+    ).not.toBeInTheDocument();
     expect(
       screen
         .getAllByText(formatTomanPrice(800_000))
@@ -215,7 +216,7 @@ describe('CheckoutFlow price integrity', () => {
     expect(clearCart).not.toHaveBeenCalled();
   });
 
-  it('shows a cart credit estimate before the customer completes a new address', async () => {
+  it('keeps the first step on address validation while using the cart-only estimate', async () => {
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       switch (String(input)) {
         case '/api/auth/me':
@@ -236,8 +237,12 @@ describe('CheckoutFlow price integrity', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<CheckoutFlow shippingOptions={shippingOptions} />);
 
-    expect(await screen.findByText(formatTomanPrice(150_000))).toBeInTheDocument();
-    expect(screen.getByText('برآورد حداکثر اعتبار این سفارش')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([input]) => input === '/api/cart/wallet-estimate')).toBe(
+        true,
+      ),
+    );
+    expect(screen.queryByRole('heading', { name: 'اعتبار کیف پول' })).not.toBeInTheDocument();
     expect(screen.queryByText('اعتبار مصرف‌شده از کیف پول')).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([input]) => input === '/api/checkout/price-quote')).toBe(
       false,
@@ -339,6 +344,7 @@ describe('CheckoutFlow price integrity', () => {
       vi.stubGlobal('fetch', fetchMock);
       render(<CheckoutFlow shippingOptions={shippingOptions} promotionsAvailable={!useWallet} />);
       await screen.findByText('آدرس پیش‌فرض');
+      fireEvent.click(screen.getByRole('button', { name: 'ادامه و پرداخت' }));
       await screen.findByText('پرداخت امن و آنلاین از طریق ایران‌درگاه');
       if (useWallet) {
         await screen.findByText(formatTomanPrice(125_000));
@@ -446,6 +452,7 @@ describe('CheckoutFlow price integrity', () => {
       const rendered = render(<CheckoutFlow shippingPricing={freeShipping} />);
 
       await screen.findByText('آدرس پیش‌فرض');
+      fireEvent.click(screen.getByRole('button', { name: 'ادامه و پرداخت' }));
       await screen.findByText('پرداخت امن و آنلاین از طریق ایران‌درگاه');
       fireEvent.click(screen.getByRole('button', { name: 'ثبت سفارش و پرداخت' }));
 
@@ -501,6 +508,7 @@ describe('CheckoutFlow price integrity', () => {
     render(<CheckoutFlow shippingPricing={freeShipping} />);
 
     await screen.findByText('آدرس پیش‌فرض');
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه و پرداخت' }));
     await screen.findByText('پرداخت امن و آنلاین از طریق ایران‌درگاه');
     const paymentRadios = screen.getAllByRole('radio');
     expect(paymentRadios).toHaveLength(2);
@@ -510,6 +518,18 @@ describe('CheckoutFlow price integrity', () => {
     expect(screen.getByRole('button', { name: 'ثبت سفارش و پرداخت' })).toBeInTheDocument();
     fireEvent.click(paymentRadios[1]!);
     expect(paymentRadios[1]).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'بازگشت به اطلاعات ارسال' }));
+    expect(screen.getByText('آدرس پیش‌فرض')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'توضیحات سفارش یا تحویل' }), {
+      target: { value: 'زنگ بزنید' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه و پرداخت' }));
+    expect(screen.getByRole('radio', { name: /پرداخت کارت‌به‌کارت/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'بازگشت به اطلاعات ارسال' }));
+    expect(screen.getByRole('textbox', { name: 'توضیحات سفارش یا تحویل' })).toHaveValue(
+      'زنگ بزنید',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه و پرداخت' }));
     expect(
       screen.getByRole('button', { name: 'ثبت سفارش و پرداخت کارت‌به‌کارت' }),
     ).toBeInTheDocument();

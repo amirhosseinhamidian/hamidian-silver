@@ -27,6 +27,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { StoreMaintenanceService } from '../site-settings/store-maintenance.service';
 import { DomainException } from '../../common/errors/domain-exception';
 import { ErrorCode } from '../../common/errors/error-codes';
 import { lockOrderRowForUpdate } from '../../common/order-row-lock';
@@ -141,6 +142,7 @@ export class PaymentsService {
     private readonly adminOrderOutbox: AdminOrderNotificationOutboxService | undefined = undefined,
     @Optional() private readonly walletCheckout?: WalletCheckoutService,
     @Optional() private readonly paymentAccounting?: PaymentAccountingService,
+    private readonly maintenance?: StoreMaintenanceService,
   ) {
     this.callbackBaseUrl = this.config.get<string>(
       'PAYMENT_CALLBACK_URL',
@@ -157,7 +159,13 @@ export class PaymentsService {
     let context: InitiationContext;
 
     try {
-      context = await this.createOrLoadAttempt(userId, orderId, dto.idempotencyKey, provider);
+      context = await this.createOrLoadAttempt(
+        userId,
+        orderId,
+        dto.idempotencyKey,
+        provider,
+        dto.resumeExisting,
+      );
     } catch (error) {
       if (!this.isUniqueConstraintError(error)) {
         throw error;
@@ -412,6 +420,13 @@ export class PaymentsService {
       ErrorCode.PAYMENT_FAILED,
       'Payment attempt state changed while storing the gateway initiation result.',
     );
+  }
+
+  async requireNewPaymentAvailable() {
+    const maintenance = this.maintenance;
+    if (!maintenance) return;
+    const config = await this.prisma.$transaction((tx) => maintenance.enter(tx));
+    maintenance.requireAllowed(config, 'newPaymentsPaused');
   }
 
   async verifyCallback(
@@ -753,6 +768,7 @@ export class PaymentsService {
     const receipt = this.validatePaymentReceipt(file);
 
     const store = async (transaction: Prisma.TransactionClient) => {
+      const maintenance = await this.maintenance?.enter(transaction);
       await lockOrderRowForUpdate(transaction, orderId);
 
       const order = await transaction.order.findFirst({
@@ -932,6 +948,7 @@ export class PaymentsService {
         };
       }
 
+      if (maintenance) this.maintenance?.requireAllowed(maintenance, 'newPaymentsPaused');
       const cashHeld = websiteBalance
         ? (await orderCashReceived(transaction, payment.id)) - payment.refundAllocatedToman
         : websiteCustomer
@@ -1335,8 +1352,10 @@ export class PaymentsService {
     orderId: string,
     idempotencyKey: string,
     provider: string,
+    resumeExisting = false,
   ): Promise<InitiationContext> {
     return this.prisma.$transaction(async (transaction) => {
+      const maintenance = await this.maintenance?.enter(transaction);
       await lockOrderRowForUpdate(transaction, orderId);
 
       const order = await transaction.order.findFirst({
@@ -1457,6 +1476,38 @@ export class PaymentsService {
         };
       }
 
+      if (resumeExisting) {
+        const open = await transaction.paymentAttempt.findFirst({
+          where: {
+            paymentId: payment.id,
+            status: {
+              in: [
+                PaymentAttemptStatus.CREATED,
+                PaymentAttemptStatus.REDIRECTED,
+                PaymentAttemptStatus.RECONCILIATION_REQUIRED,
+              ],
+            },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        });
+        if (open) {
+          if (open.amountToman !== payment.amountToman) {
+            throw new ConflictException('مبلغ تلاش قبلی نیاز به بررسی دارد.');
+          }
+          return {
+            attemptId: open.id,
+            orderNumber: order.orderNumber,
+            amountToman: open.amountToman,
+            authority: open.authority,
+            paymentUrl: open.paymentUrl,
+            status: open.status,
+            provider: open.provider,
+            isNew: false,
+          };
+        }
+      }
+
+      if (maintenance) this.maintenance?.requireAllowed(maintenance, 'newPaymentsPaused');
       const reservationCapAt =
         provider === PAYMENT_GATEWAY_CODES.IRANDARGAH && !hasRestrictedOrderFunding(order)
           ? new Date(+order.createdAt + MAX_STANDARD_ORDER_RESERVATION_MS)

@@ -1,6 +1,7 @@
 import { SiteSettingsView } from '@/components/site-settings/site-settings-view';
 import { CampaignLinkBuilder } from '@/components/site-settings/campaign-link-builder';
 import { Badge } from '@/components/ui/badge';
+import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 import { loadSiteSettingsData } from '@/lib/site-settings/site-settings-data';
@@ -19,6 +20,11 @@ export default async function SiteSettingsPage() {
           <Badge tone="neutral">تنظیمات نمایشی Storefront</Badge>
         </div>
         <h1 className="mt-3 text-2xl font-black sm:text-3xl">تنظیمات سایت</h1>
+        {user.roles.includes('MANAGER') && (
+          <ButtonLink className="mt-3" variant="outline" href="/settings/maintenance">
+            حالت تعمیرات فروشگاه
+          </ButtonLink>
+        )}
         <p className="mt-2 max-w-3xl text-sm leading-7 text-[var(--admin-color-muted)]">
           Hero و انتخاب‌های صفحه اصلی، دسته‌های هدر، نوار اعلان، فوتر و اطلاعات تماس را مدیریت کنید.
         </p>

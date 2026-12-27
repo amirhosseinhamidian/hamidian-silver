@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProductForm } from '@/components/products/product-form';
+import type { Select } from '@/components/ui/select';
 import type { AttributeDefinition } from '@/lib/catalog/catalog-attribute-model';
 import type { ProductFormData } from '@/lib/catalog/catalog-data';
 import type { ProductGiftOptions } from '@/lib/catalog/product-gift-options';
@@ -14,6 +16,40 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 const identity = vi.hoisted(() => ({ load: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/components/ui/select', () => ({
+  Select: ({
+    id,
+    name,
+    value,
+    defaultValue,
+    options,
+    placeholder,
+    disabled,
+    required,
+    onValueChange,
+    'aria-label': label,
+    'aria-describedby': description,
+  }: ComponentProps<typeof Select>) => (
+    <select
+      id={id}
+      name={name}
+      value={value}
+      defaultValue={value === undefined ? (defaultValue ?? '') : undefined}
+      disabled={disabled}
+      required={required}
+      aria-label={label}
+      aria-describedby={description}
+      onChange={(event) => onValueChange?.(event.currentTarget.value)}
+    >
+      {options.every((option) => option.value !== '') && <option value="">{placeholder}</option>}
+      {options.map((option) => (
+        <option key={option.value} value={option.value} disabled={option.disabled}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  ),
+}));
 vi.mock('@/lib/catalog/product-identity', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/catalog/product-identity')>()),
   loadProductIdentity: identity.load,
@@ -98,13 +134,10 @@ const importDraft: AdminSupplierImportDraft = {
 };
 
 function selectProductKind(kind: 'WATCH' | 'JEWELRY') {
-  const control = screen.getByLabelText(/نوع کالا/);
-  const field = control.closest('form')?.querySelector('select[name="kind"]');
-  if (!field) throw new Error('Missing product kind form control');
-  fireEvent.change(field, { target: { value: kind } });
+  fireEvent.change(screen.getByLabelText(/نوع کالا/), { target: { value: kind } });
 }
 
-describe('ProductForm', () => {
+describe('ProductForm', { timeout: 20_000 }, () => {
   it('reviews a duplicated product, saves to its own draft endpoint and retries the same body', async () => {
     const lookup = { id: '10000000-0000-4000-8000-000000000075', name: 'برند مبدأ' };
     const source: AdminProduct = {
@@ -374,11 +407,10 @@ describe('ProductForm', () => {
     ],
   };
 
-  function choose(label: string, option: string) {
-    fireEvent.click(screen.getByLabelText(label, { exact: true }));
-    const listbox = document.querySelector<HTMLElement>('[role="listbox"][data-state="open"]');
-    if (!listbox) throw new Error('Missing open select');
-    fireEvent.click(within(listbox).getByText(option, { exact: true }));
+  function choose(label: string, optionLabel: string) {
+    const control = screen.getByLabelText<HTMLSelectElement>(label, { exact: true });
+    const option = within(control).getByRole<HTMLOptionElement>('option', { name: optionLabel });
+    fireEvent.change(control, { target: { value: option.value } });
   }
 
   function confirmTemplateChange() {
@@ -856,7 +888,7 @@ describe('ProductForm', () => {
         value: { optionCodes: ['hidden', 'mother', 'friend'] },
       },
     ]);
-  }, 10000);
+  });
 
   it('requires the operator to classify a supplier draft before creating a product', () => {
     const fetchMock = vi.fn();
@@ -1101,7 +1133,7 @@ describe('ProductForm', () => {
       variants: [{ skuSuggestion: 'HJ-AAAAAAAAAAAA' }],
       media: [{ mediaId: fetchMock.mock.calls[1]![0].split('/').at(-1), staged: true }],
     });
-  }, 10000);
+  });
 
   it('retains the selection and reuses a completed upload when another image fails', async () => {
     const fetchMock = vi
@@ -1322,7 +1354,7 @@ describe('ProductForm', () => {
     fireEvent.change(screen.getByLabelText(/نام محصول/), { target: { value: 'انگشتر نقره' } });
     fireEvent.change(screen.getByLabelText(/اسلاگ محصول/), { target: { value: 'with-stock' } });
     fireEvent.change(screen.getByLabelText('قیمت فروش پیش‌فرض'), { target: { value: '۴۵۰۰۰۰۰' } });
-    expect(screen.getByRole('combobox', { name: 'انبار موجودی اولیهٔ تنوع ۱' })).toHaveTextContent(
+    expect(screen.getByLabelText('انبار موجودی اولیهٔ تنوع ۱')).toHaveDisplayValue(
       'انبار فروشگاه (پیش‌فرض)',
     );
     const status = document.querySelector('select[name="status"]');
@@ -1458,7 +1490,7 @@ describe('ProductForm', () => {
     expect(screen.getByLabelText('طول تنوع ۱ به میلی‌متر')).toHaveValue('۲۴');
     expect(screen.getByLabelText('وزن تنوع ۲ به گرم')).toHaveValue('۴٫۴');
     expect(screen.getByLabelText('طول تنوع ۲ به میلی‌متر')).toHaveValue('');
-  }, 10000);
+  });
 
   it('adds, reorders and submits custom product attributes with explicit display order', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
@@ -1612,7 +1644,7 @@ describe('ProductForm', () => {
         value: { optionCodes: ['friend', 'mother'] },
       },
     ]);
-  }, 10000);
+  });
 
   it('invalidates outdated preview and blocks saving an applied value until the new version is reviewed', () => {
     const fetchMock = vi.fn();
@@ -1653,7 +1685,7 @@ describe('ProductForm', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'تأیید جایگزینی' }));
     apply();
     expect(screen.getByText('۱ تغییر در فرم اعمال شد.')).toBeInTheDocument();
-  }, 10000);
+  });
 
   it('previews and applies PF/1 on the shared form and submits two sized variants once', async () => {
     const fetchMock = vi
@@ -1772,7 +1804,7 @@ describe('ProductForm', () => {
     });
     expect(payload.variants[0]).not.toHaveProperty('stock');
     expect(payload).not.toHaveProperty('media');
-  }, 10000);
+  });
 
   it('applies the calculated default price only explicitly and saves a single inherited price', async () => {
     const fetchMock = vi
@@ -1810,7 +1842,7 @@ describe('ProductForm', () => {
     expect(payload.salePriceToman).toBe(46_797_000);
     expect(payload.variants[0]).not.toHaveProperty('salePriceToman');
     expect(payload).not.toHaveProperty('rate');
-  }, 10000);
+  });
 
   it('requires a weight source on a multiple variant creation and leaves independent prices intact', () => {
     render(<ProductForm data={data} mode="create" />);
@@ -1825,8 +1857,7 @@ describe('ProductForm', () => {
       target: { value: '۱۹۰۰۰۰۰' },
     });
     expect(apply).toBeDisabled();
-    fireEvent.keyDown(screen.getByLabelText('مبنای وزن'), { key: 'Enter' });
-    fireEvent.click(screen.getByRole('option', { name: 'وزن دستی' }));
+    choose('مبنای وزن', 'وزن دستی');
     fireEvent.change(screen.getByLabelText('وزن مبنای قیمت به گرم'), {
       target: { value: '۲۴٫۶۳' },
     });

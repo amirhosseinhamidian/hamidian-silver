@@ -102,7 +102,7 @@ const product: PublicCatalogProductDetail = {
 describe('ProductPurchasePanel', () => {
   beforeEach(() => {
     cartStoreMock.items = [];
-    cartStoreMock.addItem.mockReset();
+    cartStoreMock.addItem.mockReset().mockReturnValue(1);
     cartStoreMock.setQuantity.mockReset();
     cartStoreMock.removeItem.mockReset();
     vi.stubGlobal(
@@ -115,14 +115,16 @@ describe('ProductPurchasePanel', () => {
     );
   });
 
-  it('uses the selected size price in the mobile bar only after a size is chosen', () => {
-    render(<ProductPurchasePanel product={product} />);
-    expect(screen.getByText('قیمت پس از انتخاب مدل یا سایز')).toBeInTheDocument();
+  it('distinguishes the starting price from the selected size price in the mobile bar', () => {
+    const { container } = render(<ProductPurchasePanel product={product} />);
+    const bar = within(container.querySelector<HTMLElement>('[data-product-buy-bar]')!);
+    expect(bar.getByText('کمترین قیمت مدل‌های موجود')).toBeInTheDocument();
+    expect(bar.getByText(formatTomanPrice(800_000))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('radio', { name: '52' }));
 
-    expect(screen.queryByText('قیمت پس از انتخاب مدل یا سایز')).not.toBeInTheDocument();
-    expect(screen.getAllByText(formatTomanPrice(800_000)).length).toBeGreaterThan(0);
+    expect(bar.queryByText('کمترین قیمت مدل‌های موجود')).not.toBeInTheDocument();
+    expect(bar.getByText(formatTomanPrice(800_000))).toBeInTheDocument();
   });
 
   it('lets the customer buy the sole remaining variant after a gift link becomes stale', () => {
@@ -270,16 +272,17 @@ describe('ProductPurchasePanel', () => {
     view.rerender(<ProductPurchasePanel product={product} />);
 
     expect(screen.getAllByRole('link', { name: 'مشاهده سبد خرید' })).toHaveLength(2);
-    const quantityControls = screen.getAllByRole('group', { name: 'تعداد' });
-    expect(quantityControls).toHaveLength(2);
-    quantityControls.forEach((control) => {
-      expect(within(control).getByText('۱')).toBeInTheDocument();
-    });
+    const desktopQuantity = screen.getByRole('group', { name: 'تعداد' });
+    expect(within(desktopQuantity).getByText('۱')).toBeInTheDocument();
 
-    fireEvent.click(within(quantityControls[0]!).getByRole('button', { name: 'افزایش تعداد' }));
-    expect(cartStoreMock.setQuantity).toHaveBeenCalledWith(`${addedItem.variantId}:GOLD`, 2);
+    const bar = within(view.container.querySelector<HTMLElement>('[data-product-buy-bar]')!);
+    expect(bar.getByText('۱ عدد در سبد خرید')).toBeInTheDocument();
+    fireEvent.click(bar.getByRole('button', { name: 'افزودن یک عدد' }));
+    expect(cartStoreMock.addItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({ variantId: addedItem.variantId, platingType: 'GOLD', quantity: 1 }),
+    );
 
-    fireEvent.click(within(quantityControls[0]!).getByRole('button', { name: 'حذف از سبد خرید' }));
+    fireEvent.click(bar.getByRole('button', { name: 'حذف این قلم از سبد خرید' }));
     expect(cartStoreMock.removeItem).toHaveBeenCalledWith(`${addedItem.variantId}:GOLD`);
   });
 
@@ -348,13 +351,8 @@ describe('ProductPurchasePanel', () => {
 
     render(<ProductPurchasePanel product={singleVariantProduct} />);
 
-    expect(screen.getByRole('link', { name: 'راهنمای انتخاب سایز' })).toHaveAttribute(
-      'href',
-      '/size-guide',
-    );
-    screen.getAllByRole('group', { name: 'تعداد' }).forEach((control) => {
-      expect(within(control).getByText('۲')).toBeInTheDocument();
-    });
+    expect(screen.getByText('۲ عدد در سبد خرید')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'تعداد' })).getByText('۲')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'مشاهده سبد خرید' })).toHaveLength(2);
   });
 
@@ -408,10 +406,9 @@ describe('ProductPurchasePanel', () => {
     render(<ProductPurchasePanel product={necklaceProduct} />);
 
     expect(screen.getByRole('group', { name: 'انتخاب طول' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'راهنمای انتخاب سایز' })).toHaveAttribute(
-      'href',
-      '/size-guide',
-    );
+    fireEvent.click(screen.getByText('راهنمای انتخاب سایز'));
+    expect(screen.getByRole('heading', { name: 'طول گردنبند' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'اندازه انگشتر' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: '54' }));
     expect(screen.getAllByText(formatTomanPrice(1_050_000))).toHaveLength(2);
     fireEvent.click(screen.getAllByRole('button', { name: 'افزودن به سبد خرید' })[0]);
@@ -569,10 +566,14 @@ describe('ProductPurchasePanel', () => {
         })),
       },
     ],
-  ])('shows exactly one size-guide link for a %s product', (_label, testedProduct) => {
+  ])('opens the guide inline for a %s product', (_label, testedProduct) => {
     render(<ProductPurchasePanel product={testedProduct} />);
 
-    const links = screen.getAllByRole('link', { name: 'راهنمای انتخاب سایز' });
+    const summary = screen.getByText('راهنمای انتخاب سایز');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
+    expect(summary.closest('details')).toHaveAttribute('open');
+    const links = screen.getAllByRole('link', { name: 'مشاهده راهنمای کامل سایزها' });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', '/size-guide');
   });

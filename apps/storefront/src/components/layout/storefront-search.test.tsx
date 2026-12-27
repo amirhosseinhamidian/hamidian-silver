@@ -9,6 +9,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function mockSearchFetch(suggestions: (url: string, init?: RequestInit) => unknown) {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    url === '/api/catalog/search/discovery'
+      ? Promise.resolve(Response.json({ popular: ['زنجیر'], suggested: ['دستبند'] }))
+      : suggestions(url, init),
+  );
+}
+
 function openSearch() {
   render(<StorefrontSearch />);
   fireEvent.click(screen.getByRole('button', { name: 'جستجو در محصولات' }));
@@ -16,6 +24,18 @@ function openSearch() {
 }
 
 describe('StorefrontSearch', () => {
+  it('labels popularity separately from suggestions and hides both while typing', async () => {
+    mockSearchFetch(vi.fn());
+    const input = openSearch();
+
+    expect(await screen.findByRole('heading', { name: 'جست‌وجوهای پرطرفدار' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'جست‌وجوهای پیشنهادی' })).toBeVisible();
+    const href = screen.getByRole('link', { name: 'زنجیر' }).getAttribute('href');
+    expect(new URL(href!, 'https://store.example').searchParams.get('q')).toBe('زنجیر');
+    fireEvent.change(input, { target: { value: 'ن' } });
+    expect(screen.queryByRole('link', { name: 'زنجیر' })).not.toBeInTheDocument();
+  });
+
   it('debounces normalized suggestions and supports keyboard selection', async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn().mockResolvedValue({
@@ -35,7 +55,7 @@ describe('StorefrontSearch', () => {
         ],
       }),
     });
-    vi.stubGlobal('fetch', fetchMock);
+    mockSearchFetch(fetchMock);
     const input = openSearch();
 
     fireEvent.change(input, { target: { value: 'انگشتر نقره' } });
@@ -82,7 +102,7 @@ describe('StorefrontSearch', () => {
         ],
       }),
     });
-    vi.stubGlobal('fetch', fetchMock);
+    mockSearchFetch(fetchMock);
     const input = openSearch();
 
     fireEvent.change(input, { target: { value: 'انگشتر حمیدیان' } });
@@ -118,7 +138,7 @@ describe('StorefrontSearch', () => {
       firstSignal ??= init?.signal as AbortSignal | undefined;
       return new Promise<Response>(() => {});
     });
-    vi.stubGlobal('fetch', fetchMock);
+    mockSearchFetch(fetchMock);
     const input = openSearch();
 
     fireEvent.change(input, { target: { value: 'انگشتر' } });
@@ -140,7 +160,7 @@ describe('StorefrontSearch', () => {
         json: vi.fn().mockResolvedValue({ items: [], categories: [], brands: [] }),
       })
       .mockResolvedValueOnce({ ok: false, json: vi.fn().mockResolvedValue({}) });
-    vi.stubGlobal('fetch', fetchMock);
+    mockSearchFetch(fetchMock);
     const input = openSearch();
 
     fireEvent.change(input, { target: { value: 'ناموجود' } });

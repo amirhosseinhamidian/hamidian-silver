@@ -60,6 +60,7 @@ COPY --from=builder --chown=node:node /deploy/api/ ./
 COPY --from=builder --chown=node:node /workspace/apps/api/dist/ ./dist/
 COPY --from=builder --chown=node:node /workspace/apps/admin/src/assets/fonts/ ./assets/
 COPY --from=builder --chown=node:node /workspace/apps/api/assets/order-invoice-template.png ./assets/
+COPY --from=builder --chown=node:node /workspace/apps/api/assets/Vazirmatn-Bold.ttf /workspace/apps/api/assets/Vazirmatn-OFL.txt ./assets/
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

@@ -14,7 +14,10 @@ async function token(): Promise<string | null> {
 type SettingsPermission = 'settings.read' | 'settings.write';
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
 
-async function siteSettingsAccess(permission?: SettingsPermission): Promise<string | Response> {
+async function siteSettingsAccess(
+  permission?: SettingsPermission,
+  managerOnly = false,
+): Promise<string | Response> {
   const accessToken = await token();
   const headers = permission ? privateHeaders : undefined;
   if (!accessToken)
@@ -23,7 +26,11 @@ async function siteSettingsAccess(permission?: SettingsPermission): Promise<stri
     const user = await getAdminCurrentUser();
     if (!user)
       return Response.json({ message: 'Authentication required.' }, { status: 401, headers });
-    if (!user.permissions.includes(permission))
+    if (
+      !user.permissions.includes(permission) ||
+      (managerOnly &&
+        (!user.roles.includes('MANAGER') || !user.permissions.includes('settings.read')))
+    )
       return Response.json(
         { message: 'Required permission is missing.' },
         { status: 403, headers },
@@ -47,9 +54,10 @@ export async function forwardSiteSettingsJson(
   path: string,
   method: 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   permission?: SettingsPermission,
+  managerOnly = false,
 ): Promise<Response> {
   try {
-    const accessToken = await siteSettingsAccess(permission);
+    const accessToken = await siteSettingsAccess(permission, managerOnly);
     if (typeof accessToken !== 'string') return accessToken;
     const response = await requestAdminCatalog(path, accessToken, {
       method,
@@ -71,9 +79,10 @@ export async function forwardSiteSettingsJson(
 export async function readSiteSettingsJson(
   path: string,
   permission?: SettingsPermission,
+  managerOnly = false,
 ): Promise<Response> {
   try {
-    const accessToken = await siteSettingsAccess(permission);
+    const accessToken = await siteSettingsAccess(permission, managerOnly);
     if (typeof accessToken !== 'string') return accessToken;
     return upstreamResponse(await requestAdminCatalog(path, accessToken), permission);
   } catch {

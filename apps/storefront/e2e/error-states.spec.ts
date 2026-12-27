@@ -73,12 +73,8 @@ test('a storefront failure during an API outage shows a recovery page without le
     ).ok(),
   ).toBeTruthy();
 
-  await page.goto('/products/silver-ring');
-  await expect(
-    page.getByRole('heading', {
-      name: /^(این صفحه فعلاً در دسترس نیست|دریافت اطلاعات محصولات ممکن نشد)$/,
-    }),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'تلاش دوباره' })).toBeVisible();
+  const response = await page.goto('/products/silver-ring');
+  expect(response?.status()).toBe(503);
+  await expect(page.getByRole('heading', { name: 'به‌زودی بازمی‌گردیم' })).toBeVisible();
   await expect(page.getByText('Mock API is unavailable.')).toHaveCount(0);
 });

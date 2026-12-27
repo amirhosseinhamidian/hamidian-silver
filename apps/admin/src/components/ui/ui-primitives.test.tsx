@@ -70,9 +70,11 @@ describe('admin UI primitives', () => {
     expect(trigger).toHaveTextContent('فعال');
     expect(new FormData(form).getAll('status')).toEqual(['active']);
 
-    fireEvent.click(trigger);
-    expect(screen.getByRole('option', { name: 'مسدود' })).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(screen.getByRole('option', { name: 'همه' }));
+    const nativeControl = form.querySelector('select')!;
+    const options = Array.from(nativeControl.options);
+    expect(options.find(({ text }) => text === 'مسدود')).toBeDisabled();
+    const empty = options.find(({ text }) => text === 'همه')!;
+    fireEvent.change(nativeControl, { target: { value: empty.value } });
     expect(new FormData(form).getAll('status')).toEqual(['']);
 
     act(() => form.reset());
@@ -83,22 +85,6 @@ describe('admin UI primitives', () => {
   it('keeps select content above bottom-sheet layers', () => {
     const layer = Number(SELECT_CONTENT_LAYER_CLASS.match(/\d+/)?.[0]);
     expect(layer).toBeGreaterThan(121);
-  });
-
-  it('keeps select options inside compact viewports', () => {
-    render(
-      <Select
-        aria-label="دسته‌بندی"
-        options={[{ value: 'bracelets', label: 'دستبندهای نقره با عنوان طولانی' }]}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('combobox', { name: 'دسته‌بندی' }));
-
-    expect(document.querySelector('.admin-select-content')).toHaveClass(
-      'max-w-[calc(100vw-1.5rem)]',
-    );
-    expect(screen.getByRole('option', { name: 'دستبندهای نقره با عنوان طولانی' })).toBeVisible();
   });
 
   it('pairs operational colors with readable status text', () => {

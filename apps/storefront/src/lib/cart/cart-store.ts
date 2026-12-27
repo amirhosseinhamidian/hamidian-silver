@@ -7,11 +7,11 @@ import type { SavedCartVersion } from './cart-recovery';
 import {
   addCartItem,
   cartItemKey,
-  deserializeCart,
+  deserializeCartLists,
   getCartItemCount,
   getCartSubtotalToman,
   removeCartItem,
-  serializeCart,
+  serializeCartLists,
   setCartItemQuantity,
   type AddCartItemInput,
   type CartItem,
@@ -23,6 +23,7 @@ const RECOVERY_STORAGE_KEY = 'hamidian-storefront-recovered-cart-v1';
 const EMPTY_CART: readonly CartItem[] = [];
 
 let cartItems: readonly CartItem[] = EMPTY_CART;
+let laterItems: readonly CartItem[] = EMPTY_CART;
 let recoveredCartVersion: SavedCartVersion | null = null;
 let initialized = false;
 let observedCartStorage: string | null | undefined;
@@ -31,6 +32,12 @@ const listeners = new Set<() => void>();
 
 function emitChange() {
   listeners.forEach((listener) => listener());
+}
+
+function readCartLists(serialized: string | null) {
+  const { active, later } = deserializeCartLists(serialized);
+  cartItems = active;
+  laterItems = later;
 }
 
 function initializeCartStore() {
@@ -42,7 +49,7 @@ function initializeCartStore() {
 
   try {
     observedCartStorage = window.localStorage.getItem(CART_STORAGE_KEY);
-    cartItems = deserializeCart(observedCartStorage);
+    readCartLists(observedCartStorage);
     recoveredCartVersion = readRecoveredCartVersion();
   } catch {
     cartItems = EMPTY_CART;
@@ -51,7 +58,7 @@ function initializeCartStore() {
   window.addEventListener('storage', (event) => {
     if (event.key === CART_STORAGE_KEY) {
       observedCartStorage = event.newValue;
-      cartItems = deserializeCart(event.newValue);
+      readCartLists(event.newValue);
     } else if (event.key !== RECOVERY_STORAGE_KEY) return;
     recoveredCartVersion = readRecoveredCartVersion();
     emitChange();
@@ -61,12 +68,13 @@ function initializeCartStore() {
   });
 }
 
-function persistCart(nextItems: readonly CartItem[]) {
+function persistCart(nextItems: readonly CartItem[], nextLater = laterItems) {
   cartItems = nextItems;
+  laterItems = nextLater;
   if (!nextItems.length) recoveredCartVersion = null;
 
   try {
-    const stored = serializeCart(nextItems);
+    const stored = serializeCartLists(nextItems, nextLater);
     window.localStorage.setItem(CART_STORAGE_KEY, stored);
     observedCartStorage = stored;
     if (!nextItems.length) window.localStorage.removeItem(RECOVERY_STORAGE_KEY);
@@ -85,7 +93,7 @@ export function applyCartReview(snapshot: readonly CartItem[], review: Reconcile
       const stored = window.localStorage.getItem(CART_STORAGE_KEY);
       if (stored !== observedCartStorage) {
         observedCartStorage = stored;
-        cartItems = deserializeCart(stored);
+        readCartLists(stored);
         recoveredCartVersion = readRecoveredCartVersion();
         emitChange();
         return false;
@@ -115,7 +123,7 @@ function readRecoveredCartVersion(): SavedCartVersion | null {
 }
 
 export function restoreCart(items: readonly AddCartItemInput[], version: SavedCartVersion) {
-  initializeCartStore();
+  syncCartStorage();
   recoveredCartVersion = version;
   try {
     window.localStorage.setItem(RECOVERY_STORAGE_KEY, JSON.stringify(version));
@@ -143,7 +151,7 @@ function getServerSnapshot() {
 }
 
 function addItem(input: AddCartItemInput) {
-  initializeCartStore();
+  syncCartStorage();
   const key = cartItemKey(input.variantId, input.platingType);
   const before = cartItems.find((item) => item.key === key)?.quantity ?? 0;
   const next = addCartItem(cartItems, input);
@@ -153,22 +161,72 @@ function addItem(input: AddCartItemInput) {
 }
 
 function setQuantity(key: string, quantity: number) {
-  initializeCartStore();
+  syncCartStorage();
   persistCart(setCartItemQuantity(cartItems, key, quantity));
 }
 
 function removeItem(key: string) {
-  initializeCartStore();
+  syncCartStorage();
   persistCart(removeCartItem(cartItems, key));
 }
 
-function clearCart() {
+function syncCartStorage() {
   initializeCartStore();
+  if (observedCartStorage === undefined) return;
+  try {
+    const stored = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (stored === observedCartStorage) return;
+    observedCartStorage = stored;
+    readCartLists(stored);
+    recoveredCartVersion = readRecoveredCartVersion();
+    emitChange();
+  } catch {
+    observedCartStorage = undefined;
+  }
+}
+
+function saveForLater(key: string) {
+  syncCartStorage();
+  const item = cartItems.find((line) => line.key === key);
+  if (!item || (laterItems.length >= 100 && !laterItems.some((line) => line.key === key)))
+    return false;
+  const previous = laterItems.find((line) => line.key === key);
+  const quantity = (previous?.quantity ?? 0) + item.quantity;
+  if (quantity > 99) return false;
+  const replacement = { ...item, quantity, maxQuantity: Math.max(item.maxQuantity, quantity) };
+  persistCart(removeCartItem(cartItems, key), [...removeCartItem(laterItems, key), replacement]);
+  return true;
+}
+
+function restoreLaterItem(savedItem: CartItem, reviewedItem: CartItem) {
+  syncCartStorage();
+  const currentSaved = laterItems.find((line) => line.key === savedItem.key);
+  if (currentSaved?.quantity !== savedItem.quantity || reviewedItem.key !== savedItem.key) return 0;
+  const active = cartItems.find((line) => line.key === savedItem.key);
+  if (!active && cartItems.length >= 100) return 0;
+  const quantity = Math.min(
+    reviewedItem.quantity,
+    reviewedItem.maxQuantity - (active?.quantity ?? 0),
+  );
+  if (quantity <= 0) return 0;
+
+  const remaining = savedItem.quantity - quantity;
+  const nextLater = removeCartItem(laterItems, savedItem.key);
+  persistCart(
+    addCartItem(cartItems, { ...reviewedItem, quantity }),
+    remaining > 0 ? [...nextLater, { ...currentSaved, quantity: remaining }] : nextLater,
+  );
+  return quantity;
+}
+
+function clearCart() {
+  syncCartStorage();
   persistCart(EMPTY_CART);
 }
 
 export function useCart() {
   const items = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const savedForLater = useSyncExternalStore(subscribe, () => laterItems, getServerSnapshot);
   const recoveredCart = useSyncExternalStore(
     subscribe,
     () => recoveredCartVersion,
@@ -178,6 +236,9 @@ export function useCart() {
   return {
     items,
     recoveredCart,
+    savedForLater,
+    saveForLater,
+    restoreLaterItem,
     itemCount: getCartItemCount(items),
     subtotalToman: getCartSubtotalToman(items),
     addItem,

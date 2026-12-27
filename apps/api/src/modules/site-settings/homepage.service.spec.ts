@@ -4,6 +4,7 @@ import { HomepageHeroPlacement } from '../../generated/prisma/enums';
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
 import type { CatalogService } from '../catalog/catalog.service';
 import type { PublicMediaUrlService } from '../catalog/public-media-url.service';
+import type { GuideService } from '../guide/guide.service';
 import { HomepageService } from './homepage.service';
 import type { GiftFinderSettingsService } from './gift-finder-settings.service';
 
@@ -47,6 +48,7 @@ describe('HomepageService', () => {
     resolve: jest.fn((storageKey: string) => `https://media.hamidian.test/${storageKey}`),
   };
   let service: HomepageService;
+  const guide = { listHomepageArticles: jest.fn().mockResolvedValue([]) };
   const giftFinder = {
     getHomepagePresets: jest.fn().mockResolvedValue([{ slug: 'mother', title: 'هدیه برای مادر' }]),
   };
@@ -58,6 +60,7 @@ describe('HomepageService', () => {
       catalogService as unknown as CatalogService,
       publicMediaUrlService as unknown as PublicMediaUrlService,
       giftFinder as unknown as GiftFinderSettingsService,
+      guide as unknown as GuideService,
     );
   });
 

@@ -354,6 +354,14 @@ export class PublicCatalogNamedSuggestionDto {
   slug!: string;
 }
 
+export class PublicCatalogSearchDiscoveryDto {
+  @ApiProperty({ type: [String] })
+  popular!: string[];
+
+  @ApiProperty({ type: [String] })
+  suggested!: string[];
+}
+
 export class PublicCatalogProductSuggestionsDto {
   @ApiProperty({ type: () => PublicCatalogProductSuggestionDto, isArray: true })
   items!: PublicCatalogProductSuggestionDto[];

@@ -15,5 +15,6 @@ import { AuditService } from './audit.service';
       useClass: AuditTrailInterceptor,
     },
   ],
+  exports: [AuditService],
 })
 export class AuditModule {}

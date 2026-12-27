@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, OmitType, PickType } from '@nestjs/swagger';
+import { GuideArticleSummaryDto } from '../../guide/dto/guide-response.dto';
 import { PublicGiftPresetDto } from './gift-finder-settings.dto';
 import { UpdateHomepageGiftFinderDto } from './update-homepage.dto';
 
@@ -65,6 +66,9 @@ export class PublicHomepageGiftFinderDto extends OmitType(UpdateHomepageGiftFind
 }
 
 export class PublicHomepageDto {
+  @ApiPropertyOptional({ type: () => [GuideArticleSummaryDto] })
+  guideArticles?: GuideArticleSummaryDto[];
+
   @ApiPropertyOptional({ type: () => PublicHomepageGiftFinderDto, nullable: true })
   giftFinderIntro?: PublicHomepageGiftFinderDto | null;
 

@@ -8,8 +8,10 @@ const number = new Intl.NumberFormat('fa-IR');
 export function GuideArticleCard({
   article,
   prominent = false,
-}: Readonly<{ article: PublicGuideArticleSummary; prominent?: boolean }>) {
-  const cardMedia = article.cardMedia ?? article.heroMedia;
+  headingLevel = 2,
+}: Readonly<{ article: PublicGuideArticleSummary; prominent?: boolean; headingLevel?: 2 | 3 }>) {
+  const cardMedia = article.cardMedia?.url ? article.cardMedia : article.heroMedia;
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
   return (
     <article
       className={
@@ -57,11 +59,11 @@ export function GuideArticleCard({
             <span>{number.format(article.readingTimeMinutes)} دقیقه مطالعه</span>
           ) : null}
         </div>
-        <h2
+        <Heading
           className={`${prominent ? 'mt-6 text-3xl sm:text-5xl' : 'mt-4 text-xl sm:text-2xl'} font-normal leading-[1.55]`}
         >
           <Link href={`/guide/${article.slug}`}>{article.title}</Link>
-        </h2>
+        </Heading>
         {article.excerpt ? (
           <p
             className={`mt-5 line-clamp-3 text-base leading-8 ${

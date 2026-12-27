@@ -92,7 +92,7 @@ function parseOrderOverview(value: unknown): OrderOverview | null {
   )
     return null;
   const { orders: rows, stats, page, limit } = value;
-  const orders = parseAdminOrders(rows);
+  const orders = parseAdminOrders(rows, { allowIncompleteIdentity: true });
   const count = (n: unknown): n is number =>
     typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
   if (

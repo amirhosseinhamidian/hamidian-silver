@@ -30,7 +30,6 @@ export async function loadCartReviewItems(
     },
     select: {
       id: true,
-      sku: true,
       name: true,
       salePriceToman: true,
       compareAtPriceToman: true,
@@ -169,7 +168,7 @@ export async function loadCartReviewItems(
     }
     return {
       variantId: variant.id,
-      variantLabel: variant.name ?? size?.label ?? variant.sku,
+      variantLabel: size?.label ? `سایز: ${size.label}` : variant.name?.trim() || 'بدون سایز',
       productSlug: product.slug,
       productName: product.name,
       platingType,

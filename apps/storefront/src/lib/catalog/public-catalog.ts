@@ -259,6 +259,14 @@ export async function getPublicFacetedCatalog(
   };
 }
 
+export type PublicCatalogSearchDiscovery = components['schemas']['PublicCatalogSearchDiscoveryDto'];
+
+export async function getPublicCatalogSearchDiscovery(): Promise<PublicCatalogSearchDiscovery> {
+  const result = await createPublicCatalogClient().GET('/api/v1/catalog/public/search/discovery');
+  assertSuccessfulResponse(result.response, result.data, 'search discovery');
+  return result.data;
+}
+
 export async function getPublicCatalogProductSuggestions(
   query: string,
   limit = 8,

@@ -36,3 +36,31 @@ export function formatOrderDate(value: string, includeTime = false): string {
     ...(includeTime ? { timeStyle: 'short' as const } : {}),
   }).format(date);
 }
+
+export function publicTrackingUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hasPayableReservation(
+  order: Pick<
+    CustomerOrder,
+    'channel' | 'status' | 'manualBalanceRequired' | 'payment' | 'reservationExpiresAt'
+  >,
+  now: number,
+): boolean {
+  return (
+    (!order.channel || order.channel === 'WEBSITE') &&
+    order.status === 'PENDING_PAYMENT' &&
+    !order.manualBalanceRequired &&
+    (!order.payment || order.payment.status === 'PENDING') &&
+    Date.parse(order.reservationExpiresAt) > now
+  );
+}

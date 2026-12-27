@@ -44,7 +44,8 @@ export class PaymentsController {
 
   @Get('card-to-card/settings')
   @ApiOkResponse({ type: PublicCardToCardSettingsDto })
-  getCardToCardSettings() {
+  async getCardToCardSettings() {
+    await this.paymentsService.requireNewPaymentAvailable();
     return this.cardToCardAccounts.getPublicSettings();
   }
 

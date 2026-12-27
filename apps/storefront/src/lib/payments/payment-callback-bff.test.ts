@@ -46,7 +46,7 @@ describe('payment callback BFF', () => {
     );
   });
 
-  it('uses a pending result when gateway verification has an uncertain server outcome', async () => {
+  it('returns a retryable failure when callback persistence is uncertain', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({}, 503)));
     vi.stubEnv('HAMIDIAN_API_ORIGIN', 'https://api.example');
 
@@ -55,9 +55,23 @@ describe('payment callback BFF', () => {
       'attempt-1',
     );
 
-    expect(response.headers.get('Location')).toBe(
-      'https://shop.example/payment/result?status=pending',
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Location')).toBeNull();
+    expect(await response.text()).toContain('هنوز ثبت نشده');
+  });
+
+  it('does not acknowledge a Mellat callback when the API is down', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('unavailable')));
+    vi.stubEnv('HAMIDIAN_API_ORIGIN', 'https://api.example');
+    const response = await handleMellatPaymentCallback(
+      new Request('https://shop.example/api/payment/callback/attempt-2/mellat', {
+        method: 'POST',
+        body: new URLSearchParams({ RefId: 'ref', ResCode: '0' }),
+      }),
+      'attempt-2',
     );
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Location')).toBeNull();
   });
 
   it('converts the Mellat form callback to the backend JSON contract', async () => {

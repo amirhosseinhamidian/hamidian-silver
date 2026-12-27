@@ -10,13 +10,23 @@ const execFileAsync = promisify(execFile);
 export async function createIsolatedTestDatabase(initialize?: (databaseUrl: URL) => Promise<void>) {
   const config = new ConfigService();
   const databaseUrl = new URL(config.getOrThrow<string>('DATABASE_URL'));
+  const useMigratedTemplate = !initialize && process.env.HAMIDIAN_E2E_USE_MIGRATED_TEMPLATE === '1';
+  if (
+    useMigratedTemplate &&
+    (process.env.NODE_ENV !== 'test' ||
+      !['127.0.0.1', 'localhost', '[::1]'].includes(databaseUrl.hostname) ||
+      databaseUrl.searchParams.has('host'))
+  ) {
+    throw new Error('The migrated database template is for local E2E runs only.');
+  }
+  const template = useMigratedTemplate ? 'hamidian_e2e_template' : 'template0';
   const databaseName = `hamidian_wallet_test_${randomUUID().replaceAll('-', '')}`;
   databaseUrl.pathname = `/${databaseName}`;
   databaseUrl.searchParams.set('schema', 'public');
 
   const admin = new PrismaService(config);
   try {
-    await admin.$executeRawUnsafe(`CREATE DATABASE "${databaseName}" TEMPLATE template0`);
+    await admin.$executeRawUnsafe(`CREATE DATABASE "${databaseName}" TEMPLATE ${template}`);
   } catch (error) {
     await admin.$disconnect();
     throw error;
@@ -35,7 +45,7 @@ export async function createIsolatedTestDatabase(initialize?: (databaseUrl: URL)
   try {
     if (initialize) {
       await initialize(databaseUrl);
-    } else {
+    } else if (!useMigratedTemplate) {
       await execFileAsync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
         cwd: resolve(__dirname, '../../../..'),
         env: { ...process.env, DATABASE_URL: databaseUrl.toString() },

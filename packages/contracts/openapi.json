@@ -23352,6 +23352,98 @@
           "AdminRoleManagement"
         ]
       }
+    },
+    "/api/v1/site-settings/public/maintenance": {
+      "get": {
+        "operationId": "StoreMaintenanceController_publicStatus_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStoreMaintenanceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "StoreMaintenance"
+        ]
+      }
+    },
+    "/api/v1/site-settings/maintenance": {
+      "get": {
+        "operationId": "StoreMaintenanceController_adminStatus_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStoreMaintenanceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "StoreMaintenance"
+        ]
+      },
+      "put": {
+        "operationId": "StoreMaintenanceController_update_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStoreMaintenanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStoreMaintenanceDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "StoreMaintenance"
+        ]
+      }
+    },
+    "/api/v1/catalog/public/search/discovery": {
+      "get": {
+        "operationId": "CatalogController_listPublicSearchDiscovery_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCatalogSearchDiscoveryDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
     }
   },
   "info": {
@@ -49637,10 +49729,24 @@
         "properties": {
           "count": {
             "type": "number"
+          },
+          "latestActive": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerLatestActiveOrderDto"
+              }
+            ]
+          },
+          "activeCount": {
+            "type": "number"
           }
         },
         "required": [
-          "count"
+          "latestActive",
+          "count",
+          "activeCount"
         ]
       },
       "CancelOrderDto": {
@@ -49970,6 +50076,41 @@
           "dispatchDay"
         ]
       },
+      "PlanningOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "variantName": {
+            "type": "string",
+            "nullable": true
+          },
+          "sizeLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "productName",
+          "quantity",
+          "variantName",
+          "sizeLabel",
+          "imageUrl"
+        ]
+      },
       "PlanningOrderRowDto": {
         "type": "object",
         "properties": {
@@ -50003,6 +50144,24 @@
           "customer": {
             "type": "string",
             "nullable": true
+          },
+          "recipientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerPhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanningOrderItemDto"
+            }
           },
           "plan": {
             "nullable": true,
@@ -51325,6 +51484,9 @@
             "minLength": 8,
             "maxLength": 120,
             "pattern": "^[A-Za-z0-9._:-]+$"
+          },
+          "resumeExisting": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -51896,6 +52058,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "completeMissingName": {
+            "type": "boolean"
           }
         }
       },
@@ -55410,6 +55575,12 @@
           },
           "manufacturerCountriesEnabled": {
             "type": "boolean"
+          },
+          "guideArticles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuideArticleSummaryDto"
+            }
           }
         },
         "required": [
@@ -56010,6 +56181,9 @@
           },
           "manufacturerCountriesEnabled": {
             "type": "boolean"
+          },
+          "guideArticles": {
+            "$ref": "#/components/schemas/AdminHomepageGuideArticlesDto"
           }
         },
         "required": [
@@ -56190,6 +56364,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "guideArticles": {
+            "$ref": "#/components/schemas/UpdateHomepageGuideArticlesDto"
           }
         },
         "required": [
@@ -60029,6 +60206,288 @@
         "required": [
           "bankReceipts",
           "evidenceRef"
+        ]
+      },
+      "PublicStoreMaintenanceDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "NORMAL",
+              "DRAIN",
+              "MAINTENANCE"
+            ],
+            "type": "string"
+          },
+          "websiteOrdersPaused": {
+            "type": "boolean"
+          },
+          "newPaymentsPaused": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "contactPhone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "mode",
+          "websiteOrdersPaused",
+          "newPaymentsPaused",
+          "message",
+          "until",
+          "contactPhone"
+        ]
+      },
+      "AdminStoreMaintenanceDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "NORMAL",
+              "DRAIN",
+              "MAINTENANCE"
+            ],
+            "type": "string"
+          },
+          "websiteOrdersPaused": {
+            "type": "boolean"
+          },
+          "newPaymentsPaused": {
+            "type": "boolean"
+          },
+          "socialOrdersPaused": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          },
+          "openPaymentAttempts": {
+            "type": "number"
+          },
+          "activeReservations": {
+            "type": "number"
+          },
+          "canStopDatabase": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "websiteOrdersPaused",
+          "newPaymentsPaused",
+          "socialOrdersPaused",
+          "message",
+          "until",
+          "revision",
+          "openPaymentAttempts",
+          "activeReservations",
+          "canStopDatabase"
+        ]
+      },
+      "UpdateStoreMaintenanceDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "NORMAL",
+              "DRAIN",
+              "MAINTENANCE"
+            ],
+            "type": "string"
+          },
+          "websiteOrdersPaused": {
+            "type": "boolean"
+          },
+          "newPaymentsPaused": {
+            "type": "boolean"
+          },
+          "socialOrdersPaused": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "mode",
+          "websiteOrdersPaused",
+          "newPaymentsPaused",
+          "socialOrdersPaused",
+          "message",
+          "until",
+          "revision"
+        ]
+      },
+      "PublicCatalogSearchDiscoveryDto": {
+        "type": "object",
+        "properties": {
+          "popular": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggested": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "popular",
+          "suggested"
+        ]
+      },
+      "CustomerLatestActiveOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "PENDING_PAYMENT",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "paymentStatus": {
+            "nullable": true,
+            "enum": [
+              "PENDING",
+              "AWAITING_REVIEW",
+              "PAID",
+              "PARTIALLY_REFUNDED",
+              "CANCELLED",
+              "RECONCILIATION_REQUIRED",
+              "REFUNDED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "paymentStatus"
+        ]
+      },
+      "AdminHomepageGuideArticleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "AdminHomepageGuideArticlesDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "LATEST",
+              "MANUAL"
+            ],
+            "type": "string"
+          },
+          "articleIds": {
+            "uniqueItems": true,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "selectedArticles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminHomepageGuideArticleDto"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "articleIds",
+          "selectedArticles",
+          "enabled"
+        ]
+      },
+      "UpdateHomepageGuideArticlesDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "LATEST",
+              "MANUAL"
+            ],
+            "type": "string"
+          },
+          "articleIds": {
+            "uniqueItems": true,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "articleIds",
+          "enabled"
         ]
       }
     }

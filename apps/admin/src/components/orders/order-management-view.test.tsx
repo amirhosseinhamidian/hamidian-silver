@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OrderDetails, type OrderDetailsAccess } from '@/components/orders/order-detail-view';
 import { OrderManagementView } from '@/components/orders/order-management-view';
+import { OrderRow } from '@/components/orders/order-row';
 import type { AdminOrder } from '@/lib/orders/orders-model';
 import type { PaymentReconciliation } from '@/lib/payments/payment-operations-model';
+import { formatAdminDateTime } from '@/lib/presentation/formatters';
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
 vi.mock('next/navigation', () => ({
@@ -252,12 +254,42 @@ describe('OrderManagementView', () => {
       expect.stringContaining('page=2'),
     );
     expect(screen.queryByText('انگشتر آذر')).not.toBeInTheDocument();
+    const card = within(screen.getByRole('article'));
+    expect(card.getByRole('heading', { name: 'علی رضایی' })).toBeVisible();
+    expect(card.getAllByText('۰۹۱۲۱۲۳۴۵۶۷')).toHaveLength(1);
+    expect(card.getByText(formatAdminDateTime(order.createdAt))).toBeVisible();
+    expect(card.queryByText('HS-1234')).not.toBeInTheDocument();
     const expand = screen.getByRole('button', { name: 'باز کردن نمای سریع' });
     fireEvent.click(expand);
     expect(expand).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('انگشتر آذر')).toBeVisible();
+    expect(card.getByText('شماره سفارش')).toBeVisible();
+    expect(card.getByText('HS-1234')).toBeVisible();
     expect(screen.getByRole('button', { name: 'شروع پردازش سفارش' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows the shipping recipient and uses the mobile only once when it is the title', () => {
+    const row = { ...order, customer: { ...order.customer, name: null } };
+    const { rerender } = render(
+      <OrderRow
+        order={row}
+        href="/orders/order-1"
+        canUpdateStatus={false}
+        canReadFinance={false}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'علی رضایی' })).toBeVisible();
+    rerender(
+      <OrderRow
+        order={{ ...row, address: null }}
+        href="/orders/order-1"
+        canUpdateStatus={false}
+        canReadFinance={false}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: '۰۹۱۲۱۲۳۴۵۶۷' })).toBeVisible();
+    expect(screen.getAllByText('۰۹۱۲۱۲۳۴۵۶۷')).toHaveLength(1);
   });
 
   it('renders full operational and historical details without the financial section for an order reader', () => {

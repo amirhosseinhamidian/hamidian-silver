@@ -115,7 +115,11 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { PublicMediaUrlService } from './public-media-url.service';
 import { ProductImageUploadsService } from './product-image-uploads.service';
 import { claimProductFormDraft } from './product-form-drafts.service';
-import { catalogSearchMetricTerm, normalizeCatalogSearch } from './catalog-search';
+import {
+  catalogSearchMetricTerm,
+  isSearchDiscoveryTerm,
+  normalizeCatalogSearch,
+} from './catalog-search';
 import { publicNamedSuggestionSql, publicSearchMatchesSql } from './catalog-search-query';
 
 type PublicProductSearchRow = {
@@ -234,6 +238,10 @@ function lowestCatalogPrice(product: CatalogPrice & { variants: readonly Catalog
 export class CatalogService {
   private readonly logger = new Logger(CatalogService.name);
   private inFlightSuggestions = 0;
+  private searchDiscoveryCache?: {
+    expiresAt: number;
+    result: Promise<{ popular: string[]; suggested: string[] }>;
+  };
 
   constructor(
     private readonly prisma: PrismaService,
@@ -2223,6 +2231,75 @@ export class CatalogService {
       total,
       totalPages: Math.ceil(total / pageSize),
     };
+  }
+
+  listPublicSearchDiscovery(): Promise<{ popular: string[]; suggested: string[] }> {
+    if (this.searchDiscoveryCache && this.searchDiscoveryCache.expiresAt > Date.now()) {
+      return this.searchDiscoveryCache.result;
+    }
+
+    const result = this.readPublicSearchDiscovery().catch((error: unknown) => {
+      if (this.searchDiscoveryCache?.result === result) this.searchDiscoveryCache = undefined;
+      throw error;
+    });
+    this.searchDiscoveryCache = { expiresAt: Date.now() + 300_000, result };
+    return result;
+  }
+
+  private async readPublicSearchDiscovery() {
+    const rows = await this.prisma.$queryRaw<{ term: string }[]>`
+      SELECT "term"
+      FROM "catalog_search_daily"
+      WHERE "day" BETWEEN (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 29
+        AND (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date
+        AND "term" <> 'other'
+        AND "searches" > "withoutResult"
+        AND "searches" <= 20
+      GROUP BY "term"
+      HAVING COUNT(*) >= 3 AND SUM(LEAST("searches" - "withoutResult", 5)) >= 5
+      ORDER BY SUM(LEAST("searches" - "withoutResult", 5)) DESC, "term" ASC
+      LIMIT 16
+    `;
+    const popular = (
+      await this.searchDiscoveryTermsWithResults(
+        rows
+          .map(({ term }) => term)
+          .filter((term) => isSearchDiscoveryTerm(term) && catalogSearchMetricTerm(term) === term),
+      )
+    ).slice(0, 8);
+    if (popular.length === 8) return { popular, suggested: [] };
+
+    const seen = new Set(popular.map(normalizeCatalogSearch));
+    const categoryTerms = (await this.listPublicCategories())
+      .filter(({ hasProducts }) => hasProducts)
+      .flatMap(({ name }) => {
+        const term = normalizeCatalogSearch(name);
+        if (!isSearchDiscoveryTerm(term) || seen.has(term)) return [];
+        seen.add(term);
+        return [name];
+      })
+      .slice(0, 16);
+    const suggested = (await this.searchDiscoveryTermsWithResults(categoryTerms)).slice(
+      0,
+      8 - popular.length,
+    );
+    return { popular, suggested };
+  }
+
+  private async searchDiscoveryTermsWithResults(terms: string[]): Promise<string[]> {
+    if (terms.length === 0) return [];
+
+    const queries = terms.map(
+      (term, index) => Prisma.sql`
+      SELECT ${index}::int AS position
+      WHERE EXISTS (WITH ${publicSearchMatchesSql(normalizeCatalogSearch(term))}
+        SELECT 1 FROM search_matches)
+    `,
+    );
+    const rows = await this.prisma.$queryRaw<{ position: number }[]>(
+      Prisma.sql`SELECT position FROM (${Prisma.join(queries, ' UNION ALL ')}) AS matches ORDER BY position`,
+    );
+    return rows.map(({ position }) => terms[position]);
   }
 
   async listPublicProductSuggestions(query: string, limit = 8) {

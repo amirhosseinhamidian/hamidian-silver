@@ -31,6 +31,7 @@ import { OrderPlanningService } from './order-planning.service';
 import { CartRecoveryController } from './cart-recovery.controller';
 import { CartRecoveryService } from './cart-recovery.service';
 import { CartRecoveryScheduler } from './cart-recovery.scheduler';
+import { SiteSettingsModule } from '../site-settings/site-settings.module';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { CartRecoveryScheduler } from './cart-recovery.scheduler';
     PlatingModule,
     PromotionsModule,
     WalletModule,
+    SiteSettingsModule,
   ],
   controllers: [
     OrdersController,

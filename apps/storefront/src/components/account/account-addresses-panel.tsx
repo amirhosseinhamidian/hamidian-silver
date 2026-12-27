@@ -1,10 +1,17 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import type { CustomerAddress } from '@/components/account/account-types';
 import { readResponseError, toPersianDigits } from '@/components/account/account-types';
+import {
+  AddressRecipientFields,
+  addressRecipient,
+  completeAddressIdentity,
+  recipientDraft,
+  type RecipientProfile,
+} from '@/components/account/address-recipient-fields';
 import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
@@ -12,12 +19,13 @@ import { Select } from '@/components/ui/select';
 import { cityOptionsFor, PROVINCE_OPTIONS } from '@/lib/checkout/iran-locations';
 import { cn } from '@/lib/ui/cn';
 
-type AddressDraft = Omit<CustomerAddress, 'id' | 'isDefault' | 'createdAt' | 'updatedAt'>;
+type AddressDraft = Omit<
+  CustomerAddress,
+  'id' | 'isDefault' | 'createdAt' | 'updatedAt' | 'recipientName' | 'phone'
+>;
 
 const EMPTY_ADDRESS: AddressDraft = {
   title: '',
-  recipientName: '',
-  phone: '',
   province: '',
   city: '',
   addressLine: '',
@@ -34,24 +42,42 @@ function asciiDigits(value: string): string {
 type AccountAddressesPanelProps = Readonly<{
   addresses: CustomerAddress[];
   profilePhone: string;
+  profile?: RecipientProfile;
   reloadAddresses: () => Promise<void>;
 }>;
 
 export function AccountAddressesPanel({
   addresses,
   profilePhone,
+  profile,
   reloadAddresses,
 }: AccountAddressesPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [draft, setDraft] = useState<AddressDraft>({
-    ...EMPTY_ADDRESS,
-    phone: toPersianDigits(profilePhone),
-  });
+  const [draft, setDraft] = useState<AddressDraft>(EMPTY_ADDRESS);
+  const [recipient, setRecipient] = useState(() => recipientDraft());
+  const [completedProfile, setCompletedProfile] = useState<RecipientProfile>();
+  const identity = completedProfile ??
+    profile ?? { phone: profilePhone, firstName: null, lastName: null };
   const [submitting, setSubmitting] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [deleteCandidateId, setDeleteCandidateId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [editRequest, setEditRequest] = useState(0);
+
+  useEffect(() => {
+    if (!showForm || !editingId || editRequest === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      const form = formRef.current;
+      if (!form) return;
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      form.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'instant' : 'smooth' });
+      form.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [showForm, editingId, editRequest]);
+
   const cityOptions = useMemo(() => cityOptionsFor(draft.province), [draft.province]);
   const deleteCandidate = addresses.find((address) => address.id === deleteCandidateId) ?? null;
 
@@ -61,17 +87,17 @@ export function AccountAddressesPanel({
 
   function startCreate() {
     setEditingId(null);
-    setDraft({ ...EMPTY_ADDRESS, phone: toPersianDigits(profilePhone) });
+    setRecipient(recipientDraft());
+    setDraft(EMPTY_ADDRESS);
     setError(null);
     setShowForm(true);
   }
 
   function startEdit(address: CustomerAddress) {
     setEditingId(address.id);
+    setRecipient(recipientDraft(address));
     setDraft({
       title: toPersianDigits(address.title),
-      recipientName: toPersianDigits(address.recipientName),
-      phone: toPersianDigits(address.phone),
       province: toPersianDigits(address.province),
       city: toPersianDigits(address.city),
       addressLine: toPersianDigits(address.addressLine),
@@ -79,6 +105,7 @@ export function AccountAddressesPanel({
     });
     setError(null);
     setShowForm(true);
+    setEditRequest((request) => request + 1);
   }
 
   async function mutate(url: string, init: RequestInit) {
@@ -94,12 +121,14 @@ export function AccountAddressesPanel({
     setError(null);
 
     try {
+      const completed = await completeAddressIdentity(recipient, identity);
+      setCompletedProfile(completed);
       await mutate(editingId ? `/api/profile/addresses/${editingId}` : '/api/profile/addresses', {
         method: editingId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...draft,
-          phone: asciiDigits(draft.phone),
+          ...addressRecipient(recipient, completed),
           postalCode: asciiDigits(draft.postalCode),
         }),
       });
@@ -172,8 +201,11 @@ export function AccountAddressesPanel({
       >
         <div className="min-h-0 overflow-hidden">
           <form
+            ref={formRef}
+            tabIndex={-1}
+            aria-label={editingId ? 'ویرایش آدرس' : 'افزودن آدرس'}
             onSubmit={submit}
-            className="grid gap-5 border border-[var(--sf-color-border)] p-5 sm:grid-cols-2"
+            className="grid scroll-mt-32 gap-5 border border-[var(--sf-color-border)] p-5 sm:grid-cols-2"
           >
             <FormField id="address-title" label="عنوان آدرس" required>
               {(props) => (
@@ -186,30 +218,12 @@ export function AccountAddressesPanel({
                 />
               )}
             </FormField>
-            <FormField id="address-recipient" label="نام تحویل‌گیرنده" required>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={draft.recipientName}
-                  onChange={(event) => update('recipientName', event.target.value)}
-                  placeholder="نام و نام خانوادگی تحویل‌گیرنده"
-                  required
-                />
-              )}
-            </FormField>
-            <FormField id="address-phone" label="شماره همراه" required>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={draft.phone}
-                  onChange={(event) => update('phone', event.target.value)}
-                  placeholder="۰۹۱۲۳۴۵۶۷۸۹"
-                  inputMode="tel"
-                  dir="ltr"
-                  required
-                />
-              )}
-            </FormField>
+            <AddressRecipientFields
+              prefix="address-recipient"
+              draft={recipient}
+              profile={identity}
+              onChange={setRecipient}
+            />
             <FormField id="address-postal-code" label="کد پستی" required>
               {(props) => (
                 <Input

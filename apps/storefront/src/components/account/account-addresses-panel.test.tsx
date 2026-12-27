@@ -49,4 +49,40 @@ describe('AccountAddressesPanel', () => {
     );
     expect(reloadAddresses).toHaveBeenCalledOnce();
   });
+  it('scrolls to the rendered address form when editing again or switching addresses', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scroll,
+    });
+
+    try {
+      render(
+        <AccountAddressesPanel
+          addresses={[address, { ...address, id: 'address-2', title: 'محل کار' }]}
+          profilePhone={address.phone}
+          reloadAddresses={vi.fn()}
+        />,
+      );
+
+      const [first, second] = screen.getAllByRole('button', { name: 'ویرایش' });
+      fireEvent.click(second);
+      const form = screen.getByRole('form', { name: 'ویرایش آدرس' });
+      expect(within(form).getByLabelText(/^عنوان آدرس/)).toHaveValue('محل کار');
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(form).toHaveFocus();
+
+      fireEvent.click(second);
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+      fireEvent.click(first);
+      expect(within(form).getByLabelText(/^عنوان آدرس/)).toHaveValue('خانه');
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(3));
+      fireEvent.click(within(form).getByRole('button', { name: 'انصراف' }));
+      expect(screen.queryByRole('form', { name: 'ویرایش آدرس' })).not.toBeInTheDocument();
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', descriptor);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
 });

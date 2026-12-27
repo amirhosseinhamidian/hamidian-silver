@@ -1,6 +1,7 @@
 import { canCancelShipmentBeforeHandoff } from '../shipping/shipment-cancellation';
 import { ShippingService } from '../shipping/shipping.service';
 import { PlatingFulfillmentService } from '../plating/plating-fulfillment.service';
+import { StoreMaintenanceService } from '../site-settings/store-maintenance.service';
 import { priceOrderItemAdjustment } from './order-item-adjustment-pricing';
 import { isNonNegativeInt32 } from '../../common/int32';
 import type { SetOrderStockSourceDto } from './dto/set-order-stock-source.dto';
@@ -52,6 +53,7 @@ import {
   releaseCampaignQuota,
 } from '../campaigns/campaign-quota';
 import { ORDER_ITEM_PRODUCT_PRESENTATION_SELECT } from './order-item-presentation';
+import { readCatalogSilverFineness } from '../catalog/catalog-silver-fineness';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import {
   attributionPolicy,
@@ -122,7 +124,7 @@ import {
 
 import type { CreateSocialOrderDto } from './dto/social-order.dto';
 import { customerOrderOwnership, isSocialOrderChannel, socialOrderChannels } from './order-channel';
-import { ORDER_INVOICE_SELECT, toOrderInvoice } from './order-invoice-data';
+import { ORDER_INVOICE_SELECT, legacyInvoiceProductId, toOrderInvoice } from './order-invoice-data';
 import { renderOrderInvoice } from './order-invoice';
 import { normalizeSocialOrder, normalizeSocialOrderItem } from './social-order-input';
 
@@ -615,6 +617,7 @@ export class OrdersService {
     @Optional() private readonly saleRecognition?: SaleRecognitionService,
     @Optional() private readonly shipping?: ShippingService,
     @Optional() private readonly platingFulfillment?: PlatingFulfillmentService,
+    private readonly maintenance?: StoreMaintenanceService,
   ) {}
 
   async createOrder(userId: string, dto: CreateOrderDto) {
@@ -634,6 +637,7 @@ export class OrdersService {
     const tokenHash = dto.quoteToken ? quoteTokenHash(dto.quoteToken) : null;
 
     const order = await this.prisma.$transaction(async (transaction) => {
+      const maintenance = await this.maintenance?.enter(transaction);
       let lockedOfferCampaigns: { id: string }[] = [];
       if (quote && tokenHash) {
         await transaction.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${quote.orderId}, 0))`;
@@ -642,6 +646,7 @@ export class OrdersService {
           select: CUSTOMER_ORDER_DETAIL_SELECT,
         });
         if (existing) return existing;
+        if (maintenance) this.maintenance?.requireAllowed(maintenance, 'websiteOrdersPaused');
         if (quote.expiresAt <= Date.now() || !this.promotions) throw this.quoteChanged();
         // Match payment's buyer, campaign, and referral budget lock order.
         if (dto.useReferralCredit) await lockReferralBuyer(transaction, userId);
@@ -653,6 +658,8 @@ export class OrdersService {
           );
         else if (quote.campaignId)
           await this.promotions.lockCampaign(transaction, quote.campaignId);
+      } else if (maintenance) {
+        this.maintenance?.requireAllowed(maintenance, 'websiteOrdersPaused');
       }
       const shippingAddress = await this.resolveShippingAddress(transaction, userId, dto);
 
@@ -757,6 +764,10 @@ export class OrdersService {
         attributionPolicy(this.config),
       );
 
+      const silverFineness = await readCatalogSilverFineness(
+        transaction,
+        preparedItems.map(({ productId }) => productId),
+      );
       const campaignProducts = new Set(promotion?.rule.eligibleProductIds);
       const purchaseRewardBasis = {
         couponApplied:
@@ -901,6 +912,8 @@ export class OrdersService {
               unitPlatingPriceToman: item.unitPlatingPriceToman,
               platingLeadTimeDays: item.platingLeadTimeDays,
               unitWeightGrams: item.unitWeightGrams,
+              silverFinenessPermilleSnapshot: silverFineness.get(item.productId) ?? null,
+              silverFinenessCaptured: true,
               lineTotalToman: item.lineTotalToman,
               ...(wallet ? { walletAppliedToman: wallet.lineAmounts[index] } : {}),
             })),
@@ -982,6 +995,7 @@ export class OrdersService {
       .update(JSON.stringify(intake ? { input, fingerprint: intake.requestFingerprint } : input))
       .digest('hex');
     const create = async (tx: Prisma.TransactionClient) => {
+      const maintenance = await this.maintenance?.enter(tx);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`social-order:${input.requestId}`}, 0))`;
       const existing = await tx.order.findUnique({
         where: { socialRequestId: input.requestId },
@@ -995,6 +1009,7 @@ export class OrdersService {
         return order;
       }
 
+      if (maintenance) this.maintenance?.requireAllowed(maintenance, 'socialOrdersPaused');
       const warehouse = await tx.warehouse.findFirst({
         where: { isDefault: true, isActive: true, deletedAt: null },
         select: { id: true },
@@ -1213,6 +1228,10 @@ export class OrdersService {
     const catalogItems = catalog.length
       ? (await this.preparePricingItems(tx, catalog)).preparedItems
       : [];
+    const silverFineness = await readCatalogSilverFineness(
+      tx,
+      catalogItems.map(({ productId }) => productId),
+    );
     const supplierIds = [
       ...new Set(items.flatMap(({ supplierId }) => (supplierId ? [supplierId] : []))),
     ];
@@ -1276,6 +1295,10 @@ export class OrdersService {
       }
       const row = {
         source: item.source,
+        silverFinenessPermilleSnapshot: prepared
+          ? (silverFineness.get(prepared.productId) ?? null)
+          : null,
+        silverFinenessCaptured: true,
         quantity: item.quantity,
         unitSalePriceToman,
         lineTotalToman,
@@ -1987,8 +2010,30 @@ export class OrdersService {
   }
 
   async countMyOrders(userId: string) {
-    const count = await this.prisma.order.count({ where: customerOrderOwnership(userId) });
-    return { count };
+    const owned = customerOrderOwnership(userId);
+    const active: Prisma.OrderWhereInput = {
+      ...owned,
+      status: { in: ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED'] },
+    };
+    const [count, activeCount, latest] = await this.prisma.$transaction(
+      [
+        this.prisma.order.count({ where: owned }),
+        this.prisma.order.count({ where: active }),
+        this.prisma.order.findFirst({
+          where: active,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, status: true, payment: { select: { status: true } } },
+        }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return {
+      count,
+      activeCount,
+      latestActive: latest
+        ? { id: latest.id, status: latest.status, paymentStatus: latest.payment?.status ?? null }
+        : null,
+    };
   }
 
   async getMyOrder(userId: string, orderId: string) {
@@ -2009,9 +2054,9 @@ export class OrdersService {
   }
 
   async exportInvoice(orderId: string, ownerUserId: string | null) {
-    const order = await this.prisma.$transaction(
-      (tx) =>
-        tx.order.findFirst({
+    const invoice = await this.prisma.$transaction(
+      async (tx) => {
+        const order = await tx.order.findFirst({
           where: {
             id: orderId,
             ...(ownerUserId === null
@@ -2022,14 +2067,18 @@ export class OrdersService {
                 }),
           },
           select: ORDER_INVOICE_SELECT,
-        }),
+        });
+        if (!order) throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
+
+        const productIds = order.items.flatMap((item) => legacyInvoiceProductId(item) ?? []);
+        const legacyFineness = await readCatalogSilverFineness(tx, productIds);
+        return toOrderInvoice(order, legacyFineness);
+      },
       { isolationLevel: 'RepeatableRead' },
     );
-    if (!order) throw new DomainException(ErrorCode.ORDER_NOT_FOUND, 'Order was not found.');
-
     return {
-      data: await renderOrderInvoice(toOrderInvoice(order)),
-      orderNumber: order.orderNumber,
+      data: await renderOrderInvoice(invoice),
+      orderNumber: invoice.orderNumber,
     };
   }
 
@@ -2379,6 +2428,8 @@ export class OrdersService {
               imageMedia,
               stockSupplierSnapshot: _stockSupplierSnapshot,
               dedicatedStockRevision: _dedicatedStockRevision,
+              silverFinenessCaptured: _silverFinenessCaptured,
+              silverFinenessPermilleSnapshot: _silverFinenessPermilleSnapshot,
               ...item
             }) => ({
               ...item,

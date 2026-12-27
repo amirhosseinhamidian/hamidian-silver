@@ -32,7 +32,29 @@ export class ProfileService {
     return user;
   }
 
-  updateProfile(userId: string, dto: UpdateProfileDto) {
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    if (dto.completeMissingName) {
+      if (!dto.firstName?.trim() || !dto.lastName?.trim()) {
+        throw new BadRequestException('نام و نام خانوادگی صاحب حساب را کامل وارد کنید.');
+      }
+      const account = await this.getProfile(userId);
+      await this.prisma.$transaction(async (transaction) => {
+        if (!account.firstName?.trim()) {
+          await transaction.user.updateMany({
+            where: { id: userId, firstName: account.firstName },
+            data: { firstName: dto.firstName?.trim() },
+          });
+        }
+        if (!account.lastName?.trim()) {
+          await transaction.user.updateMany({
+            where: { id: userId, lastName: account.lastName },
+            data: { lastName: dto.lastName?.trim() },
+          });
+        }
+      });
+      return this.getProfile(userId);
+    }
+
     return this.prisma.user.update({
       where: {
         id: userId,

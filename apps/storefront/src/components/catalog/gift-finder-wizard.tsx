@@ -766,7 +766,7 @@ export function GiftFinderWizard({
             )}
           </div>
         </div>
-        <div className="sticky bottom-0 z-30 -mx-4 min-w-0 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:top-24 lg:bottom-auto lg:mx-0 lg:space-y-3 lg:border-t-0 lg:p-0">
+        <div className="sticky bottom-[var(--sf-bottom-nav-height)] z-30 -mx-4 min-w-0 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-4 py-3 lg:top-24 lg:bottom-auto lg:mx-0 lg:space-y-3 lg:border-t-0 lg:p-0">
           <div className="hidden lg:block">
             <GiftChoicesSummary items={summary} onEdit={edit} onReset={reset} />
           </div>

@@ -1990,3 +1990,321 @@ test('admin smoke reviews and publishes a sales offer with a conditional catalog
   await expectNoHorizontalOverflow(page);
   await recordView(page, testInfo, errors);
 });
+
+test('phase F storefront guide is the final responsive homepage section', async ({ page }) => {
+  await page.request.post(mockApiOrigin + '/__e2e/homepage-gift', { data: { withGuide: true } });
+  try {
+    await page.goto('/');
+    const guide = page.getByRole('region', { name: 'دانستنی‌ها' });
+    await expect(guide.getByRole('heading', { name: 'راهنمای نگهداری نقره' })).toBeVisible();
+    await expect(guide.getByRole('link', { name: 'مشاهدهٔ همهٔ دانستنی‌ها' })).toHaveAttribute(
+      'href',
+      '/guide',
+    );
+    await expect(page.locator('main > section').last()).toHaveAttribute(
+      'aria-labelledby',
+      'homepage-guide-title',
+    );
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    await page.request.post(mockApiOrigin + '/__e2e/homepage-gift', { data: {} });
+  }
+});
+
+test('HG-BUG-027 admin order cards present identity and preserve planning controls', async ({
+  page,
+}, testInfo) => {
+  const errors = await observePage(page);
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+  }
+  await signInAdmin(page, '/fulfillment/planning?q=HS-HG027', '09120000004');
+  await waitForClientHydration(page);
+  const first = page.getByRole('link', { name: 'HS-HG027-001' }).locator('xpath=ancestor::li[1]');
+  const second = page.getByRole('link', { name: 'HS-HG027-002' }).locator('xpath=ancestor::li[1]');
+  await expect(first.getByText('مریم حسینی‌نیا')).toBeVisible();
+  await expect(first.getByText('گردنبند سفارشی')).toBeVisible();
+  await expect(first.getByText(/۲ عدد.*۵۲.*براق/)).toBeVisible();
+  await expect(first.getByText('سامان احمدوند')).toHaveCount(0);
+  await expect(second.getByText('نگار رستمی')).toBeVisible();
+  await expect(second.getByText('ثبت‌شده', { exact: true })).toBeVisible();
+  const photo = first.locator('img');
+  await expect(photo).toHaveCount(1);
+  await photo.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await expectNoHorizontalOverflow(page);
+  if (testInfo.project.name === 'Desktop Chrome') {
+    const [imageBox, itemBox, planBox] = await Promise.all([
+      photo.boundingBox(),
+      first.getByText('گردنبند سفارشی').boundingBox(),
+      first.getByText('پیشنهاد · در انتظار تأیید').boundingBox(),
+    ]);
+    expect(imageBox!.x).toBeGreaterThan(itemBox!.x);
+    expect(itemBox!.x).toBeGreaterThan(planBox!.x);
+  }
+  const planningPreview =
+    testInfo.project.name === 'Mobile Chrome'
+      ? first
+      : page.getByRole('region', { name: 'صف برنامه‌ریزی' });
+  await planningPreview.screenshot({
+    path: testInfo.outputPath('planning-cards.png'),
+    animations: 'disabled',
+  });
+  const checkbox = first.getByRole('checkbox', { name: 'انتخاب سفارش HS-HG027-001' });
+  await checkbox.focus();
+  await page.keyboard.press('Space');
+  await expect(checkbox).toBeChecked();
+  await page.getByRole('button', { name: 'تأیید پیشنهادها' }).click();
+  await expect(page.getByRole('dialog')).toContainText('HS-HG027-001');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('checkbox', { name: /انتخاب این صفحه/ }).check();
+  await expect(second.getByRole('checkbox')).toBeChecked();
+  await page.getByRole('button', { name: 'تعیین یا تغییر موعد' }).click();
+  await expect(page.getByRole('dialog')).toContainText('۲ سفارش انتخاب شده');
+  await expect(page.getByLabel('دلیل تغییر برنامه')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.goto(adminOrigin + '/orders');
+  await page.getByRole('searchbox', { name: 'جستجوی سفارش' }).fill('HS-HG027');
+  await page.getByRole('button', { name: 'اعمال فیلتر' }).click();
+  await expect(page).toHaveURL(/[?&]q=HS-HG027(?:&|$)/);
+  const list = page.getByRole('region', { name: 'فهرست سفارش‌ها' });
+  const card = list.getByRole('article').filter({ hasText: 'مریم حسینی‌نیا' });
+  await expect(card.getByRole('heading', { name: 'مریم حسینی‌نیا' })).toBeVisible();
+  await expect(card.getByText('۰۹۱۲۳۴۵۶۷۸۹')).toHaveCount(1);
+  await expect(card.locator('time')).toBeVisible();
+  await expect(card.getByText('HS-HG027-001')).toHaveCount(0);
+  await expect(list.getByRole('heading', { name: 'نگار رستمی' })).toBeVisible();
+  const listPreview = testInfo.project.name === 'Mobile Chrome' ? card : list;
+  await listPreview.screenshot({
+    path: testInfo.outputPath('order-cards.png'),
+    animations: 'disabled',
+  });
+  const expand = card.getByRole('button', { name: 'باز کردن نمای سریع' });
+  await expand.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.getByText('شماره سفارش')).toBeVisible();
+  await expect(card.getByText('HS-HG027-001')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await recordView(page, testInfo, errors);
+});
+
+test('phase F admin market rates stay compact and expose accessible controls', async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+  }
+  let showAvailableFirst = true;
+  const availableRate = {
+    symbol: 'SILVER_925',
+    unit: 'GRAM',
+    status: 'FRESH',
+    snapshot: {
+      amountToman: '123456789012345',
+      source: 'GTA_SILVER',
+      observedAt: '2026-12-26T08:00:00Z',
+    },
+  };
+  const unavailableRate = {
+    symbol: 'SILVER_990',
+    unit: 'GRAM',
+    status: 'UNAVAILABLE',
+    snapshot: null,
+  };
+  await page.route('**/api/finance/market-rates', (route) =>
+    route.fulfill({
+      json: showAvailableFirst
+        ? [availableRate, unavailableRate]
+        : [unavailableRate, availableRate],
+    }),
+  );
+  await page.route('**/api/finance/market-rates/history?*', (route) => route.fulfill({ json: [] }));
+  await signInAdmin(page, '/inventory', '09120000002');
+  const menu = page.getByRole('button', { name: 'بازکردن منوی مدیریت' });
+  if (await menu.isVisible()) await menu.click();
+  const widget = page.getByRole('region', { name: 'نرخ بازار' });
+  await expect(widget).toBeVisible();
+  await widget.getByRole('button', { name: 'توقف چرخش' }).click();
+  expect((await widget.boundingBox())?.height).toBeCloseTo(40);
+  await expect(widget).toHaveCSS('direction', 'rtl');
+  const price = widget.getByText('۱۲۳٬۴۵۶٬۷۸۹٬۰۱۲٬۳۴۵', { exact: true });
+  await expect(price).toBeVisible();
+  await expect(price).toHaveCSS('font-size', '12.5px');
+  await expect(price).toHaveCSS('font-weight', '700');
+  const priceBox = (await price.boundingBox())!;
+  const widgetBox = (await widget.boundingBox())!;
+  const history = widget.getByRole('link', { name: 'نرخ‌ها و سابقه' });
+  const historyBox = (await history.boundingBox())!;
+  const unitBox = (await widget.getByText('تومان هر گرم', { exact: true }).boundingBox())!;
+  expect(historyBox.width).toBeCloseTo(28);
+  expect(historyBox.height).toBeCloseTo(28);
+  expect(priceBox.x).toBeGreaterThanOrEqual(historyBox.x + historyBox.width);
+  expect(priceBox.x + priceBox.width).toBeLessThanOrEqual(widgetBox.x + widgetBox.width);
+  expect(unitBox.x).toBeGreaterThanOrEqual(historyBox.x + historyBox.width);
+  await expect(widget.locator('svg[data-market-asset="silver"]')).toBeVisible();
+  await widget.screenshot({ path: testInfo.outputPath('market-rate-available.png') });
+
+  showAvailableFirst = false;
+  await page.reload();
+  await waitForClientHydration(page);
+  if (await menu.isVisible()) await menu.click();
+  const unavailable = widget.getByText('نرخ نامشخص', { exact: true });
+  await expect(unavailable).toBeVisible();
+  await expect(unavailable).toHaveCSS('font-size', '11px');
+  await expect(widget.locator('svg[data-market-asset="silver"]')).toBeVisible();
+  const unavailableBox = (await widget.boundingBox())!;
+  expect(unavailableBox.height).toBeCloseTo(40);
+  expect(unavailableBox.width).toBeCloseTo(widgetBox.width);
+  await widget.getByRole('button', { name: 'توقف چرخش' }).click();
+  await widget.screenshot({ path: testInfo.outputPath('market-rate-unavailable.png') });
+
+  await history.focus();
+  await expect(widget.getByRole('tooltip', { name: 'نرخ‌ها و سابقه' })).toBeVisible();
+  if (test.info().project.name === 'Desktop Chrome') {
+    await history.blur();
+    await history.hover();
+    await expect(widget.getByRole('tooltip', { name: 'نرخ‌ها و سابقه' })).toBeVisible();
+  }
+  await expect(widget.getByRole('button', { name: 'ادامهٔ چرخش' })).toBeVisible();
+  await widget.getByRole('button', { name: 'ادامهٔ چرخش' }).click();
+  await history.click();
+  await expect(page).toHaveURL(adminOrigin + '/finance/market-rates');
+  await expect(page.getByRole('heading', { name: 'نرخ بازار', exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test('phase F admin shows independent previews and only sends the receipt with the order', async ({
+  page,
+}) => {
+  let imageAttempts = 0;
+  let receivedOrder: FormData | undefined;
+  await page.route('**/api/orders/social/options', (route) =>
+    route.fulfill({
+      json: {
+        suppliers: [{ id: 'supplier', name: 'تأمین‌کنندهٔ آزمایشی', preparationDays: 2 }],
+        carriers: [{ id: 'carrier', name: 'پست آزمایشی' }],
+      },
+    }),
+  );
+  await page.route('**/api/finance/accounts/options', (route) =>
+    route.fulfill({
+      json: [{ id: 'account', kind: 'BANK', label: 'حساب آزمایشی', defaults: ['SOCIAL_RECEIPT'] }],
+    }),
+  );
+  await page.route('**/api/orders/social/images', (route) => {
+    imageAttempts++;
+    return imageAttempts === 1
+      ? route.fulfill({ status: 422, json: { message: 'خطای آزمایشی بارگذاری' } })
+      : route.fulfill({ status: 201, json: { id: 'uploaded-image' } });
+  });
+  await page.route('**/api/orders/social/intake', async (route) => {
+    const postBody = route.request().postDataBuffer();
+    receivedOrder = await new Response(postBody ? new Uint8Array(postBody) : null, {
+      headers: route.request().headers(),
+    }).formData();
+    await route.fulfill({
+      status: 201,
+      json: {
+        id: 'smoke-order',
+        orderNumber: 'HS-SMOKE',
+        status: 'AWAITING_PAYMENT',
+        grandTotalToman: 50000,
+        receivedToman: 0,
+        balanceToman: 50000,
+        receiptStatus: 'PENDING',
+      },
+    });
+  });
+  await signInAdmin(page, '/orders/social/new', '09120000002');
+  await page.getByRole('combobox', { name: 'نوع قلم' }).click();
+  await page.getByRole('option', { name: 'ثبت دستی' }).click();
+  const product = page.getByRole('group', { name: 'آپلود تصویر محصول' });
+  const receipt = page.getByRole('group', { name: 'آپلود تصویر رسید بانکی' });
+  const pixel = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=',
+    'base64',
+  );
+  await product
+    .locator('input')
+    .setInputFiles({ name: 'product.png', mimeType: 'image/png', buffer: pixel });
+  await expect(product.getByText('خطای آزمایشی بارگذاری')).toBeVisible();
+  await receipt
+    .locator('input')
+    .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: pixel });
+  expect(imageAttempts).toBe(1);
+  expect(receivedOrder).toBeUndefined();
+  await product.getByRole('button', { name: 'تلاش مجدد برای بارگذاری' }).click();
+  const thumb = product.getByRole('button', { name: 'مشاهدهٔ تصویر محصول' });
+  await expect(thumb).toBeVisible();
+  expect((await thumb.boundingBox())?.width).toBe(60);
+  await thumb.click();
+  const dialog = page.getByRole('dialog', { name: 'تصویر محصول', exact: true });
+  const large = dialog.getByRole('img', { name: 'تصویر محصول' });
+  await expect.poll(() => large.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  await dialog.getByRole('button', { name: 'بستن' }).click();
+  await receipt.getByRole('button', { name: 'حذف تصویر رسید بانکی' }).click();
+  await expect(thumb).toBeVisible();
+  await receipt
+    .locator('input')
+    .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: pixel });
+  await expect(receipt.getByRole('button', { name: 'مشاهدهٔ تصویر رسید بانکی' })).toBeVisible();
+  expect(imageAttempts).toBe(2);
+
+  for (const [label, value] of [
+    ['نام محصول', 'کالای آزمایشی'],
+    ['وزن واحد (گرم)', '2'],
+    ['مبلغ نهایی واحد (تومان)', '50000'],
+    ['شمارهٔ همراه مشتری', '09120000009'],
+    ['نام', 'نام آزمایشی'],
+    ['نام خانوادگی', 'مشتری'],
+    ['استان', 'تهران'],
+    ['شهر', 'تهران'],
+    ['نشانی', 'نشانی ساختگی آزمون'],
+    ['کد پستی', '1234567890'],
+    ['مبلغ دریافتی (تومان)', '25000'],
+  ])
+    await page.getByRole('textbox', { name: label, exact: true }).fill(value);
+  for (const [label, option] of [
+    ['تأمین‌کننده', 'تأمین‌کنندهٔ آزمایشی'],
+    ['روش ارسال پس‌کرایه', 'پست آزمایشی'],
+  ]) {
+    await page.getByRole('combobox', { name: label, exact: true }).click();
+    await page.getByRole('option', { name: option }).click();
+  }
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole('button', { name: 'ثبت سفارش', exact: true }).click();
+  await expect.poll(() => receivedOrder?.get('receipt')).toMatchObject({ name: 'receipt.png' });
+  expect(JSON.parse(String(receivedOrder?.get('input')))).toMatchObject({
+    order: { items: [{ imageMediaId: 'uploaded-image' }] },
+    receipt: { accountId: 'account', amountToman: 25000 },
+  });
+});
+
+test('admin regression switches the order date filter calendar and clears it', async ({ page }) => {
+  await signInAdmin(page, '/orders?to=2024-03-20', '09120000002');
+  const endDate = page.getByRole('button', { name: 'تا تاریخ ثبت', exact: true });
+  await endDate.click();
+  const picker = page.getByRole('dialog', { name: 'تا تاریخ ثبت' });
+  await expect(picker.getByRole('combobox', { name: 'ساعت' })).toHaveCount(0);
+  await picker.getByRole('button', { name: '۲ فروردین', exact: true }).click();
+  await picker.getByRole('combobox', { name: 'تقویم' }).click();
+  const options = page.getByRole('listbox');
+  await expect(options).toBeVisible();
+  const { x, width } = (await options.boundingBox())!;
+  expect(x).toBeGreaterThanOrEqual(0);
+  expect(x + width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.getByRole('option', { name: 'میلادی', exact: true }).click();
+  await expect(picker.getByRole('button', { name: '۲۱ مارس', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await picker.getByRole('button', { name: 'تأیید انتخاب' }).click();
+  await expect(endDate).toBeFocused();
+  await expect(page.locator('input[name="to"]')).toHaveValue('2024-03-21');
+  await page.getByRole('button', { name: 'پاک کردن تا تاریخ ثبت' }).click();
+  await expect(page.locator('input[name="to"]')).toHaveValue('');
+});

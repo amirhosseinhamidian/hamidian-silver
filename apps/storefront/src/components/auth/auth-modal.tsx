@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -82,7 +83,27 @@ function normalizeOtpInput(value: string): string {
   return toAsciiDigits(value).replace(/\D/g, '').slice(0, OTP_LENGTH);
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function readSmsCredential(signal: AbortSignal): Promise<string | null> {
+  if (!window.isSecureContext || !('OTPCredential' in window) || !navigator.credentials) {
+    return null;
+  }
+
+  const options: CredentialRequestOptions & { otp: { transport: ['sms'] } } = {
+    otp: { transport: ['sms'] },
+    signal,
+  };
+  try {
+    const credential = await navigator.credentials.get(options);
+    const code = (credential as (Credential & { code?: string }) | null)?.code;
+    if (typeof code !== 'string') return null;
+    const normalized = toAsciiDigits(code);
+    return /^\d{5}$/.test(normalized) ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
 
   try {
@@ -90,6 +111,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal,
     });
   } catch {
     throw new Error('NETWORK_ERROR');
@@ -231,13 +253,14 @@ function OtpCodeInput({
       return;
     }
 
+    const start = incoming.length === OTP_LENGTH ? 0 : index;
     incoming.split('').forEach((digit, offset) => {
-      if (index + offset < OTP_LENGTH) next[index + offset] = digit;
+      if (start + offset < OTP_LENGTH) next[start + offset] = digit;
     });
 
     onChange(next);
     if (next.every(Boolean)) onComplete(next.join(''));
-    inputs.current[Math.min(index + incoming.length, OTP_LENGTH - 1)]?.focus();
+    inputs.current[Math.min(start + incoming.length, OTP_LENGTH - 1)]?.focus();
   }
 
   function handleChange(index: number, event: ChangeEvent<HTMLInputElement>) {
@@ -378,11 +401,22 @@ export function AccountAuthButton({
   const [expiresAt, setExpiresAt] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(OTP_LIFETIME_SECONDS);
   const [shakeKey, setShakeKey] = useState(0);
+  const trigger = useRef<HTMLElement | null>(null);
+  const otpRequest = useRef<AbortController | null>(null);
+  const cancelOtpRequest = useCallback(() => {
+    otpRequest.current?.abort();
+    otpRequest.current = null;
+  }, []);
+  useEffect(() => cancelOtpRequest, [cancelOtpRequest]);
+
   const verificationInFlight = useRef(false);
   const isAuthenticated = authenticationOverride ?? authenticated;
 
   useEffect(() => {
     function openFromExternalAction() {
+      // The desktop and mobile header both mount this component.
+      if (!trigger.current?.getClientRects().length) return;
+      cancelOtpRequest();
       setAuthenticationOverride(false);
       setStep('phone');
       setPhone('');
@@ -400,7 +434,7 @@ export function AccountAuthButton({
 
     window.addEventListener(OPEN_AUTH_MODAL_EVENT, openFromExternalAction);
     return () => window.removeEventListener(OPEN_AUTH_MODAL_EVENT, openFromExternalAction);
-  }, []);
+  }, [cancelOtpRequest]);
 
   useEffect(() => {
     const markAuthenticated = () => setAuthenticationOverride(true);
@@ -454,8 +488,48 @@ export function AccountAuthButton({
   }
 
   function handleOpenChange(nextOpen: boolean) {
+    cancelOtpRequest();
     if (nextOpen) resetFlow();
     setOpen(nextOpen);
+  }
+
+  async function issueOtpRequest(phoneNumber: string) {
+    cancelOtpRequest();
+    const controller = new AbortController();
+    otpRequest.current = controller;
+    const { signal } = controller;
+
+    // Subscribe before dispatch so a fast SMS can be received while the request is pending.
+    const suggestedCode = readSmsCredential(signal);
+    try {
+      const response = await postJson<OtpRequestResponse>(
+        '/api/auth/otp/request',
+        { phone: phoneNumber },
+        signal,
+      );
+      if (signal.aborted) return;
+      const rawExpiry = Date.parse(response.expiresAt);
+      const expiry = Number.isFinite(rawExpiry)
+        ? rawExpiry
+        : Date.now() + OTP_LIFETIME_SECONDS * 1000;
+      const remaining = Math.max(0, Math.min(expiry - Date.now(), OTP_LIFETIME_SECONDS * 1000));
+      setPhone(phoneNumber);
+      setDigits(Array<string>(OTP_LENGTH).fill(''));
+      setExpiresAt(expiry);
+      setRemainingSeconds(Math.ceil(remaining / 1000));
+      setStep('otp');
+
+      const timer = window.setTimeout(() => controller.abort(), remaining);
+      signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
+      void suggestedCode.then((code) => {
+        if (!code || signal.aborted || Date.now() >= expiry) return;
+        setDigits((current) => (current.some(Boolean) ? current : code.split('')));
+      });
+    } catch (error) {
+      if (signal.aborted) return;
+      controller.abort();
+      throw error;
+    }
   }
 
   async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
@@ -472,15 +546,7 @@ export function AccountAuthButton({
     setPhoneLoading(true);
 
     try {
-      const response = await postJson<OtpRequestResponse>('/api/auth/otp/request', {
-        phone: normalizedPhone,
-      });
-      const serverExpiry = new Date(response.expiresAt).getTime();
-
-      setPhone(normalizedPhone);
-      setExpiresAt(Number.isFinite(serverExpiry) ? serverExpiry : Date.now() + 120_000);
-      setRemainingSeconds(OTP_LIFETIME_SECONDS);
-      setStep('otp');
+      await issueOtpRequest(normalizedPhone);
     } catch (error) {
       setPhoneError(requestErrorMessage(error, 'request'));
     } finally {
@@ -497,13 +563,14 @@ export function AccountAuthButton({
       return;
     }
 
-    if (remainingSeconds <= 0) {
+    if (Date.now() >= expiresAt) {
       setOtpError('اعتبار کد به پایان رسیده است؛ کد جدید درخواست کنید.');
       setShakeKey((value) => value + 1);
       return;
     }
 
     setOtpError('');
+    cancelOtpRequest();
     verificationInFlight.current = true;
     setOtpLoading(true);
 
@@ -533,12 +600,7 @@ export function AccountAuthButton({
     setResendLoading(true);
 
     try {
-      const response = await postJson<OtpRequestResponse>('/api/auth/otp/request', { phone });
-      const serverExpiry = new Date(response.expiresAt).getTime();
-
-      setDigits(Array<string>(OTP_LENGTH).fill(''));
-      setExpiresAt(Number.isFinite(serverExpiry) ? serverExpiry : Date.now() + 120_000);
-      setRemainingSeconds(OTP_LIFETIME_SECONDS);
+      await issueOtpRequest(phone);
     } catch (error) {
       setOtpError(requestErrorMessage(error, 'request'));
     } finally {
@@ -554,6 +616,9 @@ export function AccountAuthButton({
       {isAuthenticated ? (
         <Link
           href="/account"
+          ref={(element) => {
+            trigger.current = element;
+          }}
           aria-label="حساب کاربری"
           className={cn(
             'inline-flex size-9 items-center justify-center transition-opacity duration-150 hover:opacity-55',
@@ -566,6 +631,9 @@ export function AccountAuthButton({
         <DialogPrimitive.Trigger asChild>
           <button
             type="button"
+            ref={(element) => {
+              trigger.current = element;
+            }}
             aria-label="ورود یا ثبت‌نام"
             className={cn(
               'inline-flex size-9 items-center justify-center transition-opacity duration-150 hover:opacity-55',
@@ -699,6 +767,7 @@ export function AccountAuthButton({
                   type="button"
                   variant="text"
                   onClick={() => {
+                    cancelOtpRequest();
                     setStep('phone');
                     setDigits(Array<string>(OTP_LENGTH).fill(''));
                     setOtpError('');

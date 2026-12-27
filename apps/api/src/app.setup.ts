@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import type { Server } from 'node:http';
+import { acceptsGuideArticleJson, guideArticleBodyLimit } from './config/guide-article-body';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { requestIdMiddleware } from './common/request-id.middleware';
 import { MEDIA_PUBLIC_ROUTE_PREFIX, resolveMediaStorageRoot } from './config/media-storage';
@@ -52,6 +53,10 @@ export function configureApp(app: NestExpressApplication): void {
     origin: corsOrigins,
     credentials: true,
   });
+
+  // Register the narrow parser first and retain Express's default JSON limit everywhere else.
+  app.useBodyParser('json', { limit: guideArticleBodyLimit, type: acceptsGuideArticleJson });
+  app.useBodyParser('json');
 
   configureApiRouting(app);
 

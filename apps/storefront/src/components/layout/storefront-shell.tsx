@@ -4,6 +4,7 @@ import {
   type StorefrontFooterContent,
 } from '@/components/layout/storefront-footer';
 import { StorefrontHeader } from '@/components/layout/storefront-header';
+import { StorefrontBottomNav } from '@/components/layout/storefront-bottom-nav';
 import { SkipToContentLink } from '@/components/layout/skip-to-content-link';
 import type { StorefrontAnnouncement } from '@/components/layout/storefront-announcement';
 import type { StorefrontNavigationCategory } from '@/components/layout/storefront-header';
@@ -49,6 +50,7 @@ export function StorefrontShell({
       />
       <div className="flex-1">{children}</div>
       <StorefrontFooter content={footerContent} giftFinderEnabled={giftFinderEnabled} />
+      <StorefrontBottomNav />
     </div>
   );
 }

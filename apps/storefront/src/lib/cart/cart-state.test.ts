@@ -4,6 +4,8 @@ import {
   addCartItem,
   cartItemKey,
   deserializeCart,
+  deserializeCartLists,
+  serializeCartLists,
   getCartItemCount,
   getCartSubtotalToman,
   setCartItemQuantity,
@@ -120,5 +122,14 @@ describe('cart state', () => {
         ]),
       ),
     ).toEqual([]);
+  });
+  it('keeps the active cart compatible with the legacy array and separates the saved lines', () => {
+    const active = addCartItem([], baseItem);
+    const later = addCartItem([], { ...baseItem, quantity: 2 });
+    const serialized = serializeCartLists(active, later);
+    expect(JSON.parse(serialized)[0]).toEqual(active[0]);
+    expect(deserializeCartLists(serialized)).toEqual({ active, later });
+    expect(deserializeCart(serialized)).toEqual(active);
+    expect(deserializeCartLists(JSON.stringify(active))).toEqual({ active, later: [] });
   });
 });

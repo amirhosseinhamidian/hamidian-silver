@@ -26,7 +26,11 @@ function responseFromApi(response: Response, payload: unknown): Response {
     return new Response(null, { status: 204 });
   }
 
-  return Response.json(payload ?? null, { status: response.status });
+  const retryAfter = response.headers.get('Retry-After');
+  return Response.json(payload ?? null, {
+    status: response.status,
+    headers: retryAfter ? { 'Retry-After': retryAfter, 'Cache-Control': 'no-store' } : undefined,
+  });
 }
 
 async function getSessionToken(): Promise<string | undefined> {
@@ -127,12 +131,14 @@ async function forwardAuthenticatedResponse(
       ...init.headers,
     },
   });
+  const retryAfter = response.headers.get('Retry-After');
 
   return new Response(await response.arrayBuffer(), {
     status: response.status,
     headers: {
       'Content-Type': response.headers.get('content-type') ?? 'application/json',
       'Cache-Control': 'no-store',
+      ...(retryAfter && { 'Retry-After': retryAfter }),
     },
   });
 }

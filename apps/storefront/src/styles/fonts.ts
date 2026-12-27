@@ -3,7 +3,7 @@ import localFont from 'next/font/local';
 export const peyda = localFont({
   src: [
     {
-      path: '../assets/fonts/peyda/Peyda-Regular.ttf',
+      path: '../../public/maintenance/Peyda-Regular.ttf',
       weight: '400',
       style: 'normal',
     },
@@ -18,7 +18,7 @@ export const peyda = localFont({
       style: 'normal',
     },
     {
-      path: '../assets/fonts/peyda/Peyda-Bold.ttf',
+      path: '../../public/maintenance/Peyda-Bold.ttf',
       weight: '700',
       style: 'normal',
     },

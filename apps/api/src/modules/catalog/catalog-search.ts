@@ -59,3 +59,13 @@ export function catalogSearchMetricTerm(search: string): string {
   if (words.length > 3 || words.some((word) => !anonymousTerms.has(word))) return 'other';
   return [...new Set(words)].sort().join(' ');
 }
+
+export function isSearchDiscoveryTerm(term: string): boolean {
+  return (
+    term.length >= 2 &&
+    term.length <= 60 &&
+    /^[\p{L}\p{M}\p{N} ]+$/u.test(term) &&
+    /\p{L}/u.test(term) &&
+    !/(^| )(ساعت|watch|watches)( |$)/u.test(term)
+  );
+}

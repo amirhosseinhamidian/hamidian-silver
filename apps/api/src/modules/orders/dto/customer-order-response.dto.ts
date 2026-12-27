@@ -163,8 +163,23 @@ export class CustomerOrderSummaryDto {
   items!: CustomerOrderItemDto[];
 }
 
+class CustomerLatestActiveOrderDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ enum: OrderStatus })
+  status!: OrderStatus;
+
+  @ApiProperty({ enum: PaymentStatus, nullable: true })
+  paymentStatus!: PaymentStatus | null;
+}
+
 export class CustomerOrderCountDto {
   count!: number;
+  activeCount!: number;
+
+  @ApiProperty({ type: CustomerLatestActiveOrderDto, nullable: true })
+  latestActive!: CustomerLatestActiveOrderDto | null;
 }
 
 export class CustomerOrderShippingAddressDto {

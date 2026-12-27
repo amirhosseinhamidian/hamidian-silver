@@ -1,10 +1,11 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- previews use object URLs and runtime media hosts. */
-import { useEffect, useId, useState, type DragEvent, type ReactNode } from 'react';
+import { useId, useState, type DragEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { useLocalImagePreview } from '@/components/ui/use-local-image-preview';
 import {
   PRODUCT_IMAGE_LIMIT,
   selectProductImageFiles,
@@ -29,23 +30,6 @@ export type ProductImageEntry = Readonly<{
 }>;
 
 const imageDragType = 'application/x-hamidian-gallery-image';
-
-function useLocalPreview(file: File | undefined) {
-  const [preview, setPreview] = useState<{ file: File; url: string }>();
-  useEffect(() => {
-    if (!file || typeof URL.createObjectURL !== 'function') return;
-    const url = URL.createObjectURL(file);
-    let disposed = false;
-    queueMicrotask(() => {
-      if (!disposed) setPreview({ file, url });
-    });
-    return () => {
-      disposed = true;
-      URL.revokeObjectURL(url);
-    };
-  }, [file]);
-  return preview?.file === file ? preview?.url : undefined;
-}
 
 function ImagePreview({
   src,
@@ -104,7 +88,7 @@ function GalleryImage({
   onUploadStop?: () => void;
 }>) {
   const replaceId = useId();
-  const preview = useLocalPreview(entry.file);
+  const preview = useLocalImagePreview(entry.file);
   const src = entry.file ? preview : entry.url;
   const alt = entry.altText ?? entry.name;
   const [replacementError, setReplacementError] = useState('');

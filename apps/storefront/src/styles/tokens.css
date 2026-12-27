@@ -14,6 +14,7 @@
   --sf-reading-max: 42rem;
   --sf-page-gutter: clamp(1rem, 4vw, 3rem);
   --sf-section-space: clamp(2rem, 4vw, 4rem);
+  --sf-bottom-nav-height: calc(3.75rem + 1px + env(safe-area-inset-bottom));
 
   --sf-radius-sm: 0.125rem;
   --sf-radius-md: 0.25rem;

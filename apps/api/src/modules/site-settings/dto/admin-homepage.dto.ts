@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { UpdateHomepageGiftFinderDto } from './update-homepage.dto';
+import { UpdateHomepageGiftFinderDto, UpdateHomepageGuideArticlesDto } from './update-homepage.dto';
 
 export class AdminHomepageHeroMediaDto {
   id!: string;
@@ -58,7 +58,20 @@ export class AdminHomepageSelectionDto {
   priority!: number;
 }
 
+export class AdminHomepageGuideArticleDto {
+  id!: string;
+  title!: string;
+}
+
+export class AdminHomepageGuideArticlesDto extends UpdateHomepageGuideArticlesDto {
+  @ApiProperty({ type: () => [AdminHomepageGuideArticleDto] })
+  selectedArticles!: AdminHomepageGuideArticleDto[];
+}
+
 export class AdminHomepageDto {
+  @ApiPropertyOptional({ type: () => AdminHomepageGuideArticlesDto })
+  guideArticles?: AdminHomepageGuideArticlesDto;
+
   @ApiPropertyOptional({ type: () => AdminHomepageGiftFinderDto })
   giftFinderIntro?: AdminHomepageGiftFinderDto;
 

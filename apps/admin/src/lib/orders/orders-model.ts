@@ -1,3 +1,5 @@
+import { formatAdminPhone } from '@/lib/presentation/formatters';
+
 export const adminOrderIdPattern =
   /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
@@ -342,7 +344,7 @@ function parseItem(value: unknown): AdminOrderItem | null {
   };
 }
 
-function parseAddress(value: unknown): AdminOrderAddress | null {
+function parseAddress(value: unknown, allowIncompleteIdentity: boolean): AdminOrderAddress | null {
   const address = record(value);
   if (!address) return null;
   const recipientName = text(address.recipientName);
@@ -351,8 +353,22 @@ function parseAddress(value: unknown): AdminOrderAddress | null {
   const city = text(address.city);
   const addressLine = text(address.addressLine);
   const postalCode = text(address.postalCode);
-  if (!recipientName || !phone || !province || !city || !addressLine || !postalCode) return null;
-  return { recipientName, phone, province, city, addressLine, postalCode };
+  if (
+    (!allowIncompleteIdentity && (!recipientName || !phone)) ||
+    !province ||
+    !city ||
+    !addressLine ||
+    !postalCode
+  )
+    return null;
+  return {
+    recipientName: recipientName ?? '',
+    phone: phone ?? '',
+    province,
+    city,
+    addressLine,
+    postalCode,
+  };
 }
 
 function parseAttempt(value: unknown): AdminPaymentAttempt | null {
@@ -538,7 +554,7 @@ function parseTimelineEntry(value: unknown): AdminOrderTimelineEntry | null {
   };
 }
 
-function parseOrder(value: unknown): AdminOrder | null {
+function parseOrder(value: unknown, allowIncompleteIdentity: boolean): AdminOrder | null {
   const order = record(value);
   if (!order) return null;
   const user = record(order.user);
@@ -578,7 +594,7 @@ function parseOrder(value: unknown): AdminOrder | null {
     !status ||
     !ORDER_STATUSES.has(status) ||
     !customerId ||
-    !customerPhone ||
+    (!customerPhone && !allowIncompleteIdentity) ||
     !reservationExpiresAt ||
     !createdAt ||
     !updatedAt ||
@@ -603,7 +619,10 @@ function parseOrder(value: unknown): AdminOrder | null {
     return null;
   const items = order.items.map(parseItem);
   const timeline = order.statusHistory.map(parseTimelineEntry);
-  const address = order.shippingAddress == null ? null : parseAddress(order.shippingAddress);
+  const address =
+    order.shippingAddress == null
+      ? null
+      : parseAddress(order.shippingAddress, allowIncompleteIdentity);
   const payment = order.payment == null ? null : parsePayment(order.payment);
   const shipment = order.shipment == null ? null : parseShipment(order.shipment);
   if (
@@ -665,7 +684,7 @@ function parseOrder(value: unknown): AdminOrder | null {
       : null,
     createdAt,
     updatedAt,
-    customer: { id: customerId, name: customerName, phone: customerPhone },
+    customer: { id: customerId, name: customerName, phone: customerPhone ?? '' },
     address,
     items: items as AdminOrderItem[],
     payment,
@@ -674,10 +693,26 @@ function parseOrder(value: unknown): AdminOrder | null {
   };
 }
 
-export function parseAdminOrders(value: unknown): readonly AdminOrder[] | null {
+export function parseAdminOrders(
+  value: unknown,
+  { allowIncompleteIdentity = false }: { allowIncompleteIdentity?: boolean } = {},
+): readonly AdminOrder[] | null {
   if (!Array.isArray(value)) return null;
-  const orders = value.map(parseOrder);
+  const orders = value.map((order) => parseOrder(order, allowIncompleteIdentity));
   return orders.some((order) => !order) ? null : (orders as AdminOrder[]);
+}
+
+export function orderCardCustomer(
+  customerName?: string | null,
+  recipientName?: string | null,
+  phone?: string | null,
+) {
+  const name = customerName?.trim() || recipientName?.trim();
+  const formattedPhone = phone ? formatAdminPhone(phone) : '';
+  return {
+    title: name || formattedPhone || 'نام مشتری ثبت نشده',
+    phone: name && formattedPhone && name !== formattedPhone ? formattedPhone : null,
+  };
 }
 
 export function orderItemCount(order: AdminOrder): number {

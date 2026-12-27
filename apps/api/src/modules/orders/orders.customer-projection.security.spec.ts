@@ -8,6 +8,7 @@ describe('OrdersService customer projection security', () => {
   const orderId = '20000000-0000-4000-8000-000000000001';
 
   const prisma = {
+    $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
     order: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -262,9 +263,18 @@ describe('OrdersService customer projection security', () => {
   });
 
   it('counts every order owned by the authenticated customer', async () => {
-    prisma.order.count.mockResolvedValue(72);
+    prisma.order.count.mockResolvedValueOnce(72).mockResolvedValueOnce(3);
+    prisma.order.findFirst.mockResolvedValueOnce({
+      id: orderId,
+      status: 'PROCESSING',
+      payment: { status: 'PAID' },
+    });
 
-    await expect(service.countMyOrders(userId)).resolves.toEqual({ count: 72 });
+    await expect(service.countMyOrders(userId)).resolves.toEqual({
+      count: 72,
+      activeCount: 3,
+      latestActive: { id: orderId, status: 'PROCESSING', paymentStatus: 'PAID' },
+    });
     expect(prisma.order.count).toHaveBeenCalledWith({
       where: {
         userId,
@@ -273,6 +283,17 @@ describe('OrdersService customer projection security', () => {
           { user: { isActive: true, deletedAt: null, phoneVerifiedAt: { not: null } } },
         ],
       },
+    });
+    const ownership = prisma.order.count.mock.calls[0][0].where;
+    const active = {
+      ...ownership,
+      status: { in: ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED'] },
+    };
+    expect(prisma.order.count).toHaveBeenNthCalledWith(2, { where: active });
+    expect(prisma.order.findFirst).toHaveBeenCalledWith({
+      where: active,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, status: true, payment: { select: { status: true } } },
     });
   });
 });

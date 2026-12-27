@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountAuthButton } from '@/components/auth/auth-modal';
@@ -37,8 +37,18 @@ async function requestCode(fetchMock: ReturnType<typeof vi.fn>, expiresAt?: stri
   return dialog;
 }
 
+const credentialsDescriptor = Object.getOwnPropertyDescriptor(navigator, 'credentials');
+
+function mockSmsCredential(get: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal('isSecureContext', true);
+  vi.stubGlobal('OTPCredential', class {});
+  Object.defineProperty(navigator, 'credentials', { configurable: true, value: { get } });
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  if (credentialsDescriptor) Object.defineProperty(navigator, 'credentials', credentialsDescriptor);
+  else Reflect.deleteProperty(navigator, 'credentials');
 });
 
 describe('AccountAuthButton', () => {
@@ -102,6 +112,82 @@ describe('AccountAuthButton', () => {
     expect(otpInputs[1]).toHaveFocus();
     fireEvent.keyDown(otpInputs[1], { key: 'End' });
     expect(otpInputs[4]).toHaveFocus();
+  });
+
+  it('subscribes before sending the SMS, fills all digits and waits for confirmation', async () => {
+    const readCredential = vi.fn(async () => ({ code: '۱۲٣۴۵' }));
+    mockSmsCredential(readCredential);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const dialog = await requestCode(fetchMock);
+
+    expect(readCredential.mock.invocationCallOrder[0]).toBeLessThan(
+      fetchMock.mock.invocationCallOrder[0]!,
+    );
+    expect(readCredential).toHaveBeenCalledWith({
+      otp: { transport: ['sms'] },
+      signal: expect.any(AbortSignal),
+    });
+    await waitFor(() => {
+      expect(within(dialog).getByLabelText('رقم ۵ از ۵')).toHaveValue('۵');
+    });
+    expect(
+      within(dialog)
+        .getAllByRole('textbox')
+        .map((input) => (input as HTMLInputElement).value),
+    ).toEqual(['۱', '۲', '۳', '۴', '۵']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأیید و ورود' }));
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/auth/otp/verify',
+      expect.objectContaining({
+        body: JSON.stringify({ phone: '09123456789', code: '12345' }),
+      }),
+    );
+  });
+
+  it('aborts on expiry, starts a new listener on resend and aborts again on close', async () => {
+    const resolveCredential: Array<(value: { code: string }) => void> = [];
+    const readCredential = vi.fn(() => new Promise((resolve) => resolveCredential.push(resolve)));
+    mockSmsCredential(readCredential);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const dialog = await requestCode(fetchMock, new Date(Date.now() - 1_000).toISOString());
+    const firstSignal = (readCredential.mock.calls[0] as unknown as [{ signal: AbortSignal }])[0]
+      .signal;
+    await waitFor(() => expect(firstSignal.aborted).toBe(true));
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        { challengeId: 'new', expiresAt: new Date(Date.now() + 120_000).toISOString() },
+        202,
+      ),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'درخواست مجدد کد' }));
+    await waitFor(() => expect(readCredential).toHaveBeenCalledTimes(2));
+    await act(async () => resolveCredential[0]?.({ code: '98765' }));
+    expect(within(dialog).getByLabelText('رقم ۱ از ۵')).toHaveValue('');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'بستن پنجره ورود' }));
+    expect(
+      (readCredential.mock.calls[1] as unknown as [{ signal: AbortSignal }])[0].signal.aborted,
+    ).toBe(true);
+  });
+
+  it('keeps localized manual entry available when permission is denied', async () => {
+    mockSmsCredential(vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')));
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const dialog = await requestCode(fetchMock);
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    fireEvent.change(within(dialog).getByLabelText('رقم ۱ از ۵'), { target: { value: '٩٨۷۶۵' } });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/auth/otp/verify',
+      expect.objectContaining({
+        body: JSON.stringify({ phone: '09123456789', code: '98765' }),
+      }),
+    );
   });
 
   it('shows a red error state and shakes the OTP group after a rejected code', async () => {

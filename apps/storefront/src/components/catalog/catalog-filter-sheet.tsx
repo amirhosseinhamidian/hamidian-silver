@@ -15,6 +15,28 @@ type CatalogFilterSheetProps = Readonly<{
 
 const persianNumber = new Intl.NumberFormat('fa-IR');
 
+function fitVisualViewport(sheet: HTMLDivElement | null) {
+  const viewport = window.visualViewport;
+  if (!sheet || !viewport) return;
+
+  function resize() {
+    if (!sheet || !viewport || viewport.scale !== 1) return;
+    sheet.style.setProperty('--filter-viewport-height', `${Math.floor(viewport.height)}px`);
+    sheet.style.setProperty(
+      '--filter-viewport-bottom',
+      `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`,
+    );
+  }
+
+  resize();
+  viewport.addEventListener('resize', resize);
+  viewport.addEventListener('scroll', resize);
+  return () => {
+    viewport.removeEventListener('resize', resize);
+    viewport.removeEventListener('scroll', resize);
+  };
+}
+
 export function CatalogFilterSheet({
   children,
   activeCount,
@@ -44,16 +66,21 @@ export function CatalogFilterSheet({
           "
         />
         <DialogPrimitive.Content
+          ref={fitVisualViewport}
+          data-catalog-filter-sheet=""
           className="
-            fixed inset-x-0 bottom-0 z-[100] flex max-h-[88dvh] flex-col
+            fixed inset-x-0 bottom-[var(--filter-viewport-bottom,0px)] z-[100]
+            grid h-[min(88dvh,var(--filter-viewport-height,88dvh))] grid-rows-[auto_minmax(0,1fr)]
+            overflow-hidden
             rounded-t-[var(--sf-radius-md)] bg-[var(--sf-color-canvas)]
             data-[state=closed]:animate-[sf-sheet-close_560ms_cubic-bezier(0.16,1,0.3,1)_forwards]
             data-[state=open]:animate-[sf-sheet-open_640ms_cubic-bezier(0.16,1,0.3,1)]
+            motion-reduce:animate-none
           "
         >
           <div
             className="
-              sticky top-0 z-10 flex items-center justify-between gap-4
+              z-10 flex items-center justify-between gap-4
               border-b border-[var(--sf-color-border)]
               bg-[var(--sf-color-canvas)] px-5 py-4
             "
@@ -76,7 +103,9 @@ export function CatalogFilterSheet({
             گزینه‌ها را انتخاب کنید و برای به‌روزرسانی فهرست، فیلترها را اعمال کنید.
           </DialogPrimitive.Description>
 
-          <div className="min-h-0 flex-1 overflow-hidden px-5 pb-6">{children}</div>
+          <div className="min-h-0 overflow-hidden px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            {children}
+          </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { ButtonLink, IconButton } from '@/components/ui/button';
 import { formatPlanningDay } from '@/lib/orders/order-planning-model';
 import {
+  orderCardCustomer,
   orderChannelLabels,
   orderRequiresAttention,
   type AdminOrder,
@@ -15,7 +16,6 @@ import {
 import {
   formatAdminDateTime,
   formatAdminInteger,
-  formatAdminPhone,
   formatAdminToman,
 } from '@/lib/presentation/formatters';
 
@@ -32,20 +32,31 @@ export function OrderRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const panelId = useId();
+  const customer = orderCardCustomer(
+    order.customer.name,
+    order.address?.recipientName,
+    order.customer.phone,
+  );
   return (
     <article className="min-w-0 rounded-xl border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] px-3 shadow-[var(--admin-shadow-sm)]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-2.5 xl:grid-cols-[minmax(8rem,1fr)_minmax(6rem,.9fr)_minmax(14rem,2fr)_auto]">
-        <div className="min-w-0">
-          <bdi className="block break-all text-sm font-extrabold">{order.orderNumber}</bdi>
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-sm font-extrabold wrap-anywhere">
+            <bdi>{customer.title}</bdi>
+          </h3>
+          {customer.phone && (
+            <p className="text-xs text-[var(--admin-color-muted)]">
+              <bdi dir="ltr">{customer.phone}</bdi>
+            </p>
+          )}
+        </div>
+        <p className="col-start-1 row-start-2 xl:col-start-auto xl:row-start-auto">
           <time
             dateTime={order.createdAt}
-            className="hidden text-xs text-[var(--admin-color-muted)] xl:block"
+            className="block text-sm leading-5 font-medium text-[var(--admin-color-muted)]"
           >
             {formatAdminDateTime(order.createdAt)}
           </time>
-        </div>
-        <p className="col-start-1 row-start-2 min-w-0 break-words text-sm font-semibold xl:col-start-auto xl:row-start-auto">
-          {order.customer.name ?? formatAdminPhone(order.customer.phone)}
         </p>
         <div className="col-span-2 flex min-w-0 flex-wrap gap-1.5 xl:col-span-1">
           {order.channel && <Badge tone="info">{orderChannelLabels[order.channel]}</Badge>}
@@ -87,7 +98,12 @@ export function OrderRow({
         {expanded && (
           <div className="space-y-3 border-t border-[var(--admin-color-border)] py-3 text-sm">
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-[var(--admin-color-muted)]">
-              <time dateTime={order.createdAt}>{formatAdminDateTime(order.createdAt)}</time>
+              <span>
+                شماره سفارش{' '}
+                <bdi className="font-semibold text-[var(--admin-color-ink)] wrap-anywhere">
+                  {order.orderNumber}
+                </bdi>
+              </span>
               {order.shippingSelection && (
                 <span>
                   {order.shippingSelection.carrierName}

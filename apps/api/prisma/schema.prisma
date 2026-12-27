@@ -522,6 +522,12 @@ model ProductFormDraft {
   @@map("product_form_drafts")
 }
 
+enum StoreMaintenanceMode {
+  NORMAL
+  DRAIN
+  MAINTENANCE
+}
+
 model SiteSettings {
   id                  String   @id @default("site") @db.VarChar(32)
   headerCategoryIds   String[] @default([]) @db.Uuid
@@ -563,6 +569,14 @@ model SiteSettings {
   giftFinderConfiguration Json?
   giftFinderRevision Int @default(0)
   homepageGiftFinder Json?
+  homepageGuideArticles Json?
+  storeMaintenanceMode StoreMaintenanceMode @default(NORMAL)
+  storeWebsiteOrdersPaused Boolean @default(false)
+  storeNewPaymentsPaused Boolean @default(false)
+  storeSocialOrdersPaused Boolean @default(false)
+  storeMaintenanceMessage String? @db.VarChar(500)
+  storeMaintenanceUntil DateTime? @db.Timestamptz(3)
+  storeMaintenanceRevision Int @default(0)
   orderPlanningWorkingDays Int[] @default([])
   orderPlanningHolidays String[] @default([])
   orderPlanningSupplyDays Int?
@@ -2970,6 +2984,8 @@ model OrderItem {
   unitPlatingPriceToman   Int               @default(0)
   platingLeadTimeDays     Int?
   unitWeightGrams         Decimal?          @db.Decimal(10, 3)
+  silverFinenessPermilleSnapshot Int?
+  silverFinenessCaptured   Boolean           @default(false)
   lineTotalToman          Int
   walletAppliedToman      Int               @default(0)
   removedAt               DateTime?         @db.Timestamptz(3)

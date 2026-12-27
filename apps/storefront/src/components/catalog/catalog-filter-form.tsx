@@ -236,7 +236,7 @@ export function CatalogFilterForm({
     >
       {filters.sort !== 'newest' ? <input type="hidden" name="sort" value={filters.sort} /> : null}
       {filters.country ? <input type="hidden" name="country" value={filters.country} /> : null}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pe-2">
+      <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-y-contain pe-2">
         <label
           htmlFor={`${idPrefix}-search`}
           className="grid gap-2 border-b border-[var(--sf-color-border)] pb-5 text-sm font-medium"

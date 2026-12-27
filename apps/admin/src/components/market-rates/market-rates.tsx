@@ -6,13 +6,20 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import type { components } from '@hamidian/contracts';
+import { AdminIcon } from '@/components/layout/admin-icon';
 import { requestFinanceResource } from '@/lib/finance/resource-client';
-import { formatAdminDateTime, formatAdminToman } from '@/lib/presentation/formatters';
+import {
+  formatAdminDateTime,
+  formatAdminInteger,
+  formatAdminToman,
+} from '@/lib/presentation/formatters';
+import { MarketRateAssetIcon } from './market-rate-asset-icon';
 
 type Schemas = components['schemas'];
 export type MarketRate = Schemas['MarketRateDto'];
@@ -93,12 +100,15 @@ export function MarketRatesProvider({
   );
 }
 
+const marketRateSources = {
+  MANUAL: null,
+  NERKHARA: { url: 'https://nerkhara.com/', title: 'نرخ‌آرا' },
+  GTA_SILVER: { url: 'https://gtasilver.com/silver-price', title: 'GTA Silver' },
+};
+
 export function RateSource({ source }: { source: MarketRateSnapshot['source'] }) {
-  if (source === 'MANUAL') return <>ثبت دستی</>;
-  const link =
-    source === 'NERKHARA'
-      ? { url: 'https://nerkhara.com/', title: 'نرخ‌آرا' }
-      : { url: 'https://gtasilver.com/silver-price', title: 'GTA Silver' };
+  const link = marketRateSources[source];
+  if (!link) return <>ثبت دستی</>;
   return (
     <a href={link.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
       {link.title}
@@ -136,65 +146,151 @@ export function MarketRateValue({
   );
 }
 
+const marketRateAction =
+  'grid size-7 shrink-0 place-items-center rounded text-slate-200 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-300';
+const marketRateHint =
+  'invisible absolute inset-x-0 top-full z-20 mt-1 rounded-md bg-slate-950 px-2 py-1.5 text-center text-xs text-white shadow-lg group-hover:visible group-focus-within:visible';
+
 export function SidebarMarketRates({ onNavigate }: { onNavigate?: () => void }) {
   const { enabled, rates, error } = useMarketRates();
+  const id = useId();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [interacting, setInteracting] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const [focused, setFocused] = useState(false);
   const count = rates?.length ?? 0;
 
   useEffect(() => {
-    if (!enabled || paused || interacting || count < 2) return;
+    if (!enabled || paused || hovering || focused || count < 2) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) setIndex((previous) => (previous + 1) % count);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [count, enabled, interacting, paused]);
+  }, [count, enabled, focused, hovering, paused]);
 
   if (!enabled) return null;
   const rate = rates?.[index % count];
+  const snapshot = rate?.snapshot;
+  const source = snapshot && marketRateSources[snapshot.source];
+  const rotationLabel = paused ? 'ادامهٔ چرخش' : 'توقف چرخش';
+  const price = snapshot ? formatAdminInteger(Number(snapshot.amountToman)) : null;
+  // Twelve digits plus grouping separators need a separate line inside the sidebar.
+  const priceOnOwnLine = price !== null && price.length >= 15;
+  const displayRate = rate && (
+    <span
+      key={rate.symbol}
+      className="flex min-w-0 items-center gap-1 motion-safe:animate-[admin-market-rate-in_200ms_ease-out]"
+    >
+      <MarketRateAssetIcon symbol={rate.symbol} />
+      <span
+        className={priceOnOwnLine ? 'grid min-w-0 leading-snug' : 'flex min-w-0 items-baseline'}
+      >
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className="min-w-0 truncate font-semibold">
+            <span className={priceOnOwnLine ? undefined : 'me-1'}>
+              {marketRateLabels[rate.symbol]}
+            </span>
+          </span>
+          {priceOnOwnLine && <span className="shrink-0">تومان {units[rate.unit]}</span>}
+        </span>
+        {price === null ? (
+          <span className="truncate">نرخ نامشخص</span>
+        ) : (
+          <span className="flex min-w-0 max-w-full shrink-0 items-baseline gap-1">
+            <bdi dir="ltr" className="shrink-0 text-[0.78125rem] font-bold tabular-nums">
+              {price}
+            </bdi>
+            {!priceOnOwnLine && <span className="truncate">تومان {units[rate.unit]}</span>}
+          </span>
+        )}
+      </span>
+    </span>
+  );
   return (
     <section
       aria-label="نرخ بازار"
-      className="w-full rounded-lg bg-white/10 px-2 py-1.5 text-xs text-slate-200"
+      className="relative flex h-10 w-58 max-w-full min-w-0 items-center gap-px rounded-lg bg-white/10 px-1.5 text-[0.6875rem] text-slate-200"
       onPointerEnter={(event) => {
-        if (event.pointerType === 'mouse') setInteracting(true);
+        if (event.pointerType === 'mouse') setHovering(true);
       }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement))
-          setInteracting(false);
-      }}
-      onFocus={() => setInteracting(true)}
+      onPointerLeave={() => setHovering(false)}
+      onFocus={() => setFocused(true)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
-      <div className="grid min-h-16 content-center overflow-hidden">
-        {rate ? (
-          <div
-            key={rate.symbol}
-            className="grid gap-0.5 motion-safe:animate-[admin-market-rate-in_200ms_ease-out]"
-          >
-            <MarketRateValue rate={rate} connectionLost={error} />
-          </div>
-        ) : (
-          <p>{error ? 'دریافت نرخ ممکن نشد.' : 'در حال دریافت نرخ بازار…'}</p>
-        )}
-      </div>
-      <div className="mt-1 flex justify-center gap-3">
-        <Link href={marketRatePage} onClick={onNavigate} className="underline underline-offset-2">
-          نرخ‌ها و سابقه
+      {rate ? (
+        <div className="group min-w-0 flex-1">
+          {source ? (
+            <a
+              aria-describedby={id + '-rate'}
+              href={source.url}
+              target="_blank"
+              rel="noreferrer"
+              className="block rounded focus-visible:outline-2 focus-visible:outline-sky-300"
+            >
+              {displayRate}
+            </a>
+          ) : (
+            <span
+              tabIndex={0}
+              aria-describedby={id + '-rate'}
+              className="block rounded focus-visible:outline-2 focus-visible:outline-sky-300"
+            >
+              {displayRate}
+            </span>
+          )}
+          <span id={id + '-rate'} role="tooltip" className={marketRateHint}>
+            {marketRateLabels[rate.symbol]} · {status[error ? 'STALE' : rate.status]}
+            {snapshot && (
+              <>
+                {' · '}
+                {formatAdminToman(Number(snapshot.amountToman))} {units[rate.unit]}
+                {' · '}
+                {source?.title ?? 'ثبت دستی'}
+                {' · '}
+                <time dateTime={snapshot.observedAt}>
+                  {formatAdminDateTime(snapshot.observedAt)}
+                </time>
+              </>
+            )}
+          </span>
+        </div>
+      ) : (
+        <p className="min-w-0 flex-1 truncate">
+          {error ? 'دریافت نرخ ممکن نشد.' : 'در حال دریافت نرخ بازار…'}
+        </p>
+      )}
+      <div className="group shrink-0">
+        <Link
+          href={marketRatePage}
+          onClick={onNavigate}
+          aria-label="نرخ‌ها و سابقه"
+          aria-describedby={id + '-history'}
+          className={marketRateAction}
+        >
+          <AdminIcon name="chart" className="size-[13px]" />
         </Link>
-        {count > 1 && (
+        <span id={id + '-history'} role="tooltip" className={marketRateHint}>
+          نرخ‌ها و سابقه
+        </span>
+      </div>
+      {count > 1 && (
+        <div className="group shrink-0">
           <button
             type="button"
             onClick={() => setPaused((value) => !value)}
-            className="underline underline-offset-2"
+            aria-label={rotationLabel}
+            aria-describedby={id + '-rotation'}
+            className={marketRateAction}
           >
-            {paused ? 'ادامهٔ چرخش' : 'توقف چرخش'}
+            <AdminIcon name={paused ? 'play' : 'pause'} className="size-[13px]" />
           </button>
-        )}
-      </div>
+          <span id={id + '-rotation'} role="tooltip" className={marketRateHint}>
+            {rotationLabel}
+          </span>
+        </div>
+      )}
     </section>
   );
 }

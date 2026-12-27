@@ -93,7 +93,14 @@ const adminUser = {
 const adminReportsUser = {
   ...adminUser,
   phone: '09120000002',
-  permissions: [...adminUser.permissions, 'finance.read', 'orders.read', 'cms.write'],
+  permissions: [
+    ...adminUser.permissions,
+    'finance.read',
+    'orders.read',
+    'cms.write',
+    'orders.social.write',
+    'finance.accounts.select',
+  ],
 };
 const adminAccounts = [
   { token: ADMIN_TOKEN, user: adminUser },
@@ -102,7 +109,121 @@ const adminAccounts = [
     token: ADMIN_READ_TOKEN,
     user: { ...adminUser, phone: '09120000003', permissions: ['settings.read'] },
   },
+  {
+    token: 'e2e-order-planner-token',
+    user: {
+      ...adminUser,
+      phone: '09120000004',
+      permissions: ['orders.read', 'orders.status.write'],
+    },
+  },
 ];
+
+const planningCardOrders = [
+  {
+    id: '30000000-0000-4000-8000-000000000027',
+    orderNumber: 'HS-HG027-001',
+    channel: 'WEBSITE',
+    status: 'PROCESSING',
+    priority: 'NORMAL',
+    customer: 'مریم حسینی‌نیا',
+    recipientName: 'سامان احمدوند',
+    customerPhone: '+989123456789',
+    createdAt: '2026-09-07T12:00:00.000Z',
+    proposal: { supplyDay: '2026-09-08', dispatchDay: '2026-09-09' },
+    plan: null,
+    late: false,
+    items: [
+      {
+        id: 'hg027-1',
+        productName: 'انگشتر نقره با نگین طرح خورشید و پایهٔ دست‌ساز گالری',
+        quantity: 2,
+        sizeLabel: '۵۲',
+        variantName: 'براق',
+        imageUrl: STOREFRONT_ORIGIN + '/images/gift-finder/home/partner.webp',
+      },
+      {
+        id: 'hg027-2',
+        productName: 'گردنبند سفارشی',
+        quantity: 1,
+        sizeLabel: null,
+        variantName: null,
+        imageUrl: null,
+      },
+    ],
+  },
+  {
+    id: '30000000-0000-4000-8000-000000000028',
+    orderNumber: 'HS-HG027-002',
+    channel: 'INSTAGRAM',
+    status: 'PROCESSING',
+    priority: 'URGENT',
+    customer: null,
+    recipientName: 'نگار رستمی',
+    customerPhone: null,
+    createdAt: '2026-09-07T12:05:00.000Z',
+    proposal: null,
+    plan: {
+      revision: 1,
+      supplyDay: '2026-09-08',
+      dispatchDay: '2026-09-09',
+      supplyOwnerId: null,
+      dispatchOwnerId: null,
+    },
+    late: false,
+    items: [
+      {
+        id: 'hg027-3',
+        productName: 'دستبند سفارشی',
+        quantity: 1,
+        sizeLabel: null,
+        variantName: 'مات',
+        imageUrl: null,
+      },
+    ],
+  },
+];
+
+function planningOrderOverview(order) {
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    channel: order.channel,
+    status: order.status,
+    shippingPriority: order.priority,
+    user: { id: order.id, firstName: order.customer, lastName: null, phone: order.customerPhone },
+    shippingAddress: {
+      recipientName: order.recipientName,
+      phone: '09123456780',
+      province: 'تهران',
+      city: 'تهران',
+      addressLine: 'نشانی آزمایشی',
+      postalCode: '1234567890',
+    },
+    reservationExpiresAt: order.createdAt,
+    createdAt: order.createdAt,
+    updatedAt: order.createdAt,
+    merchandiseTotalToman: 600_000,
+    platingTotalToman: 0,
+    discountTotalToman: 0,
+    shippingTotalToman: 0,
+    taxTotalToman: 0,
+    grandTotalToman: 600_000,
+    items: order.items.map((item) => ({
+      id: item.id,
+      source: 'MANUAL',
+      productNameSnapshot: item.productName,
+      sizeLabelSnapshot: item.sizeLabel,
+      variantNameSnapshot: item.variantName,
+      primaryMedia: item.imageUrl ? { url: item.imageUrl } : null,
+      quantity: item.quantity,
+      unitSalePriceToman: 200_000,
+      unitPlatingPriceToman: 0,
+      lineTotalToman: 200_000 * item.quantity,
+    })),
+    statusHistory: [],
+  };
+}
 const ORDER_ID = '30000000-0000-4000-8000-000000000001';
 const ATTEMPT_ID = '40000000-0000-4000-8000-000000000001';
 const PRODUCT_ID = '10000000-0000-4000-8000-000000000001';
@@ -119,6 +240,7 @@ let paymentConfirmedAt = PAID_AT;
 let orderCreated = false;
 let receiptSubmitted = false;
 let apiUnavailable = false;
+let catalogInteractionFixture = false;
 let campaignPlacements = false;
 let cartCampaignEnabled = false;
 let campaignPlacementEndsAt = null;
@@ -162,6 +284,25 @@ const media = {
   height: 64,
   mimeType: 'image/png',
 };
+
+const galleryImages = [
+  {
+    name: 'wide',
+    altText: 'تصویر افقی آزمایشی',
+    width: 80,
+    height: 40,
+    base64:
+      'iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAAAAABMCyLdAAAATUlEQVR4nO3TqQHAQACEQKq4/+u/ylQQh1yHGgeltj7m2uc+JZG9juwNZG8iewvZ28jeQfYusveQvYLsVbJe1st6WS/rZb2sl/Wy3n9+cfZRe+5r45QAAAAASUVORK5CYII=',
+  },
+  {
+    name: 'tall',
+    altText: 'تصویر عمودی آزمایشی',
+    width: 40,
+    height: 80,
+    base64:
+      'iVBORw0KGgoAAAANSUhEUgAAACgAAABQCAAAAABO5GgdAAAATUlEQVR4nO3RqRHAMADEQPVfrd/4QekgI55jAmJLqa2P+ax97mciv4X8NvI7yO8iv4L8KvJryK8jv4H8JiEMYQhDGMIQhjCEIQzhXwlfpkb3Eeozh04AAAAASUVORK5CYII=',
+  },
+];
 
 function activeGiftFixtures() {
   if (homepageGift.noIdeas) return [];
@@ -1485,6 +1626,46 @@ async function handler(request, response) {
 
   if (adminAccount && request.method === 'GET') {
     if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminAccount.user);
+    const planningSearch = url.searchParams.get('q');
+    if (
+      planningSearch?.startsWith('HS-HG027') &&
+      adminAccount.user.permissions.includes('orders.read')
+    ) {
+      const orders = planningCardOrders.filter(({ orderNumber }) =>
+        orderNumber.includes(planningSearch),
+      );
+      if (url.pathname === '/api/v1/operations/orders/planning') {
+        return json(response, 200, {
+          orders,
+          today: '2026-09-07',
+          total: orders.length,
+          page: 1,
+          pageSize: 20,
+          calendar: { workingDays: [], holidays: [], revision: 0 },
+          staff: [],
+          planHistory: [],
+        });
+      }
+      if (url.pathname === '/api/v1/orders/overview') {
+        return json(response, 200, {
+          orders: orders.map(planningOrderOverview),
+          stats: { total: orders.length, awaitingReview: 0, processing: orders.length, shipped: 0 },
+          page: 1,
+          limit: 20,
+        });
+      }
+    }
+    if (
+      url.pathname === '/api/v1/orders/overview' &&
+      adminAccount.user.permissions.includes('orders.read')
+    ) {
+      return json(response, 200, {
+        orders: [],
+        stats: { total: 0, awaitingReview: 0, processing: 0, shipped: 0 },
+        page: 1,
+        limit: 20,
+      });
+    }
     if (url.pathname === `/api/v1/campaigns/${ADMIN_OPERATIONS_FESTIVAL_ID}/analytics`) {
       if (!adminAccount.user.permissions.includes('finance.read')) return json(response, 403, {});
       const section = url.searchParams.get('section');
@@ -1971,6 +2152,7 @@ async function handler(request, response) {
     orderCreated = false;
     receiptSubmitted = false;
     apiUnavailable = false;
+    catalogInteractionFixture = false;
     campaignPlacements = false;
     cartCampaignEnabled = false;
     campaignPlacementEndsAt = null;
@@ -2408,6 +2590,19 @@ async function handler(request, response) {
     return json(response, 200, { apiUnavailable });
   }
 
+  if (request.method === 'POST' && url.pathname === '/__e2e/catalog-interaction') {
+    catalogInteractionFixture = Boolean((await body(request)).enabled);
+    return json(response, 200, { enabled: catalogInteractionFixture });
+  }
+
+  if (request.method === 'GET' && url.pathname.startsWith('/media/gallery-')) {
+    const image = galleryImages.find(({ name }) => url.pathname === `/media/gallery-${name}.png`);
+    if (image) {
+      response.writeHead(200, { 'Content-Type': 'image/png' });
+      return response.end(Buffer.from(image.base64, 'base64'));
+    }
+  }
+
   if (apiUnavailable && url.pathname.startsWith('/api/v1/')) {
     return json(response, 503, { message: 'Mock API is unavailable.' });
   }
@@ -2536,6 +2731,16 @@ async function handler(request, response) {
   if (request.method === 'GET' && url.pathname === '/api/v1/site-settings/public/homepage') {
     const showGiftFinderIntro = homepageGift.enabled && !homepageGift.disabled;
     return json(response, 200, {
+      ...(homepageGift.withGuide
+        ? {
+            guideArticles: [
+              {
+                ...guideSummary,
+                cardMedia: { ...media, altText: 'تصویر مقالهٔ آزمایشی' },
+              },
+            ],
+          }
+        : {}),
       giftFinderIntro: showGiftFinderIntro
         ? {
             enabled: true,
@@ -2675,8 +2880,22 @@ async function handler(request, response) {
     });
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/v1/catalog/public/search/discovery') {
+    return json(response, 200, { popular: ['انگشتر'], suggested: ['نقره'] });
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/v1/catalog/public/search/facets') {
-    return json(response, 200, facetedProducts(await body(request)));
+    const result = facetedProducts(await body(request));
+    if (catalogInteractionFixture) {
+      result.facets.brands.push(
+        ...Array.from({ length: 28 }, (_, index) => ({
+          value: `interaction-brand-${index + 1}`,
+          label: `برند آزمایشی ${index + 1}`,
+          count: 1,
+        })),
+      );
+    }
+    return json(response, 200, result);
   }
 
   if (
@@ -2766,20 +2985,54 @@ async function handler(request, response) {
     return response.end();
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/v1/catalog/public/products/sized-ring') {
+    return json(response, 200, {
+      ...product,
+      slug: 'sized-ring',
+      seoCanonicalPath: '/products/sized-ring',
+      categories: [catalogCategory],
+      sizeMode: 'SIZED',
+      variants: ['۵۲', '۵۴'].map((label, index) => ({
+        ...product.variants[0],
+        id: index === 0 ? VARIANT_ID : '20000000-0000-4000-8000-000000000002',
+        salePriceToman: 8_500_000 + index * 100_000,
+        size: {
+          label,
+          group: { code: 'RING', selectionLabel: 'اندازه انگشتر', cartLabel: 'سایز' },
+        },
+      })),
+    });
+  }
+
   if (request.method === 'GET' && url.pathname === '/api/v1/catalog/public/products/silver-ring') {
+    const item = catalogInteractionFixture
+      ? {
+          ...product,
+          media: [
+            media,
+            ...galleryImages.map(({ name, altText, width, height }) => ({
+              url: `${MOCK_API_ORIGIN}/media/gallery-${name}.png`,
+              mimeType: 'image/png',
+              altText,
+              width,
+              height,
+            })),
+          ],
+        }
+      : product;
     return json(
       response,
       200,
       url.searchParams.get('checkoutStockOnly') === 'true'
         ? {
-            ...product,
-            variants: product.variants.map((variant) => ({
+            ...item,
+            variants: item.variants.map((variant) => ({
               ...variant,
               salePriceToman: product.salePriceToman,
               checkoutAvailableQuantity: variant.availableQuantity,
             })),
           }
-        : product,
+        : item,
     );
   }
 
@@ -2893,6 +3146,34 @@ async function handler(request, response) {
       id: '80000000-0000-4000-8000-000000000001',
       phone: PHONE,
     });
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/v1/profile') {
+    if (!requireAuthentication(request, response)) return;
+    return json(response, 200, {
+      id: '80000000-0000-4000-8000-000000000001',
+      phone: PHONE,
+      firstName: 'خریدار',
+      lastName: 'آزمایشی',
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/v1/orders/me/count') {
+    if (!requireAuthentication(request, response)) return;
+    const { id, status, payment } = order();
+    const active = ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED'].includes(status);
+    return json(response, 200, {
+      count: 1,
+      activeCount: active ? 1 : 0,
+      latestActive: active ? { id, status, paymentStatus: payment?.status ?? null } : null,
+    });
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/v1/orders/me') {
+    if (!requireAuthentication(request, response)) return;
+    return json(response, 200, [order()]);
   }
 
   if (request.method === 'GET' && url.pathname === '/api/v1/profile/addresses') {
