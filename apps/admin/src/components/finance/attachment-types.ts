@@ -7,6 +7,12 @@ export const attachmentFormats = {
 
 export type AttachmentFormat = keyof typeof attachmentFormats;
 
+export const financeDocumentSelection = {
+  formats: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+  maxFiles: 5,
+  maxBytes: 5 * 1024 * 1024,
+} as const satisfies { formats: readonly AttachmentFormat[]; maxFiles: number; maxBytes: number };
+
 export function isAttachmentImage(type: string | undefined) {
   return type === 'image/jpeg' || type === 'image/png' || type === 'image/webp';
 }

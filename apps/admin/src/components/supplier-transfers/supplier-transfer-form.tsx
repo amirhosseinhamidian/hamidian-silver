@@ -22,22 +22,23 @@ import {
   type TransferSupplier,
 } from '@/lib/supplier-transfers/client';
 import { periodRange } from '@/lib/supplier-transfers/report';
+import {
+  transferDocumentCategories,
+  TransferAttachmentFields,
+  useTransferAttachmentDraft,
+} from './supplier-transfer-attachments';
 
-export const categories = [
-  ['RECEIPT', 'رسید واریز'],
-  ['INVOICE', 'فاکتور خرید'],
-] as const;
 export const natureLabels: Record<Transfer['nature'], string> = {
   PURCHASE: 'خرید مرتبط با فروش',
   ADVANCE: 'پیش‌پرداخت',
   INVENTORY: 'خرید موجودی اختصاصی',
 };
 
-export function TransferAttachments({ disabled = false }: { disabled?: boolean }) {
+function TransferCorrectionAttachments({ disabled }: { disabled: boolean }) {
   const id = useId();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {categories.map(([key, label]) => (
+      {transferDocumentCategories.map(([key, label]) => (
         <FormField key={key} id={`${id}-${key}`} label={label}>
           {(control) => (
             <Input
@@ -56,8 +57,8 @@ export function TransferAttachments({ disabled = false }: { disabled?: boolean }
   );
 }
 
-export function selectedFiles(data: FormData) {
-  return categories.map(([key]) => {
+function correctionFiles(data: FormData) {
+  return transferDocumentCategories.map(([key]) => {
     const files = data
       .getAll(key)
       .filter((file): file is File => file instanceof File && !!file.size);
@@ -107,6 +108,7 @@ export function SupplierTransferForm({
   const [retry, setRetry] = useState(false);
   const frozen = pending || !!saved || retry;
   const [notice, setNotice] = useState('');
+  const attachmentDraft = useTransferAttachmentDraft();
   const inFlight = useRef(false);
   const operation = useRef<{ id: string; payload: object } | null>(null);
   const returning = mode === 'return';
@@ -139,7 +141,7 @@ export function SupplierTransferForm({
     const data = new FormData(event.currentTarget);
     let transferId = saved;
     try {
-      const files = selectedFiles(data);
+      const files = mode === 'correct' && canAttach ? correctionFiles(data) : [];
       if (!transferId) {
         if (!operation.current) {
           const amount = readAmount(data, 'amount');
@@ -179,6 +181,7 @@ export function SupplierTransferForm({
         setSaved(transferId);
         setRetry(false);
       }
+      if (creating && canAttach) await attachmentDraft.upload(transferId);
       for (const { key, files: batch } of files) await attachTransferFiles(transferId, key, batch);
 
       onSaved(transferId, creating && keep);
@@ -339,7 +342,10 @@ export function SupplierTransferForm({
           </>
         )}
       </fieldset>
-      {canAttach && !returning && <TransferAttachments disabled={pending} />}
+      {canAttach && creating && (
+        <TransferAttachmentFields draft={attachmentDraft} pending={pending} />
+      )}
+      {canAttach && mode === 'correct' && <TransferCorrectionAttachments disabled={pending} />}
       {creating && (
         <Checkbox
           label="فرم برای واریزی بعدی باز بماند"
@@ -360,7 +366,12 @@ export function SupplierTransferForm({
       )}
       <div className="flex flex-wrap justify-end gap-2">
         {!!saved && (
-          <Button type="button" variant="outline" onClick={() => onSaved(saved, false)}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={creating && pending}
+            onClick={() => onSaved(saved, false)}
+          >
             پایان ثبت
           </Button>
         )}
