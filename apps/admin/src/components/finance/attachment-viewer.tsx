@@ -1,24 +1,52 @@
 'use client';
 
 import Image from 'next/image';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Button } from '@/components/ui/button';
-import { DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { formatAdminInteger } from '@/lib/presentation/formatters';
 
 export function AttachmentViewer({
   title,
   imageUrl,
   downloadPath,
+  trigger,
 }: {
   title: string;
   imageUrl: string;
   downloadPath?: string;
+  trigger: ReactElement;
 }) {
+  const [open, setOpen] = useState(false);
+  const stopListening = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => stopListening.current?.(), []);
+
+  function changeOpen(next: boolean) {
+    stopListening.current?.();
+    stopListening.current = null;
+    if (next) {
+      function closeOnEscape(event: KeyboardEvent) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        changeOpen(false);
+      }
+
+      // Take Escape ownership before the new portal mounts and Radix moves focus.
+      window.addEventListener('keydown', closeOnEscape, true);
+      stopListening.current = () => window.removeEventListener('keydown', closeOnEscape, true);
+    }
+    setOpen(next);
+  }
+
   return (
-    <DialogContent title={title} size="lg">
-      <AttachmentImage title={title} imageUrl={imageUrl} downloadPath={downloadPath} />
-    </DialogContent>
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent title={title} size="lg">
+        <AttachmentImage title={title} imageUrl={imageUrl} downloadPath={downloadPath} />
+      </DialogContent>
+    </Dialog>
   );
 }
 

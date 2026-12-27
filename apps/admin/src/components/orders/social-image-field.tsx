@@ -38,6 +38,24 @@ export function SocialImageField({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<File | null>(null);
+  const thumbnail = url && (
+    <Button
+      variant="outline"
+      aria-label={`مشاهدهٔ ${imageLabel}`}
+      className="relative size-[60px] shrink-0 overflow-hidden p-0"
+    >
+      <span className="relative block size-[60px]">
+        <Image
+          src={url}
+          alt=""
+          fill
+          sizes="60px"
+          unoptimized
+          className={documentPreview ? 'object-contain' : 'object-cover'}
+        />
+      </span>
+    </Button>
+  );
 
   useEffect(() => () => choice.current?.abort(), []);
 
@@ -91,29 +109,13 @@ export function SocialImageField({
       />
       {file ? (
         <div className="flex items-center gap-2">
-          {url && (
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button
-                  variant="outline"
-                  aria-label={`مشاهدهٔ ${imageLabel}`}
-                  className="relative size-[60px] shrink-0 overflow-hidden p-0"
-                >
-                  <span className="relative block size-[60px]">
-                    <Image
-                      src={url}
-                      alt=""
-                      fill
-                      sizes="60px"
-                      unoptimized
-                      className={documentPreview ? 'object-contain' : 'object-cover'}
-                    />
-                  </span>
-                </Button>
-              </DialogTrigger>
-              {documentPreview ? (
-                <AttachmentViewer title={imageLabel} imageUrl={url} />
-              ) : (
+          {url &&
+            thumbnail &&
+            (documentPreview ? (
+              <AttachmentViewer title={imageLabel} imageUrl={url} trigger={thumbnail} />
+            ) : (
+              <Dialog>
+                <DialogTrigger asChild>{thumbnail}</DialogTrigger>
                 <DialogContent title={imageLabel} size="lg">
                   <div className="relative h-[min(60dvh,34rem)]">
                     <Image
@@ -126,9 +128,8 @@ export function SocialImageField({
                     />
                   </div>
                 </DialogContent>
-              )}
-            </Dialog>
-          )}
+              </Dialog>
+            ))}
           <Button
             variant="ghost"
             size="sm"

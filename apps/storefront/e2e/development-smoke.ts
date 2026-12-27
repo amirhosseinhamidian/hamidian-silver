@@ -2253,8 +2253,18 @@ test('phase F admin shows independent previews and only sends the receipt with t
     .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: pixel });
   const receiptThumbnail = receipt.getByRole('button', { name: 'مشاهدهٔ تصویر رسید بانکی' });
   await expect(receiptThumbnail).toBeVisible();
-  await receiptThumbnail.click();
   const receiptViewer = page.getByRole('dialog', { name: 'تصویر رسید بانکی', exact: true });
+  const earlyEscape = await receiptThumbnail.evaluate((button: HTMLButtonElement) => {
+    button.focus();
+    button.click();
+    const beforeFocus = document.activeElement === button;
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    return { beforeFocus, handled: !button.dispatchEvent(escape) };
+  });
+  expect(earlyEscape).toEqual({ beforeFocus: true, handled: true });
+  await expect(receiptViewer).toHaveCount(0);
+  await expect(receiptThumbnail).toBeFocused();
+  await receiptThumbnail.click();
   await expect(receiptViewer.getByRole('img', { name: 'تصویر رسید بانکی' })).toBeVisible();
   await receiptViewer.getByRole('button', { name: 'بزرگ‌نمایی' }).click();
   await expect(receiptViewer.getByRole('status')).toHaveText('۱۵۰٪');

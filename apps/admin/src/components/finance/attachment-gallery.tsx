@@ -4,7 +4,6 @@ import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { IconButton } from '@/components/ui/button';
-import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { useLocalImagePreview } from '@/components/ui/use-local-image-preview';
 import { AttachmentViewer } from './attachment-viewer';
 import {
@@ -124,8 +123,11 @@ function AttachmentThumbnail({
       }
     >
       {url && !failed ? (
-        <Dialog>
-          <DialogTrigger asChild>
+        <AttachmentViewer
+          title={item.title}
+          imageUrl={url}
+          downloadPath={path}
+          trigger={
             <button
               type="button"
               aria-label={`مشاهدهٔ ${item.title}`}
@@ -141,9 +143,8 @@ function AttachmentThumbnail({
                 onError={() => setFailedUrl(url)}
               />
             </button>
-          </DialogTrigger>
-          <AttachmentViewer title={item.title} imageUrl={url} downloadPath={path} />
-        </Dialog>
+          }
+        />
       ) : (
         <div className={frame}>
           <span

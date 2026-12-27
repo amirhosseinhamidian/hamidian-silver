@@ -138,6 +138,39 @@ it.each([
   },
 );
 
+it.each([
+  { Root: Dialog, Trigger: DialogTrigger, Content: DialogContent },
+  { Root: BottomSheet, Trigger: BottomSheetTrigger, Content: BottomSheetContent },
+])(
+  'consumes Escape on the thumbnail in the same event turn as opening the viewer',
+  async ({ Root, Trigger, Content }) => {
+    render(
+      <Root>
+        <Trigger>باز کردن فرم</Trigger>
+        <Content title="فرم آزمایشی">
+          <Picker />
+        </Content>
+      </Root>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'باز کردن فرم' }));
+    chooseFiles(png);
+    const thumbnail = await screen.findByRole('button', { name: 'مشاهدهٔ receipt.png' });
+    thumbnail.focus();
+    act(() => {
+      thumbnail.click();
+      expect(thumbnail).toHaveFocus();
+      expect(screen.queryByRole('dialog', { name: 'receipt.png' })).not.toBeInTheDocument();
+      expect(fireEvent.keyDown(thumbnail, { key: 'Escape' })).toBe(false);
+    });
+
+    expect(screen.queryByRole('dialog', { name: 'receipt.png' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'فرم آزمایشی' })).toBeVisible();
+    expect(thumbnail).toHaveFocus();
+    fireEvent.keyDown(thumbnail, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  },
+);
+
 function saved(id: number, title: string, mimeType = 'image/png', path = firstPath): Attachment {
   const documentId = `23456789-0000-4000-8000-${String(id).padStart(12, '0')}`;
   return { id: documentId, source: 'saved', title, mimeType, downloadPath: path + documentId };
