@@ -187,7 +187,7 @@ function WorkflowDetails({
 }) {
   const { steps, stage, terminal, actions, message } = resolveOrderWorkflow(data, permissions);
   const [choice, setChoice] = useState<WorkflowAction>();
-  const action = choice ?? actions[0];
+  const action = choice && actions.includes(choice) ? choice : actions[0];
   const orderId = encodeURIComponent(data.orderId);
   const row = data.supply;
   const queueAction = !row

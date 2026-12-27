@@ -1628,6 +1628,7 @@ describe('shared social and site orders', () => {
     const entry = (orderId: string, revision = 0) => ({ orderId, revision });
     const one = { entries: [entry(paid)] };
     await supply(one, 'reader').expect(403);
+    await supply({ ...one, note: 'ا'.repeat(501) }).expect(400);
     await supply({ entries: [entry(paid), entry(unpaid.id)] }).expect(409);
     expect(
       (await db.order.findUniqueOrThrow({ where: { id: paid } })).supplyCompletedAt,
@@ -1664,11 +1665,14 @@ describe('shared social and site orders', () => {
 
     const request = { revision: 2, trackingCode: 'SOF022-DIRECT' };
     await dispatch(paid, request, 'supply-staff').expect(403);
+    await dispatch(paid, { ...request, note: 'ا'.repeat(501) }).expect(400);
     const [left, right] = await Promise.all([
       dispatch(paid, request).expect(200),
       dispatch(paid, request).expect(200),
     ]);
     expect([left.body.changed, right.body.changed].sort()).toEqual([0, 1]);
+    await dispatch(paid, { ...request, trackingCode: 'SOF022-SECOND' }).expect(409);
+    expect(await db.shipment.count({ where: { orderId: paid } })).toBe(1);
     const shipment = await db.shipment.findUniqueOrThrow({
       where: { orderId: paid },
       include: {

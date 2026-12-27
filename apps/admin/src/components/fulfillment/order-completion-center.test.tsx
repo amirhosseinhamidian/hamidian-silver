@@ -72,20 +72,24 @@ const readyShipment: NonNullable<AdminOrder['shipment']> = {
   timeline: [],
 };
 
-function renderCenter(currentOrder: AdminOrder) {
-  return render(
+function completionCenter(currentOrder: AdminOrder, canUpdateStatus = true) {
+  return (
     <OrderCompletionCenter
       orders={[currentOrder]}
       carriers={[]}
       failed={false}
       permissions={{
-        canUpdateStatus: true,
+        canUpdateStatus,
         canCreateShipment: true,
         canCompletePlating: true,
         canApproveDeposit: true,
       }}
-    />,
+    />
   );
+}
+
+function renderCenter(currentOrder: AdminOrder) {
+  return render(completionCenter(currentOrder));
 }
 
 function workflow(shipment: OrderWorkflow['shipment'] = null): OrderWorkflow {
@@ -274,6 +278,24 @@ describe('OrderCompletionCenter', () => {
       await screen.findByRole('heading', { name: 'اقدام بعدی: ثبت مرسوله در مسیر' }),
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'تأیید ثبت ارسال' })).not.toBeInTheDocument();
+  });
+
+  it('removes a selected delivery form if the write permission is revoked while open', async () => {
+    const shipped = { ...readyShipment, status: 'HANDED_OVER' } as const;
+    const currentOrder = { ...order(shipped), status: 'SHIPPED' } as const;
+    const fetchMock = vi
+      .mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ ...workflow(shipped), status: 'SHIPPED' }));
+    const view = renderCenter(currentOrder);
+    fireEvent.click(screen.getAllByRole('button', { name: 'مدیریت سفارش' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'ثبت تحویل به مشتری' }));
+    expect(screen.getByRole('heading', { name: 'اقدام بعدی: ثبت تحویل به مشتری' })).toBeVisible();
+
+    view.rerender(completionCenter(currentOrder, false));
+    expect(screen.getByRole('dialog', { name: 'علی رضایی' })).toBeVisible();
+    expect(screen.getByText('مجوز انجام این مرحله را ندارید.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'ثبت تحویل به مشتری' })).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('aborts the old read and shows only the newly opened order', async () => {

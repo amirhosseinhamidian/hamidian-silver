@@ -2196,10 +2196,22 @@ test('HG-BUG-033 workflow stays open as the order leaves the supply queue', asyn
   await dialog.screenshot({
     path: testInfo.outputPath('workflow-supply.png'),
     animations: 'disabled',
+    style: 'nextjs-portal { visibility: hidden; }',
   });
   await page.keyboard.press('Escape');
   await expect(open).toBeFocused();
   await open.click();
+  await dialog.getByRole('button', { name: 'اختلال تأمین', exact: true }).click();
+  await dialog.getByLabel('دلیل اختلال').fill('تأخیر در تأمین چند قلم');
+  await dialog.getByRole('button', { name: 'ثبت اختلال' }).click();
+  await expect(dialog.getByText('تاریخ پیگیری را از امروز به بعد انتخاب کنید.')).toBeVisible();
+  const followUp = dialog.getByRole('button', { name: 'موعد پیگیری' });
+  await followUp.click();
+  await expect(page.getByRole('dialog', { name: 'موعد پیگیری' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(followUp).toBeFocused();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'تأیید تأمین کامل', exact: true }).click();
   await expect(dialog.getByRole('checkbox', { name: /ارسال پیامک/ })).toHaveCount(0);
   await dialog.getByLabel('یادداشت عملیات (اختیاری)').fill('تطبیق با فهرست خرید');
   const [supply] = await Promise.all([
@@ -2215,6 +2227,11 @@ test('HG-BUG-033 workflow stays open as the order leaves the supply queue', asyn
   const sms = dialog.getByRole('checkbox', { name: 'ارسال پیامک این مرحله به مشتری' });
   await expect(sms).toBeChecked();
   await sms.uncheck();
+  await dialog.screenshot({
+    path: testInfo.outputPath('workflow-dispatch.png'),
+    animations: 'disabled',
+    style: 'nextjs-portal { visibility: hidden; }',
+  });
   const [dispatch] = await Promise.all([
     page.waitForRequest(
       (request) => request.url().endsWith('/dispatch') && request.method() === 'POST',
@@ -2237,6 +2254,17 @@ test('HG-BUG-033 workflow stays open as the order leaves the supply queue', asyn
   await expect(dialog.getByText('سفارش تحویل شده است.')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'ثبت تحویل به مشتری' })).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await page.goto(
+    adminOrigin + '/fulfillment/shipping-tools?orderId=30000000-0000-4000-8000-000000000033',
+  );
+  await waitForClientHydration(page);
+  const entry = page.getByRole('main').getByRole('button', { name: 'مدیریت سفارش', exact: true });
+  await expect(entry).toBeVisible();
+  await entry.click();
+  await expect(dialog.getByText('سفارش تحویل شده است.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(entry).toBeFocused();
+  await expectNoHorizontalOverflow(page);
   await recordView(page, testInfo, errors);
 });
 

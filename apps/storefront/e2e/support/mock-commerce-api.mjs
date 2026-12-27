@@ -1207,6 +1207,36 @@ async function handler(request, response) {
     ];
     if (request.method === 'GET' && url.pathname === '/api/v1/shipping/carriers/active')
       return json(response, 200, []);
+    if (request.method === 'GET' && url.pathname === '/api/v1/operations/work-queue') {
+      return json(response, 200, {
+        generatedAt: date,
+        type: null,
+        state: null,
+        totalMatched: 0,
+        count: 0,
+        items: [],
+      });
+    }
+    if (request.method === 'GET' && url.pathname === '/api/v1/operations/work-queue/summary') {
+      return json(response, 200, {
+        generatedAt: date,
+        total: 0,
+        uniqueOrderCount: 0,
+        ready: 0,
+        blocked: 0,
+        overdue: 0,
+        reconciliationRequired: 0,
+        platingPending: 0,
+        platingInProgress: 0,
+        platingOverdue: 0,
+        platingCancelled: 0,
+        shippingNotSelected: 0,
+        shipmentReady: 0,
+        shipmentInProgress: 0,
+        shipmentStale: 0,
+        shipmentReadyForHandoff: 0,
+      });
+    }
     if (
       request.method === 'GET' &&
       url.pathname === '/api/v1/orders' &&
