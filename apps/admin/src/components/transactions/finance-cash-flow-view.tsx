@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { FinanceBars, FinanceRangeFields } from '@/components/finance/finance-report-controls';
+import { FinanceDocuments } from '@/components/finance/finance-documents';
+import { AttachmentGallery } from '@/components/finance/attachment-gallery';
 import { useFinanceResource } from '@/components/finance/use-finance-resource';
 import {
   requestFinanceAccount,
@@ -29,7 +31,6 @@ import {
   flowMethods,
   flowStatuses,
   flowSummary,
-  type FinanceDocument,
   type Flow,
   type FlowList,
   type FlowReport,
@@ -439,9 +440,6 @@ function FlowDetails({
     : row.journalId
       ? `${flowEndpoint}/documents/journal/${row.journalId}`
       : null;
-  const docs = useFinanceResource<FinanceDocument[]>(
-    readDocuments && row.source !== 'FUND' ? documentRoot : null,
-  );
   const sourceLink = flowLink(row);
   return (
     <div className="space-y-4 text-sm">
@@ -471,23 +469,29 @@ function FlowDetails({
       {readReceipt &&
         row.method === 'CARD' &&
         ['RECEIPT', 'AWAITING_RECEIPT'].includes(row.source) && (
-          <a
-            href={`/api/payment-receipts/${row.id}`}
-            className="block underline"
-            target="_blank"
-            rel="noreferrer"
-          >
-            مشاهده رسید کارت‌به‌کارت
-          </a>
+          <AttachmentGallery
+            scopeKey={row.id}
+            groups={[
+              {
+                id: 'card',
+                items: [
+                  {
+                    id: row.id,
+                    source: 'saved',
+                    title: 'رسید کارت‌به‌کارت',
+                    downloadPath: `/api/payment-receipts/${row.id}`,
+                  },
+                ],
+              },
+            ]}
+          />
         )}
-      {docs.loading && <p role="status">در حال دریافت مستندات…</p>}
-      {docs.error && <p role="alert">{docs.error}</p>}
-      {docs.value?.length === 0 && <p>مستند مالی پیوست نشده است.</p>}
-      {docs.value?.map((item, index) => (
-        <a key={item.id} href={`${documentRoot}/${item.id}`} className="block underline">
-          دریافت مستند {number(index + 1)}
-        </a>
-      ))}
+      {readDocuments && row.source !== 'FUND' && documentRoot && (
+        <FinanceDocuments
+          path={documentRoot}
+          title={row.source === 'SUPPLIER_RETURN' ? 'مستندات واریزی اصلی' : 'مستندات مالی'}
+        />
+      )}
       {detail.error && <p role="alert">{detail.error}</p>}
       {detail.value && (
         <section className="space-y-2">

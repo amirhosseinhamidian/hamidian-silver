@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { FinanceDocuments } from '@/components/finance/finance-documents';
 import { FinanceBars, FinanceRangeFields } from '@/components/finance/finance-report-controls';
 import { useFinanceResource } from '@/components/finance/use-finance-resource';
 import {
@@ -21,7 +22,6 @@ import {
   type Expense,
   type ExpenseDay,
   type ExpenseDetail,
-  type ExpenseDocument,
   type ExpenseList,
 } from '@/lib/plating-expenses/model';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
@@ -34,12 +34,7 @@ import {
   type DateRange,
   type Preset,
 } from '@/lib/finance/report-period';
-import {
-  ExpenseFiles,
-  PlatingExpenseForm,
-  receiptFiles,
-  uploadReceipts,
-} from './plating-expense-form';
+import { PlatingExpenseForm } from './plating-expense-form';
 
 type Modal =
   | { mode: 'create' }
@@ -442,7 +437,13 @@ function ExpenseDetails({
         </div>
       )}
       {(readDocuments || writeDocuments) && (
-        <ExpenseDocuments id={id} read={readDocuments} write={writeDocuments} />
+        <FinanceDocuments
+          path={`${endpoint}/${id}/documents`}
+          read={readDocuments}
+          write={writeDocuments}
+          title="مستندات"
+          label="رسید"
+        />
       )}
       <section className="space-y-2">
         <h3 className="font-bold">سابقهٔ تغییرات</h3>
@@ -468,63 +469,5 @@ function ExpenseDetails({
         ))}
       </section>
     </div>
-  );
-}
-
-function ExpenseDocuments({ id, read, write }: { id: string; read: boolean; write: boolean }) {
-  const [version, refresh] = useState(0);
-  const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<{ text: string; failed: boolean }>();
-  const docs = useFinanceResource<ExpenseDocument[]>(
-    read ? `${endpoint}/${id}/documents` : null,
-    version,
-  );
-  async function attach(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    setPending(true);
-    setMessage(undefined);
-    try {
-      const files = receiptFiles(data);
-      if (!files.length) throw new Error('یک رسید انتخاب کنید.');
-      await uploadReceipts(id, files);
-      form.reset();
-      setMessage({ text: 'رسید ثبت شد.', failed: false });
-      refresh((value) => value + 1);
-    } catch (error) {
-      setMessage({
-        text: error instanceof Error ? error.message : 'ثبت رسید ناموفق بود.',
-        failed: true,
-      });
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <section className="space-y-2">
-      <h3 className="font-bold">مستندات</h3>
-      {docs.loading && <p role="status">در حال دریافت رسید…</p>}
-      {docs.error && <p role="alert">{docs.error}</p>}
-      {docs.value?.length === 0 && <p>رسیدی ثبت نشده است.</p>}
-      {docs.value?.map((document, index) => (
-        <a
-          key={document.id}
-          className="block text-[var(--admin-color-primary)] underline"
-          href={`${endpoint}/${id}/documents/${document.id}`}
-        >
-          دریافت رسید {number.format(index + 1)}
-        </a>
-      ))}
-      {write && (
-        <form className="space-y-2" onSubmit={attach}>
-          <ExpenseFiles disabled={pending} />
-          <Button variant="outline" type="submit" disabled={pending}>
-            {pending ? 'در حال بارگذاری…' : 'افزودن رسید'}
-          </Button>
-          {message && <p role={message.failed ? 'alert' : 'status'}>{message.text}</p>}
-        </form>
-      )}
-    </section>
   );
 }

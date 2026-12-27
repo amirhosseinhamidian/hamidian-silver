@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { FinanceBars, FinanceRangeFields } from '@/components/finance/finance-report-controls';
+import { FinanceDocuments } from '@/components/finance/finance-documents';
 import { useFinanceResource } from '@/components/finance/use-finance-resource';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
@@ -24,7 +25,6 @@ import { formatAdminDateTime, formatAdminInteger as number } from '@/lib/present
 import {
   endpoint,
   summarizeRefunds,
-  type Document,
   type Refund,
   type RefundPage,
   type RefundReport,
@@ -499,17 +499,7 @@ function RefundDetails({
 
 function PayoutDocuments({ id }: { id: string }) {
   const path = `/api/finance/cash-flow/documents/refund-payout/${id}`;
-  const data = useFinanceResource<Document[]>(path);
-  return (
-    <>
-      {data.error && <p role="alert">{data.error}</p>}
-      {data.value?.map((row, index) => (
-        <a className="block underline" key={row.id} href={`${path}/${row.id}`}>
-          دریافت رسید {number(index + 1)}
-        </a>
-      ))}
-    </>
-  );
+  return <FinanceDocuments path={path} label="رسید" />;
 }
 
 function Pagination({

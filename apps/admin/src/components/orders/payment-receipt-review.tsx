@@ -1,10 +1,10 @@
 'use client';
 
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import type { components } from '@hamidian/contracts';
 
+import { AttachmentGallery } from '@/components/finance/attachment-gallery';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
@@ -27,7 +27,6 @@ type PaymentReceiptReviewProps = Readonly<{
 
 export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptReviewProps) {
   const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [banks, setBanks] = useState<components['schemas']['PaymentReceiptBankOptionDto'][] | null>(
@@ -138,27 +137,27 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
   return (
     <div className="mt-3 rounded-xl border border-[var(--admin-color-border)] bg-white p-3">
       <div className="flex flex-wrap items-start gap-4">
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          className="relative h-32 w-28 shrink-0 overflow-hidden rounded-lg border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)]"
-          aria-label="بزرگ‌نمایی تصویر رسید"
-        >
-          <Image
-            src={imageUrl}
-            alt="تصویر رسید کارت‌به‌کارت"
-            fill
-            unoptimized
-            className="object-cover"
-            sizes="112px"
+        <div className="w-28 shrink-0">
+          <AttachmentGallery
+            scopeKey={attempt.id}
+            groups={[
+              {
+                id: 'receipt',
+                items: [
+                  {
+                    id: attempt.id,
+                    title: attempt.receiptOriginalName ?? 'تصویر رسید کارت‌به‌کارت',
+                    mimeType: attempt.receiptMimeType ?? undefined,
+                    source: 'saved',
+                    downloadPath: imageUrl,
+                  },
+                ],
+              },
+            ]}
           />
-        </button>
-
+        </div>
         <div className="min-w-0 flex-1 text-xs">
           <p className="font-bold">رسید کارت‌به‌کارت</p>
-          <p className="mt-2 break-all text-[var(--admin-color-muted)]">
-            {attempt.receiptOriginalName ?? 'بدون نام'}
-          </p>
           {attempt.receiptSizeBytes ? (
             <p className="mt-1 text-[var(--admin-color-muted)]">
               {(attempt.receiptSizeBytes / 1024 / 1024).toLocaleString('fa-IR', {
@@ -325,37 +324,6 @@ export function PaymentReceiptReview({ attempt, canConfirm }: PaymentReceiptRevi
       ) : null}
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
-
-      {expanded ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="تصویر بزرگ رسید پرداخت"
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-5"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setExpanded(false);
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setExpanded(false)}
-            className="absolute end-5 top-5 rounded-lg bg-white px-4 py-2 text-sm font-bold"
-          >
-            بستن
-          </button>
-          <div className="relative h-[82vh] w-[92vw]">
-            <Image
-              src={imageUrl}
-              alt="تصویر بزرگ رسید کارت‌به‌کارت"
-              fill
-              unoptimized
-              className="object-contain"
-              sizes="92vw"
-              priority
-            />
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

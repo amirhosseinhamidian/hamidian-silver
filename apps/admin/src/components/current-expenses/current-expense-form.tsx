@@ -3,11 +3,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { AttachmentFilePicker } from '@/components/finance/attachment-file-picker';
 import { financeDocumentSelection } from '@/components/finance/attachment-types';
-import {
-  FinanceReceiptFiles,
-  receiptFiles,
-  uploadFinanceReceipts,
-} from '@/components/finance/finance-receipt-files';
+import { uploadFinanceReceipts } from '@/components/finance/finance-documents';
 import {
   FinanceAccountPicker,
   type FinancialAccount,
@@ -60,7 +56,6 @@ export function CurrentExpenseForm({
   const op = useRef<{ id: string; payload: object } | null>(null);
   const inFlight = useRef(false);
   const asset = kind === 'FIXED_ASSET';
-  const standardAttachments = !expense && !asset;
   const frozen = pending || retry || !!saved;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -72,7 +67,6 @@ export function CurrentExpenseForm({
     const data = new FormData(event.currentTarget);
     let record = saved;
     try {
-      const receipts = !canAttach ? [] : standardAttachments ? attachments : receiptFiles(data);
       if (!record) {
         if (!op.current) {
           const amount = parseAdminWholeToman(String(data.get('amountToman') ?? ''));
@@ -116,8 +110,8 @@ export function CurrentExpenseForm({
         setSaved(record);
         setRetry(false);
       }
-      await uploadFinanceReceipts(`${endpoint}/${record}`, receipts);
-      if (standardAttachments) setAttachments([]);
+      if (canAttach) await uploadFinanceReceipts(`${endpoint}/${record}/documents`, attachments);
+      setAttachments([]);
       onSave(record);
     } catch (error) {
       if (!record && op.current) {
@@ -267,18 +261,15 @@ export function CurrentExpenseForm({
           </FormField>
         )}
       </fieldset>
-      {canAttach &&
-        (standardAttachments ? (
-          <AttachmentFilePicker
-            label="رسید یا فاکتور (اختیاری)"
-            {...financeDocumentSelection}
-            files={attachments}
-            onFilesChange={setAttachments}
-            disabled={pending}
-          />
-        ) : (
-          <FinanceReceiptFiles disabled={pending} label="رسید یا فاکتور (اختیاری)" />
-        ))}
+      {canAttach && (
+        <AttachmentFilePicker
+          label="رسید یا فاکتور (اختیاری)"
+          {...financeDocumentSelection}
+          files={attachments}
+          onFilesChange={setAttachments}
+          disabled={pending}
+        />
+      )}
       {retry && (
         <p role="status" className="text-sm">
           برای بررسی نتیجه، همان درخواست را دوباره ارسال کنید.
@@ -291,12 +282,7 @@ export function CurrentExpenseForm({
       )}
       <div className="flex justify-end gap-2">
         {saved && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={standardAttachments && pending}
-            onClick={() => onSave(saved)}
-          >
+          <Button type="button" variant="outline" disabled={pending} onClick={() => onSave(saved)}>
             پایان ثبت
           </Button>
         )}

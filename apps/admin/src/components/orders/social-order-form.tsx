@@ -511,6 +511,7 @@ export function SocialOrderForm({
                   )}
                   <SocialImageField
                     id="social-receipt-file"
+                    documentPreview
                     imageLabel="تصویر رسید بانکی"
                     file={receiptFile}
                     uploadedLabel={

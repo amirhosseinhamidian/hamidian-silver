@@ -2,6 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { AttachmentFilePicker } from '@/components/finance/attachment-file-picker';
+import { receiptImageFormats } from '@/components/finance/attachment-types';
 import {
   FinanceAccountPicker,
   requestFinanceAccount,
@@ -11,7 +13,7 @@ import { Alert } from '@/components/ui/alert';
 import { BottomSheet, BottomSheetContent, BottomSheetTrigger } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input, Textarea } from '@/components/ui/form-control';
+import { Textarea } from '@/components/ui/form-control';
 import { FormField } from '@/components/ui/form-field';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Select } from '@/components/ui/select';
@@ -24,7 +26,17 @@ import {
   type SocialOrderOptions,
 } from '@/lib/orders/social-order-intake';
 import { formatAdminToman } from '@/lib/presentation/formatters';
+import { ADMIN_MEDIA_UPLOAD_LIMIT_BYTES } from '@/lib/security/media-upload';
 import { SocialOrderLineFields } from './social-order-line-fields';
+
+class OrderChangeError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 async function postOrderChange(path: string, body: string | FormData) {
   const response = await fetch(path, {
@@ -35,7 +47,8 @@ async function postOrderChange(path: string, body: string | FormData) {
   if (!response.ok) {
     const result = await response.json().catch(() => null);
     const message = result?.error?.message ?? result?.message;
-    throw new Error(
+    throw new OrderChangeError(
+      response.status,
       typeof message === 'string' && /[آ-ی]/.test(message) ? message : 'ثبت تغییر سفارش انجام نشد.',
     );
   }
@@ -49,9 +62,11 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
   const [accountId, setAccountId] = useState('');
   const [amount, setAmount] = useState('');
   const [pending, setPending] = useState(false);
+  const [retry, setRetry] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const requestId = useRef<string>(null);
+  const request = useRef<FormData>(null);
   const posting = useRef(false);
   const balance = order.payment?.balanceToman ?? order.grandTotalToman;
 
@@ -73,32 +88,36 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
     event.preventDefault();
     event.stopPropagation();
     if (posting.current) return;
-    const received = socialOrderWholeToman(amount);
-    const body = new FormData(event.currentTarget);
-    const file = body.get('file');
-    if (
-      !received ||
-      !accountId ||
-      !(file instanceof File) ||
-      !file.size ||
-      file.size > 10 * 1024 * 1024
-    ) {
-      setError('مبلغ، حساب مقصد و تصویر رسید تا ۱۰ مگابایت لازم است.');
-      return;
+    if (!request.current) {
+      const received = socialOrderWholeToman(amount);
+      const [file] = files;
+      if (!received || !accountId || !file) {
+        setError('مبلغ، حساب مقصد و تصویر رسید تا ۱۰ مگابایت لازم است.');
+        return;
+      }
+      const body = new FormData();
+      body.set('file', file);
+      body.set('amountToman', String(received));
+      body.set('accountId', accountId);
+      body.set('idempotencyKey', globalThis.crypto.randomUUID());
+      request.current = body;
     }
-    body.set('amountToman', String(received));
-    body.set('accountId', accountId);
-    body.set('idempotencyKey', (requestId.current ??= globalThis.crypto.randomUUID()));
     posting.current = true;
     setPending(true);
     setError('');
     try {
-      await postOrderChange(`/api/orders/${order.id}/receipt`, body);
-      requestId.current = null;
+      await postOrderChange(`/api/orders/${order.id}/receipt`, request.current);
+      request.current = null;
+      setFiles([]);
+      setRetry(false);
       setNotice('رسید برای بررسی ثبت شد.');
       setOpen(false);
       router.refresh();
     } catch (issue) {
+      const rejected =
+        issue instanceof OrderChangeError && [400, 401, 403, 404, 409, 413].includes(issue.status);
+      if (rejected) request.current = null;
+      setRetry(!rejected);
       setError(issue instanceof Error ? issue.message : 'ثبت رسید انجام نشد.');
     } finally {
       posting.current = false;
@@ -123,7 +142,8 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
         onOpenChange={(next) => {
           if (posting.current) return;
           setOpen(next);
-          if (next) void load();
+          if (next && !request.current) void load();
+          if (!next && !request.current) setFiles([]);
         }}
       >
         <BottomSheetTrigger asChild>
@@ -134,11 +154,17 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
         <BottomSheetContent title="رسید دریافت تکمیلی" description="ثبت گردش بانکی برای بررسی مدیر">
           <form onSubmit={(event) => void submit(event)} className="space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
+            {retry && (
+              <p role="status" className="text-sm">
+                برای بررسی نتیجه، همان درخواست را دوباره ارسال کنید.
+              </p>
+            )}
             <FormField id={`${id}-amount`} label="مبلغ واقعی دریافتی (تومان)" required>
               {(control) => (
                 <MoneyInput
                   {...control}
                   value={amount}
+                  disabled={pending || retry}
                   readOnly={order.manualBalanceRequired}
                   onChange={(event) => setAmount(event.target.value)}
                   required
@@ -154,23 +180,23 @@ export function SupplementalReceipt({ order }: { order: AdminOrder }) {
                 purpose="SOCIAL_RECEIPT"
                 value={accountId}
                 onChange={setAccountId}
+                disabled={pending || retry}
               />
             ) : (
               <Button variant="outline" onClick={() => void load()}>
                 دریافت فهرست حساب‌ها
               </Button>
             )}
-            <FormField id={`${id}-receipt`} label="تصویر رسید" required>
-              {(control) => (
-                <Input
-                  {...control}
-                  name="file"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  required
-                />
-              )}
-            </FormField>
+            <AttachmentFilePicker
+              label="تصویر رسید"
+              formats={receiptImageFormats}
+              maxFiles={1}
+              maxBytes={ADMIN_MEDIA_UPLOAD_LIMIT_BYTES}
+              files={files}
+              onFilesChange={setFiles}
+              disabled={pending || retry}
+              required
+            />
             <Button type="submit" loading={pending} disabled={!accounts}>
               ثبت رسید
             </Button>

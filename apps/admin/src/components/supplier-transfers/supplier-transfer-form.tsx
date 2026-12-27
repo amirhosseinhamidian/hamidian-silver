@@ -15,7 +15,6 @@ import { MoneyInput } from '@/components/ui/money-input';
 import { Select } from '@/components/ui/select';
 import { parseAdminWholeToman } from '@/lib/presentation/formatters';
 import {
-  attachTransferFiles,
   transferMutation,
   TransferRequestError,
   type Transfer,
@@ -23,7 +22,6 @@ import {
 } from '@/lib/supplier-transfers/client';
 import { periodRange } from '@/lib/supplier-transfers/report';
 import {
-  transferDocumentCategories,
   TransferAttachmentFields,
   useTransferAttachmentDraft,
 } from './supplier-transfer-attachments';
@@ -33,41 +31,6 @@ export const natureLabels: Record<Transfer['nature'], string> = {
   ADVANCE: 'پیش‌پرداخت',
   INVENTORY: 'خرید موجودی اختصاصی',
 };
-
-function TransferCorrectionAttachments({ disabled }: { disabled: boolean }) {
-  const id = useId();
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {transferDocumentCategories.map(([key, label]) => (
-        <FormField key={key} id={`${id}-${key}`} label={label}>
-          {(control) => (
-            <Input
-              {...control}
-              type="file"
-              name={key}
-              accept="image/png,image/jpeg,image/webp,application/pdf"
-              multiple
-              disabled={disabled}
-              className="text-xs"
-            />
-          )}
-        </FormField>
-      ))}
-    </div>
-  );
-}
-
-function correctionFiles(data: FormData) {
-  return transferDocumentCategories.map(([key]) => {
-    const files = data
-      .getAll(key)
-      .filter((file): file is File => file instanceof File && !!file.size);
-    if (files.length > 5 || files.some((file) => file.size > 5 * 1024 * 1024)) {
-      throw new Error('هر بخش تا پنج فایل و هر فایل تا پنج مگابایت می‌پذیرد.');
-    }
-    return { key, files };
-  });
-}
 
 type AccountProps = {
   accounts: AccountOption[];
@@ -141,7 +104,6 @@ export function SupplierTransferForm({
     const data = new FormData(event.currentTarget);
     let transferId = saved;
     try {
-      const files = mode === 'correct' && canAttach ? correctionFiles(data) : [];
       if (!transferId) {
         if (!operation.current) {
           const amount = readAmount(data, 'amount');
@@ -181,8 +143,7 @@ export function SupplierTransferForm({
         setSaved(transferId);
         setRetry(false);
       }
-      if (creating && canAttach) await attachmentDraft.upload(transferId);
-      for (const { key, files: batch } of files) await attachTransferFiles(transferId, key, batch);
+      if (!returning && canAttach) await attachmentDraft.upload(transferId);
 
       onSaved(transferId, creating && keep);
       if (creating && keep) {
@@ -342,10 +303,9 @@ export function SupplierTransferForm({
           </>
         )}
       </fieldset>
-      {canAttach && creating && (
+      {canAttach && !returning && (
         <TransferAttachmentFields draft={attachmentDraft} pending={pending} />
       )}
-      {canAttach && mode === 'correct' && <TransferCorrectionAttachments disabled={pending} />}
       {creating && (
         <Checkbox
           label="فرم برای واریزی بعدی باز بماند"
@@ -369,7 +329,7 @@ export function SupplierTransferForm({
           <Button
             type="button"
             variant="outline"
-            disabled={creating && pending}
+            disabled={pending}
             onClick={() => onSaved(saved, false)}
           >
             پایان ثبت

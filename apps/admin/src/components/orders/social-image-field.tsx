@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
+import { AttachmentViewer } from '@/components/finance/attachment-viewer';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ type SocialImageFieldProps = Readonly<{
   file: File | null;
   imageLabel: string;
   uploadedLabel: string;
+  documentPreview?: boolean;
   onSelect: (file: File, signal: AbortSignal) => void | Promise<void>;
   onRemove: () => void;
 }>;
@@ -25,6 +27,7 @@ export function SocialImageField({
   file,
   imageLabel,
   uploadedLabel,
+  documentPreview = false,
   onSelect,
   onRemove,
 }: SocialImageFieldProps) {
@@ -103,23 +106,27 @@ export function SocialImageField({
                       fill
                       sizes="60px"
                       unoptimized
-                      className="object-cover"
+                      className={documentPreview ? 'object-contain' : 'object-cover'}
                     />
                   </span>
                 </Button>
               </DialogTrigger>
-              <DialogContent title={imageLabel} size="lg">
-                <div className="relative h-[min(60dvh,34rem)]">
-                  <Image
-                    src={url}
-                    alt={imageLabel}
-                    fill
-                    sizes="75vw"
-                    unoptimized
-                    className="object-contain"
-                  />
-                </div>
-              </DialogContent>
+              {documentPreview ? (
+                <AttachmentViewer title={imageLabel} imageUrl={url} />
+              ) : (
+                <DialogContent title={imageLabel} size="lg">
+                  <div className="relative h-[min(60dvh,34rem)]">
+                    <Image
+                      src={url}
+                      alt={imageLabel}
+                      fill
+                      sizes="75vw"
+                      unoptimized
+                      className="object-contain"
+                    />
+                  </div>
+                </DialogContent>
+              )}
             </Dialog>
           )}
           <Button

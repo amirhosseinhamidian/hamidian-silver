@@ -8,7 +8,6 @@ export type ExpenseDetail = components['schemas']['CurrentExpenseDetailDto'];
 export type ExpenseList = components['schemas']['CurrentExpenseListDto'];
 export type ReportRow = components['schemas']['CurrentExpenseReportRowDto'];
 export type ExpenseReminders = components['schemas']['ExpenseRemindersDto'];
-export type FinanceDocument = components['schemas']['FinanceDocumentDto'];
 
 export const endpoint = '/api/finance/current-expenses';
 

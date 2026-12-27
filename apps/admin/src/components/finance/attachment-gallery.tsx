@@ -23,10 +23,12 @@ export function AttachmentGallery({
   groups,
   scopeKey,
   disabled = false,
+  compact = false,
 }: {
   groups: readonly AttachmentGroup[];
   scopeKey: string;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   if (!groups.some(({ items }) => items.length)) return null;
   return (
@@ -36,12 +38,19 @@ export function AttachmentGallery({
         .map(({ id, title, items }) => (
           <section key={id} aria-label={title} className="space-y-2">
             {title && <h3 className="text-sm font-bold">{title}</h3>}
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,7rem),1fr))] gap-2">
+            <ul
+              className={
+                compact
+                  ? 'flex flex-wrap gap-2'
+                  : 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,7rem),1fr))] gap-2'
+              }
+            >
               {items.map((item) => (
                 <AttachmentThumbnail
                   key={item.source === 'saved' ? item.id + item.downloadPath : item.id}
                   item={item}
                   disabled={disabled}
+                  compact={compact}
                 />
               ))}
             </ul>
@@ -51,7 +60,15 @@ export function AttachmentGallery({
   );
 }
 
-function AttachmentThumbnail({ item, disabled }: { item: Attachment; disabled: boolean }) {
+function AttachmentThumbnail({
+  item,
+  disabled,
+  compact,
+}: {
+  item: Attachment;
+  disabled: boolean;
+  compact: boolean;
+}) {
   const [visible, setVisible] = useState(false);
   const [failedUrl, setFailedUrl] = useState<string>();
   const tile = useRef<HTMLLIElement>(null);
@@ -91,7 +108,8 @@ function AttachmentThumbnail({ item, disabled }: { item: Attachment; disabled: b
   }, [canPreview, visible]);
 
   const frame =
-    'relative mx-auto grid size-20 place-items-center overflow-hidden rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)]';
+    'relative mx-auto grid place-items-center overflow-hidden rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] ' +
+    (compact ? 'size-14' : 'size-20');
   const format =
     mimeType && Object.hasOwn(attachmentFormats, mimeType)
       ? attachmentFormats[mimeType as keyof typeof attachmentFormats]
@@ -100,7 +118,10 @@ function AttachmentThumbnail({ item, disabled }: { item: Attachment; disabled: b
   return (
     <li
       ref={tile}
-      className="min-w-0 space-y-1 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] p-2 text-center"
+      className={
+        'min-w-0 space-y-1 rounded-[var(--admin-radius-md)] border border-[var(--admin-color-border)] text-center ' +
+        (compact ? 'w-24 max-w-full p-1.5' : 'p-2')
+      }
     >
       {url && !failed ? (
         <Dialog>
@@ -114,7 +135,7 @@ function AttachmentThumbnail({ item, disabled }: { item: Attachment; disabled: b
                 src={url}
                 alt=""
                 fill
-                sizes="80px"
+                sizes={compact ? '56px' : '80px'}
                 unoptimized
                 className="object-contain"
                 onError={() => setFailedUrl(url)}

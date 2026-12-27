@@ -1,11 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import {
-  FinanceReceiptFiles,
-  receiptFiles,
-  uploadFinanceReceipts,
-} from '@/components/finance/finance-receipt-files';
+import { FinanceDocuments } from '@/components/finance/finance-documents';
 import { useFinanceResource } from '@/components/finance/use-finance-resource';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +8,6 @@ import {
   type Category,
   type Expense,
   type ExpenseDetail,
-  type FinanceDocument,
 } from '@/lib/current-expenses/model';
 import { toman } from '@/lib/finance/report-money';
 import { persianDay } from '@/lib/finance/report-period';
@@ -69,7 +63,13 @@ export function CurrentExpenseDetails({
         </Button>
       )}
       {(readReceipts || writeReceipts) && (
-        <Documents id={id} read={readReceipts} write={writeReceipts} />
+        <FinanceDocuments
+          path={`${endpoint}/${id}/documents`}
+          read={readReceipts}
+          write={writeReceipts}
+          title="رسید و فاکتور"
+          label="رسید یا فاکتور"
+        />
       )}
       <section className="space-y-2">
         <h3 className="font-bold">سابقهٔ تغییرات</h3>
@@ -96,66 +96,5 @@ export function CurrentExpenseDetails({
         ))}
       </section>
     </div>
-  );
-}
-
-function Documents({ id, read, write }: { id: string; read: boolean; write: boolean }) {
-  const resource = `${endpoint}/${id}`;
-  const [revision, setRevision] = useState(0);
-  const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<{ error: boolean; message: string }>();
-  const documents = useFinanceResource<FinanceDocument[]>(
-    read ? `${resource}/documents` : null,
-    revision,
-  );
-
-  async function attach(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    setPending(true);
-    setFeedback(undefined);
-    try {
-      const files = receiptFiles(data);
-      if (!files.length) throw new Error('دست‌کم یک فایل انتخاب کنید.');
-      await uploadFinanceReceipts(resource, files);
-      form.reset();
-      setRevision((value) => value + 1);
-      setFeedback({ error: false, message: 'مستند ثبت شد.' });
-    } catch (issue) {
-      setFeedback({
-        error: true,
-        message: issue instanceof Error ? issue.message : 'ثبت مستند انجام نشد.',
-      });
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <section className="space-y-2">
-      <h3 className="font-bold">رسید و فاکتور</h3>
-      {documents.loading && <p role="status">در حال دریافت مستندات…</p>}
-      {documents.error && <p role="alert">{documents.error}</p>}
-      {documents.value?.length === 0 && <p>مستندی ثبت نشده است.</p>}
-      {documents.value?.map((document, index) => (
-        <a
-          className="block text-[var(--admin-color-primary)] underline"
-          key={document.id}
-          href={`${resource}/documents/${document.id}`}
-        >
-          دریافت مستند {formatAdminInteger(index + 1)}
-        </a>
-      ))}
-      {write && (
-        <form onSubmit={attach} className="space-y-2">
-          <FinanceReceiptFiles label="رسید یا فاکتور (اختیاری)" disabled={pending} />
-          <Button type="submit" variant="outline" disabled={pending}>
-            {pending ? 'در حال بارگذاری…' : 'افزودن مستند'}
-          </Button>
-          {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
-        </form>
-      )}
-    </section>
   );
 }

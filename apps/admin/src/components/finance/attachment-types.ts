@@ -13,6 +13,8 @@ export const financeDocumentSelection = {
   maxBytes: 5 * 1024 * 1024,
 } as const satisfies { formats: readonly AttachmentFormat[]; maxFiles: number; maxBytes: number };
 
+export const receiptImageFormats = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
 export function isAttachmentImage(type: string | undefined) {
   return type === 'image/jpeg' || type === 'image/png' || type === 'image/webp';
 }

@@ -103,7 +103,10 @@ describe('PaymentReceiptReview', () => {
 
   it('requires a matching bank movement before sending confirmation', async () => {
     const bankId = '40000000-0000-4000-8000-000000000002';
-    const request = vi.fn().mockImplementation(async (path: string) => {
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (!init?.method && !path.endsWith('bank-options')) {
+        return new Response('fixture image', { headers: { 'Content-Type': 'image/jpeg' } });
+      }
       const body = path.endsWith('bank-options')
         ? [{ id: bankId, label: 'بانک آزمایشی' }]
         : { success: true };
@@ -126,7 +129,7 @@ describe('PaymentReceiptReview', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'مبلغ گردش بانک با مبلغ ثبت‌شدهٔ رسید مطابقت ندارد.',
     );
-    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText(/^مبلغ\ وصول‌شده\ \(تومان\)/), {
       target: { value: '۱٬۲۵۰٬۰۰۰' },

@@ -4,7 +4,6 @@ export type Refund = components['schemas']['RefundQueueItemDto'];
 export type RefundPage = components['schemas']['RefundQueuePageDto'];
 export type RefundReport = components['schemas']['RefundReportDto'];
 export type RefundOrder = components['schemas']['RefundOrderOptionDto'];
-export type Document = components['schemas']['FinanceDocumentDto'];
 export const endpoint = '/api/finance/refund-queue';
 
 export function summarizeRefunds(rows: RefundReport['rows']) {
