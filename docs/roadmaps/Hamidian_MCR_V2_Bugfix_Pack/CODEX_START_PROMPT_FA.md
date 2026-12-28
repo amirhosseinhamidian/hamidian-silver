@@ -3,6 +3,7 @@
 در پروژه hamidian-silver روی شاخه feature/sof-v2 (همان شاخه توسعه فعلی، پس از بررسی وضعیت Git) می‌خواهم اصلاحات ثبت‌شده MCR V2 را اجرا کنی تا بتوانم تست دستی جشنواره فروش را ادامه دهم.
 
 ابتدا AGENTS.md موجود و دستورهای زیرمسیرهای مرتبط را بخوان. سپس تمام فایل‌های docs/roadmaps/Hamidian_MCR_V2_Bugfix_Pack را مطالعه کن:
+
 - MCR_V2_QA_Bug_Log.md (شواهد اصلی)
 - Hamidian_MCR_V2_Bugfix_Execution_Roadmap_FA.md (قرارداد و شرح اجرایی)
 - MCR_V2_BUGFIX_TASK_TRACKER_FA.md (صف اجرا و وضعیت تسک‌ها)
