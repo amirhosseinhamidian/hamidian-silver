@@ -9,6 +9,7 @@ import {
 import { AccountHeaderAction } from '@/components/auth/auth-modal';
 import { CartHeaderLink } from '@/components/cart/cart-header-link';
 import { StorefrontMobileMenu } from '@/components/layout/storefront-mobile-menu';
+import { StorefrontMobileUtility } from '@/components/layout/storefront-mobile-utility';
 import { StorefrontSearch } from '@/components/layout/storefront-search';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -254,13 +255,7 @@ export function StorefrontHeader({
           </nav>
 
           <div className="flex items-center justify-end gap-1 max-[375px]:gap-0 lg:hidden">
-            {!preview && (
-              <>
-                <AccountHeaderAction authenticated={authenticated} />
-                <WishlistHeaderLink />
-                <CartHeaderLink />
-              </>
-            )}
+            {!preview && <StorefrontMobileUtility authenticated={authenticated} />}
           </div>
         </div>
       </header>

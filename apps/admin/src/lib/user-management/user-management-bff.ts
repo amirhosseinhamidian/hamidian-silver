@@ -9,11 +9,12 @@ export async function forwardUserManagementMutation(
   request: Request,
   path: string,
   method: 'PATCH' | 'PUT' | 'POST',
+  options: Readonly<{ bodyless?: boolean }> = {},
 ): Promise<Response> {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) return Response.json({ message: 'Authentication required.' }, { status: 401 });
   try {
-    const body = method === 'POST' ? undefined : await request.text();
+    const body = options.bodyless ? undefined : await request.text();
     const response = await requestAdminCatalog(path, token, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },

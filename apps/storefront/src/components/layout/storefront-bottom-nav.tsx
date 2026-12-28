@@ -19,12 +19,17 @@ const links = [
 ] as const;
 const number = new Intl.NumberFormat('fa-IR');
 
-export function StorefrontBottomNav() {
+export function useStorefrontBottomNavPath() {
   const path = usePathname();
+  return path && !/^\/(cart|checkout|payment)(\/|$)/.test(path) && !/^\/products\/[^/]/.test(path)
+    ? path
+    : null;
+}
+
+export function StorefrontBottomNav() {
+  const path = useStorefrontBottomNavPath();
   const { itemCount } = useCart();
-  if (!path || /^\/(cart|checkout|payment)(\/|$)/.test(path) || /^\/products\/[^/]/.test(path)) {
-    return null;
-  }
+  if (!path) return null;
 
   return (
     <div className="h-[var(--sf-bottom-nav-height)] shrink-0 lg:hidden">

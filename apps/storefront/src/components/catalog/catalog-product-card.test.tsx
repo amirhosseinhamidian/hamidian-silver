@@ -29,6 +29,20 @@ const product: PublicCatalogProductSummary = {
   isAvailable: true,
 };
 
+const variantCampaignOffer = {
+  campaignId: 'variant-campaign',
+  name: 'جشنواره زمستانی',
+  endsAt: '2099-12-18T12:00:00Z',
+  conditions: [],
+  minimumToman: null,
+  price: {
+    regularToman: 900_000,
+    discountToman: 135_000,
+    finalToman: 765_000,
+    discountPercent: 15,
+  },
+};
+
 describe('CatalogProductCard', () => {
   beforeEach(() => {
     hasItem.mockReset();
@@ -85,6 +99,55 @@ describe('CatalogProductCard', () => {
     expect(screen.getByText(formatTomanPrice(990_000))).toBeInTheDocument();
     expect(screen.queryByText(formatTomanPrice(800_000))).not.toBeInTheDocument();
     expect(screen.queryByText(formatTomanPrice(1_500_000))).not.toBeInTheDocument();
+  });
+
+  it.each(['default', 'festival'] as const)(
+    'uses the lowest discounted variant as the main price for the %s card',
+    (variant) => {
+      render(
+        <CatalogProductCard product={{ ...product, variantCampaignOffer }} variant={variant} />,
+      );
+
+      expect(screen.getByText('جشنواره زمستانی')).toBeInTheDocument();
+      const amount = screen.getByText(formatTomanPrice(765_000));
+      expect(amount).toHaveTextContent('از');
+      expect(amount.parentElement).toBe(screen.getByText('۱۵٪').parentElement);
+      expect(screen.getByText(formatTomanPrice(900_000))).toHaveClass('line-through');
+      expect(screen.queryByText(formatTomanPrice(800_000))).not.toBeInTheDocument();
+      expect(screen.queryByText(/مدل‌های مشمول/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('falls back to the ordinary price when the variant campaign has no quota or has ended', () => {
+    const { rerender } = render(
+      <CatalogProductCard
+        product={{
+          ...product,
+          variantCampaignOffer,
+          campaignQuota: {
+            campaignId: variantCampaignOffer.campaignId,
+            name: variantCampaignOffer.name,
+            endsAt: variantCampaignOffer.endsAt,
+            limit: 1,
+            sold: 1,
+            remaining: 0,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(formatTomanPrice(800_000))).toBeInTheDocument();
+    expect(screen.queryByText(formatTomanPrice(765_000))).not.toBeInTheDocument();
+
+    rerender(
+      <CatalogProductCard
+        product={{
+          ...product,
+          variantCampaignOffer: { ...variantCampaignOffer, endsAt: '2000-01-01T00:00:00Z' },
+        }}
+      />,
+    );
+    expect(screen.getByText(formatTomanPrice(800_000))).toBeInTheDocument();
+    expect(screen.queryByText(formatTomanPrice(765_000))).not.toBeInTheDocument();
   });
 
   it('keeps ordinary purchase available when the campaign quota is full', () => {
@@ -163,13 +226,14 @@ describe('CatalogProductCard', () => {
     expect(screen.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها' })).toBeVisible();
   });
 
-  it('displays the ordinary matched variant price used by the catalog filter', () => {
+  it('prioritizes an active default offer on filtered cards without displaying the filter price', () => {
     render(
       <CatalogProductCard
         useMatchingPrice
         product={{
           ...product,
           defaultSalePriceToman: 1_200_000,
+          variantCampaignOffer,
           campaignOffer: {
             campaignId: 'other-variant',
             name: 'پیشنهاد تنوع دیگر',
@@ -186,8 +250,11 @@ describe('CatalogProductCard', () => {
         }}
       />,
     );
-    expect(screen.getByText(formatTomanPrice(800_000))).toBeInTheDocument();
-    expect(screen.queryByText(formatTomanPrice(900_000))).not.toBeInTheDocument();
+    expect(screen.getByText(formatTomanPrice(900_000))).toBeInTheDocument();
+    expect(screen.getByText(formatTomanPrice(1_200_000))).toHaveClass('line-through');
+    expect(screen.queryByText(formatTomanPrice(765_000))).not.toBeInTheDocument();
+    expect(screen.queryByText(formatTomanPrice(800_000))).not.toBeInTheDocument();
+    expect(screen.queryByText(/قیمت عادی برای فیلتر و مرتب‌سازی/)).not.toBeInTheDocument();
   });
 
   it('offers a card wishlist action with the current product snapshot', () => {

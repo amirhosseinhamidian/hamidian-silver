@@ -13,6 +13,7 @@ export function CampaignSalesPanel({
   rule,
   rateTargets,
   canWrite,
+  canWriteBasePrice = false,
   section = 'all',
   promotionContinueHref,
   liveQuotaBatch = false,
@@ -21,6 +22,7 @@ export function CampaignSalesPanel({
   rule: components['schemas']['SavePromotionDto'] | null | undefined;
   rateTargets?: components['schemas']['PromotionRateTargetDto'][];
   canWrite: boolean;
+  canWriteBasePrice?: boolean;
   section?: 'all' | 'promotion' | 'quota';
   promotionContinueHref?: string;
   liveQuotaBatch?: boolean;
@@ -40,6 +42,7 @@ export function CampaignSalesPanel({
     <>
       {section !== 'quota' && (
         <CampaignPromotionEditor
+          canWriteBasePrice={canWriteBasePrice}
           key={`promotion-${campaign.id}-${promotionContinueHref ? '' : campaign.revision}-${rule?.expectedVersion ?? 0}`}
           id={campaign.id}
           rule={rule ?? null}
@@ -64,6 +67,7 @@ export function CampaignSalesPanel({
       )}
       {section !== 'promotion' && (
         <CampaignProductPricePreview
+          canWriteBasePrice={canWriteBasePrice}
           key={`prices-${campaign.id}-${campaign.revision}`}
           campaignId={campaign.id}
         />

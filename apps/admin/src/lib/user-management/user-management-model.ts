@@ -1,4 +1,5 @@
 import type { AdminPermission, AdminRole } from '@/lib/auth/access-control';
+import { permissionCode, roleCode } from '@/lib/role-management/role-management-model';
 
 export type ManagedRole = Readonly<{
   code: AdminRole;
@@ -40,30 +41,6 @@ export type UserManagementSnapshot = Readonly<{
 
 type UnknownRecord = Record<string, unknown>;
 
-const ROLE_CODES = new Set<AdminRole>(['MANAGER', 'ADMIN', 'USER']);
-const PERMISSION_CODES = new Set<AdminPermission>([
-  'catalog.read',
-  'catalog.write',
-  'inventory.read',
-  'inventory.write',
-  'orders.read',
-  'orders.social.write',
-  'orders.status.write',
-  'orders.tracking.write',
-  'orders.cancel',
-  'cms.read',
-  'cms.write',
-  'pricing.read',
-  'pricing.write',
-  'finance.read',
-  'finance.write',
-  'settings.read',
-  'settings.write',
-  'users.read',
-  'users.write',
-  'audit.read',
-]);
-
 function record(value: unknown): UnknownRecord | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as UnknownRecord)
@@ -85,18 +62,6 @@ function date(value: unknown): string | null {
 
 function nullableDate(value: unknown): string | null | undefined {
   return value === null ? null : (date(value) ?? undefined);
-}
-
-function roleCode(value: unknown): AdminRole | null {
-  return typeof value === 'string' && ROLE_CODES.has(value as AdminRole)
-    ? (value as AdminRole)
-    : null;
-}
-
-function permissionCode(value: unknown): AdminPermission | null {
-  return typeof value === 'string' && PERMISSION_CODES.has(value as AdminPermission)
-    ? (value as AdminPermission)
-    : null;
 }
 
 function permission(value: unknown): ManagedRole['permissions'][number] | null {

@@ -9,7 +9,7 @@ const controlClassName = `
   hover:border-[var(--sf-color-border-strong)]
   focus:border-[var(--sf-color-ink)]
   disabled:cursor-not-allowed disabled:bg-[var(--sf-color-surface)] disabled:opacity-60
-  aria-[invalid=true]:border-[var(--sf-color-ink)]
+  aria-[invalid=true]:border-red-600
 `;
 
 type InputProps = ComponentPropsWithoutRef<'input'> & {

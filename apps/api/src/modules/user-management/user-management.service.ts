@@ -6,8 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import type { Prisma } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { normalizeIranianMobile } from '../auth/phone-normalizer';
+import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import {
   isPermissionCode,
   isRoleCode,
@@ -17,6 +19,7 @@ import {
   type RoleCode,
 } from '../authorization/rbac.constants';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { CreateAdminUserDto } from './dto/create-admin-user.dto';
 import { ListAdminUsersQueryDto } from './dto/list-admin-users-query.dto';
 import { UpdateAdminRolePermissionsDto } from './dto/update-admin-role-permissions.dto';
 import { UpdateAdminUserRolesDto } from './dto/update-admin-user-roles.dto';
@@ -45,6 +48,40 @@ type UserRecord = Prisma.UserGetPayload<{ include: typeof userInclude }>;
 @Injectable()
 export class UserManagementService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async create(dto: CreateAdminUserDto, actorRoleCodes: readonly RoleCode[]) {
+    if (!this.hasManagerRole(actorRoleCodes)) {
+      throw new ForbiddenException('Only a manager can create user accounts.');
+    }
+    const phone = normalizeIranianMobile(dto.phone);
+    try {
+      const user = await this.prisma.$transaction(async (transaction) => {
+        const roles = await this.requireSystemRoles(transaction, dto.roleCodes);
+        return transaction.user.create({
+          data: {
+            phone,
+            firstName: dto.firstName?.trim() || null,
+            lastName: dto.lastName?.trim() || null,
+            roles: { create: roles.map(({ id }) => ({ roleId: id })) },
+          },
+          include: userInclude,
+        });
+      });
+      return attachHumanAuditEvent(this.projectUser(user), {
+        title: 'حساب کاربری از پنل ایجاد شد.',
+        operationType: 'CREATE',
+        entityName: user.id,
+        changes: [
+          { field: 'roleCodes', label: 'نقش‌های کاربر', before: null, after: dto.roleCodes },
+        ],
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Mobile number is already registered.');
+      }
+      throw error;
+    }
+  }
 
   async list(query: ListAdminUsersQueryDto) {
     const needle = query.search?.trim();
@@ -238,9 +275,18 @@ export class UserManagementService {
     return this.requireUser(userId);
   }
 
-  async updateRoles(userId: string, actorUserId: string, dto: UpdateAdminUserRolesDto) {
-    if (userId === actorUserId) {
+  async updateRoles(
+    userId: string,
+    actor: Pick<AuthenticatedPrincipal, 'userId' | 'roleCodes'>,
+    dto: UpdateAdminUserRolesDto,
+  ) {
+    if (userId === actor.userId) {
       throw new BadRequestException('You cannot change your own roles.');
+    }
+    const actorIsManager = this.hasManagerRole(actor.roleCodes);
+    const assignManager = this.hasManagerRole(dto.roleCodes);
+    if (assignManager && !actorIsManager) {
+      throw new ForbiddenException('Only a manager can manage the manager role.');
     }
 
     await this.prisma.$transaction(
@@ -251,20 +297,12 @@ export class UserManagementService {
         });
         if (!target || target.deletedAt) throw new NotFoundException('User was not found.');
 
-        const roles = await transaction.role.findMany({
-          where: {
-            code: { in: dto.roleCodes },
-            isSystem: true,
-            isActive: true,
-            deletedAt: null,
-          },
-        });
-        if (roles.length !== dto.roleCodes.length) {
-          throw new BadRequestException('One or more requested system roles are unavailable.');
+        const targetIsManager = this.hasManagerRole(target.roles.map(({ role }) => role.code));
+        if (targetIsManager && !actorIsManager) {
+          throw new ForbiddenException('Only a manager can manage the manager role.');
         }
-
-        const currentCodes = target.roles.map(({ role }) => role.code);
-        if (this.hasManagerRole(currentCodes) && !dto.roleCodes.includes(ROLE_CODES.MANAGER)) {
+        const roles = await this.requireSystemRoles(transaction, dto.roleCodes);
+        if (targetIsManager && !assignManager) {
           await this.ensureAnotherActiveManager(transaction, userId);
         }
 
@@ -336,6 +374,17 @@ export class UserManagementService {
 
   private hasManagerRole(codes: readonly string[]): boolean {
     return codes.includes(ROLE_CODES.MANAGER);
+  }
+
+  private async requireSystemRoles(transaction: Prisma.TransactionClient, codes: RoleCode[]) {
+    const roles = await transaction.role.findMany({
+      where: { code: { in: codes }, isSystem: true, isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (roles.length !== codes.length) {
+      throw new BadRequestException('One or more requested system roles are unavailable.');
+    }
+    return roles;
   }
 
   private ensurePermissionDependencies(codes: readonly PermissionCode[]): void {

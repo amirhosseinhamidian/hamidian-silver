@@ -26,6 +26,7 @@ export async function SalesOfferWizard({
   requestedStep,
   editing,
   canWrite,
+  canWriteBasePrice = false,
   canReadOperations = false,
   canReadFinance = false,
   listQuery,
@@ -37,6 +38,7 @@ export async function SalesOfferWizard({
   requestedStep?: string;
   editing?: boolean;
   canWrite: boolean;
+  canWriteBasePrice?: boolean;
   canReadOperations?: boolean;
   canReadFinance?: boolean;
   listQuery?: Record<string, string>;
@@ -96,7 +98,13 @@ export async function SalesOfferWizard({
         />
       ) : campaign && (step === 'promotion' || step === 'quota') ? (
         hasSelection ? (
-          <CampaignSalesPanel campaign={campaign} rule={rule} section={step} canWrite={canWrite} />
+          <CampaignSalesPanel
+            canWriteBasePrice={canWriteBasePrice}
+            campaign={campaign}
+            rule={rule}
+            section={step}
+            canWrite={canWrite}
+          />
         ) : (
           <Alert
             tone="warning"
@@ -174,7 +182,12 @@ export async function SalesOfferWizard({
               دریافت قانون تخفیف ممکن نشد.
             </Alert>
           )}
-          {rule && <CampaignProductPricePreview campaignId={campaign.id} />}
+          {rule && (
+            <CampaignProductPricePreview
+              canWriteBasePrice={canWriteBasePrice}
+              campaignId={campaign.id}
+            />
+          )}
           <CampaignDetailView
             key={`${campaign.id}-${campaign.revision}`}
             campaign={campaign}

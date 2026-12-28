@@ -96,6 +96,27 @@ it('assigns different units on one line to different offers and keeps excess at 
   });
 });
 
+it('keeps the second 3,950,000 toman unit at the ordinary price when only one 10% quota remains', () => {
+  const ring = product('azar', 2, 3_950_000);
+  const rule = offer('festival', [ring], {
+    value: 1_000,
+    budgetRemainingToman: 2_000_000,
+    maxDiscountToman: 2_000_000,
+    remainingToman: 2_000_000,
+    eligible: new Map([
+      ['azar', { quotaId: 'q1', quantity: 2, limits: [{ key: 'q1', limit: 1 }] }],
+    ]),
+  });
+  const plan = chooseOfferCombination([rule], [ring], 0, null);
+  expect(plan).toMatchObject({
+    merchandiseDiscountToman: 395_000,
+    quotaLimited: true,
+    offers: [{ items: [{ variantId: 'azar', quantity: 1, discountToman: 395_000 }] }],
+    ordinaryItems: [{ variantId: 'azar', quantity: 1, unitRegularToman: 3_950_000 }],
+  });
+  expect(ring.quantity * ring.unitSalePriceToman - plan.merchandiseDiscountToman).toBe(7_505_000);
+});
+
 it('uses priority and identity only to break ties with equal benefit', () => {
   const ring = product('ring');
   const lowerId = offer('a', [ring]);

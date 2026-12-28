@@ -62,6 +62,7 @@ export function CampaignPromotionEditor({
   id,
   rule,
   editable,
+  canWriteBasePrice = false,
   allowPercentageOverrides,
   allowFixedPrice = false,
   savedScopeMode,
@@ -71,6 +72,7 @@ export function CampaignPromotionEditor({
   id: string;
   rule: Rule | null;
   editable: boolean;
+  canWriteBasePrice?: boolean;
   allowPercentageOverrides: boolean;
   allowFixedPrice?: boolean;
   savedScopeMode?: 'FIXED' | 'DYNAMIC';
@@ -669,6 +671,7 @@ export function CampaignPromotionEditor({
           )}
           {allowFixedPrice && (
             <CampaignDraftPrices
+              canWriteBasePrice={canWriteBasePrice}
               key={kind}
               kind={kind}
               readDraft={readDraft}

@@ -8,5 +8,6 @@ export async function POST(request: Request, { params }: RouteContext) {
     request,
     `/api/v1/admin-users/${encodeURIComponent(userId)}/sessions/revoke`,
     'POST',
+    { bodyless: true },
   );
 }

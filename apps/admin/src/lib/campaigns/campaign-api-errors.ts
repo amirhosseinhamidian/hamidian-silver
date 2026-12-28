@@ -1,6 +1,12 @@
 import type { CampaignFieldError } from './campaign-form';
 
 const messages: Record<string, string> = {
+  'Confirm a valid campaign base price for every affected price target.':
+    'در پیش‌نمایش قانون، برای محصولات و تنوع‌های مشمول که قیمت پایهٔ معتبر ندارند قیمت و دلیل ثبت را وارد کنید.',
+  'The campaign base price changed. Reload the product.':
+    'قیمت پایه تغییر کرده است. پیش‌نمایش محصول را دوباره بگیرید.',
+  'The campaign base price must be at least the ordinary sale price.':
+    'قیمت پایه باید دست‌کم برابر قیمت عادی محصول یا تنوع باشد.',
   'The activity dates do not overlap the festival.':
     'زمان این فعالیت با بازهٔ جشنواره هم‌پوشانی ندارد.',
   'Some offer products are outside the linked festival and will not receive this discount.':
@@ -141,8 +147,6 @@ const messages: Record<string, string> = {
     'قیمت ویژه باید عدد صحیح مثبت و حداکثر برابر قیمت عادیِ فعلی باشد.',
   'Set a valid special price or explicitly exclude every affected price target.':
     'برای تمام محصولات و واریانت‌های مشمول قیمت ویژه تعیین کنید یا آن‌ها را صریحاً از تخفیف خارج کنید.',
-  'Confirm a valid campaign base price for every affected price target.':
-    'قیمت پایهٔ معتبر تمام محصولات و واریانت‌های مشمول را بررسی و ثبت کنید.',
   'Sales offers do not have a landing.': 'پیشنهاد فروش صفحهٔ اختصاصی ندارد.',
   'Sales offers do not use campaign banners or channel settings.':
     'برای پیشنهاد فروش، تنظیمات بنر و کانال را وارد نکنید.',
@@ -253,6 +257,8 @@ const messages: Record<string, string> = {
     'رنگ نوار سهمیه باید روی سطح کارت به‌خوبی دیده شود.',
   'Choose supported media with alternative text and a static fallback for GIFs.':
     'تصویر باید متن جایگزین داشته باشد. برای GIF، تصویر ثابت هم انتخاب کنید.',
+  'Choose a desktop image for the main homepage slide.':
+    'برای اسلایدر صفحهٔ نخست، تصویر دسکتاپ را انتخاب کنید.',
   'The campaign changed. Reload it before submitting.': 'کمپین تغییر کرده است. صفحه را تازه کنید.',
   'Only draft campaigns can be edited.': 'ویرایش برای پیش‌نویس در دسترس است.',
   'This transition is unavailable for the current campaign status.':

@@ -55,7 +55,7 @@ export function FormField({
       ) : null}
 
       {error ? (
-        <p id={errorId} role="alert" className="text-xs leading-5 text-[var(--sf-color-ink)]">
+        <p id={errorId} role="alert" className="text-xs leading-5 text-red-700">
           {error}
         </p>
       ) : null}

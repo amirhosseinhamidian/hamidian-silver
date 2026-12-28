@@ -9,6 +9,7 @@ import {
   CardToCardPaymentModal,
   type CardToCardSettings,
 } from '@/components/checkout/card-to-card-payment-modal';
+import { CheckoutClubNotices } from '@/components/checkout/checkout-club-notices';
 import { GatewayVpnWarning } from '@/components/checkout/gateway-vpn-warning';
 import {
   useCheckoutWalletPreview,
@@ -29,7 +30,7 @@ import { AUTHENTICATION_SUCCEEDED_EVENT, openAuthModal } from '@/lib/auth/events
 import { formatShippingToman, formatTomanPrice } from '@/lib/catalog/presentation';
 import { useCart } from '@/lib/cart/cart-store';
 import { useCartReview } from '@/lib/cart/use-cart-review';
-import { CartReviewNotice } from '@/components/cart/cart-review-notice';
+import { CartCalculatingNotice, CartReviewNotice } from '@/components/cart/cart-review-notice';
 import { CartLinePricing } from '@/components/cart/cart-line-pricing';
 import { buildCreateOrderBody } from '@/lib/checkout/checkout-payload';
 import { walletReason } from '@/lib/wallet/wallet-presentation';
@@ -45,6 +46,7 @@ import {
 import {
   AddressRecipientFields,
   addressRecipient,
+  addressRecipientErrors,
   completeAddressIdentity,
   recipientDraft,
   type RecipientProfile,
@@ -177,6 +179,8 @@ export function CheckoutFlow({
   const { items, itemCount, subtotalToman, clearCart, recoveredCart } = useCart();
   const [step, setStep] = useState<'delivery' | 'payment'>('delivery');
   const stepHeading = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [validateDelivery, setValidateDelivery] = useState(false);
   const shippingSubmitLock = useRef(false);
   const checkoutSubmitLock = useRef(false);
   const [identity, setIdentity] = useState<RecipientProfile | null>(null);
@@ -192,6 +196,7 @@ export function CheckoutFlow({
   const [addressFields, setAddressFields] = useState<AddressFields>(() => emptyAddress());
   const [saveAddress, setSaveAddress] = useState(true);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
   const review = useCartReview(items, !pendingOrderId);
@@ -509,6 +514,21 @@ export function CheckoutFlow({
     addressFields.city.trim().length >= 2 &&
     addressFields.addressLine.trim().length >= 5 &&
     digitsOnly(addressFields.postalCode, 10).length === 10;
+  const recipientErrors = addressRecipientErrors(recipient, identity);
+  const addressErrors = {
+    province: addressFields.province.trim().length < 2 ? 'استان را انتخاب کنید.' : undefined,
+    city: addressFields.city.trim().length < 2 ? 'شهر را انتخاب کنید.' : undefined,
+    postalCode:
+      digitsOnly(addressFields.postalCode, 10).length !== 10
+        ? 'کد پستی ۱۰ رقمی را وارد کنید.'
+        : undefined,
+    addressLine:
+      addressFields.addressLine.trim().length < 5 ? 'نشانی کامل را وارد کنید.' : undefined,
+    addressTitle:
+      saveAddress && !addressFields.title.trim()
+        ? 'برای ذخیرهٔ آدرس، عنوان آن را وارد کنید.'
+        : undefined,
+  };
   const canQuoteWallet =
     canPreviewWallet &&
     !addressesLoading &&
@@ -531,6 +551,14 @@ export function CheckoutFlow({
   const draftKey = JSON.stringify([orderDraft(selectedAddress?.id), pricingKey]);
   const currentQuote =
     quote?.key === draftKey ? quote.quote : walletMode === 'maximum' ? maxWalletQuote : undefined;
+  const pricingPending =
+    review.checking ||
+    quoteLoading ||
+    (step === 'payment' &&
+      walletMode === 'maximum' &&
+      canQuoteWallet &&
+      !currentQuote &&
+      walletPreview.preview === undefined);
   const walletMaximumToman =
     currentQuote?.walletMaximumToman ?? walletPreview.preview?.maximumToman;
   const redemptionBaseToman =
@@ -555,12 +583,25 @@ export function CheckoutFlow({
 
   async function continueToPayment() {
     if (shippingSubmitLock.current || addressesLoading || checkoutLoading) return;
+    if (!selectedAddress) {
+      const invalidRecipient = Object.entries(recipientErrors).find(([, error]) => error)?.[0];
+      const invalidAddress = Object.entries(addressErrors).find(([, error]) => error)?.[0];
+      const firstInvalid = invalidRecipient
+        ? `checkout-recipient-${invalidRecipient}`
+        : invalidAddress;
+      if (firstInvalid) {
+        setValidateDelivery(true);
+        setCheckoutError(null);
+        window.requestAnimationFrame(() => {
+          const field = formRef.current?.querySelector<HTMLElement>(`#${firstInvalid}`);
+          field?.focus({ preventScroll: true });
+          field?.scrollIntoView?.({ block: 'center' });
+        });
+        return;
+      }
+    }
     if (!selectedShippingOption && !shippingPricing) {
       setCheckoutError('برای آدرس انتخاب‌شده یک روش ارسال انتخاب کنید.');
-      return;
-    }
-    if (!selectedAddress && (!inlineAddressReady || (saveAddress && !addressFields.title.trim()))) {
-      setCheckoutError('اطلاعات گیرنده و نشانی را کامل و معتبر وارد کنید.');
       return;
     }
     shippingSubmitLock.current = true;
@@ -582,6 +623,7 @@ export function CheckoutFlow({
 
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pricingPending) return;
     if (step === 'delivery') {
       await continueToPayment();
       return;
@@ -639,6 +681,7 @@ export function CheckoutFlow({
           (!agreedQuote || Date.parse(agreedQuote.expiresAt) <= Date.now())
         ) {
           phase = 'quote';
+          setQuoteLoading(true);
           setQuote(null);
           const quoteResponse = await fetch('/api/checkout/price-quote', {
             method: 'POST',
@@ -666,6 +709,7 @@ export function CheckoutFlow({
             return;
           }
           const newQuote = (await quoteResponse.json()) as CheckoutPriceQuote;
+          setQuoteLoading(false);
           if (!newQuote.quoteToken || !Number.isSafeInteger(newQuote.payableToman)) {
             setCheckoutError('مبلغ پیشنهادی معتبری دریافت نشد.');
             return;
@@ -879,6 +923,7 @@ export function CheckoutFlow({
       );
     } finally {
       checkoutSubmitLock.current = false;
+      setQuoteLoading(false);
       setCheckoutLoading(false);
     }
   }
@@ -964,6 +1009,8 @@ export function CheckoutFlow({
 
   return (
     <form
+      ref={formRef}
+      noValidate
       className="grid gap-10 pb-40 pt-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-10"
       onSubmit={submitCheckout}
     >
@@ -1051,6 +1098,7 @@ export function CheckoutFlow({
                     draft={recipient}
                     profile={identity}
                     onChange={setRecipient}
+                    errors={validateDelivery ? recipientErrors : undefined}
                   />
                 ) : identityError ? (
                   <div role="alert" className="sm:col-span-2">
@@ -1071,7 +1119,12 @@ export function CheckoutFlow({
                     در حال دریافت اطلاعات صاحب حساب…
                   </p>
                 )}
-                <FormField id="province" label="استان" required>
+                <FormField
+                  id="province"
+                  label="استان"
+                  error={validateDelivery && addressErrors.province}
+                  required
+                >
                   {(props) => (
                     <Select
                       {...props}
@@ -1087,7 +1140,12 @@ export function CheckoutFlow({
                     />
                   )}
                 </FormField>
-                <FormField id="city" label="شهر" required>
+                <FormField
+                  id="city"
+                  label="شهر"
+                  error={validateDelivery && addressFields.province && addressErrors.city}
+                  required
+                >
                   {(props) => (
                     <Select
                       {...props}
@@ -1106,6 +1164,7 @@ export function CheckoutFlow({
                 <FormField
                   id="postalCode"
                   label="کد پستی ۱۰ رقمی"
+                  error={validateDelivery && addressErrors.postalCode}
                   required
                   className="sm:col-span-2"
                 >
@@ -1129,7 +1188,13 @@ export function CheckoutFlow({
                     />
                   )}
                 </FormField>
-                <FormField id="addressLine" label="نشانی کامل" required className="sm:col-span-2">
+                <FormField
+                  id="addressLine"
+                  label="نشانی کامل"
+                  error={validateDelivery && addressErrors.addressLine}
+                  required
+                  className="sm:col-span-2"
+                >
                   {(props) => (
                     <Textarea
                       {...props}
@@ -1159,6 +1224,7 @@ export function CheckoutFlow({
                     id="addressTitle"
                     label="عنوان آدرس"
                     hint="برای نمونه: خانه، محل کار یا منزل والدین"
+                    error={validateDelivery && addressErrors.addressTitle}
                     required
                     className="sm:col-span-2"
                   >
@@ -1366,179 +1432,6 @@ export function CheckoutFlow({
                 )}
               </FormField>
             )}
-            <section className="mt-10 space-y-3" aria-labelledby="checkout-wallet-heading">
-              <h2 id="checkout-wallet-heading" className="pb-2 text-xl font-medium">
-                اعتبار کیف پول
-              </h2>
-              {referralAvailable && !pendingOrderId && (
-                <>
-                  <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-1 size-4 shrink-0 accent-[var(--sf-color-ink)]"
-                      checked={useReferralCredit}
-                      disabled={checkoutLoading}
-                      onChange={(event) => {
-                        setUseReferralCredit(event.currentTarget.checked);
-                        setQuote(null);
-                      }}
-                    />
-                    استفاده از هدیهٔ معرفی خرید اول
-                  </label>
-                  {useReferralCredit && (
-                    <p className="text-sm">
-                      {currentQuote && !referralDiscountToman
-                        ? 'شرایط اعمال هدیهٔ معرفی برای این سفارش برقرار نیست.'
-                        : 'مبلغ هدیهٔ معرفی خرید اول در پیش‌نمایش پرداخت مشخص می‌شود.'}
-                    </p>
-                  )}
-                </>
-              )}
-              {wallet.state.status === 'ready' && (
-                <dl className="grid gap-2 text-sm sm:max-w-xl">
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                    <dt>اعتبار قابل استفادهٔ کیف پول</dt>
-                    <dd className="font-semibold">{formatTomanPrice(availableWalletToman)}</dd>
-                  </div>
-                  {!pendingOrderId && (
-                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                      <dt>
-                        {canQuoteWallet
-                          ? 'حداکثر اعتبار این سفارش'
-                          : 'برآورد حداکثر اعتبار این سفارش'}
-                      </dt>
-                      <dd className="font-semibold" aria-live="polite">
-                        {walletMaximumToman !== undefined || availableWalletToman === 0
-                          ? formatTomanPrice(walletMaximumToman ?? 0)
-                          : walletPreview.preview === null
-                            ? 'در دسترس نیست'
-                            : 'در حال محاسبه…'}
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-              {wallet.state.status === 'loading' && (
-                <p role="status" className="text-sm">
-                  در حال دریافت ماندهٔ کیف پول…
-                </p>
-              )}
-              {wallet.state.status === 'error' && (
-                <p role="status" className="text-sm">
-                  دریافت ماندهٔ کیف پول انجام نشد.{' '}
-                  <Button type="button" variant="text" onClick={wallet.refresh}>
-                    تلاش دوباره
-                  </Button>
-                </p>
-              )}
-              {canPreviewWallet && walletPreview.preview === null && (
-                <p role="status" className="text-sm">
-                  دریافت سقف اعتبار انجام نشد.{' '}
-                  <Button type="button" variant="text" onClick={walletPreview.refresh}>
-                    محاسبهٔ دوبارهٔ سقف
-                  </Button>
-                </p>
-              )}
-              {!pendingOrderId && (availableWalletToman > 0 || useWalletCredit) && (
-                <div className="max-w-xl space-y-3">
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      className="peer sr-only"
-                      checked={useWalletCredit}
-                      disabled={
-                        checkoutLoading ||
-                        (!useWalletCredit && canQuoteWallet && walletMaximumToman === 0)
-                      }
-                      onChange={(event) =>
-                        selectWalletMode(event.currentTarget.checked ? 'maximum' : 'off')
-                      }
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="relative h-5 w-9 shrink-0 rounded-full border border-[var(--sf-color-muted)] bg-[var(--sf-color-surface)] after:absolute after:start-0.5 after:top-0.5 after:size-3.5 after:rounded-full after:bg-[var(--sf-color-muted)] peer-checked:border-[var(--sf-color-ink)] peer-checked:bg-[var(--sf-color-ink)] peer-checked:after:start-[1.125rem] peer-checked:after:bg-[var(--sf-color-inverse)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-50"
-                    />
-                    {walletMode === 'custom'
-                      ? 'استفاده از اعتبار کیف پول'
-                      : 'استفاده از حداکثر اعتبار کیف پول'}
-                  </label>
-                  {useWalletCredit && (
-                    <label className="flex items-center gap-2 ps-6 text-sm">
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0 accent-[var(--sf-color-ink)]"
-                        checked={walletMode === 'custom'}
-                        disabled={checkoutLoading}
-                        onChange={(event) =>
-                          selectWalletMode(event.currentTarget.checked ? 'custom' : 'maximum')
-                        }
-                      />
-                      می‌خواهم مبلغ کمتری مصرف کنم
-                    </label>
-                  )}
-                  {walletMode === 'custom' && (
-                    <FormField
-                      id="checkout-wallet-amount"
-                      label="مبلغ دلخواه مصرف اعتبار (تومان)"
-                      hint={
-                        requestedWalletToman === undefined
-                          ? undefined
-                          : `${persianIntegerToWords(requestedWalletToman)} تومان`
-                      }
-                      error={
-                        walletAmountError && (
-                          <span className="text-red-600">{walletAmountError}</span>
-                        )
-                      }
-                    >
-                      {(control) => (
-                        <Input
-                          {...control}
-                          inputMode="numeric"
-                          dir="ltr"
-                          autoComplete="off"
-                          value={
-                            requestedWalletToman === undefined
-                              ? ''
-                              : PERSIAN_INTEGER_FORMATTER.format(requestedWalletToman)
-                          }
-                          disabled={checkoutLoading}
-                          onChange={(event) => {
-                            const amount = toAsciiDigits(event.currentTarget.value).replace(
-                              /[,٬\s]/g,
-                              '',
-                            );
-                            if (!/^\d{0,10}$/.test(amount)) return;
-                            setWalletAmount(amount);
-                            setQuote(null);
-                            setCheckoutError(null);
-                          }}
-                        />
-                      )}
-                    </FormField>
-                  )}
-                  {useWalletCredit && !canQuoteWallet && (
-                    <p className="text-xs">سقف قطعی پس از تکمیل اطلاعات ارسال محاسبه می‌شود.</p>
-                  )}
-                  {canQuoteWallet && walletMaximumToman === 0 && (
-                    <p role="status" className="text-sm">
-                      {walletReason(walletPreview.preview?.reason)}
-                    </p>
-                  )}
-                  {redemptionBaseToman !== undefined &&
-                    walletMaximumToman !== undefined &&
-                    walletMaximumToman > 0 &&
-                    walletMaximumToman < availableWalletToman && (
-                      <p className="text-xs leading-6 text-[var(--sf-color-muted)]">
-                        جمع قیمت کالاهای قابل خرید با اعتبار، پس از تخفیف{' '}
-                        {formatTomanPrice(redemptionBaseToman)} است. سقف مصرف اعتبار از همین مبلغ
-                        محاسبه می‌شود.
-                      </p>
-                    )}
-                </div>
-              )}
-            </section>
             {!pendingOrderId &&
               (quotedLines.size > 0 || Boolean(currentQuote?.offerPlan?.offers.length)) && (
                 <section
@@ -1616,20 +1509,6 @@ export function CheckoutFlow({
                 </label>
               </section>
             )}
-            <p className="mt-5 text-sm text-[var(--sf-color-muted)]">
-              با ثبت سفارش،{' '}
-              <ButtonLink
-                href="/terms"
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="text"
-                size="sm"
-                className="px-0"
-              >
-                شرایط خرید
-              </ButtonLink>{' '}
-              را می‌پذیرم.
-            </p>
           </>
         )}
       </section>
@@ -1638,64 +1517,259 @@ export function CheckoutFlow({
         <h2 className="text-lg font-medium">
           {step === 'payment' ? 'خلاصه پرداخت' : 'برآورد سفارش'}
         </h2>
-        <div className="mt-4 grid gap-2 border-b border-[var(--sf-color-border)] pb-3 text-xs lg:mt-5 lg:text-sm">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[var(--sf-color-muted)]">
-              جمع سبد ({new Intl.NumberFormat('fa-IR').format(itemCount)} کالا)
-            </span>
-            <span>
-              {formatTomanPrice(
-                currentQuote
-                  ? currentQuote.merchandiseTotalToman + currentQuote.platingTotalToman
-                  : subtotalToman,
-              )}
-            </span>
-          </div>
-          {currentQuote && campaignDiscountToman > 0 && (
+        {!pricingPending && (
+          <div className="mt-4 grid gap-2 border-b border-[var(--sf-color-border)] pb-3 text-xs lg:mt-5 lg:text-sm">
             <div className="flex items-center justify-between gap-4">
-              <span>
-                {currentQuote.offerPlan?.offers.length
-                  ? 'تخفیف کمپین روی کالاها'
-                  : `تخفیف ${currentQuote.campaignName}`}
+              <span className="text-[var(--sf-color-muted)]">
+                جمع سبد ({new Intl.NumberFormat('fa-IR').format(itemCount)} کالا)
               </span>
-              <span>{formatTomanPrice(campaignDiscountToman)}</span>
+              <span>
+                {formatTomanPrice(
+                  currentQuote
+                    ? currentQuote.merchandiseTotalToman + currentQuote.platingTotalToman
+                    : subtotalToman,
+                )}
+              </span>
             </div>
-          )}
-          {currentQuote?.couponStatus === 'BETTER_OFFER' && (
-            <p role="status">پیشنهاد دیگری مبلغ کمتری داشت و کد تخفیف اعمال نشد.</p>
-          )}
-          {currentQuote?.couponStatus === 'APPLIED' && <p role="status">کد تخفیف اعمال شد.</p>}
-          {currentQuote?.couponStatus === 'UNAVAILABLE' && (
-            <p role="status">کد تخفیف برای این سبد قابل استفاده نیست. مبلغ فعلی را بررسی کنید.</p>
-          )}
-          {referralDiscountToman > 0 && (
-            <div className="flex items-center justify-between gap-4" role="status">
-              <span>هدیهٔ معرفی خرید اول</span>
-              <span>{formatTomanPrice(referralDiscountToman)}</span>
+            {currentQuote && campaignDiscountToman > 0 && (
+              <div className="flex items-center justify-between gap-4">
+                <span>
+                  {currentQuote.offerPlan?.offers.length
+                    ? 'تخفیف کمپین روی کالاها'
+                    : `تخفیف ${currentQuote.campaignName}`}
+                </span>
+                <span>{formatTomanPrice(campaignDiscountToman)}</span>
+              </div>
+            )}
+            {currentQuote?.couponStatus === 'BETTER_OFFER' && (
+              <p role="status">پیشنهاد دیگری مبلغ کمتری داشت و کد تخفیف اعمال نشد.</p>
+            )}
+            {currentQuote?.couponStatus === 'APPLIED' && <p role="status">کد تخفیف اعمال شد.</p>}
+            {currentQuote?.couponStatus === 'UNAVAILABLE' && (
+              <p role="status">کد تخفیف برای این سبد قابل استفاده نیست. مبلغ فعلی را بررسی کنید.</p>
+            )}
+            {referralDiscountToman > 0 && (
+              <div className="flex items-center justify-between gap-4" role="status">
+                <span>هدیهٔ معرفی خرید اول</span>
+                <span>{formatTomanPrice(referralDiscountToman)}</span>
+              </div>
+            )}
+            {walletAppliedToman > 0 && (
+              <div className="flex items-center justify-between gap-4" role="status">
+                <span>اعتبار مصرف‌شده از کیف پول</span>
+                <span>{formatTomanPrice(walletAppliedToman)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-[var(--sf-color-muted)]">
+                {currentQuote && currentQuote.shippingDiscountToman > 0
+                  ? 'ارسال با تخفیف کمپین'
+                  : 'هزینه ارسال'}
+              </span>
+              <span>
+                {shippingIsCollect
+                  ? 'پس‌کرایه'
+                  : displayedShippingToman === null
+                    ? 'هنگام ثبت سفارش'
+                    : formatShippingToman(displayedShippingToman)}
+              </span>
             </div>
-          )}
-          {walletAppliedToman > 0 && (
-            <div className="flex items-center justify-between gap-4" role="status">
-              <span>اعتبار مصرف‌شده از کیف پول</span>
-              <span>{formatTomanPrice(walletAppliedToman)}</span>
-            </div>
-          )}
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[var(--sf-color-muted)]">
-              {currentQuote && currentQuote.shippingDiscountToman > 0
-                ? 'ارسال با تخفیف کمپین'
-                : 'هزینه ارسال'}
-            </span>
-            <span>
-              {shippingIsCollect
-                ? 'پس‌کرایه'
-                : displayedShippingToman === null
-                  ? 'هنگام ثبت سفارش'
-                  : formatShippingToman(displayedShippingToman)}
-            </span>
           </div>
-        </div>
-        {priceChange ? (
+        )}
+        {step === 'payment' && (
+          <>
+            {referralAvailable && !pendingOrderId && (
+              <>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-4 shrink-0 accent-[var(--sf-color-ink)]"
+                    checked={useReferralCredit}
+                    disabled={checkoutLoading}
+                    onChange={(event) => {
+                      setUseReferralCredit(event.currentTarget.checked);
+                      setQuote(null);
+                    }}
+                  />
+                  استفاده از هدیهٔ معرفی خرید اول
+                </label>
+                {useReferralCredit && (
+                  <p className="text-sm">
+                    {currentQuote && !referralDiscountToman
+                      ? 'شرایط اعمال هدیهٔ معرفی برای این سفارش برقرار نیست.'
+                      : 'مبلغ هدیهٔ معرفی خرید اول در پیش‌نمایش پرداخت مشخص می‌شود.'}
+                  </p>
+                )}
+              </>
+            )}
+            {wallet.state.status !== 'ready' || availableWalletToman > 0 || useWalletCredit ? (
+              <section className="space-y-3" aria-labelledby="checkout-wallet-heading">
+                <h2 id="checkout-wallet-heading" className="pb-2 text-xl font-medium">
+                  اعتبار کیف پول
+                </h2>
+                {wallet.state.status === 'ready' && (
+                  <dl className="grid gap-2 text-sm sm:max-w-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                      <dt>اعتبار قابل استفادهٔ کیف پول</dt>
+                      <dd className="font-semibold">{formatTomanPrice(availableWalletToman)}</dd>
+                    </div>
+                    {!pendingOrderId && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <dt>
+                          {canQuoteWallet
+                            ? 'حداکثر اعتبار این سفارش'
+                            : 'برآورد حداکثر اعتبار این سفارش'}
+                        </dt>
+                        <dd className="font-semibold" aria-live="polite">
+                          {walletMaximumToman !== undefined || availableWalletToman === 0
+                            ? formatTomanPrice(walletMaximumToman ?? 0)
+                            : walletPreview.preview === null
+                              ? 'در دسترس نیست'
+                              : 'در حال محاسبه…'}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+                {wallet.state.status === 'loading' && (
+                  <p role="status" className="text-sm">
+                    در حال دریافت ماندهٔ کیف پول…
+                  </p>
+                )}
+                {wallet.state.status === 'error' && (
+                  <p role="status" className="text-sm">
+                    دریافت ماندهٔ کیف پول انجام نشد.{' '}
+                    <Button type="button" variant="text" onClick={wallet.refresh}>
+                      تلاش دوباره
+                    </Button>
+                  </p>
+                )}
+                {canPreviewWallet && walletPreview.preview === null && (
+                  <p role="status" className="text-sm">
+                    دریافت سقف اعتبار انجام نشد.{' '}
+                    <Button type="button" variant="text" onClick={walletPreview.refresh}>
+                      محاسبهٔ دوبارهٔ سقف
+                    </Button>
+                  </p>
+                )}
+                {!pendingOrderId && (availableWalletToman > 0 || useWalletCredit) && (
+                  <div className="max-w-xl space-y-3">
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="peer sr-only"
+                        checked={useWalletCredit}
+                        disabled={
+                          checkoutLoading ||
+                          (!useWalletCredit && canQuoteWallet && walletMaximumToman === 0)
+                        }
+                        onChange={(event) =>
+                          selectWalletMode(event.currentTarget.checked ? 'maximum' : 'off')
+                        }
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="relative h-5 w-9 shrink-0 rounded-full border border-[var(--sf-color-muted)] bg-[var(--sf-color-surface)] after:absolute after:start-0.5 after:top-0.5 after:size-3.5 after:rounded-full after:bg-[var(--sf-color-muted)] peer-checked:border-[var(--sf-color-ink)] peer-checked:bg-[var(--sf-color-ink)] peer-checked:after:start-[1.125rem] peer-checked:after:bg-[var(--sf-color-inverse)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-50"
+                      />
+                      {walletMode === 'custom'
+                        ? 'استفاده از اعتبار کیف پول'
+                        : 'استفاده از حداکثر اعتبار کیف پول'}
+                    </label>
+                    {useWalletCredit && (
+                      <label className="flex items-center gap-2 ps-6 text-sm">
+                        <input
+                          type="checkbox"
+                          className="size-4 shrink-0 accent-[var(--sf-color-ink)]"
+                          checked={walletMode === 'custom'}
+                          disabled={checkoutLoading}
+                          onChange={(event) =>
+                            selectWalletMode(event.currentTarget.checked ? 'custom' : 'maximum')
+                          }
+                        />
+                        می‌خواهم مبلغ کمتری مصرف کنم
+                      </label>
+                    )}
+                    {walletMode === 'custom' && (
+                      <FormField
+                        id="checkout-wallet-amount"
+                        label="مبلغ دلخواه مصرف اعتبار (تومان)"
+                        hint={
+                          requestedWalletToman === undefined
+                            ? undefined
+                            : `${persianIntegerToWords(requestedWalletToman)} تومان`
+                        }
+                        error={
+                          walletAmountError && (
+                            <span className="text-red-600">{walletAmountError}</span>
+                          )
+                        }
+                      >
+                        {(control) => (
+                          <Input
+                            {...control}
+                            inputMode="numeric"
+                            dir="ltr"
+                            autoComplete="off"
+                            value={
+                              requestedWalletToman === undefined
+                                ? ''
+                                : PERSIAN_INTEGER_FORMATTER.format(requestedWalletToman)
+                            }
+                            disabled={checkoutLoading}
+                            onChange={(event) => {
+                              const amount = toAsciiDigits(event.currentTarget.value).replace(
+                                /[,٬\s]/g,
+                                '',
+                              );
+                              if (!/^\d{0,10}$/.test(amount)) return;
+                              setWalletAmount(amount);
+                              setQuote(null);
+                              setCheckoutError(null);
+                            }}
+                          />
+                        )}
+                      </FormField>
+                    )}
+                    {useWalletCredit && !canQuoteWallet && (
+                      <p className="text-xs">سقف قطعی پس از تکمیل اطلاعات ارسال محاسبه می‌شود.</p>
+                    )}
+                    {canQuoteWallet && walletMaximumToman === 0 && (
+                      <p role="status" className="text-sm">
+                        {walletReason(walletPreview.preview?.reason)}
+                      </p>
+                    )}
+                    {redemptionBaseToman !== undefined &&
+                      walletMaximumToman !== undefined &&
+                      walletMaximumToman > 0 &&
+                      walletMaximumToman < availableWalletToman && (
+                        <p className="text-xs leading-6 text-[var(--sf-color-muted)]">
+                          جمع قیمت کالاهای قابل خرید با اعتبار، پس از تخفیف{' '}
+                          {formatTomanPrice(redemptionBaseToman)} است. سقف مصرف اعتبار از همین مبلغ
+                          محاسبه می‌شود.
+                        </p>
+                      )}
+                  </div>
+                )}
+              </section>
+            ) : null}
+            {!pendingOrderId && (
+              <CheckoutClubNotices
+                rewardRequest={
+                  wallet.state.status === 'ready' &&
+                  availableWalletToman === 0 &&
+                  !pricingPending &&
+                  !review.error &&
+                  !review.unavailable &&
+                  (selectedShippingOption || shippingPricing)
+                    ? JSON.stringify(orderDraft(selectedAddress?.id, 'off', false))
+                    : null
+                }
+              />
+            )}
+          </>
+        )}
+        {!pricingPending && priceChange ? (
           <div className="mb-3 lg:mb-0">
             <div className="hidden items-center justify-between gap-4 text-sm text-[var(--sf-color-muted)] lg:mt-3 lg:flex">
               <span>مبلغ قبلی سبد</span>
@@ -1726,16 +1800,21 @@ export function CheckoutFlow({
           </ButtonLink>
         </div>
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--sf-color-border)] bg-[var(--sf-color-canvas)] px-3 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgb(17_17_17/0.1)] lg:static lg:border-0 lg:p-0 lg:shadow-none">
-          <div className="flex min-h-[4.25rem] items-center justify-between gap-2 lg:block">
-            <div className="min-w-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
-              <span className="block text-xs text-[var(--sf-color-muted)] lg:text-sm">
-                {step === 'delivery' ? 'برآورد مبلغ' : 'مبلغ قابل پرداخت'}
-              </span>
-              <strong className="block text-sm font-bold sm:text-lg lg:text-2xl">
-                {formatTomanPrice(priceChange?.orderTotalToman ?? payableAmount)}
-              </strong>
-            </div>
-            {uncertainCheckout || staleCart || quotaUnavailable || review.unavailable ? (
+          <div className="flex min-h-[4.25rem] flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2 lg:block lg:py-0">
+            {pricingPending ? (
+              <CartCalculatingNotice />
+            ) : (
+              <div className="min-w-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+                <span className="block text-xs text-[var(--sf-color-muted)] lg:text-sm">
+                  {step === 'delivery' ? 'برآورد مبلغ' : 'مبلغ قابل پرداخت'}
+                </span>
+                <strong className="block whitespace-nowrap text-sm font-bold sm:text-lg lg:text-2xl">
+                  {formatTomanPrice(priceChange?.orderTotalToman ?? payableAmount)}
+                </strong>
+              </div>
+            )}
+            {!pricingPending &&
+            (uncertainCheckout || staleCart || quotaUnavailable || review.unavailable) ? (
               <ButtonLink
                 href={
                   staleCart || review.unavailable
@@ -1744,7 +1823,7 @@ export function CheckoutFlow({
                       ? `/account/orders/${pendingOrderId}`
                       : '/account/orders'
                 }
-                className="max-w-[61%] whitespace-normal px-2 text-center text-xs sm:px-5 sm:text-sm lg:mt-5 lg:w-full lg:max-w-none"
+                className="whitespace-nowrap px-3 text-center text-xs sm:px-5 sm:text-sm lg:mt-5 lg:w-full"
               >
                 {staleCart || review.unavailable ? 'بازبینی و اصلاح سبد خرید' : 'بررسی وضعیت سفارش'}
               </ButtonLink>
@@ -1753,39 +1832,59 @@ export function CheckoutFlow({
                 type="submit"
                 loading={checkoutLoading}
                 disabled={
-                  review.checking ||
+                  pricingPending ||
                   review.error ||
-                  (step === 'delivery' && (addressesLoading || (!selectedAddress && !identity))) ||
-                  (step === 'payment' &&
-                    walletMode === 'maximum' &&
-                    canQuoteWallet &&
-                    !currentQuote)
+                  (step === 'delivery' && (addressesLoading || (!selectedAddress && !identity)))
                 }
-                className="max-w-[61%] whitespace-normal px-2 text-center text-xs sm:px-5 sm:text-sm lg:mt-5 lg:w-full lg:max-w-none"
+                className="whitespace-nowrap px-3 text-center text-xs sm:px-5 sm:text-sm lg:mt-5 lg:w-full"
               >
-                {step === 'delivery'
-                  ? 'ادامه و پرداخت'
-                  : priceChange
-                    ? 'تأیید مبلغ جدید و پرداخت'
-                    : (promotionsAvailable ||
-                          useWalletCredit ||
-                          referralAvailable ||
-                          recoveredCart) &&
-                        !pendingOrderId &&
-                        !currentQuote &&
-                        walletMode !== 'maximum'
-                      ? 'بررسی مبلغ نهایی'
-                      : paymentMethod === 'card_to_card'
-                        ? pendingOrderId
-                          ? 'ادامه پرداخت کارت‌به‌کارت'
-                          : 'ثبت سفارش و پرداخت کارت‌به‌کارت'
-                        : pendingOrderId
-                          ? 'تلاش مجدد برای پرداخت'
-                          : 'ثبت سفارش و پرداخت'}
+                {step === 'delivery' ? (
+                  'ادامه و پرداخت'
+                ) : priceChange ? (
+                  'تأیید مبلغ جدید و پرداخت'
+                ) : (promotionsAvailable ||
+                    useWalletCredit ||
+                    referralAvailable ||
+                    recoveredCart) &&
+                  !pendingOrderId &&
+                  !currentQuote ? (
+                  'بررسی مبلغ نهایی'
+                ) : paymentMethod === 'card_to_card' ? (
+                  pendingOrderId ? (
+                    'ادامه پرداخت کارت‌به‌کارت'
+                  ) : (
+                    <>
+                      <span aria-hidden="true" className="sm:hidden">
+                        پرداخت کارت‌به‌کارت
+                      </span>
+                      <span className="sr-only sm:not-sr-only">
+                        ثبت سفارش و پرداخت کارت‌به‌کارت
+                      </span>
+                    </>
+                  )
+                ) : pendingOrderId ? (
+                  'تلاش مجدد برای پرداخت'
+                ) : (
+                  'ثبت سفارش و پرداخت'
+                )}
               </Button>
             )}
           </div>
         </div>
+        {step === 'payment' && (
+          <p className="pt-1 text-[0.6875rem] leading-5 text-[var(--sf-color-muted)]">
+            با ثبت سفارش،{' '}
+            <a
+              className="underline underline-offset-2"
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              شرایط خرید
+            </a>{' '}
+            را می‌پذیرم.
+          </p>
+        )}
       </aside>
 
       {cardToCardOrder && cardToCardSettings && cardToCardModalOpen ? (

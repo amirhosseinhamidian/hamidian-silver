@@ -43,6 +43,7 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   experimental: { globalNotFound: true, ...(e2eMode ? { testProxy: true } : {}) },
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_HAMIDIAN_DEVELOPMENT_MEDIA_BASE_URL: mediaPublicBaseUrl },
   async redirects() {
     // Exact legacy URLs observed in Search Console. Keep unrelated missing URLs as 404s.
     return [
@@ -85,6 +86,7 @@ const nextConfig: NextConfig = {
     ];
   },
   ...(e2eMode ? { distDir: '.next-e2e' } : {}),
+  devIndicators: false,
   output: 'standalone',
   outputFileTracingRoot: resolve(process.cwd(), '../..'),
   images: {

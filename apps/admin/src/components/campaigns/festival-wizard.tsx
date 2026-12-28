@@ -38,6 +38,7 @@ export async function FestivalWizard({
   listQuery,
   step,
   canWrite,
+  canWriteBasePrice = false,
   canReadOperations,
   canReadFinance,
   activity,
@@ -52,6 +53,7 @@ export async function FestivalWizard({
   listQuery?: Record<string, string>;
   step: FestivalPanel;
   canWrite: boolean;
+  canWriteBasePrice?: boolean;
   canReadOperations: boolean;
   canReadFinance: boolean;
   activity?: string;
@@ -123,7 +125,7 @@ export async function FestivalWizard({
       canWrite={canEdit}
       festivalWizard
       listQuery={listQuery}
-      festivalPage={view === 'basics' ? landingEditor?.landing : undefined}
+      festivalPage={view === 'basics' || view === 'placements' ? landingEditor?.landing : undefined}
     />
   );
   const landingError = (
@@ -273,6 +275,7 @@ export async function FestivalWizard({
               </nav>
               {quota ? (
                 <CampaignSalesPanel
+                  canWriteBasePrice={canWriteBasePrice}
                   key={linkedOffer.id}
                   campaign={linkedOffer}
                   rule={null}
@@ -290,6 +293,7 @@ export async function FestivalWizard({
                     detailPath={offerPath('review')}
                   />
                   <CampaignSalesPanel
+                    canWriteBasePrice={canWriteBasePrice}
                     campaign={linkedOffer}
                     rule={salesRule?.data?.rule}
                     rateTargets={salesRule?.data?.rateTargets}
@@ -309,6 +313,7 @@ export async function FestivalWizard({
                 بازگشت به پیشنهادهای جشنواره
               </ButtonLink>
               <SalesOfferWizard
+                canWriteBasePrice={canWriteBasePrice}
                 accountId={accountId}
                 client={client}
                 campaign={editingOffer ? (linkedOffer ?? undefined) : undefined}
@@ -340,6 +345,7 @@ export async function FestivalWizard({
         <>
           {campaignEditor('promotion')}
           <CampaignSalesPanel
+            canWriteBasePrice={canWriteBasePrice}
             campaign={campaign}
             rule={rule}
             rateTargets={promotion?.data?.rateTargets}

@@ -193,6 +193,13 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   await expect(frame.getByText(snapshot.announcement.message)).toBeVisible();
   await frame.getByText('پیش‌نمایش جایگاه‌های دیگر', { exact: true }).click();
   await expect(frame.getByRole('heading', { name: 'اسلاید ذخیره‌نشدهٔ خانه' })).toBeVisible();
+  await expect
+    .poll(() =>
+      frame
+        .getByRole('img', { name: 'تصویر اسلاید خانه' })
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await expect(frame.getByRole('complementary', { name: 'بنر خصوصی کاتالوگ' })).toBeVisible();
   await expect(frame.getByText('اسلایدر صفحهٔ نخست · جایگاه ۲')).toBeVisible();
   await send({ ...snapshot, timing: 'AFTER', announcement: undefined }, nonce);
@@ -227,7 +234,11 @@ test('keeps the preview private and accepts successive snapshots only for the pa
             layout: 'GRID',
             artwork: {
               media: { ...asset, mimeType: 'image/gif' },
-              mobileMedia: { ...asset, altText: 'طرح موبایل' },
+              mobileMedia: {
+                ...asset,
+                url: `${adminOrigin}/media/gift-intro-mobile.png`,
+                altText: 'طرح موبایل',
+              },
               stillMedia: { ...asset, altText: 'طرح ثابت دسکتاپ' },
               fit: 'CONTAIN',
             },
@@ -251,6 +262,13 @@ test('keeps the preview private and accepts successive snapshots only for the pa
   await expect(frame.getByRole('img', { name: 'طرح ثابت دسکتاپ' })).toBeVisible();
   await popup.getByRole('button', { name: 'موبایل', exact: true }).click();
   await expect(frame.getByRole('img', { name: 'طرح موبایل' })).toBeVisible();
+  await expect
+    .poll(() =>
+      frame
+        .getByRole('img', { name: 'طرح موبایل' })
+        .evaluate((img: HTMLImageElement) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await expect(
     frame.locator('#festival-section-countdown [aria-label="شمارش معکوس"]'),
   ).toContainText(/۱[۴۵] دقیقه/);

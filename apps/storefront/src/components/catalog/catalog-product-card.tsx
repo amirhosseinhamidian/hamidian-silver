@@ -64,15 +64,16 @@ export function CatalogProductCard({
       : product.defaultCompareAtPriceToman;
   const sale = useMatchingPrice ? product.salePriceToman : defaultSale;
   const compare = useMatchingPrice ? product.compareAtPriceToman : defaultCompare;
-  const publicOffer = availableCatalogOffer(
+  const offer = availableCatalogOffer(
     product.campaignOffer,
     product.campaignQuota,
     product.isAvailable,
   );
-  const offer =
-    useMatchingPrice && publicOffer?.price && publicOffer.price.regularToman !== sale
-      ? null
-      : publicOffer;
+  const variantOffer = availableCatalogOffer(
+    product.variantCampaignOffer,
+    product.campaignQuota,
+    product.isAvailable && !budgetVariantId && !gift,
+  );
   const wishlistItem = {
     productId: product.id,
     slug: product.slug,
@@ -166,8 +167,8 @@ export function CatalogProductCard({
         {product.shortDescription && !gift ? (
           <p
             className="
-              sf-catalog-card__description mx-auto mt-2 line-clamp-2 max-w-sm text-[0.6875rem] leading-5
-              text-[var(--sf-color-muted)] sm:text-sm sm:leading-6
+              sf-catalog-card__description mx-auto mt-2 line-clamp-1 max-w-sm text-[0.6875rem] leading-5
+              text-[var(--sf-color-muted)] sm:line-clamp-2 sm:text-sm sm:leading-6
             "
           >
             {product.shortDescription}
@@ -176,7 +177,9 @@ export function CatalogProductCard({
 
         <div
           className={
-            gift ? 'mt-2 flex flex-col items-start gap-1' : 'mt-3 flex flex-col items-center gap-1'
+            gift
+              ? 'mt-2 flex flex-col items-start gap-1'
+              : 'mt-auto flex min-w-0 flex-col items-center gap-0.5 pt-2.5'
           }
         >
           {(product.isAvailable || sale !== null) && (
@@ -184,14 +187,11 @@ export function CatalogProductCard({
               sale={sale}
               compare={compare}
               offer={offer}
+              variantOffer={variantOffer}
               preview={preview}
-              priceClassName="text-xs font-medium sm:text-base"
+              compactCampaign={!gift}
+              priceClassName="text-xs font-semibold sm:text-base"
             />
-          )}
-          {useMatchingPrice && offer?.price && (
-            <p className="text-xs text-[var(--sf-color-muted)]">
-              قیمت عادی برای فیلتر و مرتب‌سازی {formatTomanPrice(sale)}
-            </p>
           )}
         </div>
 

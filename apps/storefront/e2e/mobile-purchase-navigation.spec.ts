@@ -55,8 +55,8 @@ test('adapts the product bar and updates only the selected size in the cart', as
   const plusBox = (await plus.boundingBox())!;
   const cartBox = (await cart.boundingBox())!;
   const removeBox = (await remove.boundingBox())!;
-  expect(plusBox.x).toBeLessThan(cartBox.x);
-  expect(removeBox.x).toBeGreaterThan(cartBox.x);
+  expect(removeBox.x).toBeLessThan(cartBox.x);
+  expect(plusBox.x).toBeGreaterThan(cartBox.x);
   expect(plusBox.width).toBe(removeBox.width);
   expect(plusBox.height).toBe(cartBox.height);
   expect(plusBox.width).toBeGreaterThanOrEqual(44);
@@ -106,6 +106,9 @@ test('connects the five destinations and runs an empty-input search suggestion',
     (await items.last().boundingBox())!.x,
   );
   await expect(nav.getByRole('link', { name: 'فروشگاه' })).toHaveAttribute('aria-current', 'page');
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('link', { name: /^سبد خرید/ })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: 'ورود یا ثبت‌نام' })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
   await page.getByRole('button', { name: 'جستجو در محصولات' }).click();
@@ -124,4 +127,5 @@ test('connects the five destinations and runs an empty-input search suggestion',
   await nav.getByRole('link', { name: 'سبد خرید' }).click();
   await expect(page).toHaveURL(/\/cart$/);
   await expect(nav).toHaveCount(0);
+  await expect(header.getByRole('link', { name: /^سبد خرید/ })).toBeVisible();
 });

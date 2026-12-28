@@ -63,12 +63,12 @@ function text(value: unknown): string | null {
 function nullableText(value: unknown): string | null | undefined {
   return value === null ? null : typeof value === 'string' ? value : undefined;
 }
-function roleCode(value: unknown): AdminRole | null {
+export function roleCode(value: unknown): AdminRole | null {
   return typeof value === 'string' && ROLE_CODES.has(value as AdminRole)
     ? (value as AdminRole)
     : null;
 }
-function permissionCode(value: unknown): AdminPermission | null {
+export function permissionCode(value: unknown): AdminPermission | null {
   return typeof value === 'string' && PERMISSION_CODES.has(value as AdminPermission)
     ? (value as AdminPermission)
     : null;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FiAlertCircle, FiShoppingBag, FiTrash2 } from 'react-icons/fi';
+import { FiAlertCircle, FiMinus, FiShoppingBag, FiTrash2 } from 'react-icons/fi';
 
 import { CampaignPurchaseSummary } from '@/components/catalog/campaign-purchase-summary';
 import { CampaignQuotaProgress } from '@/components/catalog/campaign-quota-progress';
@@ -345,8 +345,12 @@ function PurchaseOptions({
     if (!increment) onAdded?.();
   }
 
-  function removeSelectedItem() {
+  function decreaseSelectedItem() {
     if (!selectedCartItem) return;
+    if (selectedCartItem.quantity > 1) {
+      cart?.setQuantity(selectedCartItem.key, selectedCartItem.quantity - 1);
+      return;
+    }
     cart?.removeItem(selectedCartItem.key);
     setCollapsed(false);
     setBarNotice('این قلم از سبد خرید حذف شد.');
@@ -639,9 +643,10 @@ function PurchaseOptions({
                       compare={displayCompare}
                       offer={campaignOffer}
                       extra={platingToman}
-                      priceClassName="text-xl font-semibold"
+                      priceClassName="text-lg font-semibold sm:text-xl"
                       showCampaignDetails={false}
                       details
+                      inline
                     />
                   </>
                 )}
@@ -658,7 +663,7 @@ function PurchaseOptions({
             )}
             {selectedCartItem ? (
               isCollapsed ? (
-                <ButtonLink href="/cart" size="lg" className="shadow-md">
+                <ButtonLink href="/cart" size="lg" className="whitespace-nowrap bg-white shadow-md">
                   <FiShoppingBag size={18} aria-hidden="true" />
                   {cartCount} عدد در سبد خرید
                 </ButtonLink>
@@ -669,13 +674,23 @@ function PurchaseOptions({
                     variant="outline"
                     size="icon"
                     className="size-12"
-                    disabled={!canAdd}
-                    aria-label="افزودن یک عدد"
-                    onClick={() => handleAddToCart(true)}
+                    aria-label={
+                      selectedCartItem.quantity === 1 ? 'حذف این قلم از سبد خرید' : 'کاهش تعداد'
+                    }
+                    onClick={decreaseSelectedItem}
                   >
-                    +۱
+                    {selectedCartItem.quantity === 1 ? (
+                      <FiTrash2 size={18} aria-hidden="true" />
+                    ) : (
+                      <FiMinus size={18} aria-hidden="true" />
+                    )}
                   </Button>
-                  <ButtonLink dir="rtl" href="/cart" size="lg" className="min-w-0 px-2">
+                  <ButtonLink
+                    dir="rtl"
+                    href="/cart"
+                    size="lg"
+                    className="min-w-0 whitespace-nowrap px-2"
+                  >
                     مشاهده سبد خرید
                   </ButtonLink>
                   <Button
@@ -683,10 +698,11 @@ function PurchaseOptions({
                     variant="outline"
                     size="icon"
                     className="size-12"
-                    aria-label="حذف این قلم از سبد خرید"
-                    onClick={removeSelectedItem}
+                    disabled={!canAdd}
+                    aria-label="افزودن یک عدد"
+                    onClick={() => handleAddToCart(true)}
                   >
-                    <FiTrash2 size={18} aria-hidden="true" />
+                    +۱
                   </Button>
                 </div>
               )

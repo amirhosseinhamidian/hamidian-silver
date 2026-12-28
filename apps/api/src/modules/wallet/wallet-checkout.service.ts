@@ -11,6 +11,7 @@ import {
   calculateRewardPolicy,
 } from '../reward-policies/reward-policy-engine';
 import { RewardPoliciesService } from '../reward-policies/reward-policies.service';
+import type { RewardSampleLineDto } from '../reward-policies/dto/reward-policy.dto';
 import {
   allocateCheckoutDiscount,
   allocateCheckoutToman,
@@ -63,17 +64,7 @@ export class WalletCheckoutService {
     promotion: CheckoutPromotion | null | undefined,
     now: Date,
   ) {
-    if (!this.config?.get<boolean>('PURCHASE_REWARD_WORKER_ENABLED', false)) return 0;
-    const [control, { policy }] = await Promise.all([
-      tx.growthCreditIssuanceControl.findUnique({ where: { id: 1 }, select: { mode: true } }),
-      this.policies.active(now, tx),
-    ]);
-    if (control?.mode !== 'LIVE' || !policy?.enabled || !policy.definition.enabled) return 0;
-    const [{ usage }, previousPurchases] = await Promise.all([
-      readPurchaseRewardBudget(tx, userId, null, now),
-      userId ? rewardablePurchasesAt(tx, userId, now) : Promise.resolve(null),
-    ]);
-    const sample = {
+    return this.estimateBasketPurchaseReward(tx, userId, now, {
       lines: [
         {
           productId: line.productId,
@@ -85,12 +76,30 @@ export class WalletCheckoutService {
         },
       ],
       couponApplied: false,
-      outcome: 'PAID' as const,
       shippingDiscountToman: 0,
-      otherOrderIncentivesToman: 0,
-      availableCreditToman: 0,
-      usage,
-    };
+    });
+  }
+
+  async estimateBasketPurchaseReward(
+    tx: Prisma.TransactionClient,
+    userId: string | null,
+    now: Date,
+    sample: {
+      lines: (RewardSampleLineDto & { allowPurchaseReward?: boolean })[];
+      couponApplied: boolean;
+      shippingDiscountToman: number;
+    },
+  ) {
+    if (!this.config?.get<boolean>('PURCHASE_REWARD_WORKER_ENABLED', false)) return 0;
+    const [control, { policy }] = await Promise.all([
+      tx.growthCreditIssuanceControl.findUnique({ where: { id: 1 }, select: { mode: true } }),
+      this.policies.active(now, tx),
+    ]);
+    if (control?.mode !== 'LIVE' || !policy?.enabled || !policy.definition.enabled) return 0;
+    const [{ usage }, previousPurchases] = await Promise.all([
+      readPurchaseRewardBudget(tx, userId, null, now),
+      userId ? rewardablePurchasesAt(tx, userId, now) : Promise.resolve(null),
+    ]);
     // Anonymous visitors have no known purchase rank. Show a conservative estimate.
     const ranks = previousPurchases === null ? [0, 1, 2] : [previousPurchases];
     return Math.min(
@@ -98,6 +107,10 @@ export class WalletCheckoutService {
         (previousCompletedPurchases) =>
           calculateRewardPolicy(policy.version, policy.definition, {
             ...sample,
+            outcome: 'PAID',
+            otherOrderIncentivesToman: 0,
+            availableCreditToman: 0,
+            usage,
             previousCompletedPurchases,
           }).estimatedRewardToman,
       ),

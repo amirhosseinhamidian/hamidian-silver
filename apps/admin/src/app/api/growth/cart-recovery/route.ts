@@ -28,7 +28,9 @@ async function forward(
     });
     return Response.json(await readJsonResponse(response), { status: response.status, headers });
   } catch {
-    return Response.json(null, { status: 502, headers });
+    return request.signal.aborted
+      ? new Response(null, { status: 204, headers })
+      : Response.json(null, { status: 502, headers });
   }
 }
 

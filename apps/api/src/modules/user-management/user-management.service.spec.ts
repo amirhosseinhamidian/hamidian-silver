@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
 import { UserManagementService } from './user-management.service';
@@ -42,8 +42,20 @@ describe('UserManagementService', () => {
     const service = new UserManagementService({} as PrismaService);
 
     await expect(
-      service.updateRoles(userId, userId, { roleCodes: ['ADMIN'] }),
+      service.updateRoles(userId, { userId, roleCodes: ['MANAGER'] }, { roleCodes: ['ADMIN'] }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('prevents operators with user-management access from granting the manager role', async () => {
+    const service = new UserManagementService({} as PrismaService);
+
+    await expect(
+      service.updateRoles(
+        userId,
+        { userId: actorUserId, roleCodes: ['ADMIN'] },
+        { roleCodes: ['MANAGER'] },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('revokes every active session of another user', async () => {

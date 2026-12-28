@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import { getImageProps } from 'next/image';
+import { isDevelopmentPublicImage } from '@/lib/media/development-public-image';
 import type { PublicCampaignBanner } from '@/lib/home/public-campaign-banner';
 
 export type FestivalArtwork = Pick<PublicCampaignBanner, 'media' | 'mobileMedia' | 'stillMedia'> & {
@@ -17,7 +18,7 @@ function artworkImage(asset: ArtworkAsset & { url: string }, sizes: string) {
     alt: asset.altText ?? '',
     fill: true,
     sizes,
-    unoptimized: asset.mimeType === 'image/gif',
+    unoptimized: asset.mimeType === 'image/gif' || isDevelopmentPublicImage(asset.url),
   }).props;
 }
 

@@ -152,7 +152,12 @@ export function HomepageHero({
     >
       {activeSlide.festivalArtwork ? (
         <CampaignArtwork
-          key={activeIndex}
+          key={[
+            activeIndex,
+            activeSlide.festivalArtwork.media?.url,
+            activeSlide.festivalArtwork.mobileMedia?.url,
+            activeSlide.festivalArtwork.stillMedia?.url,
+          ].join(':')}
           artwork={activeSlide.festivalArtwork}
           sizes="100vw"
           className="absolute inset-0"

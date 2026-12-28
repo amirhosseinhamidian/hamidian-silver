@@ -144,6 +144,17 @@ export class OrdersController {
     return this.ordersService.estimatePurchaseReward(principal.userId, item);
   }
 
+  @Post('checkout-purchase-reward-estimate')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: PurchaseRewardEstimateDto })
+  estimateCheckoutPurchaseReward(
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() dto: CreateOrderDto,
+  ): Promise<PurchaseRewardEstimateDto> {
+    return this.ordersService.estimateCheckoutPurchaseReward(principal.userId, dto);
+  }
+
   @Post('purchase-reward-estimate/public')
   @Public()
   @HttpCode(200)

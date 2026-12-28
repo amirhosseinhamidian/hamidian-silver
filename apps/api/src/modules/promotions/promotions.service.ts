@@ -676,17 +676,30 @@ export class PromotionsService {
       >,
     productIds: readonly string[],
     independentOffersAt?: Date,
+    festivalPreview?: { id: string; at: Date },
   ) {
     const products = new Map<string, CatalogCampaignOfferDto>();
     const variants = new Map<string, CatalogCampaignOfferDto>();
+    const variantCardOffers = new Map<string, CatalogCampaignOfferDto>();
     const productQuotas = new Map<string, PublicCampaignQuotaDto>();
     const variantQuotas = new Map<string, PublicCampaignQuotaDto>();
     const conditionalVariants = new Map<string, CatalogCampaignOfferDto[]>();
-    const result = { products, variants, productQuotas, variantQuotas, conditionalVariants };
+    const result = {
+      products,
+      variants,
+      variantCardOffers,
+      productQuotas,
+      variantQuotas,
+      conditionalVariants,
+    };
     if (!productIds.length || !this.checkoutV2Enabled()) return result;
-    const now = independentOffersAt ?? new Date();
-    const independence = independentOffersAt ? { salesFestivalId: null } : {};
-    const active = { ...this.activeSalesV2(now), ...independence };
+    const now = festivalPreview?.at ?? independentOffersAt ?? new Date();
+    const scope = festivalPreview
+      ? { salesFestivalId: festivalPreview.id }
+      : independentOffersAt
+        ? { salesFestivalId: null }
+        : {};
+    const active = { ...this.activeSalesV2(now), ...scope };
     const offerQuery = {
       orderBy: [{ promotion: { priority: 'desc' } }, { id: 'asc' }],
       include: {
@@ -711,7 +724,7 @@ export class PromotionsService {
     const [automatic, coupons] = await Promise.all([
       tx.campaign.findMany({
         ...offerQuery,
-        where: { ...this.checkoutSalesV2(now, null), ...independence },
+        where: { ...this.checkoutSalesV2(now, null), ...scope },
         take: maxOfferCandidates + 1,
       }),
       tx.campaign.findMany({
@@ -737,7 +750,7 @@ export class PromotionsService {
       }),
       quotaStockByTarget(tx, [...productIds]),
     ]);
-    const lines: BasketOfferLine[] = listed.flatMap((product) =>
+    const lines = listed.flatMap((product) =>
       product.variants.flatMap((variant) => {
         const target = { productId: product.id, variantId: variant.id };
         const price = effectiveCampaignPrice(product, variant, product.variants.length);
@@ -751,7 +764,7 @@ export class PromotionsService {
             activeVariantCount: product.variants.length,
             unitSalePriceToman: price.ordinaryToman,
             campaignBasePriceToman: price.baseToman,
-          },
+          } satisfies BasketOfferLine,
         ];
       }),
     );
@@ -818,6 +831,12 @@ export class PromotionsService {
         chosenQuota = quota;
       }
       if (chosen) variants.set(line.variantId, chosen);
+      if (line.activeVariantCount > 1 && chosen?.price) {
+        const currentPrice = variantCardOffers.get(line.productId)?.price;
+        if (!currentPrice || chosen.price.finalToman < currentPrice.finalToman) {
+          variantCardOffers.set(line.productId, chosen);
+        }
+      }
       const quota = chosen ? chosenQuota : exhausted;
       if (quota) variantQuotas.set(line.variantId, quota);
     }

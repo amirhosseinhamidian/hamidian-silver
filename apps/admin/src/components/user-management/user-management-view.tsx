@@ -14,6 +14,7 @@ import { FilterBar, SearchField } from '@/components/ui/filter-bar';
 import { MobileDataCard } from '@/components/ui/mobile-data-card';
 import { ResponsiveDataView } from '@/components/ui/responsive-data-view';
 import { Select } from '@/components/ui/select';
+import { CreateUserDialog } from '@/components/user-management/create-user-dialog';
 import type { AdminPermission, AdminRole } from '@/lib/auth/access-control';
 import {
   formatAdminDateTime,
@@ -35,6 +36,7 @@ type Props = Readonly<{
   failed: boolean;
   currentUserId: string;
   canWrite: boolean;
+  isManager: boolean;
   canReadWallet?: boolean;
 }>;
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -215,6 +217,7 @@ export function UserManagementView({
   failed,
   currentUserId,
   canWrite,
+  isManager,
   canReadWallet,
 }: Props) {
   const [users, setUsers] = useState(snapshot.users);
@@ -286,6 +289,14 @@ export function UserManagementView({
 
   function updateUser(next: ManagedUser) {
     setUsers((current) => current.map((user) => (user.id === next.id ? next : user)));
+  }
+
+  function addUser(user: ManagedUser) {
+    setUsers((current) => [user, ...current.filter((item) => item.id !== user.id)]);
+    setSearch('');
+    setStatus('all');
+    setRole('all');
+    setSuccess('حساب جدید ایجاد شد. کاربر می‌تواند با کد یک‌بارمصرف وارد شود.');
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -394,13 +405,15 @@ export function UserManagementView({
   const detailFooter =
     selected && canWrite && selected.id !== currentUserId ? (
       <div className="flex w-full flex-wrap justify-end gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => openAction({ kind: 'roles', user: selected })}
-        >
-          ویرایش نقش‌ها
-        </Button>
+        {(isManager || !selected.roles.some(({ code }) => code === 'MANAGER')) && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => openAction({ kind: 'roles', user: selected })}
+          >
+            ویرایش نقش‌ها
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"
@@ -429,6 +442,14 @@ export function UserManagementView({
   return (
     <div className="space-y-6">
       {success ? <Alert tone="success">{success}</Alert> : null}
+      {canWrite && isManager && snapshot.roles.length > 0 && (
+        <div className="flex justify-end">
+          <CreateUserDialog
+            roles={snapshot.roles.map(({ code }) => ({ code, label: ROLE[code].label }))}
+            onCreated={addUser}
+          />
+        </div>
+      )}
       {!canWrite ? (
         <Alert tone="info">
           دسترسی شما فقط برای مشاهده است؛ عملیات مدیریتی به `users.write` نیاز دارد.
@@ -623,23 +644,25 @@ export function UserManagementView({
                   <Alert tone="warning">
                     پس از ذخیره نقش‌ها، نشست‌های فعلی کاربر باطل می‌شوند و ورود دوباره لازم است.
                   </Alert>
-                  {snapshot.roles.map((item: ManagedRole) => (
-                    <Checkbox
-                      key={item.code}
-                      id={`role-${item.code}`}
-                      disabled={pending}
-                      label={ROLE[item.code].label}
-                      description={`${item.permissions.length} permission · ${item.description ?? ''}`}
-                      checked={roleCodes.includes(item.code)}
-                      onChange={(event) =>
-                        setRoleCodes((current) =>
-                          event.target.checked
-                            ? [...current, item.code]
-                            : current.filter((code) => code !== item.code),
-                        )
-                      }
-                    />
-                  ))}
+                  {snapshot.roles
+                    .filter(({ code }) => isManager || code !== 'MANAGER')
+                    .map((item: ManagedRole) => (
+                      <Checkbox
+                        key={item.code}
+                        id={`role-${item.code}`}
+                        disabled={pending}
+                        label={ROLE[item.code].label}
+                        description={`${item.permissions.length} permission · ${item.description ?? ''}`}
+                        checked={roleCodes.includes(item.code)}
+                        onChange={(event) =>
+                          setRoleCodes((current) =>
+                            event.target.checked
+                              ? [...current, item.code]
+                              : current.filter((code) => code !== item.code),
+                          )
+                        }
+                      />
+                    ))}
                 </div>
               ) : action.kind === 'sessions' ? (
                 <Alert tone="danger" title="همه نشست‌های فعال باطل می‌شوند">

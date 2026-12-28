@@ -35,6 +35,7 @@ export function CampaignDraftPrices({
   readDraft,
   onChange,
   disabled,
+  canWriteBasePrice = false,
 }: {
   campaignId: string;
   kind: Rule['kind'];
@@ -43,6 +44,7 @@ export function CampaignDraftPrices({
   readDraft: (reportError: boolean, prices?: Price[]) => Rule | undefined;
   onChange: (prices: Price[]) => void;
   disabled: boolean;
+  canWriteBasePrice?: boolean;
 }) {
   const fieldId = useId();
   const [selected, setSelected] = useState<string[]>([]);
@@ -336,7 +338,19 @@ export function CampaignDraftPrices({
             می‌شوند.
           </p>
           {result.data.items.map((item) => (
-            <CampaignPricePreviewTable key={item.slug} preview={item} draft />
+            <CampaignPricePreviewTable
+              key={item.slug}
+              preview={item}
+              draft
+              onBasePriceSaved={
+                canWriteBasePrice && item.inScope
+                  ? () => {
+                      metadata.retry();
+                      void preview();
+                    }
+                  : undefined
+              }
+            />
           ))}
         </section>
       )}
