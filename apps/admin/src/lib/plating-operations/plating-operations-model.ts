@@ -115,7 +115,7 @@ function actor(value: unknown): AdminPlatingActor | null | undefined {
   };
 }
 
-function isStatus(value: unknown): value is AdminPlatingFulfillmentStatus {
+export function isPlatingFulfillmentStatus(value: unknown): value is AdminPlatingFulfillmentStatus {
   return (
     typeof value === 'string' &&
     PLATING_FULFILLMENT_STATUSES.some((candidate) => candidate === value)
@@ -172,7 +172,7 @@ function parseFulfillment(value: unknown): AdminPlatingFulfillment | null | unde
   if (
     !id ||
     !orderId ||
-    !isStatus(status) ||
+    !isPlatingFulfillmentStatus(status) ||
     !createdAt ||
     !updatedAt ||
     startedBy === undefined ||
@@ -219,7 +219,7 @@ function parseOrder(value: unknown): AdminPlatingOrder | null {
     !orderNumber ||
     !orderStatus ||
     platingTotalToman === null ||
-    !isStatus(fulfillmentStatus) ||
+    !isPlatingFulfillmentStatus(fulfillmentStatus) ||
     fulfillment === undefined ||
     items.some((item) => item === null)
   ) {

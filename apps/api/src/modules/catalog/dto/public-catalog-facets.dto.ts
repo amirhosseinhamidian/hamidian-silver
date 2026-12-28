@@ -150,6 +150,28 @@ export class PublicCatalogFacetsQueryDto {
   @IsUUID('4', { each: true })
   sizeIds?: string[];
 
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Type(() => Object)
+  @IsBoolean()
+  categoryDimensions?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Type(() => Object)
+  @IsBoolean()
+  facetPreview?: boolean;
+
+  @ApiPropertyOptional({ type: Number, isArray: true, maxItems: 16 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(16)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(100000, { each: true })
+  lengthsMm?: number[];
+
   @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 2147483647 })
   @IsOptional()
   @Type(() => Object)
@@ -262,11 +284,26 @@ export class PublicCatalogFacetsDto {
   weightGrams!: PublicCatalogFacetRangeDto | null;
   @ApiProperty({ type: () => PublicCatalogFacetRangeDto, nullable: true })
   lengthMm!: PublicCatalogFacetRangeDto | null;
+  @ApiPropertyOptional({ type: () => PublicCatalogFacetOptionDto, isArray: true })
+  lengths?: PublicCatalogFacetOptionDto[];
   @ApiProperty({ type: () => PublicCatalogAttributeFacetDto, isArray: true })
   attributes!: PublicCatalogAttributeFacetDto[];
+}
+
+class AppliedCatalogDimensionsDto {
+  @ApiProperty({ type: String, isArray: true })
+  sizeIds!: string[];
+  @ApiProperty({ type: Number, isArray: true })
+  lengthsMm!: number[];
+  @ApiPropertyOptional({ type: Number })
+  minLengthMm?: number;
+  @ApiPropertyOptional({ type: Number })
+  maxLengthMm?: number;
 }
 
 export class PublicFacetedCatalogDto extends PublicCatalogProductListDto {
   @ApiProperty({ type: () => PublicCatalogFacetsDto })
   facets!: PublicCatalogFacetsDto;
+  @ApiPropertyOptional({ type: () => AppliedCatalogDimensionsDto })
+  appliedDimensions?: AppliedCatalogDimensionsDto;
 }

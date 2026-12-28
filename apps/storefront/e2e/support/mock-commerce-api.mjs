@@ -117,6 +117,14 @@ const adminAccounts = [
       permissions: ['orders.read', 'orders.status.write'],
     },
   },
+  {
+    token: 'e2e-order-workflow-token',
+    user: {
+      ...adminUser,
+      phone: '09120000007',
+      permissions: ['orders.read', 'orders.status.write', 'orders.tracking.write'],
+    },
+  },
 ];
 
 const planningCardOrders = [
@@ -183,6 +191,84 @@ const planningCardOrders = [
     ],
   },
 ];
+
+function completionCardOrders(view, history) {
+  return planningCardOrders.map((order, index) => {
+    const supplied = view === 'dispatch' || history;
+    const items =
+      index === 0
+        ? [
+            ...order.items,
+            {
+              id: 'hg033-extra',
+              productName: 'گوشواره قلم سوم',
+              quantity: 1,
+              sizeLabel: null,
+              variantName: null,
+              imageUrl: null,
+            },
+          ]
+        : order.items;
+
+    return {
+      orderId: order.id,
+      revision: 1,
+      orderNumber: order.orderNumber.replace('HG027', 'HG033'),
+      channel: order.channel,
+      customer: order.customer,
+      recipientName: order.recipientName,
+      customerPhone: order.customerPhone,
+      items,
+      itemCount: items.reduce((total, item) => total + item.quantity, 0),
+      status: history ? 'SHIPPED' : order.status,
+      funding: history ? 'blocked' : 'settled',
+      urgent: order.priority === 'URGENT',
+      late: false,
+      dueDay: '2026-09-08',
+      ownerId: adminUser.id,
+      suppliedAt: supplied ? '2026-09-07T12:15:00.000Z' : null,
+      suppliedBy: supplied ? 'کاربر آزمایشی' : null,
+      issueReason: null,
+      followUpDay: null,
+      dispatch: supplied && !history ? 'existing' : 'blocked',
+      carrierName: supplied ? 'ارسال آزمایشی' : null,
+      shippedAt: history ? '2026-09-07T12:30:00.000Z' : null,
+    };
+  });
+}
+
+const workflowOrderId = '30000000-0000-4000-8000-000000000033';
+const workflowOrderNumber = 'HS-HG033-WORKFLOW';
+let workflowStage = 'supply';
+
+function workflowQueue(view, history) {
+  const supplied = workflowStage !== 'supply';
+  const closed = workflowStage === 'delivered' || workflowStage === 'handed-over';
+  const sample = completionCardOrders(supplied ? 'dispatch' : 'supply', closed)[0];
+  const row = {
+    ...sample,
+    orderId: workflowOrderId,
+    orderNumber: workflowOrderNumber,
+    revision: supplied ? 1 : 0,
+    status: workflowStage === 'delivered' ? 'DELIVERED' : sample.status,
+    dispatch:
+      workflowStage === 'ready' ? 'ready' : workflowStage === 'supplied' ? 'manual' : 'blocked',
+  };
+  const visible = history
+    ? closed
+    : !closed &&
+      (view === 'all' || (view === 'supply' && !supplied) || (view === 'dispatch' && supplied));
+  return {
+    today: '2026-09-07',
+    page: 1,
+    pageSize: 20,
+    staff: [],
+    history: [],
+    stats: { supplyToday: 0, late: 0, urgent: 0, ready: 0 },
+    orders: visible ? [row] : [],
+    total: visible ? 1 : 0,
+  };
+}
 
 function planningOrderOverview(order) {
   return {
@@ -568,6 +654,28 @@ const giftAttributeFixtures = [
 ];
 
 function facetedProducts(query) {
+  const selectedCategories = query.categories?.length
+    ? query.categories
+    : [query.scopeCategory].filter(Boolean);
+  const ringSizes = [
+    { value: '52000000-0000-4000-8000-000000000001', label: '۵۲' },
+    { value: '54000000-0000-4000-8000-000000000001', label: '۵۴' },
+  ];
+  const supportsSize =
+    selectedCategories.length &&
+    selectedCategories.every((slug) => ['rings', 'women-rings'].includes(slug));
+  const productSizes = (item) =>
+    item.slug === 'silver-ring'
+      ? [ringSizes[0].value]
+      : item.slug === seoProduct.slug
+        ? [ringSizes[1].value]
+        : [];
+  const appliedDimensions = {
+    sizeIds: supportsSize
+      ? (query.sizeIds ?? []).filter((id) => ringSizes.some(({ value }) => value === id))
+      : [],
+    lengthsMm: [],
+  };
   const matches = (omit) =>
     facetProducts.filter((record) => {
       const { item, weight, audience, country } = record;
@@ -584,6 +692,12 @@ function facetedProducts(query) {
       )
         return false;
       if (omit !== 'brand' && query.brands?.length && !query.brands.includes(item.brand.slug))
+        return false;
+      if (
+        omit !== 'size' &&
+        appliedDimensions.sizeIds.length &&
+        !productSizes(item).some((size) => appliedDimensions.sizeIds.includes(size))
+      )
         return false;
       if (
         omit !== 'availability' &&
@@ -666,10 +780,13 @@ function facetedProducts(query) {
       matches('availability'),
       ({ item }, value) => item.isAvailable === (value === 'in-stock'),
     ),
-    sizes: [],
+    sizes: supportsSize
+      ? options(ringSizes, matches('size'), ({ item }, value) => productSizes(item).includes(value))
+      : [],
     priceToman: range(matches('price'), ({ item }) => item.salePriceToman),
     weightGrams: range(matches('weight'), ({ weight }) => weight),
     lengthMm: null,
+    lengths: [],
     attributes: audience.length
       ? [
           {
@@ -711,6 +828,8 @@ function facetedProducts(query) {
       : undefined;
   // Preserve the two-page fixture used by catalog navigation tests.
   if (
+    !query.facetPreview &&
+    !appliedDimensions.sizeIds.length &&
     !query.q &&
     !query.scopeCountry &&
     !query.availability &&
@@ -730,6 +849,7 @@ function facetedProducts(query) {
       total: pageSize + 1,
       totalPages: 2,
       facets,
+      appliedDimensions,
       ...(ranking ? { ranking } : {}),
     };
   }
@@ -742,12 +862,13 @@ function facetedProducts(query) {
     );
   }
   return {
-    items: items.slice((page - 1) * pageSize, page * pageSize),
+    items: query.facetPreview ? [] : items.slice((page - 1) * pageSize, page * pageSize),
     page,
     pageSize,
     total: items.length,
     totalPages: Math.ceil(items.length / pageSize),
     facets,
+    appliedDimensions,
     ...(ranking ? { ranking } : {}),
   };
 }
@@ -1072,6 +1193,143 @@ async function handler(request, response) {
   const adminAccount =
     ADMIN_SMOKE &&
     adminAccounts.find(({ token }) => request.headers.authorization === `Bearer ${token}`);
+
+  if (ADMIN_SMOKE && request.method === 'POST' && url.pathname === '/__e2e/order-workflow') {
+    workflowStage = 'supply';
+    return json(response, 200, {});
+  }
+
+  if (adminAccount?.token === 'e2e-order-workflow-token') {
+    const shipmentPath = `/api/v1/shipping/orders/${workflowOrderId}`;
+    const date = planningCardOrders[0].createdAt;
+    const shipmentStatus = { ready: 'READY', 'handed-over': 'HANDED_OVER', delivered: 'DELIVERED' }[
+      workflowStage
+    ];
+    if (request.method === 'GET' && url.pathname === '/api/v1/shipping/carriers/active')
+      return json(response, 200, []);
+    if (request.method === 'GET' && url.pathname === '/api/v1/operations/work-queue') {
+      return json(response, 200, {
+        generatedAt: date,
+        type: null,
+        state: null,
+        totalMatched: 0,
+        count: 0,
+        items: [],
+      });
+    }
+    if (request.method === 'GET' && url.pathname === '/api/v1/operations/work-queue/summary') {
+      return json(response, 200, {
+        generatedAt: date,
+        total: 0,
+        uniqueOrderCount: 0,
+        ready: 0,
+        blocked: 0,
+        overdue: 0,
+        reconciliationRequired: 0,
+        platingPending: 0,
+        platingInProgress: 0,
+        platingOverdue: 0,
+        platingCancelled: 0,
+        shippingNotSelected: 0,
+        shipmentReady: 0,
+        shipmentInProgress: 0,
+        shipmentStale: 0,
+        shipmentReadyForHandoff: 0,
+      });
+    }
+    if (
+      request.method === 'GET' &&
+      url.pathname === '/api/v1/orders' &&
+      url.searchParams.get('orderId') === workflowOrderId
+    ) {
+      const row = workflowQueue('all', ['handed-over', 'delivered'].includes(workflowStage))
+        .orders[0];
+      const order = planningOrderOverview({
+        ...planningCardOrders[0],
+        id: workflowOrderId,
+        orderNumber: workflowOrderNumber,
+        status: row.status,
+        items: row.items,
+      });
+      return json(response, 200, [
+        {
+          ...order,
+          payment: {
+            id: 'payment-hg033',
+            status: 'PAID',
+            amountToman: order.grandTotalToman,
+            refundedAmountToman: 0,
+            updatedAt: date,
+            attempts: [],
+          },
+          shipment: shipmentStatus
+            ? {
+                id: 'shipment-hg033',
+                provider: 'manual',
+                providerServiceCode: 'manual-standard',
+                providerServiceName: 'ارسال استاندارد',
+                status: shipmentStatus,
+                providerCreationState: 'CREATED',
+                providerShipmentId: `manual:${workflowOrderId}`,
+                shippingCostToman: 0,
+                totalWeightGrams: 4,
+                deliveryTypeSnapshot: 'POST',
+                createdAt: date,
+                updatedAt: date,
+                statusHistory: [],
+              }
+            : null,
+        },
+      ]);
+    }
+    if (
+      request.method === 'GET' &&
+      url.pathname === '/api/v1/operations/orders/completion' &&
+      (url.searchParams.get('q') === workflowOrderNumber ||
+        url.searchParams.get('orderId') === workflowOrderId)
+    ) {
+      return json(
+        response,
+        200,
+        workflowQueue(url.searchParams.get('view'), url.searchParams.get('state') === 'history'),
+      );
+    }
+    if (
+      request.method === 'PATCH' &&
+      url.pathname === '/api/v1/operations/orders/completion/supply'
+    ) {
+      const input = await body(request);
+      if (
+        workflowStage !== 'supply' ||
+        input.entries?.[0]?.orderId !== workflowOrderId ||
+        input.entries[0].revision !== 0
+      )
+        return json(response, 409, {});
+      workflowStage = 'supplied';
+      return json(response, 200, { changed: 1 });
+    }
+    if (
+      request.method === 'POST' &&
+      url.pathname === `${shipmentPath}/manual` &&
+      workflowStage === 'supplied'
+    ) {
+      workflowStage = 'ready';
+      return json(response, 201, {});
+    }
+    if (request.method === 'POST' && url.pathname === `${shipmentPath}/dispatch`) {
+      const input = await body(request);
+      if (workflowStage !== 'ready' || input.revision !== 1) return json(response, 409, {});
+      workflowStage = 'handed-over';
+      return json(response, 200, { changed: 1 });
+    }
+    if (request.method === 'PATCH' && url.pathname === `${shipmentPath}/status`) {
+      const input = await body(request);
+      if (workflowStage !== 'handed-over' || input.status !== 'DELIVERED')
+        return json(response, 409, {});
+      workflowStage = 'delivered';
+      return json(response, 200, {});
+    }
+  }
 
   if (
     adminAccount &&
@@ -1626,6 +1884,26 @@ async function handler(request, response) {
 
   if (adminAccount && request.method === 'GET') {
     if (url.pathname === '/api/v1/auth/me') return json(response, 200, adminAccount.user);
+    if (
+      url.pathname === '/api/v1/operations/orders/completion' &&
+      url.searchParams.get('q') === 'HS-HG033' &&
+      adminAccount.user.permissions.includes('orders.read')
+    ) {
+      const orders = completionCardOrders(
+        url.searchParams.get('view'),
+        url.searchParams.get('state') === 'history',
+      );
+      return json(response, 200, {
+        today: '2026-09-07',
+        total: orders.length,
+        page: 1,
+        pageSize: 20,
+        staff: [{ id: adminUser.id, label: 'کاربر آزمایشی' }],
+        stats: { supplyToday: 0, late: 0, urgent: 1, ready: 0 },
+        orders,
+        history: [],
+      });
+    }
     const planningSearch = url.searchParams.get('q');
     if (
       planningSearch?.startsWith('HS-HG027') &&

@@ -1,6 +1,11 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { AttachmentFilePicker } from '@/components/finance/attachment-file-picker';
+import {
+  financeDocumentSelection,
+  receiptImageFormats,
+} from '@/components/finance/attachment-types';
 import {
   FinanceAccountPicker,
   requestFinanceAccount,
@@ -95,6 +100,7 @@ export function RefundPayoutForm({
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
   const [account, setAccount] = useState('');
   const [accountError, setAccountError] = useState('');
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState(false);
   const [error, setError] = useState('');
@@ -125,14 +131,12 @@ export function RefundPayoutForm({
       if (!operation.current) {
         const form = new FormData(event.currentTarget);
         const amount = parseAdminWholeToman(String(form.get('amountToman') ?? ''));
-        const receipt = form.get('receipt');
+        const [receipt] = receiptFiles;
         if (
           !String(form.get('paidDay') ?? '') ||
           !amount ||
           amount > row.remainingToman ||
-          !(receipt instanceof File) ||
-          !receipt.size ||
-          receipt.size > 5 * 1024 * 1024 ||
+          !receipt ||
           !form.has('transferred')
         ) {
           throw new Error(
@@ -141,6 +145,7 @@ export function RefundPayoutForm({
         }
         form.set('amountToman', String(amount));
         form.set('id', crypto.randomUUID());
+        form.set('receipt', receipt);
         if (account) form.set('accountId', account);
         form.delete('transferred');
         operation.current = form;
@@ -149,6 +154,9 @@ export function RefundPayoutForm({
         method: 'POST',
         body: operation.current,
       });
+      operation.current = null;
+      setReceiptFiles([]);
+      setRetry(false);
       onSaved(result);
     } catch (issue) {
       if (operation.current) {
@@ -221,17 +229,16 @@ export function RefundPayoutForm({
         <FormField id={`${id}-ref`} label="شماره پیگیری (اختیاری)">
           {(control) => <Input {...control} name="reference" maxLength={120} dir="ltr" />}
         </FormField>
-        <FormField id={`${id}-receipt`} label="تصویر رسید بازپرداخت" required>
-          {(control) => (
-            <Input
-              {...control}
-              type="file"
-              name="receipt"
-              accept="image/jpeg,image/png,image/webp"
-              required
-            />
-          )}
-        </FormField>
+        <AttachmentFilePicker
+          label="تصویر رسید بازپرداخت"
+          formats={receiptImageFormats}
+          maxBytes={financeDocumentSelection.maxBytes}
+          maxFiles={1}
+          files={receiptFiles}
+          onFilesChange={setReceiptFiles}
+          disabled={pending || retry}
+          required
+        />
         <FormField id={`${id}-note`} label="توضیحات (اختیاری)">
           {(control) => <Textarea {...control} name="note" maxLength={1000} />}
         </FormField>

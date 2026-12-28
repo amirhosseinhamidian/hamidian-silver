@@ -2,6 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
 import { catalogCategorySubtreeCte } from './catalog-category-counts';
 import {
+  applicableLengthDefinition,
+  lengthDefinitions,
+  withinDimensionRoots,
+} from './catalog-category-dimensions';
+import {
   catalogAttributeFacetCountsCtes,
   catalogFacetAttributesCtes,
 } from './catalog-facet-attributes';
@@ -52,6 +57,7 @@ export function buildPublicCatalogFacetsQuery(
   query: PublicCatalogFacetsQueryDto,
   searchMatches?: Prisma.Sql,
   collection?: CampaignCollectionSelection,
+  dimensions?: { sizeGroupId: string | null; lengthCode: string | null },
 ): Prisma.Sql {
   const attributes = (query.attributes ?? []).map(({ code, values, min, max }) => ({
     code,
@@ -67,7 +73,18 @@ export function buildPublicCatalogFacetsQuery(
   const scopeCountry = query.scopeCountry ?? null;
   const priceActive = query.minPriceToman != null || query.maxPriceToman != null;
   const weightActive = query.minWeightGrams != null || query.maxWeightGrams != null;
-  const lengthActive = query.minLengthMm != null || query.maxLengthMm != null;
+  const lengths = query.lengthsMm ?? [];
+  const lengthActive = lengths.length > 0 || query.minLengthMm != null || query.maxLengthMm != null;
+  const facetLength = dimensions
+    ? dimensions.lengthCode
+      ? Prisma.sql`CASE WHEN variant."lengthMm" BETWEEN 1 AND 100000 AND EXISTS (
+          SELECT 1 FROM "product_categories" membership CROSS JOIN (${lengthDefinitions}) definition
+          WHERE membership."productId" = product.id
+            AND definition."attributeCode" = ${dimensions.lengthCode}
+            AND ${withinDimensionRoots(query)} AND ${applicableLengthDefinition}
+        ) THEN variant."lengthMm" END`
+      : Prisma.sql`NULL::integer`
+    : Prisma.sql`CASE WHEN variant."lengthMm" > 0 THEN variant."lengthMm" END`;
   const blocks = [
     { scope: 'categories', active: categories.length > 0 },
     { scope: 'brands', active: brands.length > 0 },
@@ -240,6 +257,7 @@ export function buildPublicCatalogFacetsQuery(
         CASE WHEN size."isActive" AND size."deletedAt" IS NULL AND size_group."isActive"
           AND size_group."deletedAt" IS NULL THEN size.id END AS "sizeId",
         CASE WHEN variant."lengthMm" > 0 THEN variant."lengthMm" END AS "lengthMm",
+        ${facetLength} AS "facetLengthMm",
         CASE WHEN variant."weightGrams" > 0 THEN variant."weightGrams" END AS "weightGrams",
         CASE WHEN COALESCE(variant."salePriceToman", product."salePriceToman") > 0
           THEN COALESCE(variant."salePriceToman", product."salePriceToman") END AS "salePriceToman",
@@ -283,8 +301,9 @@ export function buildPublicCatalogFacetsQuery(
         ${
           lengthActive
             ? Prisma.sql`AND (product.scope = 'length' OR (
-          ${lowerBound(Prisma.sql`variant."lengthMm"`, query.minLengthMm)}
-          AND ${upperBound(Prisma.sql`variant."lengthMm"`, query.maxLengthMm)}
+          ${lowerBound(Prisma.sql`variant."facetLengthMm"`, query.minLengthMm)}
+          AND ${upperBound(Prisma.sql`variant."facetLengthMm"`, query.maxLengthMm)}
+          ${lengths.length ? Prisma.sql`AND variant."facetLengthMm" IN (${Prisma.join(lengths)})` : Prisma.empty}
         ))`
             : Prisma.empty
         }
@@ -336,7 +355,7 @@ export function buildPublicCatalogFacetsQuery(
     result_page AS (
       SELECT p.*, row_number() OVER (ORDER BY ${manualOrder} ${ranking.order}) AS position
       FROM eligible_products p ${ranking.join} WHERE p.scope = 'results' ${qualified}
-      ORDER BY position LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+      ORDER BY position LIMIT ${query.facetPreview ? 0 : pageSize} OFFSET ${(page - 1) * pageSize}
     ),
     result_variants AS MATERIALIZED (
       SELECT v.* FROM selected_variants v JOIN result_page p ON p.id = v."productId"
@@ -362,7 +381,15 @@ export function buildPublicCatalogFacetsQuery(
       JOIN selected_variants v ON v.scope = p.scope AND v."productId" = p.id
       JOIN "sizes" size ON size.id = v."sizeId"
       WHERE p.scope = ${facetScope('sizes')}
+      ${dimensions ? Prisma.sql`AND size."groupId" = ${dimensions.sizeGroupId}::uuid` : Prisma.empty}
       GROUP BY size.id, size.label
+    ),
+    length_facets AS (
+      SELECT v."facetLengthMm" AS millimeters, COUNT(DISTINCT p.id) AS count
+      FROM eligible_products p
+      JOIN selected_variants v ON v.scope = p.scope AND v."productId" = p.id
+      WHERE p.scope = ${facetScope('length')} AND v."facetLengthMm" IS NOT NULL
+      GROUP BY v."facetLengthMm"
     ),
     availability_facets AS (
       SELECT CASE WHEN p."availableQuantity" > 0 THEN 'in-stock' ELSE 'out-of-stock' END AS value,
@@ -402,7 +429,10 @@ export function buildPublicCatalogFacetsQuery(
         'availability', COALESCE((SELECT jsonb_agg(to_jsonb(o) ORDER BY o.value) FROM availability_facets o), '[]'::jsonb),
         'priceToman', ${range('price', Prisma.sql`v."salePriceToman"`)},
         'weightGrams', ${range('weight', Prisma.sql`v."weightGrams"`)},
-        'lengthMm', ${range('length', Prisma.sql`v."lengthMm"`)},
+        'lengthMm', ${range('length', Prisma.sql`v."facetLengthMm"`)},
+        'lengths', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+          'value', millimeters::text, 'label', (millimeters::numeric / 10)::float8::text, 'count', count
+        ) ORDER BY millimeters) FROM length_facets), '[]'::jsonb),
         'attributes', COALESCE((SELECT facets FROM attribute_facets), '[]'::jsonb)
       )`
       } AS facets`

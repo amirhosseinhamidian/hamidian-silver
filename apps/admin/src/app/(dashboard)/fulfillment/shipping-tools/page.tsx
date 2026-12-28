@@ -4,7 +4,6 @@ import { ButtonLink } from '@/components/ui/button';
 import { requireAdminSession } from '@/lib/auth/session';
 import { loadFulfillmentManagement } from '@/lib/fulfillment/fulfillment-data';
 import { loadOrderManagement } from '@/lib/orders/orders-data';
-import { loadPlatingOperations } from '@/lib/plating-operations/plating-operations-data';
 import { loadActiveShippingCarriers } from '@/lib/shipping/shipping-pricing-data';
 
 export const dynamic = 'force-dynamic';
@@ -24,10 +23,10 @@ export default async function ExistingShippingToolsPage({
     returnTo: '/fulfillment/shipping-tools',
   });
   const canCreateShipment = user.permissions.includes('orders.tracking.write');
-  const [data, orderData, platingData, carriers] = await Promise.all([
+  const canUpdateStatus = user.permissions.includes('orders.status.write');
+  const [data, orderData, carriers] = await Promise.all([
     loadFulfillmentManagement(),
     loadOrderManagement(selected),
-    loadPlatingOperations(),
     canCreateShipment ? loadActiveShippingCarriers() : Promise.resolve([]),
   ]);
 
@@ -57,15 +56,14 @@ export default async function ExistingShippingToolsPage({
       <div className="space-y-8 pt-6">
         <OrderCompletionCenter
           orders={orderData.orders}
-          platingOrders={platingData.orders}
           carriers={carriers}
-          failed={orderData.failed || platingData.failed}
-          canUpdateStatus={user.permissions.includes('orders.status.write')}
-          canCreateShipment={canCreateShipment}
-          canCompletePlating={
-            user.permissions.includes('orders.status.write') &&
-            user.permissions.includes('finance.write')
-          }
+          failed={orderData.failed}
+          permissions={{
+            canUpdateStatus,
+            canCreateShipment,
+            canCompletePlating: canUpdateStatus && user.permissions.includes('finance.write'),
+            canApproveDeposit: canUpdateStatus && user.permissions.includes('orders.social.write'),
+          }}
         />
         <FulfillmentManagementView queue={data.queue} summary={data.summary} failed={data.failed} />
       </div>

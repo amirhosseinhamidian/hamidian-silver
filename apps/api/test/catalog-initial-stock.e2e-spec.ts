@@ -85,7 +85,7 @@ it('receives initial stock atomically, enforces publication and RBAC, and keeps 
       }),
     );
     app.useGlobalFilters(new HttpExceptionFilter());
-    await app.init();
+    await app.listen(0, '127.0.0.1');
 
     const api = request(app.getHttpServer());
     const post = (body: object, role = 'stock-writer') =>

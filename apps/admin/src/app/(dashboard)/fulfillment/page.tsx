@@ -60,10 +60,10 @@ export default async function FulfillmentPage({
   });
   const query = readQuery(await searchParams);
   const canSupply = user.permissions.includes('orders.status.write');
-  const canDispatch = canSupply && user.permissions.includes('orders.tracking.write');
+  const canCreateShipment = user.permissions.includes('orders.tracking.write');
   const [data, carriers] = await Promise.all([
     loadCompletion(query),
-    canDispatch ? loadActiveShippingCarriers() : Promise.resolve([]),
+    canCreateShipment ? loadActiveShippingCarriers() : Promise.resolve([]),
   ]);
   return (
     <main className="admin-container space-y-6 py-6 sm:py-8 lg:py-10">
@@ -97,9 +97,12 @@ export default async function FulfillmentPage({
           data={data}
           query={query}
           carriers={carriers}
-          canSupply={canSupply}
-          canDispatch={canDispatch}
-          canApproveDeposit={canSupply && user.permissions.includes('orders.social.write')}
+          permissions={{
+            canUpdateStatus: canSupply,
+            canCreateShipment,
+            canCompletePlating: canSupply && user.permissions.includes('finance.write'),
+            canApproveDeposit: canSupply && user.permissions.includes('orders.social.write'),
+          }}
         />
       ) : (
         <Alert tone="danger">دریافت صف تأمین و ارسال ناموفق بود. دوباره تلاش کنید.</Alert>

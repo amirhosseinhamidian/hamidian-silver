@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { OrderItemThumbnail } from '@/components/orders/order-item-thumbnail';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { BottomSheet, BottomSheetContent } from '@/components/ui/bottom-sheet';
@@ -16,11 +17,13 @@ import {
   type CompletionQueue,
   type CompletionRow,
 } from '@/lib/fulfillment/order-completion-model';
+import type { WorkflowPermissions } from '@/lib/fulfillment/order-workflow-model';
 import { formatPlanningDay } from '@/lib/orders/order-planning-model';
-import { orderChannelLabels } from '@/lib/orders/orders-model';
+import { orderCardCustomer, orderChannelLabels } from '@/lib/orders/orders-model';
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import type { AdminShippingCarrier } from '@/lib/shipping/shipping-pricing-model';
 import { OrderCompletionActionForm, type CompletionAction } from './order-completion-action-form';
+import { OrderWorkflowDialog } from './order-workflow-dialog';
 
 const eventLabels: Record<string, string> = {
   ORDER_SUPPLIED: 'تأمین کامل',
@@ -32,27 +35,35 @@ const closedStatuses: Record<string, string> = {
   CANCELLED: 'لغوشده',
   EXPIRED: 'منقضی‌شده',
 };
+const dispatchLabels: Partial<Record<CompletionRow['dispatch'], string>> = {
+  manual: 'آماده ثبت ارسال',
+  ready: 'آماده ثبت ارسال',
+  existing: 'مرسوله ثبت‌شده',
+  plating: 'نیازمند بررسی آبکاری',
+};
+const visibleItemCount = 2;
 
 export function OrderCompletionDashboard({
   data,
   query,
   carriers,
-  canSupply,
-  canDispatch,
-  canApproveDeposit,
+  permissions,
 }: {
   data: CompletionQueue;
   query: string;
   carriers: readonly AdminShippingCarrier[];
-  canSupply: boolean;
-  canDispatch: boolean;
-  canApproveDeposit: boolean;
+  permissions: WorkflowPermissions;
 }) {
   const router = useRouter();
+  const canSupply = permissions.canUpdateStatus;
+  const canDispatch = canSupply && permissions.canCreateShipment;
   const [selection, setSelection] = useState<string[]>([]);
   const [action, setAction] = useState<CompletionAction | null>(null);
   const [notice, setNotice] = useState('');
   const focusReturn = useRef<HTMLButtonElement | null>(null);
+  const workflowTrigger = useRef<HTMLButtonElement | null>(null);
+  const queueRegion = useRef<HTMLElement | null>(null);
+  const [workflowOrder, setWorkflowOrder] = useState<string | null>(null);
   const params = new URLSearchParams(query);
   const state = params.get('state') ?? 'active';
   const view = params.get('view') ?? 'supply';
@@ -64,7 +75,7 @@ export function OrderCompletionDashboard({
     !historical &&
     !row.suppliedAt &&
     canSupply &&
-    (row.funding === 'settled' || (row.funding === 'deposit' && canApproveDeposit));
+    (row.funding === 'settled' || (row.funding === 'deposit' && permissions.canApproveDeposit));
   const selectable = data.orders.filter(isSelectable);
   const selected = selectable.filter(({ orderId }) => selection.includes(orderId));
 
@@ -194,7 +205,7 @@ export function OrderCompletionDashboard({
         </Button>
       </form>
       {notice && <Alert tone="success">{notice}</Alert>}
-      <section aria-label="صف سفارش‌ها" className="space-y-3">
+      <section ref={queueRegion} tabIndex={-1} aria-label="صف سفارش‌ها" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--admin-color-muted)]">
           <p>
             {formatAdminInteger(data.total)} سفارش · امروز {formatPlanningDay(data.today)}
@@ -225,37 +236,34 @@ export function OrderCompletionDashboard({
           </div>
         )}
         {!data.orders.length && <Alert>سفارشی برای فیلترهای انتخاب‌شده وجود ندارد.</Alert>}
-        <ul className="divide-y divide-[var(--admin-color-border)] overflow-hidden rounded-xl border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] [&:not(:empty)]:border">
+        <ul className="space-y-2">
           {data.orders.map((row) => (
             <li
               key={row.orderId}
-              className="grid items-start gap-3 p-4 md:grid-cols-[minmax(10rem,1fr)_minmax(11rem,1fr)_minmax(13rem,1fr)]"
+              className="grid min-w-0 items-start gap-3 rounded-xl border border-[var(--admin-color-border)] bg-[var(--admin-color-surface)] p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)]"
             >
-              <div className="flex min-w-0 items-start gap-2">
+              <CompletionCustomer row={row} />
+              <div className="flex min-w-0 items-start gap-2 lg:col-start-1 lg:row-start-1">
                 {selectable.length > 1 && isSelectable(row) && (
-                  <input
-                    type="checkbox"
-                    aria-label={'انتخاب سفارش ' + row.orderNumber}
-                    className="mt-1 size-4 shrink-0 accent-[var(--admin-color-primary)]"
-                    checked={selection.includes(row.orderId)}
-                    onChange={(event) =>
-                      setSelection(
-                        event.target.checked
-                          ? [...selection, row.orderId]
-                          : selection.filter((id) => id !== row.orderId),
-                      )
-                    }
-                  />
+                  <label className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md bg-[var(--admin-color-surface-subtle)]">
+                    <input
+                      type="checkbox"
+                      aria-label={'انتخاب سفارش ' + row.orderNumber}
+                      className="size-4 accent-[var(--admin-color-primary)]"
+                      checked={selection.includes(row.orderId)}
+                      onChange={(event) =>
+                        setSelection(
+                          event.target.checked
+                            ? [...selection, row.orderId]
+                            : selection.filter((id) => id !== row.orderId),
+                        )
+                      }
+                    />
+                  </label>
                 )}
-                <div className="min-w-0 space-y-1 text-sm">
-                  <bdi className="block break-all font-black">{row.orderNumber}</bdi>
-                  {row.customer && <p className="break-words">{row.customer}</p>}
-                  <p className="text-xs text-[var(--admin-color-muted)]">
-                    {orderChannelLabels[row.channel]} · {formatAdminInteger(row.itemCount)} کالا
-                  </p>
-                </div>
+                <CompletionItems items={row.items} />
               </div>
-              <div className="space-y-1 text-sm">
+              <div className="min-w-0 space-y-1 text-sm wrap-anywhere">
                 <CompletionStatus row={row} historical={historical} />
                 <p>
                   {row.suppliedAt ? 'موعد ارسال' : 'موعد تأمین'} {formatPlanningDay(row.dueDay)}
@@ -283,7 +291,17 @@ export function OrderCompletionDashboard({
                   </p>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5 md:justify-end">
+              <div className="flex min-w-0 flex-wrap gap-1.5 sm:justify-end lg:col-span-3 xl:col-span-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={(event) => {
+                    workflowTrigger.current = event.currentTarget;
+                    setWorkflowOrder(row.orderId);
+                  }}
+                >
+                  مدیریت سفارش
+                </Button>
                 {isSelectable(row) && (
                   <>
                     <Button
@@ -314,7 +332,12 @@ export function OrderCompletionDashboard({
                     </Button>
                   )}
                 {!historical && row.dispatch === 'existing' && (
-                  <ButtonLink size="sm" variant="outline" href={'/shipping?orderId=' + row.orderId}>
+                  <ButtonLink
+                    size="sm"
+                    variant="outline"
+                    href={'/shipping?orderId=' + row.orderId}
+                    prefetch={false}
+                  >
                     مدیریت مرسوله
                   </ButtonLink>
                 )}
@@ -323,17 +346,24 @@ export function OrderCompletionDashboard({
                     size="sm"
                     variant="outline"
                     href={'/fulfillment/shipping-tools?orderId=' + row.orderId}
+                    prefetch={false}
                   >
                     بررسی پیش‌نیاز ارسال
                   </ButtonLink>
                 )}
-                <ButtonLink size="sm" variant="ghost" href={'/orders/' + row.orderId}>
+                <ButtonLink
+                  size="sm"
+                  variant="ghost"
+                  href={'/orders/' + row.orderId}
+                  prefetch={false}
+                >
                   جزئیات
                 </ButtonLink>
                 {!orderId && (row.suppliedAt || row.issueReason || historical) && (
                   <ButtonLink
                     size="sm"
                     variant="ghost"
+                    prefetch={false}
                     href={href({
                       orderId: row.orderId,
                       view: 'all',
@@ -379,7 +409,8 @@ export function OrderCompletionDashboard({
                   </p>
                   {event.reason && (
                     <p className="break-words text-[var(--admin-color-muted)]">
-                      {event.reason} · پیگیری {formatPlanningDay(event.followUpDay)}
+                      {event.reason}
+                      {event.followUpDay && <> · پیگیری {formatPlanningDay(event.followUpDay)}</>}
                     </p>
                   )}
                 </li>
@@ -426,11 +457,98 @@ export function OrderCompletionDashboard({
           </BottomSheetContent>
         )}
       </BottomSheet>
+      {workflowOrder && (
+        <OrderWorkflowDialog
+          key={workflowOrder}
+          orderId={workflowOrder}
+          carriers={carriers}
+          permissions={permissions}
+          onClose={() => setWorkflowOrder(null)}
+          restoreFocus={() =>
+            (workflowTrigger.current?.isConnected
+              ? workflowTrigger.current
+              : queueRegion.current
+            )?.focus()
+          }
+        />
+      )}
     </div>
   );
 }
 
+function CompletionCustomer({ row }: { row: CompletionRow }) {
+  const { title } = orderCardCustomer(row.customer, row.recipientName, row.customerPhone);
+
+  return (
+    <div className="min-w-0 space-y-0.5 lg:col-start-2 lg:row-start-1">
+      <h2 className="text-sm font-extrabold wrap-anywhere sm:text-base">
+        <bdi>{title}</bdi>
+      </h2>
+      <p className="text-xs text-[var(--admin-color-muted)] wrap-anywhere">
+        شماره سفارش <bdi>{row.orderNumber}</bdi>
+      </p>
+      <p className="text-xs text-[var(--admin-color-muted)]">
+        {orderChannelLabels[row.channel]} · {formatAdminInteger(row.itemCount)} کالا
+      </p>
+    </div>
+  );
+}
+
+function CompletionItems({ items }: { items: CompletionRow['items'] }) {
+  const displayed = items?.slice(0, visibleItemCount) ?? [];
+  const remaining = items?.slice(visibleItemCount) ?? [];
+
+  return (
+    <div className="min-w-0 space-y-1.5">
+      {displayed.length > 0 ? (
+        <ul aria-label="اقلام سفارش" className="space-y-1.5">
+          {displayed.map((item) => (
+            <CompletionItem key={item.id} item={item} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-[var(--admin-color-muted)]">
+          {items ? 'قلم فعالی ثبت نشده است' : 'جزئیات اقلام در دسترس نیست'}
+        </p>
+      )}
+      {remaining.length > 0 && (
+        <details>
+          <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium leading-6 text-[var(--admin-color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2">
+            {formatAdminInteger(remaining.length)} قلم دیگر
+          </summary>
+          <ul aria-label="سایر اقلام سفارش" className="mt-1 space-y-1.5">
+            {remaining.map((item) => (
+              <CompletionItem key={item.id} item={item} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function CompletionItem({ item }: { item: NonNullable<CompletionRow['items']>[number] }) {
+  return (
+    <li className="flex min-w-0 items-center gap-2">
+      <OrderItemThumbnail key={item.imageUrl} imageUrl={item.imageUrl} />
+      <div className="min-w-0 wrap-anywhere">
+        <p className="text-sm font-semibold">{item.productName}</p>
+        <p className="text-xs text-[var(--admin-color-muted)]">
+          {[
+            formatAdminInteger(item.quantity) + ' عدد',
+            item.sizeLabel && 'سایز ' + item.sizeLabel,
+            item.variantName,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      </div>
+    </li>
+  );
+}
+
 function CompletionStatus({ row, historical }: { row: CompletionRow; historical: boolean }) {
+  const dispatchLabel = dispatchLabels[row.dispatch];
   return (
     <div className="flex flex-wrap gap-1">
       {historical ? (
@@ -443,6 +561,7 @@ function CompletionStatus({ row, historical }: { row: CompletionRow; historical:
       {!historical && row.funding === 'deposit' && (
         <Badge tone="info">{row.suppliedAt ? 'در انتظار تسویه' : 'بیعانه تأییدشده'}</Badge>
       )}
+      {!historical && dispatchLabel && <Badge tone="info">{dispatchLabel}</Badge>}
       {!historical && row.urgent && <Badge tone="warning">فوری</Badge>}
       {row.late && <Badge tone="danger">عقب‌افتاده</Badge>}
     </div>

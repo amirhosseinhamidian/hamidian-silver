@@ -2,6 +2,8 @@
 
 import type { components } from '@hamidian/contracts';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { AttachmentFilePicker } from '@/components/finance/attachment-file-picker';
+import { financeDocumentSelection } from '@/components/finance/attachment-types';
 import {
   FinanceAccountPicker,
   requestFinanceAccount,
@@ -70,8 +72,9 @@ export function FundMovementForm({
   const [dollarRate, setDollarRate] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
+  const [retry, setRetry] = useState(false);
   const [error, setError] = useState('');
-  const request = useRef<{ key: string; files: File[]; id: string } | undefined>(undefined);
+  const request = useRef<FormData>(null);
   const pending = useRef(false);
   const isDeposit = kind === 'DEPOSIT';
   const isWithdrawal = kind === 'WITHDRAW';
@@ -144,10 +147,7 @@ export function FundMovementForm({
         ? (dollarsCost?.toString() ?? null)
         : knownPurchase;
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending.current) return;
-    const form = new FormData(event.currentTarget);
+  function prepareRequest(form: FormData) {
     const value = (name: string) => String(form.get(name) ?? '').trim();
     const amount = parseFundDecimal(quantity);
     const received = parseFundDecimal(targetQuantity);
@@ -187,22 +187,26 @@ export function FundMovementForm({
       note: value('note'),
       accountId: hasAccount ? accountId : undefined,
     };
-    if (files.length > 5 || files.some((file) => file.size > 5 * 1024 * 1024)) {
+    if (
+      files.length > financeDocumentSelection.maxFiles ||
+      files.some((file) => file.size > financeDocumentSelection.maxBytes)
+    ) {
       setError('حداکثر پنج پیوستِ تا پنج مگابایت می‌توانید بارگذاری کنید.');
       return;
     }
-    const key = JSON.stringify(payload);
-    if (
-      request.current?.key !== key ||
-      files.length !== request.current.files.length ||
-      !files.every((file, i) => file === request.current?.files[i])
-    ) {
-      request.current = { key, files, id: crypto.randomUUID() };
-    }
     const send = new FormData();
-    send.set('id', request.current.id);
+    send.set('id', crypto.randomUUID());
     for (const [name, entry] of Object.entries(payload)) if (entry) send.set(name, entry);
-    for (const file of files) send.append('files', file);
+    if (access.canWriteDocuments) for (const file of files) send.append('files', file);
+    return send;
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current) return;
+    const send = request.current ?? prepareRequest(new FormData(event.currentTarget));
+    if (!send) return;
+    request.current = send;
     pending.current = true;
     setSaving(true);
     setError('');
@@ -211,8 +215,16 @@ export function FundMovementForm({
         method: 'POST',
         body: send,
       });
+      request.current = null;
+      setFiles([]);
+      setRetry(false);
       onSaved();
     } catch (issue) {
+      const rejected =
+        issue instanceof FinanceRequestError &&
+        [400, 401, 403, 404, 409, 413].includes(issue.status);
+      if (rejected) request.current = null;
+      setRetry(!rejected);
       if (issue instanceof FinanceRequestError && issue.status === 409) {
         setError(
           'مانده، تاریخ حرکت، وضعیت صندوق یا دوره تغییر کرده است. اطلاعات را دوباره بررسی کنید.',
@@ -245,7 +257,7 @@ export function FundMovementForm({
           </dd>
         </div>
       </dl>
-      <fieldset disabled={saving} className="space-y-4">
+      <fieldset disabled={saving || retry} className="space-y-4">
         {isTransfer && (
           <div className="space-y-1">
             <FormField
@@ -461,32 +473,13 @@ export function FundMovementForm({
           {(control) => <Textarea {...control} name="note" maxLength={500} rows={2} />}
         </FormField>
         {access.canWriteDocuments && (
-          <FormField id={id + '-files'} label="رسید و مستندات (اختیاری)">
-            {(control) => (
-              <>
-                <input
-                  {...control}
-                  name="files"
-                  type="file"
-                  className="peer sr-only"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                  multiple
-                  onChange={(event) => setFiles(Array.from(event.currentTarget.files ?? []))}
-                />
-                <label
-                  htmlFor={control.id}
-                  className="w-fit cursor-pointer rounded-lg border border-[var(--admin-color-border)] px-3 py-2 text-sm peer-focus-visible:shadow-[var(--admin-focus-ring)]"
-                >
-                  انتخاب فایل
-                </label>
-                {files.length > 0 && (
-                  <p className="break-words text-xs" role="status">
-                    {files.map((file) => file.name).join('، ')}
-                  </p>
-                )}
-              </>
-            )}
-          </FormField>
+          <AttachmentFilePicker
+            label="رسید و مستندات (اختیاری)"
+            {...financeDocumentSelection}
+            files={files}
+            onFilesChange={setFiles}
+            disabled={saving || retry}
+          />
         )}
       </fieldset>
       {quantityUnits > BigInt(0) && (
@@ -529,7 +522,12 @@ export function FundMovementForm({
           {error}
         </p>
       )}
-      <Button type="submit" disabled={saving || !balanced}>
+      {retry && (
+        <p role="status" className="text-sm">
+          برای بررسی نتیجه، همان درخواست را دوباره ارسال کنید.
+        </p>
+      )}
+      <Button type="submit" disabled={saving || (!retry && !balanced)}>
         {saving ? 'در حال ثبت…' : 'تأیید ثبت گردش'}
       </Button>
     </form>

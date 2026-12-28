@@ -9814,6 +9814,9 @@ export interface components {
             /** @enum {string} */
             availability?: "in-stock" | "out-of-stock";
             sizeIds?: string[];
+            categoryDimensions?: boolean;
+            facetPreview?: boolean;
+            lengthsMm?: number[];
             minPriceToman?: number;
             maxPriceToman?: number;
             minWeightGrams?: number;
@@ -9850,12 +9853,20 @@ export interface components {
             priceToman: components["schemas"]["PublicCatalogFacetRangeDto"] | null;
             weightGrams: components["schemas"]["PublicCatalogFacetRangeDto"] | null;
             lengthMm: components["schemas"]["PublicCatalogFacetRangeDto"] | null;
+            lengths?: components["schemas"]["PublicCatalogFacetOptionDto"][];
             attributes: components["schemas"]["PublicCatalogAttributeFacetDto"][];
+        };
+        AppliedCatalogDimensionsDto: {
+            sizeIds: string[];
+            lengthsMm: number[];
+            minLengthMm?: number;
+            maxLengthMm?: number;
         };
         PublicFacetedCatalogDto: {
             items: components["schemas"]["PublicCatalogProductSummaryDto"][];
             ranking?: components["schemas"]["PublicCatalogRankingDto"];
             facets: components["schemas"]["PublicCatalogFacetsDto"];
+            appliedDimensions?: components["schemas"]["AppliedCatalogDimensionsDto"];
             page: number;
             pageSize: number;
             total: number;
@@ -14685,7 +14696,11 @@ export interface components {
             /** @enum {string} */
             channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
             customer: string | null;
+            recipientName?: string | null;
+            customerPhone?: string | null;
+            customerSmsEnabled?: boolean;
             itemCount: number;
+            items?: components["schemas"]["CompletionOrderItemDto"][];
             status: string;
             /** @enum {string} */
             funding: "settled" | "deposit" | "blocked";
@@ -14703,8 +14718,19 @@ export interface components {
             /** @enum {string} */
             dispatch: "manual" | "ready" | "existing" | "plating" | "blocked";
             carrierName: string | null;
+            /** @enum {string} */
+            deliveryType?: "POST" | "COURIER";
             /** Format: date-time */
             shippedAt: string | null;
+        };
+        CompletionOrderItemDto: {
+            /** Format: uuid */
+            id: string;
+            productName: string;
+            quantity: number;
+            sizeLabel: string | null;
+            variantName: string | null;
+            imageUrl: string | null;
         };
         CompletionStaffDto: {
             /** Format: uuid */
@@ -14739,6 +14765,7 @@ export interface components {
         ConfirmOrderSupplyDto: {
             entries: components["schemas"]["OrderSupplyReferenceDto"][];
             approveDeposit?: boolean;
+            note?: string;
         };
         OrderSupplyResultDto: {
             changed: number;
@@ -15589,6 +15616,7 @@ export interface components {
             serviceName?: string;
             trackingCode?: string;
             sendCustomerSms?: boolean;
+            note?: string;
         };
         CreateManualShipmentDto: {
             /** Format: uuid */

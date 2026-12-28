@@ -3,6 +3,7 @@
 import type { components } from '@hamidian/contracts';
 import Link from 'next/link';
 import { useState } from 'react';
+import { AttachmentGallery } from '@/components/finance/attachment-gallery';
 import { FinanceBars } from '@/components/finance/finance-report-controls';
 import { useFinanceResource } from '@/components/finance/use-finance-resource';
 import { Button } from '@/components/ui/button';
@@ -435,6 +436,11 @@ export function FinanceReportDocuments({
     `${endpoint}/documents?${query}&page=${page}${status ? `&documentStatus=${status}` : ''}`,
   );
   const value = result.value;
+  const rows =
+    value?.rows.map((row) => ({
+      ...row,
+      files: row.files.filter((file) => file.owner !== 'payment' || includesOrderReceipts),
+    })) ?? [];
   return (
     <>
       <div className={panel}>
@@ -476,7 +482,7 @@ export function FinanceReportDocuments({
       </div>
       <DataTable
         caption="مدارک و موارد نیازمند تکمیل"
-        rows={value?.rows ?? []}
+        rows={rows}
         loading={result.loading}
         error={result.error ? { description: result.error } : undefined}
         getRowKey={(row) => `${row.source}:${row.id}`}
@@ -493,27 +499,25 @@ export function FinanceReportDocuments({
             header: 'پیوست‌ها',
             cell: (row) =>
               row.files.length ? (
-                <ul className="space-y-1">
-                  {row.files.map((file, i) => (
-                    <li key={file.id}>
-                      <a
-                        className="underline"
-                        href={
+                <AttachmentGallery
+                  compact
+                  scopeKey={`${row.source}:${row.id}`}
+                  groups={[
+                    {
+                      id: 'report',
+                      items: row.files.map((file, index) => ({
+                        id: file.id,
+                        title: `${file.category === 'INVOICE' ? 'فاکتور' : file.category === 'RECEIPT' ? 'رسید' : 'مدرک'} ${formatAdminInteger(index + 1)}`,
+                        source: 'saved',
+                        mimeType: file.mimeType,
+                        downloadPath:
                           file.owner === 'payment'
                             ? `/api/payment-receipts/${file.ownerId}`
-                            : `/api/finance/cash-flow/documents/${file.owner}/${file.ownerId}/${file.id}`
-                        }
-                      >
-                        {file.category === 'INVOICE'
-                          ? 'فاکتور'
-                          : file.category === 'RECEIPT'
-                            ? 'رسید'
-                            : 'مدرک'}{' '}
-                        {formatAdminInteger(i + 1)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+                            : `/api/finance/cash-flow/documents/${file.owner}/${file.ownerId}/${file.id}`,
+                      })),
+                    },
+                  ]}
+                />
               ) : (
                 '—'
               ),

@@ -56,6 +56,67 @@ textarea {
   font-size: max(16px, 1rem);
 }
 
+.sf-price-slider-track {
+  position: absolute;
+  inset: calc(50% - 2px) 0.875rem auto;
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to left,
+    var(--sf-color-border-strong) var(--range-start),
+    var(--sf-color-accent) var(--range-start) var(--range-end),
+    var(--sf-color-border-strong) var(--range-end)
+  );
+}
+
+.sf-price-slider input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+.sf-price-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--sf-color-accent);
+  border-radius: 50%;
+  background: var(--sf-color-canvas);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.sf-price-slider input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--sf-color-accent);
+  border-radius: 50%;
+  background: var(--sf-color-canvas);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.sf-price-slider[data-handles-overlap] input:first-of-type {
+  translate: 0 -7px;
+}
+
+.sf-price-slider[data-handles-overlap] input:last-of-type {
+  translate: 0 7px;
+}
+
+.sf-price-slider input:focus-visible {
+  z-index: 20;
+  outline: 2px solid var(--sf-color-accent);
+  outline-offset: 2px;
+}
+
 body:has([role='dialog'][data-state='open']) [data-product-buy-bar],
 body:has([role='dialog'][data-state='open']) [data-storefront-bottom-nav],
 body:has(

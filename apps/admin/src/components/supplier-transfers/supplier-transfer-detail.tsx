@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { AttachmentGallery } from '@/components/finance/attachment-gallery';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/ui/cn';
 import {
-  attachTransferFiles,
   transferEndpoint,
   transferError,
   type TransferDetail,
@@ -12,11 +13,11 @@ import {
 import { formatAdminDateTime, formatAdminInteger } from '@/lib/presentation/formatters';
 import { persianDay } from '@/lib/supplier-transfers/report';
 import {
-  categories,
-  natureLabels,
-  selectedFiles,
-  TransferAttachments,
-} from './supplier-transfer-form';
+  transferDocumentCategories,
+  TransferAttachmentFields,
+  useTransferAttachmentDraft,
+} from './supplier-transfer-attachments';
+import { natureLabels } from './supplier-transfer-form';
 import { toman } from './supplier-transfer-report';
 import { useTransferResource } from './use-transfer-resource';
 
@@ -56,14 +57,21 @@ export function SupplierTransferDetails({
     ['تاریخ خرید', row.purchaseDay ? persianDay(row.purchaseDay) : 'ثبت نشده'],
     ['وضعیت دفتر', row.posted ? 'ثبت شده' : 'سند دفتر ندارد'],
     ['توضیح', row.note ?? 'ثبت نشده'],
-  ];
+  ] as const;
   return (
     <div className="space-y-5 text-sm">
-      <dl className="grid gap-3 sm:grid-cols-2">
+      <dl className="grid gap-x-6 gap-y-4 rounded-lg border border-[var(--admin-color-border)] bg-[var(--admin-color-surface-subtle)] px-3 py-3 sm:grid-cols-2">
         {fields.map(([title, value]) => (
-          <div key={title} className="min-w-0 rounded-lg bg-[var(--admin-color-surface-muted)] p-3">
+          <div key={title} className="min-w-0">
             <dt className="text-[var(--admin-color-muted)]">{title}</dt>
-            <dd className="mt-1 break-words font-semibold">{value}</dd>
+            <dd
+              className={cn(
+                'mt-1 break-words font-semibold',
+                title === 'مبلغ واریز' && 'text-base font-bold tabular-nums',
+              )}
+            >
+              {value}
+            </dd>
           </div>
         ))}
       </dl>
@@ -152,23 +160,28 @@ function TransferDocuments({ id, read, write }: { id: string; read: boolean; wri
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const inFlight = useRef(false);
+  const draft = useTransferAttachmentDraft();
+  const attachments = documents.value ?? [];
 
   async function attach(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
-    const form = event.currentTarget;
-    setPending(true);
+    if (inFlight.current || !write) return;
     setSaved(false);
     setError('');
+    if (!transferDocumentCategories.some(([key]) => draft.files[key].length)) {
+      setError('دست‌کم یک فایل انتخاب کنید.');
+      return;
+    }
+    inFlight.current = true;
+    setPending(true);
     try {
-      const sets = selectedFiles(new FormData(form));
-      if (!sets.some(({ files }) => files.length)) throw new Error('دست‌کم یک فایل انتخاب کنید.');
-      for (const { key, files } of sets) await attachTransferFiles(id, key, files);
-      form.reset();
+      await draft.upload(id);
       setSaved(true);
     } catch (issue) {
       setError(transferError(issue));
     } finally {
+      inFlight.current = false;
       setPending(false);
       setRevision((value) => value + 1);
     }
@@ -179,26 +192,28 @@ function TransferDocuments({ id, read, write }: { id: string; read: boolean; wri
       <h3 className="font-bold">مستندات</h3>
       {documents.loading && <p role="status">در حال دریافت مستندات…</p>}
       {documents.error && <p role="alert">{documents.error}</p>}
-      {read &&
-        categories.map(([key, name]) => (
-          <div key={key} className="space-y-2">
-            {(documents.value ?? [])
+      {read && (
+        <AttachmentGallery
+          scopeKey={id}
+          groups={transferDocumentCategories.map(([key, name]) => ({
+            id: key,
+            title: key === 'RECEIPT' ? 'رسیدهای واریز ثبت‌شده' : 'فاکتورهای خرید ثبت‌شده',
+            items: attachments
               .filter((file) => file.category === key)
-              .map((file, index) => (
-                <a
-                  key={file.id}
-                  className="block text-[var(--admin-color-primary)] underline"
-                  href={`${transferEndpoint}/${id}/documents/${file.id}`}
-                >
-                  دریافت {name} {formatAdminInteger(index + 1)}
-                </a>
-              ))}
-          </div>
-        ))}
+              .map((file, index) => ({
+                id: file.id,
+                title: `${name} ${formatAdminInteger(index + 1)}`,
+                source: 'saved' as const,
+                mimeType: file.mimeType,
+                downloadPath: `${transferEndpoint}/${id}/documents/${file.id}`,
+              })),
+          }))}
+        />
+      )}
       {documents.value?.length === 0 && <p>مستندی پیوست نشده است.</p>}
       {write && (
-        <form onSubmit={attach} className="space-y-3">
-          <TransferAttachments disabled={pending} />
+        <form onSubmit={attach} className="space-y-3" aria-busy={pending}>
+          <TransferAttachmentFields draft={draft} pending={pending} />
           {saved && <p role="status">مستندات اضافه شدند.</p>}
           {error && <p role="alert">{error}</p>}
           <Button variant="outline" type="submit" disabled={pending}>

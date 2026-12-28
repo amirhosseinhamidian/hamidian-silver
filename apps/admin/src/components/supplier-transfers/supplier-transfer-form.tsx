@@ -15,58 +15,22 @@ import { MoneyInput } from '@/components/ui/money-input';
 import { Select } from '@/components/ui/select';
 import { parseAdminWholeToman } from '@/lib/presentation/formatters';
 import {
-  attachTransferFiles,
   transferMutation,
   TransferRequestError,
   type Transfer,
   type TransferSupplier,
 } from '@/lib/supplier-transfers/client';
 import { periodRange } from '@/lib/supplier-transfers/report';
+import {
+  TransferAttachmentFields,
+  useTransferAttachmentDraft,
+} from './supplier-transfer-attachments';
 
-export const categories = [
-  ['RECEIPT', 'رسید واریز'],
-  ['INVOICE', 'فاکتور خرید'],
-] as const;
 export const natureLabels: Record<Transfer['nature'], string> = {
   PURCHASE: 'خرید مرتبط با فروش',
   ADVANCE: 'پیش‌پرداخت',
   INVENTORY: 'خرید موجودی اختصاصی',
 };
-
-export function TransferAttachments({ disabled = false }: { disabled?: boolean }) {
-  const id = useId();
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {categories.map(([key, label]) => (
-        <FormField key={key} id={`${id}-${key}`} label={label}>
-          {(control) => (
-            <Input
-              {...control}
-              type="file"
-              name={key}
-              accept="image/png,image/jpeg,image/webp,application/pdf"
-              multiple
-              disabled={disabled}
-              className="text-xs"
-            />
-          )}
-        </FormField>
-      ))}
-    </div>
-  );
-}
-
-export function selectedFiles(data: FormData) {
-  return categories.map(([key]) => {
-    const files = data
-      .getAll(key)
-      .filter((file): file is File => file instanceof File && !!file.size);
-    if (files.length > 5 || files.some((file) => file.size > 5 * 1024 * 1024)) {
-      throw new Error('هر بخش تا پنج فایل و هر فایل تا پنج مگابایت می‌پذیرد.');
-    }
-    return { key, files };
-  });
-}
 
 type AccountProps = {
   accounts: AccountOption[];
@@ -107,6 +71,7 @@ export function SupplierTransferForm({
   const [retry, setRetry] = useState(false);
   const frozen = pending || !!saved || retry;
   const [notice, setNotice] = useState('');
+  const attachmentDraft = useTransferAttachmentDraft();
   const inFlight = useRef(false);
   const operation = useRef<{ id: string; payload: object } | null>(null);
   const returning = mode === 'return';
@@ -139,7 +104,6 @@ export function SupplierTransferForm({
     const data = new FormData(event.currentTarget);
     let transferId = saved;
     try {
-      const files = selectedFiles(data);
       if (!transferId) {
         if (!operation.current) {
           const amount = readAmount(data, 'amount');
@@ -179,7 +143,7 @@ export function SupplierTransferForm({
         setSaved(transferId);
         setRetry(false);
       }
-      for (const { key, files: batch } of files) await attachTransferFiles(transferId, key, batch);
+      if (!returning && canAttach) await attachmentDraft.upload(transferId);
 
       onSaved(transferId, creating && keep);
       if (creating && keep) {
@@ -339,7 +303,9 @@ export function SupplierTransferForm({
           </>
         )}
       </fieldset>
-      {canAttach && !returning && <TransferAttachments disabled={pending} />}
+      {canAttach && !returning && (
+        <TransferAttachmentFields draft={attachmentDraft} pending={pending} />
+      )}
       {creating && (
         <Checkbox
           label="فرم برای واریزی بعدی باز بماند"
@@ -360,7 +326,12 @@ export function SupplierTransferForm({
       )}
       <div className="flex flex-wrap justify-end gap-2">
         {!!saved && (
-          <Button type="button" variant="outline" onClick={() => onSaved(saved, false)}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => onSaved(saved, false)}
+          >
             پایان ثبت
           </Button>
         )}

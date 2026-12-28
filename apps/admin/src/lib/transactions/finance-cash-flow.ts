@@ -5,7 +5,6 @@ export type FlowList = components['schemas']['FinanceFlowListDto'];
 export type FlowReport = components['schemas']['FinanceFlowReportRowDto'];
 export type ReviewCounts = components['schemas']['FinanceReviewCountsDto'];
 export type Manual = components['schemas']['ManualDetailDto'];
-export type FinanceDocument = components['schemas']['FinanceDocumentDto'];
 export const flowEndpoint = '/api/finance/cash-flow';
 
 export const flowMethods: Record<Flow['method'], string> = {

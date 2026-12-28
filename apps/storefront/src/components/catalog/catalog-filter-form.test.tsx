@@ -76,4 +76,70 @@ describe('CatalogFilterForm', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('بازه‌ها را با عدد معتبر وارد کنید');
     expect(onApply).not.toHaveBeenCalled();
   });
+
+  it('synchronizes price handles and localized inputs and resets the draft without applying', () => {
+    const onApply = vi.fn();
+    renderForm(onApply);
+    const lower = screen.getByRole('slider', { name: /دستگیرهٔ حداقل/ });
+    const upper = screen.getByRole('slider', { name: /دستگیرهٔ حداکثر/ });
+    const min = screen.getByRole('textbox', { name: /حداقل قیمت/ });
+    const max = screen.getByRole('textbox', { name: /حداکثر قیمت/ });
+    fireEvent.change(upper, { target: { value: '730000' } });
+    expect(max).toHaveValue('۷۳۰٬۰۰۰');
+    fireEvent.change(min, { target: { value: '۲۵۰000' } });
+    expect(lower).toHaveValue('250000');
+    fireEvent.change(lower, { target: { value: '800000' } });
+    expect(min).toHaveValue('۷۳۰٬۰۰۰');
+    fireEvent.click(screen.getByRole('button', { name: 'پاک کردن بازهٔ قیمت' }));
+    expect(min).toHaveValue('');
+    expect(max).toHaveValue('');
+    expect(lower).toHaveValue('100000');
+    expect(upper).toHaveValue('900000');
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it('hides dimensions on the general listing and uses product counts and centimeters in a category', () => {
+    const dimensionFacets = {
+      ...facets,
+      sizes: [{ value: 'size-1', label: '۵۲', count: 2 }],
+      lengths: [{ value: '185', label: '18.5', count: 3 }],
+    };
+    const props = {
+      path: '/products',
+      filters,
+      facets: dimensionFacets,
+      idPrefix: 'test-filter',
+      onApply: vi.fn(),
+    };
+    const { rerender } = render(<CatalogFilterForm {...props} />);
+    expect(screen.queryByRole('group', { name: 'سایز' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /طول/ })).not.toBeInTheDocument();
+    rerender(<CatalogFilterForm {...props} scope={{ category: 'rings' }} />);
+    expect(screen.getByRole('checkbox', { name: /۵۲.*۲ محصول/ })).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: /۱۸٫۵.*۳ محصول/ })).toBeVisible();
+  });
+
+  it('keeps an active price when the available range is a single price or missing', () => {
+    const onApply = vi.fn();
+    const props = {
+      path: '/products',
+      filters: { ...filters, maxPriceToman: 500_000 },
+      idPrefix: 'test-filter',
+      onApply,
+    };
+    const { rerender } = render(
+      <CatalogFilterForm
+        {...props}
+        facets={{ ...facets, priceToman: { min: 500_000, max: 500_000, count: 1 } }}
+      />,
+    );
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /حداکثر قیمت/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'اعمال فیلترها' }));
+    expect(onApply).toHaveBeenLastCalledWith(expect.objectContaining({ maxPriceToman: 500_000 }));
+    rerender(<CatalogFilterForm {...props} facets={{ ...facets, priceToman: null }} />);
+    expect(screen.queryByRole('group', { name: 'قیمت (تومان)' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'اعمال فیلترها' }));
+    expect(onApply).toHaveBeenLastCalledWith(expect.objectContaining({ maxPriceToman: 500_000 }));
+  });
 });

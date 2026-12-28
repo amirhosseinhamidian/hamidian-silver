@@ -710,6 +710,7 @@ export class ShippingService {
           status: ShipmentStatus.HANDED_OVER,
           trackingCode,
           sendCustomerSms: dto.sendCustomerSms,
+          reason: dto.note?.trim() || undefined,
         },
         actorUserId,
         tx,

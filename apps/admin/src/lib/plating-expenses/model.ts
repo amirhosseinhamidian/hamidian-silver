@@ -4,7 +4,6 @@ export type Expense = components['schemas']['PlatingExpenseDto'];
 export type ExpenseDetail = components['schemas']['PlatingExpenseDetailDto'];
 export type ExpenseList = components['schemas']['PlatingExpenseListDto'];
 export type ExpenseDay = components['schemas']['PlatingExpenseReportRowDto'];
-export type ExpenseDocument = components['schemas']['FinanceDocumentDto'];
 
 export const endpoint = '/api/finance/plating-expenses';
 export const purposeLabels: Record<Expense['purpose'], string> = {

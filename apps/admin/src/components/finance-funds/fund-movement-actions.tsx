@@ -2,6 +2,7 @@
 
 import type { components } from '@hamidian/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { FinanceDocuments } from '@/components/finance/finance-documents';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -31,7 +32,6 @@ export type FundMovementAccess = {
   canManageAccounts: boolean;
 };
 type Page = components['schemas']['FundMovementsPageDto'];
-type Document = components['schemas']['FinanceDocumentDto'];
 
 export function FundMovementActions({
   fund,
@@ -238,24 +238,10 @@ export function MovementDetail({
   onReversed: () => void;
 }) {
   const path = base + '/' + row.id;
-  const [docs, setDocs] = useState<Document[] | null>();
   const [reversing, setReversing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const previous = useRef<{ key: string; id: string } | undefined>(undefined);
-
-  useEffect(() => {
-    if (!access.canReadDocuments) return;
-    const controller = new AbortController();
-    void requestFinanceResource<Document[]>(path + '/documents', { signal: controller.signal })
-      .then((value) => {
-        if (!controller.signal.aborted) setDocs(value);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setDocs(null);
-      });
-    return () => controller.abort();
-  }, [access.canReadDocuments, path]);
 
   async function reverse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -319,22 +305,9 @@ export function MovementDetail({
       {row.reason && <p className="break-words">علت: {row.reason}</p>}
       {row.destination && <p className="break-words">مقصد: {row.destination}</p>}
       {row.note && <p className="break-words">{row.note}</p>}
-      {access.canReadDocuments &&
-        (docs === null ? (
-          <p>خواندن مستندات ممکن نشد.</p>
-        ) : docs?.length ? (
-          <ul className="space-y-1">
-            {docs.map((file, index) => (
-              <li key={file.id}>
-                <a className="underline" href={path + '/documents/' + file.id}>
-                  دریافت مستند {formatAdminInteger(index + 1)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          docs && <p>مستندی ثبت نشده است.</p>
-        ))}
+      {access.canReadDocuments && (
+        <FinanceDocuments path={path + '/documents'} title="مستندات گردش" />
+      )}
       {access.canCorrect && canReverse && !reversing && (
         <Button type="button" variant="outline" size="sm" onClick={() => setReversing(true)}>
           ثبت سند جبرانی

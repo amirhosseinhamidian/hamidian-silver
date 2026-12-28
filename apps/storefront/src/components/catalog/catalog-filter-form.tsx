@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { FiChevronDown } from 'react-icons/fi';
 
 import { Button } from '@/components/ui/button';
@@ -10,11 +10,14 @@ import {
   catalogFacetRanges,
   catalogSearchParamsFromEntries,
   readCatalogFacetFilters,
+  withAppliedCatalogDimensions,
   type CatalogFacetFilters,
   type CatalogFacetScope,
+  type CatalogListing,
   type PublicCatalogFacets,
 } from '@/lib/catalog/catalog-filter-state';
 import { cn } from '@/lib/ui/cn';
+import { CatalogPriceFilter } from './catalog-price-filter';
 
 type Option = PublicCatalogFacets['brands'][number];
 type Range = PublicCatalogFacets['priceToman'];
@@ -31,8 +34,26 @@ type CatalogFilterFormProps = Readonly<{
 
 const number = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
 const visibleOptionCount = 4;
-const section = 'border-b border-[var(--sf-color-border)] py-5';
-const legend = 'text-sm font-medium';
+const section = 'grid min-w-0 gap-4 border-b border-[var(--sf-color-border)] pt-4 pb-5';
+
+function FilterSection({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div role="group" aria-labelledby={id} className={section}>
+      <h3 id={id} className="text-sm font-medium">
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
 
 function FilterChoices({
   name,
@@ -43,6 +64,7 @@ function FilterChoices({
   expanded,
   onToggle,
   idPrefix,
+  fallbackLabel = (value) => value,
 }: Readonly<{
   name: string;
   title: string;
@@ -52,11 +74,12 @@ function FilterChoices({
   expanded: boolean;
   onToggle: () => void;
   idPrefix: string;
+  fallbackLabel?: (value: string) => string;
 }>) {
   const choices = [...options];
   for (const value of selected) {
     if (!choices.some((choice) => choice.value === value))
-      choices.push({ value, label: value, count: 0 });
+      choices.push({ value, label: fallbackLabel(value), count: 0 });
   }
   if (!choices.length) return null;
 
@@ -82,8 +105,7 @@ function FilterChoices({
     </label>
   );
   return (
-    <fieldset className={section}>
-      <legend className={legend}>{title}</legend>
+    <FilterSection id={`${idPrefix}-${name}-heading`} title={title}>
       <div className="grid gap-1">
         {single ? (
           <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm">
@@ -120,7 +142,7 @@ function FilterChoices({
           </>
         ) : null}
       </div>
-    </fieldset>
+    </FilterSection>
   );
 }
 
@@ -143,8 +165,7 @@ function FilterRange({
 }>) {
   if (!range && min === undefined && max === undefined) return null;
   return (
-    <fieldset className={section}>
-      <legend className={legend}>{label}</legend>
+    <FilterSection id={`${idPrefix}-${minName}-heading`} title={label}>
       <div className="grid grid-cols-2 gap-2">
         {[
           { name: minName, title: 'حداقل', value: min, hint: range?.min },
@@ -170,7 +191,7 @@ function FilterRange({
           </label>
         ))}
       </div>
-    </fieldset>
+    </FilterSection>
   );
 }
 
@@ -185,7 +206,18 @@ export function CatalogFilterForm({
 }: CatalogFilterFormProps) {
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dimensionDraft, setDimensionDraft] = useState<{
+    listing: CatalogListing;
+    filters: CatalogFacetFilters;
+  } | null>(null);
+  const [categoryDraft, setCategoryDraft] = useState<string[] | null>(null);
+  const [previewPending, setPreviewPending] = useState(false);
+  const preview = useRef<AbortController | null>(null);
+  useEffect(() => () => preview.current?.abort(), []);
   const query = catalogFacetQuery(filters);
+  const dimensionFilters = dimensionDraft?.filters ?? filters;
+  const activeFacets = dimensionDraft?.listing.facets ?? facets;
+  const hasCategory = Boolean(scope?.category || (categoryDraft ?? query.categories)?.length);
   const categories = facets.categories.filter(
     ({ value }) => value !== scope?.category || query.categories?.includes(value),
   );
@@ -200,6 +232,42 @@ export function CatalogFilterForm({
     ...facets.attributes.map(({ code }) => code),
     ...(filters.attributes ?? []).map(({ code }) => code),
   ]);
+
+  async function previewCategories(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const selected = data.getAll('category').map(String).sort();
+    const pending = preview.current;
+    pending?.abort();
+    setCategoryDraft(selected);
+    const controller = new AbortController();
+    preview.current = controller;
+    setPreviewPending(true);
+    const params = new URLSearchParams();
+    for (const [name, value] of data) {
+      if (typeof value === 'string') params.append(name, value);
+    }
+    // Keep active general filters in the preview, but exclude the price's own restrictions.
+    params.delete('minPriceToman');
+    params.delete('maxPriceToman');
+    params.set('previewCategories', '1');
+    if (scope?.category) params.set('scopeCategory', scope.category);
+    if (scope?.brand) params.set('scopeBrand', scope.brand);
+    try {
+      const response = await fetch('/api/catalog/facets?' + params, { signal: controller.signal });
+      if (!response.ok) return;
+      const listing = (await response.json()) as CatalogListing;
+      if (controller.signal.aborted) return;
+      const draftFilters = readCatalogFacetFilters(catalogSearchParamsFromEntries(data)).filters;
+      setDimensionDraft({
+        listing,
+        filters: withAppliedCatalogDimensions(draftFilters, listing.appliedDimensions, scope),
+      });
+    } catch {
+      // The listing request applies the same validation when filters are submitted.
+    } finally {
+      if (!controller.signal.aborted) setPreviewPending(false);
+    }
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -224,7 +292,10 @@ export function CatalogFilterForm({
       return;
     }
     setError(null);
-    onApply(result.filters);
+    const next = withAppliedCatalogDimensions(result.filters, undefined, scope);
+    onApply(
+      next.lengthsMm?.length ? { ...next, minLengthMm: undefined, maxLengthMm: undefined } : next,
+    );
   }
 
   return (
@@ -232,15 +303,16 @@ export function CatalogFilterForm({
       action={path}
       method="get"
       onSubmit={submit}
+      onChange={(event) => {
+        if (event.target instanceof HTMLInputElement && event.target.name === 'category')
+          void previewCategories(event.currentTarget);
+      }}
       className={cn('flex min-h-0 flex-col overflow-hidden', className)}
     >
       {filters.sort !== 'newest' ? <input type="hidden" name="sort" value={filters.sort} /> : null}
       {filters.country ? <input type="hidden" name="country" value={filters.country} /> : null}
       <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-y-contain pe-2">
-        <label
-          htmlFor={`${idPrefix}-search`}
-          className="grid gap-2 border-b border-[var(--sf-color-border)] pb-5 text-sm font-medium"
-        >
+        <label htmlFor={`${idPrefix}-search`} className={cn(section, 'pt-0 text-sm font-medium')}>
           جستجو
           <Input
             id={`${idPrefix}-search`}
@@ -270,24 +342,68 @@ export function CatalogFilterForm({
           selected={query.availability ? [query.availability] : []}
           single
         />
-        <FilterChoices
-          {...choiceProps('size')}
-          title="سایز"
-          options={facets.sizes}
-          selected={query.sizeIds ?? []}
-        />
-        {catalogFacetRanges.map(({ facet, min, max, label }) => (
-          <FilterRange
-            key={facet}
-            label={label}
-            minName={min}
-            maxName={max}
-            min={query[min]}
-            max={query[max]}
-            range={facets[facet]}
-            idPrefix={idPrefix}
-          />
-        ))}
+        {hasCategory && (
+          <div
+            key={dimensionDraft ? (dimensionDraft.filters.categories ?? []).join(',') : 'initial'}
+            aria-busy={previewPending}
+          >
+            <FilterChoices
+              {...choiceProps('size')}
+              title="سایز"
+              options={activeFacets.sizes}
+              selected={dimensionFilters.sizeIds ?? []}
+            />
+            <FilterChoices
+              {...choiceProps('length')}
+              title="طول (سانتی‌متر)"
+              options={(activeFacets.lengths ?? []).map((option) => ({
+                ...option,
+                label: number.format(Number(option.value) / 10),
+              }))}
+              selected={(dimensionFilters.lengthsMm ?? []).map(String)}
+              fallbackLabel={(value) => number.format(Number(value) / 10)}
+            />
+            {(dimensionFilters.minLengthMm !== undefined ||
+              dimensionFilters.maxLengthMm !== undefined) && (
+              <>
+                <input
+                  type="hidden"
+                  name="minLengthMm"
+                  value={dimensionFilters.minLengthMm ?? ''}
+                />
+                <input
+                  type="hidden"
+                  name="maxLengthMm"
+                  value={dimensionFilters.maxLengthMm ?? ''}
+                />
+              </>
+            )}
+          </div>
+        )}
+        <div hidden={!activeFacets.priceToman}>
+          <FilterSection id={`${idPrefix}-price-heading`} title="قیمت (تومان)">
+            <CatalogPriceFilter
+              idPrefix={idPrefix}
+              range={activeFacets.priceToman}
+              min={query.minPriceToman}
+              max={query.maxPriceToman}
+            />
+          </FilterSection>
+        </div>
+        {catalogFacetRanges
+          .filter(({ facet }) => facet === 'weightGrams')
+          .map(({ facet, min, max, label }) => (
+            <FilterRange
+              key={facet}
+              label={label}
+              minName={min}
+              maxName={max}
+              min={query[min]}
+              max={query[max]}
+              range={facets[facet]}
+              idPrefix={idPrefix}
+            />
+          ))}
         {[...attributeCodes].map((code) => {
           const facet = facets.attributes.find((item) => item.code === code);
           const chosen = filters.attributes?.find((item) => item.code === code);

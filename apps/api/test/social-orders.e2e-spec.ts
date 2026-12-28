@@ -1460,23 +1460,54 @@ describe('shared social and site orders', () => {
 
     await change(completion + '/supply', {
       entries: fixtures.map(({ id }) => ({ orderId: id, revision: 0 })),
+      note: '  اقلام با فهرست خرید تطبیق داده شد.  ',
     }).expect(200, { changed: 5 });
     for (const fixture of fixtures) {
-      expect(
-        (await read(completion, { view: 'dispatch', orderId: fixture.id }).expect(200)).body.orders,
-      ).toMatchObject([{ orderId: fixture.id, funding: 'settled', dispatch: 'manual' }]);
+      const queue = (await read(completion, { view: 'dispatch', orderId: fixture.id }).expect(200))
+        .body;
+      expect(queue.orders).toMatchObject([
+        {
+          orderId: fixture.id,
+          channel: fixture.channel,
+          funding: 'settled',
+          dispatch: 'manual',
+          itemCount: 1,
+          items: [{ quantity: 1 }],
+          customerSmsEnabled: fixture.channel !== 'WHATSAPP',
+        },
+      ]);
+      expect(queue.history).toMatchObject([
+        { action: 'ORDER_SUPPLIED', reason: 'اقلام با فهرست خرید تطبیق داده شد.' },
+      ]);
       expect(
         (await read(purchase, { day: tomorrow, q: fixture.orderNumber }).expect(200)).body.quantity,
       ).toBe(0);
 
       const route = base + '/shipping/orders/' + fixture.id;
+      const status = base + '/orders/' + fixture.id + '/status';
+      const start = {
+        status: 'PROCESSING',
+        ...(fixture.channel === 'INSTAGRAM' && { sendCustomerSms: false }),
+      };
+      await change(status, start).expect(200);
+      await change(status, start).expect(200);
       const dispatch = () =>
         api()
           .post(route + '/dispatch')
           .set('x-test-actor', 'intake-manager')
-          .send({ revision: 1, trackingCode: fixture.code });
+          .send({
+            revision: 1,
+            trackingCode: fixture.code,
+            note: '  بسته تحویل حامل شد.  ',
+            ...(fixture.channel === 'TELEGRAM' && { sendCustomerSms: false }),
+          });
       await dispatch().expect(200, { changed: 1 });
       await dispatch().expect(200, { changed: 0 });
+      const shipment = await db.shipment.findUniqueOrThrow({
+        where: { orderId: fixture.id },
+        include: { statusHistory: { where: { toStatus: 'HANDED_OVER' } } },
+      });
+      expect(shipment.statusHistory).toMatchObject([{ reason: 'بسته تحویل حامل شد.' }]);
       expect(
         (await read(tracking, { q: fixture.code, channel: fixture.channel }).expect(200)).body
           .shipments,
@@ -1489,6 +1520,7 @@ describe('shared social and site orders', () => {
         },
       ]);
       await change(route + '/status', { status: 'DELIVERED' }).expect(200);
+      await change(route + '/status', { status: 'DELIVERED', sendCustomerSms: true }).expect(200);
       expect(
         (await read(tracking, { state: 'history', q: fixture.code }).expect(200)).body.shipments,
       ).toMatchObject([{ orderId: fixture.id, status: 'DELIVERED', late: false }]);
@@ -1497,12 +1529,29 @@ describe('shared social and site orders', () => {
         await db.payment.findUnique({ where: { orderId: fixture.id }, select: { status: true } }),
       ).toEqual({ status: 'PAID' });
       const notifications = await db.notificationOutboxEvent.findMany({
-        where: { aggregateId: fixture.id, type: { in: ['ORDER_SHIPPED', 'ORDER_DELIVERED'] } },
+        where: {
+          aggregateId: fixture.id,
+          type: {
+            in: [
+              'ORDER_PROCESSING',
+              'ORDER_SHIPPED',
+              'ORDER_DELIVERED',
+              'SHIPMENT_TRACKING_AVAILABLE',
+            ],
+          },
+        },
         select: { type: true, status: true },
       });
-      expect(notifications).toHaveLength(2);
-      if (fixture.channel === 'WHATSAPP')
-        expect(notifications.every(({ status }) => status === 'SKIPPED')).toBe(true);
+      const expectedStatus = fixture.channel === 'WHATSAPP' ? 'SKIPPED' : 'PENDING';
+      const expected = [
+        ...(fixture.channel === 'INSTAGRAM' ? [] : ['ORDER_PROCESSING']),
+        ...(fixture.channel === 'TELEGRAM' ? [] : ['ORDER_SHIPPED', 'SHIPMENT_TRACKING_AVAILABLE']),
+        'ORDER_DELIVERED',
+      ];
+      expect(notifications).toHaveLength(expected.length);
+      expect(notifications).toEqual(
+        expect.arrayContaining(expected.map((type) => ({ type, status: expectedStatus }))),
+      );
     }
     expect(
       await db.orderPlatingFulfillment.count({
@@ -1579,6 +1628,7 @@ describe('shared social and site orders', () => {
     const entry = (orderId: string, revision = 0) => ({ orderId, revision });
     const one = { entries: [entry(paid)] };
     await supply(one, 'reader').expect(403);
+    await supply({ ...one, note: 'ا'.repeat(501) }).expect(400);
     await supply({ entries: [entry(paid), entry(unpaid.id)] }).expect(409);
     expect(
       (await db.order.findUniqueOrThrow({ where: { id: paid } })).supplyCompletedAt,
@@ -1615,11 +1665,14 @@ describe('shared social and site orders', () => {
 
     const request = { revision: 2, trackingCode: 'SOF022-DIRECT' };
     await dispatch(paid, request, 'supply-staff').expect(403);
+    await dispatch(paid, { ...request, note: 'ا'.repeat(501) }).expect(400);
     const [left, right] = await Promise.all([
       dispatch(paid, request).expect(200),
       dispatch(paid, request).expect(200),
     ]);
     expect([left.body.changed, right.body.changed].sort()).toEqual([0, 1]);
+    await dispatch(paid, { ...request, trackingCode: 'SOF022-SECOND' }).expect(409);
+    expect(await db.shipment.count({ where: { orderId: paid } })).toBe(1);
     const shipment = await db.shipment.findUniqueOrThrow({
       where: { orderId: paid },
       include: {
@@ -1680,8 +1733,9 @@ describe('shared social and site orders', () => {
     ).toMatchObject([{ status: 'CANCELLED' }]);
   });
 
-  it('projects planning card identity and active item snapshots through the existing read permission', async () => {
+  it('projects planning and completion card identity and active item snapshots through the existing read permission', async () => {
     const planning = base + '/operations/orders/planning';
+    const completion = base + '/operations/orders/completion';
     const createdAt = new Date('2026-09-07T12:00:00.000Z');
     const buyer = await db.user.create({ data: { phone: '+989122700027' } });
     const { warehouseId } = await db.inventory.findUniqueOrThrow({ where: { id: inventoryId } });
@@ -1730,6 +1784,7 @@ describe('shared social and site orders', () => {
         reservationExpiresAt: createdAt,
         createdAt,
         shippingAddress: { create: address },
+        payment: { create: { status: 'PAID', amountToman: 40_000, paidAt: createdAt } },
         items: {
           create: [
             {
@@ -1790,6 +1845,33 @@ describe('shared social and site orders', () => {
     );
     expect(body.orders[0]).not.toHaveProperty('shippingAddress');
     expect(body.orders[0].items[0]).not.toHaveProperty('unitSalePriceToman');
+
+    await api().get(completion).set('x-test-actor', 'approver').expect(403);
+    for (const query of [{ view: 'supply' }, { view: 'all' }]) {
+      const { body: queue } = await api()
+        .get(completion)
+        .set('x-test-actor', 'reader')
+        .query({ ...query, q: recorded.orderNumber, channel: 'SOCIAL', page: 5 })
+        .expect(200)
+        .expect('Cache-Control', 'private, no-store');
+      expect(queue).toMatchObject({
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        orders: [
+          {
+            orderId: recorded.id,
+            orderNumber: recorded.orderNumber,
+            customer: null,
+            recipientName: address.recipientName,
+            customerPhone: buyer.phone,
+            itemCount: 4,
+          },
+        ],
+      });
+      expect(queue.orders[0].items).toEqual(body.orders[0].items);
+      expect(queue.orders[0]).not.toHaveProperty('shippingAddress');
+    }
   });
 
   it('plans funded orders atomically and retains the original dates across edits and retries', async () => {

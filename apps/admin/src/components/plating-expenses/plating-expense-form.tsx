@@ -1,11 +1,9 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
-import {
-  FinanceReceiptFiles,
-  receiptFiles,
-  uploadFinanceReceipts,
-} from '@/components/finance/finance-receipt-files';
+import { AttachmentFilePicker } from '@/components/finance/attachment-file-picker';
+import { financeDocumentSelection } from '@/components/finance/attachment-types';
+import { uploadFinanceReceipts } from '@/components/finance/finance-documents';
 import {
   FinanceAccountPicker,
   type FinancialAccount,
@@ -20,15 +18,6 @@ import { FinanceRequestError, requestFinanceResource } from '@/lib/finance/resou
 import { endpoint, purposeLabels, type Expense } from '@/lib/plating-expenses/model';
 import { parseAdminWholeToman, toAsciiDigits } from '@/lib/presentation/formatters';
 import { periodRange } from '@/lib/finance/report-period';
-
-export {
-  FinanceReceiptFiles as ExpenseFiles,
-  receiptFiles,
-} from '@/components/finance/finance-receipt-files';
-
-export function uploadReceipts(id: string, files: readonly File[]) {
-  return uploadFinanceReceipts(`${endpoint}/${id}`, files);
-}
 
 export function PlatingExpenseForm({
   mode,
@@ -53,6 +42,7 @@ export function PlatingExpenseForm({
   const [retry, setRetry] = useState(false);
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
   const request = useRef<{ id: string; values: object } | null>(null);
   const busy = useRef(false);
   const voiding = mode === 'void';
@@ -68,7 +58,6 @@ export function PlatingExpenseForm({
     const data = new FormData(event.currentTarget);
     let record = saved;
     try {
-      const files = receiptFiles(data);
       if (!record) {
         if (!request.current) {
           const reason = String(data.get('reason') ?? '').trim();
@@ -93,7 +82,9 @@ export function PlatingExpenseForm({
         setSaved(record);
         setRetry(false);
       }
-      await uploadReceipts(record, files);
+      if (canAttach && !voiding)
+        await uploadFinanceReceipts(`${endpoint}/${record}/documents`, files);
+      setFiles([]);
       onSave(record);
     } catch (issue) {
       if (!record && request.current) {
@@ -196,7 +187,15 @@ export function PlatingExpenseForm({
           </FormField>
         )}
       </fieldset>
-      {canAttach && !voiding && <FinanceReceiptFiles disabled={pending} />}
+      {canAttach && !voiding && (
+        <AttachmentFilePicker
+          label="رسید پرداخت (اختیاری)"
+          {...financeDocumentSelection}
+          files={files}
+          onFilesChange={setFiles}
+          disabled={pending}
+        />
+      )}
       {retry && (
         <p role="status" className="text-sm">
           برای بررسی نتیجه، همان درخواست را دوباره ارسال کنید.
@@ -209,7 +208,7 @@ export function PlatingExpenseForm({
       )}
       <div className="flex flex-wrap justify-end gap-2">
         {saved && (
-          <Button type="button" variant="outline" onClick={() => onSave(saved)}>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => onSave(saved)}>
             پایان ثبت
           </Button>
         )}

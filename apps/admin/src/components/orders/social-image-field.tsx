@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
+import { AttachmentViewer } from '@/components/finance/attachment-viewer';
 import { AdminIcon } from '@/components/layout/admin-icon';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ type SocialImageFieldProps = Readonly<{
   file: File | null;
   imageLabel: string;
   uploadedLabel: string;
+  documentPreview?: boolean;
   onSelect: (file: File, signal: AbortSignal) => void | Promise<void>;
   onRemove: () => void;
 }>;
@@ -25,6 +27,7 @@ export function SocialImageField({
   file,
   imageLabel,
   uploadedLabel,
+  documentPreview = false,
   onSelect,
   onRemove,
 }: SocialImageFieldProps) {
@@ -35,6 +38,24 @@ export function SocialImageField({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<File | null>(null);
+  const thumbnail = url && (
+    <Button
+      variant="outline"
+      aria-label={`مشاهدهٔ ${imageLabel}`}
+      className="relative size-[60px] shrink-0 overflow-hidden p-0"
+    >
+      <span className="relative block size-[60px]">
+        <Image
+          src={url}
+          alt=""
+          fill
+          sizes="60px"
+          unoptimized
+          className={documentPreview ? 'object-contain' : 'object-cover'}
+        />
+      </span>
+    </Button>
+  );
 
   useEffect(() => () => choice.current?.abort(), []);
 
@@ -88,40 +109,27 @@ export function SocialImageField({
       />
       {file ? (
         <div className="flex items-center gap-2">
-          {url && (
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button
-                  variant="outline"
-                  aria-label={`مشاهدهٔ ${imageLabel}`}
-                  className="relative size-[60px] shrink-0 overflow-hidden p-0"
-                >
-                  <span className="relative block size-[60px]">
+          {url &&
+            thumbnail &&
+            (documentPreview ? (
+              <AttachmentViewer title={imageLabel} imageUrl={url} trigger={thumbnail} />
+            ) : (
+              <Dialog>
+                <DialogTrigger asChild>{thumbnail}</DialogTrigger>
+                <DialogContent title={imageLabel} size="lg">
+                  <div className="relative h-[min(60dvh,34rem)]">
                     <Image
                       src={url}
-                      alt=""
+                      alt={imageLabel}
                       fill
-                      sizes="60px"
+                      sizes="75vw"
                       unoptimized
-                      className="object-cover"
+                      className="object-contain"
                     />
-                  </span>
-                </Button>
-              </DialogTrigger>
-              <DialogContent title={imageLabel} size="lg">
-                <div className="relative h-[min(60dvh,34rem)]">
-                  <Image
-                    src={url}
-                    alt={imageLabel}
-                    fill
-                    sizes="75vw"
-                    unoptimized
-                    className="object-contain"
-                  />
-                </div>
-              </DialogContent>
-            </Dialog>
-          )}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            ))}
           <Button
             variant="ghost"
             size="sm"

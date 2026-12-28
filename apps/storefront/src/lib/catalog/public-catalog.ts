@@ -247,8 +247,13 @@ export async function getPublicFacetedCatalog(
   filters: CatalogFacetFilters,
   scope?: CatalogFacetScope,
   signal?: AbortSignal,
+  facetPreview = false,
 ): Promise<CatalogListing> {
-  const body = catalogFacetQuery(filters, scope);
+  const body = {
+    ...catalogFacetQuery(filters, scope),
+    categoryDimensions: true,
+    ...(facetPreview ? { facetPreview: true } : {}),
+  };
   const listing = await (signal
     ? readPublicFacetedCatalog(body, signal)
     : getPublicFacetedCatalogForRequest(JSON.stringify(body)));

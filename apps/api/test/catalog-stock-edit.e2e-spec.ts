@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { configureApiRouting } from '../src/app.setup';
+import { DomainException } from '../src/common/errors/domain-exception';
+import { ErrorCode } from '../src/common/errors/error-codes';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { AuditTrailInterceptor } from '../src/modules/audit/audit.interceptor';
 import { AuditService } from '../src/modules/audit/audit.service';
@@ -121,7 +123,7 @@ it('reviews warehouse stock, protects reservations and retries, and receives sto
     );
     app.useGlobalFilters(new HttpExceptionFilter());
     app.useGlobalInterceptors(new AuditTrailInterceptor(new AuditService(db)));
-    await app.init();
+    await app.listen(0, '127.0.0.1');
 
     const api = request(app.getHttpServer());
     const inventoryPath = '/api/v1/inventory/stock';
@@ -260,15 +262,40 @@ it('reviews warehouse stock, protects reservations and retries, and receives sto
     );
     expect(await snapshot()).toMatchObject({ onHand: reduction.onHand, reserved: 2 });
     const beforeRace = await snapshot();
-    const [adjustmentDuringOrder] = await Promise.all([
-      adjust(adjustment(1, beforeRace)),
-      orders.createOrder(actor.id, basket(1)),
+    const raceAdjustment = adjustment(1, beforeRace);
+    const [adjustmentDuringOrder, orderDuringAdjustment] = await Promise.all([
+      adjust(raceAdjustment),
+      orders.createOrder(actor.id, basket(1)).catch((error: unknown) => {
+        // Both operations can read the old balance before either writes it.
+        expect(error).toBeInstanceOf(DomainException);
+        expect(error).toMatchObject({ code: ErrorCode.INVENTORY_STATE_CHANGED });
+        return null;
+      }),
     ]);
     expect([201, 409]).toContain(adjustmentDuringOrder.status);
+    const adjustmentCommitted = adjustmentDuringOrder.status === 201;
+    if (!adjustmentCommitted) {
+      expect(adjustmentDuringOrder.body.error.code).toBe(ErrorCode.INVENTORY_STATE_CHANGED);
+      expect(orderDuringAdjustment).not.toBeNull();
+    }
+    const onHandAfterRace = beforeRace.onHand + (adjustmentCommitted ? 1 : 0);
+    expect(
+      await db.inventoryMovement.count({ where: { referenceId: raceAdjustment.idempotencyKey } }),
+    ).toBe(adjustmentCommitted ? 1 : 0);
+    expect(await db.order.count({ where: { userId: actor.id } })).toBe(
+      orderDuringAdjustment ? 2 : 1,
+    );
     expect(await snapshot()).toMatchObject({
-      onHand: beforeRace.onHand + (adjustmentDuringOrder.status === 201 ? 1 : 0),
-      reserved: 4,
+      onHand: onHandAfterRace,
+      reserved: beforeRace.reserved + (orderDuringAdjustment ? 2 : 0),
     });
+    const reservedOrder = orderDuringAdjustment ?? (await orders.createOrder(actor.id, basket(1)));
+    expect(await snapshot()).toMatchObject({ onHand: onHandAfterRace, reserved: 4 });
+    expect(
+      await db.inventoryMovement.findMany({
+        where: { referenceType: 'ORDER', referenceId: reservedOrder.id, type: 'RESERVATION' },
+      }),
+    ).toMatchObject([{ onHandDelta: 0, reservedDelta: 2, reservedAfter: 4 }]);
 
     const newVariant = { sku: 'PF11-NEW', idempotencyKey: randomUUID() };
     await addVariant(newVariant).expect(400);
