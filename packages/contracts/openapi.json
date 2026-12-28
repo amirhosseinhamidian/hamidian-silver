@@ -23211,6 +23211,52 @@
         "tags": [
           "UserManagement"
         ]
+      },
+      "post": {
+        "operationId": "UserManagementController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdminUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminManagedUserDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Mobile number, names or role codes are invalid."
+          },
+          "401": {
+            "description": "Authentication is required."
+          },
+          "403": {
+            "description": "Only a manager can create user accounts."
+          },
+          "409": {
+            "description": "Mobile number is already registered."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "UserManagement"
+        ]
       }
     },
     "/api/v1/admin-users/{userId}/status": {
@@ -60647,6 +60693,42 @@
           "mode",
           "articleIds",
           "enabled"
+        ]
+      },
+      "CreateAdminUserDto": {
+        "type": "object",
+        "properties": {
+          "roleCodes": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "MANAGER",
+                "ADMIN",
+                "USER"
+              ]
+            }
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 32
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "roleCodes",
+          "phone"
         ]
       }
     }

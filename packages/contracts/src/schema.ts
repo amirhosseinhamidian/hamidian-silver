@@ -8031,7 +8031,7 @@ export interface paths {
         };
         get: operations["UserManagementController_list_v1"];
         put?: never;
-        post?: never;
+        post: operations["UserManagementController_create_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17054,6 +17054,12 @@ export interface components {
             mode: "LATEST" | "MANUAL";
             articleIds: string[];
             enabled: boolean;
+        };
+        CreateAdminUserDto: {
+            roleCodes: ("MANAGER" | "ADMIN" | "USER")[];
+            phone: string;
+            firstName?: string;
+            lastName?: string;
         };
     };
     responses: never;
@@ -30733,6 +30739,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminUserManagementSnapshotDto"];
                 };
+            };
+        };
+    };
+    UserManagementController_create_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdminUserDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminManagedUserDto"];
+                };
+            };
+            /** @description Mobile number, names or role codes are invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only a manager can create user accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Mobile number is already registered. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
