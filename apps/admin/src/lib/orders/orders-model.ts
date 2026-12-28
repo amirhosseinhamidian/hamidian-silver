@@ -70,7 +70,7 @@ export type AdminOrderAddress = Readonly<{
   province: string;
   city: string;
   addressLine: string;
-  postalCode: string;
+  postalCode: string | null;
 }>;
 
 export type AdminPaymentAttempt = Readonly<{
@@ -177,6 +177,7 @@ export type AdminOrder = Readonly<{
   shippingPriority?: 'NORMAL' | 'URGENT';
   planning?: { supplyDay: string; dispatchDay: string | null };
   socialContact?: string | null;
+  socialOrderDate?: string | null;
   id: string;
   orderNumber: string;
   customerNote: string | null;
@@ -357,8 +358,7 @@ function parseAddress(value: unknown, allowIncompleteIdentity: boolean): AdminOr
     (!allowIncompleteIdentity && (!recipientName || !phone)) ||
     !province ||
     !city ||
-    !addressLine ||
-    !postalCode
+    !addressLine
   )
     return null;
   return {
@@ -684,6 +684,7 @@ function parseOrder(value: unknown, allowIncompleteIdentity: boolean): AdminOrde
       : null,
     createdAt,
     updatedAt,
+    socialOrderDate: date(order.socialOrderDate)?.slice(0, 10) ?? null,
     customer: { id: customerId, name: customerName, phone: customerPhone ?? '' },
     address,
     items: items as AdminOrderItem[],

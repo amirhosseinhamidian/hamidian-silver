@@ -48710,7 +48710,8 @@
             "type": "string"
           },
           "postalCode": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -49096,7 +49097,7 @@
             "$ref": "#/components/schemas/SocialOrderCustomerDto"
           },
           "shippingAddress": {
-            "$ref": "#/components/schemas/CreateOrderAddressDto"
+            "$ref": "#/components/schemas/SocialOrderAddressDto"
           },
           "shippingCarrierId": {
             "type": "string",
@@ -49119,6 +49120,12 @@
           "customerNote": {
             "type": "string",
             "maxLength": 1000
+          },
+          "socialOrderDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
+            "description": "Social order date in the Tehran calendar day."
           }
         },
         "required": [
@@ -49968,6 +49975,11 @@
                 "createdAt": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "socialOrderDate": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
                 }
               },
               "additionalProperties": true
@@ -53911,6 +53923,9 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "storefrontEnabled": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -53928,7 +53943,8 @@
           "updatedAt",
           "name",
           "baseCostToman",
-          "isActive"
+          "isActive",
+          "storefrontEnabled"
         ]
       },
       "CreateShippingCarrierDto": {
@@ -53996,6 +54012,10 @@
             "default": "POST"
           },
           "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "storefrontEnabled": {
             "type": "boolean",
             "default": true
           }
@@ -54070,6 +54090,10 @@
             "default": "POST"
           },
           "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "storefrontEnabled": {
             "type": "boolean",
             "default": true
           }
@@ -60729,6 +60753,47 @@
         "required": [
           "roleCodes",
           "phone"
+        ]
+      },
+      "SocialOrderAddressDto": {
+        "type": "object",
+        "properties": {
+          "recipientName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 20
+          },
+          "province": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "addressLine": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 1000
+          },
+          "postalCode": {
+            "type": "string",
+            "pattern": "^\\d{10}$"
+          }
+        },
+        "required": [
+          "recipientName",
+          "phone",
+          "province",
+          "city",
+          "addressLine"
         ]
       }
     }

@@ -116,12 +116,11 @@ function CarrierPricingFields({
             options={[
               { value: 'FREE', label: 'ارسال رایگان' },
               { value: 'FIXED', label: 'هزینه ثابت' },
-              { value: 'COLLECT', label: 'پس‌کرایه پیک تهران' },
+              { value: 'COLLECT', label: 'پس‌کرایه (پرداخت به شرکت ارسال)' },
             ]}
             onValueChange={(value) => {
               const next = value as ShippingCarrierPricingMode;
               setMode(next);
-              if (next === 'COLLECT') setServiceArea('TEHRAN_ONLY');
               if (next !== 'FIXED') setThresholdEnabled(false);
             }}
           />
@@ -132,7 +131,7 @@ function CarrierPricingFields({
           <Select
             {...props}
             value={serviceArea}
-            disabled={disabled || mode === 'COLLECT'}
+            disabled={disabled}
             options={[
               { value: 'NATIONWIDE', label: 'سراسر کشور' },
               { value: 'TEHRAN_ONLY', label: 'فقط شهر تهران' },
@@ -221,6 +220,7 @@ function CarrierEditor({
   const [discountedCost, setDiscountedCost] = useState(money(carrier.discountedCostToman));
   const [serviceArea, setServiceArea] = useState(carrier.serviceArea);
   const [deliveryType, setDeliveryType] = useState(carrier.deliveryType);
+  const [storefrontEnabled, setStorefrontEnabled] = useState(carrier.storefrontEnabled !== false);
   const [pending, setPending] = useState(false);
 
   async function update(values: Record<string, unknown>, success: string) {
@@ -281,6 +281,7 @@ function CarrierEditor({
         ...pricing,
         serviceArea,
         deliveryType,
+        storefrontEnabled,
       },
       `اطلاعات «${name.trim()}» ذخیره شد.`,
     );
@@ -311,6 +312,14 @@ function CarrierEditor({
             {carrier.isActive ? 'غیرفعال‌کردن' : 'فعال‌کردن'}
           </Button>
         </div>
+        <Checkbox
+          id={`${carrier.id}-storefront-enabled`}
+          label="نمایش در روش‌های ارسال سایت"
+          description="شرکت فعال با خاموش بودن این گزینه در سفارش سوشال و ثبت مرسوله قابل انتخاب است."
+          checked={storefrontEnabled}
+          disabled={pending || !canWrite}
+          onChange={(event) => setStorefrontEnabled(event.target.checked)}
+        />
         <FormField id={`carrier-name-${carrier.id}`} label="نام شرکت ارسال" required>
           {(props) => (
             <Input
@@ -423,6 +432,7 @@ export function ShippingCarriersSettingsCard({ initialCarriers, canWrite }: Prop
   const [discountedCost, setDiscountedCost] = useState('');
   const [serviceArea, setServiceArea] = useState<ShippingCarrierServiceArea>('NATIONWIDE');
   const [deliveryType, setDeliveryType] = useState<ShippingDeliveryType>('POST');
+  const [storefrontEnabled, setStorefrontEnabled] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -459,6 +469,7 @@ export function ShippingCarriersSettingsCard({ initialCarriers, canWrite }: Prop
           serviceArea,
           deliveryType,
           isActive: true,
+          storefrontEnabled,
         }),
       });
       const payload = (await response.json().catch(() => null)) as unknown;
@@ -477,6 +488,7 @@ export function ShippingCarriersSettingsCard({ initialCarriers, canWrite }: Prop
       setDiscountedCost('');
       setServiceArea('NATIONWIDE');
       setDeliveryType('POST');
+      setStorefrontEnabled(true);
       setSuccess(`شرکت «${created.name}» اضافه و برای ساخت مرسوله فعال شد.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : responseMessage(null));
@@ -492,8 +504,8 @@ export function ShippingCarriersSettingsCard({ initialCarriers, canWrite }: Prop
           شرکت‌های ارسال
         </h2>
         <p className="mt-2 text-sm leading-7 text-[var(--admin-color-muted)]">
-          شرکت‌های فعال در صفحه پرداخت و هنگام ساخت مرسوله در دسترس هستند. هزینه، محدوده ارسال و
-          اطلاعات شرکت انتخاب‌شده روی سفارش ذخیره می‌شود.
+          شرکت‌های فعال برای ثبت عملیاتی در دسترس‌اند. نمایش هر شرکت در پرداخت سایت جداگانه تنظیم
+          می‌شود.
         </p>
       </div>
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -501,6 +513,13 @@ export function ShippingCarriersSettingsCard({ initialCarriers, canWrite }: Prop
       {canWrite ? (
         <Card title="افزودن شرکت ارسال" description="اطلاعات شرکت جدید را ثبت کنید.">
           <form className="grid gap-4 lg:grid-cols-2" onSubmit={create}>
+            <Checkbox
+              id="new-carrier-storefront-enabled"
+              label="نمایش در روش‌های ارسال سایت"
+              checked={storefrontEnabled}
+              disabled={pending}
+              onChange={(event) => setStorefrontEnabled(event.target.checked)}
+            />
             <FormField id="new-carrier-name" label="نام شرکت ارسال" required>
               {(props) => (
                 <Input

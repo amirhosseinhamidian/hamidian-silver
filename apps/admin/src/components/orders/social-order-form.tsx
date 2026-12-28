@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { cityOptionsFor, PROVINCE_OPTIONS } from '@hamidian/locale';
 import {
   FinanceAccountPicker,
   requestFinanceAccount,
@@ -28,6 +29,7 @@ import {
 } from '@/lib/orders/social-order-intake';
 import { paymentTehranTimestamp } from '@/lib/payments/payment-accounting-client';
 import { formatAdminToman, toAsciiDigits } from '@/lib/presentation/formatters';
+import { formatCalendarDay, todayInTehran } from '@/lib/presentation/dual-calendar';
 import { ADMIN_MEDIA_UPLOAD_LIMIT_BYTES } from '@/lib/security/media-upload';
 import { SocialImageField } from './social-image-field';
 import { SocialOrderLineFields } from './social-order-line-fields';
@@ -52,6 +54,8 @@ function normalizedPhone(value: string) {
   return toAsciiDigits(value).replace(/[\s()-]/g, '');
 }
 
+const iranianMobile = /^(?:0098|\+98|98|0)?9\d{9}$/;
+
 export function SocialOrderForm({
   canConfirm,
   canSelectAccount,
@@ -72,6 +76,8 @@ export function SocialOrderForm({
   const [channel, setChannel] = useState<SalesChannel>('INSTAGRAM');
   const [priority, setPriority] = useState<'NORMAL' | 'URGENT'>('NORMAL');
   const [carrier, setCarrier] = useState('');
+  const [province, setProvince] = useState('');
+  const [city, setCity] = useState('');
   const [phone, setPhone] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -87,11 +93,21 @@ export function SocialOrderForm({
   const [retry, setRetry] = useState(false);
   const [duplicate, setDuplicate] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [revision, setRevision] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
   const requestId = useRef<string>(null);
   const receiptId = useRef<string>(null);
   const frozenRequest = useRef<FormData>(null);
   const submitting = useRef(false);
+
+  useEffect(() => {
+    if (!pending && Object.keys(fieldErrors).length) {
+      const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      field?.focus();
+      field?.scrollIntoView?.({ block: 'center' });
+    }
+  }, [fieldErrors, pending]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -168,24 +184,51 @@ export function SocialOrderForm({
   }
 
   function buildRequest(form: FormData) {
-    const items = lines.map(socialOrderLineInput);
-    if (!total || total > maxToman)
-      throw new Error('جمع سفارش خارج از محدودهٔ تومان قابل ثبت است.');
-    if (!carrier) throw new Error('روش ارسال را انتخاب کنید.');
+    const fields: Record<string, string> = {};
+    const items = lines.flatMap((line, index) => {
+      try {
+        return [socialOrderLineInput(line, index)];
+      } catch (issue) {
+        if (!(issue instanceof SocialIntakeError)) throw issue;
+        Object.assign(fields, issue.fields);
+        return [];
+      }
+    });
+    if (total > maxToman) fields['order.items'] = 'جمع سفارش خارج از محدودهٔ تومان قابل ثبت است.';
+    if (!carrier) fields['order.shippingCarrierId'] = 'روش ارسال را انتخاب کنید.';
+    const socialOrderDate = readText(form, 'socialOrderDate');
+    const today = formatCalendarDay(todayInTehran(new Date()), 'gregory');
+    if (!socialOrderDate || socialOrderDate > today)
+      fields['order.socialOrderDate'] = 'تاریخ ثبت را انتخاب کنید. تاریخ آینده مجاز نیست.';
     const number = normalizedPhone(phone);
+    const recipientPhone = normalizedPhone(readText(form, 'recipientPhone'));
     const postalCode = toAsciiDigits(readText(form, 'postalCode')).replace(/\s/g, '');
-    if (!/^\d{10}$/.test(postalCode)) throw new Error('کد پستی باید ده رقم باشد.');
+    if (!iranianMobile.test(number))
+      fields['order.customer.phone'] = 'شمارهٔ همراه مشتری معتبر نیست.';
+    if (!firstName.trim()) fields['order.customer.firstName'] = 'نام مشتری را وارد کنید.';
+    if (!lastName.trim()) fields['order.customer.lastName'] = 'نام خانوادگی مشتری را وارد کنید.';
+    if (recipientPhone && !iranianMobile.test(recipientPhone))
+      fields['order.shippingAddress.phone'] = 'شمارهٔ همراه گیرنده معتبر نیست.';
+    if (!province) fields['order.shippingAddress.province'] = 'استان را انتخاب کنید.';
+    if (!cityOptionsFor(province).some(({ value }) => value === city))
+      fields['order.shippingAddress.city'] = 'شهر را از فهرست استان انتخاب کنید.';
+    if (postalCode && !/^\d{10}$/.test(postalCode))
+      fields['order.shippingAddress.postalCode'] = 'کد پستی باید ده رقم باشد.';
+    const address = readText(form, 'address');
+    if (address.length < 5)
+      fields['order.shippingAddress.addressLine'] = 'نشانی کامل را وارد کنید.';
     const order: SocialOrderInput = {
       requestId: (requestId.current ??= globalThis.crypto.randomUUID()),
       channel,
+      socialOrderDate,
       customer: { firstName: firstName.trim(), lastName: lastName.trim(), phone: number },
       shippingAddress: {
         recipientName: readText(form, 'recipientName') || `${firstName.trim()} ${lastName.trim()}`,
-        phone: normalizedPhone(readText(form, 'recipientPhone')) || number,
-        province: readText(form, 'province'),
-        city: readText(form, 'city'),
-        addressLine: readText(form, 'address'),
-        postalCode,
+        phone: recipientPhone || number,
+        province,
+        city,
+        addressLine: address,
+        postalCode: postalCode || undefined,
       },
       shippingCarrierId: carrier,
       shippingPriority: priority,
@@ -196,19 +239,20 @@ export function SocialOrderForm({
     };
     const duplicateReason = readText(form, 'duplicateReason');
     if (duplicate && duplicateReason.length < 3)
-      throw new Error('دلیل ادامه پس از هشدار را وارد کنید.');
+      fields.duplicateReason = 'دلیل ادامه پس از هشدار را وارد کنید.';
     let receipt;
     if (receiptAmount.trim() || receiptFile || confirm) {
-      if (!requestedReceipt || requestedReceipt > total || !receiptFile || !accountId) {
-        throw new Error('برای ثبت رسید، مبلغ معتبر، حساب مقصد و تصویر رسید لازم است.');
-      }
-      if (receiptFile.size > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES)
-        throw new Error('اندازهٔ رسید نباید از ۱۰ مگابایت بیشتر باشد.');
+      if (!requestedReceipt || requestedReceipt > total)
+        fields['receipt.amountToman'] = 'مبلغ دریافتی باید مثبت و حداکثر برابر جمع سفارش باشد.';
+      if (!accountId) fields['receipt.accountId'] = 'حساب مقصد را انتخاب کنید.';
+      if (!receiptFile) fields['receipt.file'] = 'تصویر رسید را بارگذاری کنید.';
+      else if (receiptFile.size > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES)
+        fields['receipt.file'] = 'اندازهٔ رسید نباید از ۱۰ مگابایت بیشتر باشد.';
       const bankReference = confirm ? readText(form, 'bankReference') : undefined;
       const timestamp = confirm ? paymentTehranTimestamp(receivedAt) : undefined;
-      if (confirm && (!bankReference || bankReference.length < 4 || !timestamp)) {
-        throw new Error('برای تأیید هم‌زمان، مرجع بانک و زمان وصول را وارد کنید.');
-      }
+      if (confirm && (!bankReference || bankReference.length < 4))
+        fields['receipt.bankReference'] = 'مرجع معتبر گردش بانکی را وارد کنید.';
+      if (confirm && !timestamp) fields['receipt.receivedAt'] = 'تاریخ و زمان وصول را انتخاب کنید.';
       receipt = {
         requestId: (receiptId.current ??= globalThis.crypto.randomUUID()),
         amountToman: requestedReceipt,
@@ -217,6 +261,8 @@ export function SocialOrderForm({
         receivedAt: timestamp,
       };
     }
+    if (Object.keys(fields).length)
+      throw new SocialIntakeError(400, 'فیلدهای مشخص‌شده در فرم سفارش را بررسی کنید.', fields);
     const body = new FormData();
     body.set(
       'input',
@@ -230,6 +276,7 @@ export function SocialOrderForm({
     event.preventDefault();
     if (submitting.current || uploading) return;
     setError('');
+    setFieldErrors({});
     submitting.current = true;
     setPending(true);
     try {
@@ -247,6 +294,7 @@ export function SocialOrderForm({
         (!(issue instanceof SocialIntakeError) || issue.status >= 500 || issue.status === 408);
       setRetry(uncertain);
       if (!uncertain) frozenRequest.current = null;
+      if (issue instanceof SocialIntakeError) setFieldErrors(issue.fields);
       const message = issue instanceof Error ? issue.message : 'ثبت سفارش انجام نشد.';
       if (
         issue instanceof SocialIntakeError &&
@@ -276,7 +324,12 @@ export function SocialOrderForm({
     );
 
   return (
-    <form className="mt-6 space-y-4" onSubmit={(event) => void submit(event)} noValidate={retry}>
+    <form
+      ref={formRef}
+      className="mt-6 space-y-4"
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
       <fieldset disabled={pending || retry} className="space-y-4">
         <Card title="محصولات">
           <div className="space-y-3">
@@ -288,6 +341,7 @@ export function SocialOrderForm({
                 suppliers={options?.suppliers ?? []}
                 canCreateSupplier={canCreateSupplier}
                 canRemove={lines.length > 1}
+                errors={fieldErrors}
                 onChange={(patch) =>
                   setLines((current) =>
                     current.map((item) => (item.id === line.id ? { ...item, ...patch } : item)),
@@ -311,6 +365,9 @@ export function SocialOrderForm({
                 }
               />
             ))}
+            {fieldErrors['order.items'] && (
+              <Alert tone="danger">{fieldErrors['order.items']}</Alert>
+            )}
             <Button
               variant="outline"
               disabled={lines.length >= 100}
@@ -324,7 +381,20 @@ export function SocialOrderForm({
         </Card>
         <Card title="مشتری">
           <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <FormField id="social-channel" label="کانال سفارش" required>
+            <DualCalendarPicker
+              name="socialOrderDate"
+              kind="date"
+              label="تاریخ ثبت سفارش"
+              defaultValue={formatCalendarDay(todayInTehran(new Date()), 'gregory')}
+              error={fieldErrors['order.socialOrderDate']}
+              required
+            />
+            <FormField
+              id="social-channel"
+              label="کانال سفارش"
+              error={fieldErrors['order.channel']}
+              required
+            >
               {(control) => (
                 <Select
                   {...control}
@@ -335,11 +405,20 @@ export function SocialOrderForm({
                 />
               )}
             </FormField>
-            <FormField id="social-contact" label="نام کاربری یا پیوند پروفایل">
+            <FormField
+              id="social-contact"
+              label="نام کاربری یا پیوند پروفایل"
+              error={fieldErrors['order.socialContact']}
+            >
               {(control) => <Input {...control} name="socialContact" maxLength={160} />}
             </FormField>
             <div className="flex items-end gap-2">
-              <FormField id="social-phone" label="شمارهٔ همراه مشتری" required>
+              <FormField
+                id="social-phone"
+                label="شمارهٔ همراه مشتری"
+                error={fieldErrors['order.customer.phone']}
+                required
+              >
                 {(control) => (
                   <Input
                     {...control}
@@ -363,7 +442,12 @@ export function SocialOrderForm({
                 {lookup}
               </p>
             )}
-            <FormField id="social-first-name" label="نام" required>
+            <FormField
+              id="social-first-name"
+              label="نام"
+              error={fieldErrors['order.customer.firstName']}
+              required
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -374,7 +458,12 @@ export function SocialOrderForm({
                 />
               )}
             </FormField>
-            <FormField id="social-last-name" label="نام خانوادگی" required>
+            <FormField
+              id="social-last-name"
+              label="نام خانوادگی"
+              error={fieldErrors['order.customer.lastName']}
+              required
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -385,20 +474,30 @@ export function SocialOrderForm({
                 />
               )}
             </FormField>
-            <FormField id="social-notes" label="توضیحات سفارش">
+            <FormField
+              id="social-notes"
+              label="توضیحات سفارش"
+              error={fieldErrors['order.customerNote']}
+            >
               {(control) => <Textarea {...control} name="notes" maxLength={1000} rows={2} />}
             </FormField>
             <Checkbox
               id="social-sms"
               name="sendSms"
               label="ارسال پیامک تراکنشی سفارش"
+              description="پس از ثبت موفق، پیام ثبت به شمارهٔ مشتری ارسال می‌شود. این گزینه پیامک‌های بعدی همین سفارش را هم فعال می‌کند."
               defaultChecked
             />
           </div>
         </Card>
         <Card title="ارسال">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <FormField id="social-carrier" label="روش ارسال پس‌کرایه" required>
+            <FormField
+              id="social-carrier"
+              label="روش ارسال پس‌کرایه"
+              error={fieldErrors['order.shippingCarrierId']}
+              required
+            >
               {(control) => (
                 <Select
                   {...control}
@@ -413,7 +512,11 @@ export function SocialOrderForm({
                 />
               )}
             </FormField>
-            <FormField id="social-priority" label="اولویت ارسال">
+            <FormField
+              id="social-priority"
+              label="اولویت ارسال"
+              error={fieldErrors['order.shippingPriority']}
+            >
               {(control) => (
                 <Select
                   {...control}
@@ -428,19 +531,21 @@ export function SocialOrderForm({
             </FormField>
             {(
               [
-                ['recipientName', 'نام گیرنده', false, 150],
-                ['recipientPhone', 'شمارهٔ همراه گیرنده', false, 20],
-                ['province', 'استان', true, 100],
-                ['city', 'شهر', true, 100],
-                ['postalCode', 'کد پستی', true, 12],
+                ['recipientName', 'نام گیرنده', 'recipientName', 150],
+                ['recipientPhone', 'شمارهٔ همراه گیرنده', 'phone', 20],
+                ['postalCode', 'کد پستی (اختیاری)', 'postalCode', 12],
               ] as const
-            ).map(([name, label, required, maxLength]) => (
-              <FormField key={name} id={`social-${name}`} label={label} required={required}>
+            ).map(([name, label, field, maxLength]) => (
+              <FormField
+                key={name}
+                id={`social-${name}`}
+                label={label}
+                error={fieldErrors[`order.shippingAddress.${field}`]}
+              >
                 {(control) => (
                   <Input
                     {...control}
                     name={name}
-                    required={required}
                     maxLength={maxLength}
                     inputMode={
                       name === 'postalCode' || name === 'recipientPhone' ? 'numeric' : undefined
@@ -449,7 +554,48 @@ export function SocialOrderForm({
                 )}
               </FormField>
             ))}
-            <FormField id="social-address" label="نشانی" required>
+            <FormField
+              id="social-province"
+              label="استان"
+              error={fieldErrors['order.shippingAddress.province']}
+              required
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  value={province}
+                  options={PROVINCE_OPTIONS}
+                  onValueChange={(value) => {
+                    setProvince(value);
+                    setCity('');
+                  }}
+                  required
+                />
+              )}
+            </FormField>
+            <FormField
+              id="social-city"
+              label="شهر"
+              error={fieldErrors['order.shippingAddress.city']}
+              required
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  value={city}
+                  options={cityOptionsFor(province)}
+                  onValueChange={setCity}
+                  disabled={!province}
+                  required
+                />
+              )}
+            </FormField>
+            <FormField
+              id="social-address"
+              label="نشانی"
+              error={fieldErrors['order.shippingAddress.addressLine']}
+              required
+            >
               {(control) => (
                 <Textarea
                   {...control}
@@ -474,6 +620,7 @@ export function SocialOrderForm({
                     id="social-receipt-amount"
                     label="مبلغ دریافتی (تومان)"
                     hint="برای ثبت بدون دریافت، خالی بگذارید."
+                    error={fieldErrors['receipt.amountToman']}
                   >
                     {(control) => (
                       <MoneyInput
@@ -488,6 +635,7 @@ export function SocialOrderForm({
                       accounts={accounts}
                       purpose="SOCIAL_RECEIPT"
                       value={accountId}
+                      fieldError={fieldErrors['receipt.accountId']}
                       onChange={setAccountId}
                       onAccountAdded={
                         canCreateAccount
@@ -512,6 +660,7 @@ export function SocialOrderForm({
                   <SocialImageField
                     id="social-receipt-file"
                     documentPreview
+                    fieldError={fieldErrors['receipt.file']}
                     imageLabel="تصویر رسید بانکی"
                     file={receiptFile}
                     uploadedLabel={
@@ -537,6 +686,7 @@ export function SocialOrderForm({
                     <FormField
                       id="social-bank-reference"
                       label="مرجع تأییدشدهٔ گردش بانکی"
+                      error={fieldErrors['receipt.bankReference']}
                       required
                     >
                       {(control) => (
@@ -551,6 +701,7 @@ export function SocialOrderForm({
                     </FormField>
                     <DualCalendarPicker
                       label="تاریخ و زمان وصول"
+                      error={fieldErrors['receipt.receivedAt']}
                       value={receivedAt}
                       onChange={setReceivedAt}
                       required
@@ -574,7 +725,12 @@ export function SocialOrderForm({
           </Alert>
         )}
         {duplicate && canConfirm && (
-          <FormField id="social-duplicate-reason" label="دلیل ادامهٔ ثبت سفارش مشابه" required>
+          <FormField
+            id="social-duplicate-reason"
+            label="دلیل ادامهٔ ثبت سفارش مشابه"
+            error={fieldErrors.duplicateReason}
+            required
+          >
             {(control) => (
               <Textarea
                 {...control}

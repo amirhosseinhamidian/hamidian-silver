@@ -14247,7 +14247,7 @@ export interface components {
             province: string;
             city: string;
             addressLine: string;
-            postalCode: string;
+            postalCode: string | null;
         };
         CustomerOrderStatusHistoryDto: {
             /** @enum {string|null} */
@@ -14344,7 +14344,7 @@ export interface components {
             /** Format: uuid */
             requestId: string;
             customer: components["schemas"]["SocialOrderCustomerDto"];
-            shippingAddress: components["schemas"]["CreateOrderAddressDto"];
+            shippingAddress: components["schemas"]["SocialOrderAddressDto"];
             /** Format: uuid */
             shippingCarrierId: string;
             /** @enum {string} */
@@ -14352,6 +14352,11 @@ export interface components {
             customerSmsEnabled?: boolean;
             socialContact?: string;
             customerNote?: string;
+            /**
+             * Format: date
+             * @description Social order date in the Tehran calendar day.
+             */
+            socialOrderDate?: string;
         };
         SocialOrderResultDto: {
             /** @enum {string} */
@@ -14551,6 +14556,8 @@ export interface components {
                 status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
                 /** Format: date-time */
                 createdAt: string;
+                /** Format: date-time */
+                socialOrderDate?: string | null;
             } & {
                 [key: string]: unknown;
             })[];
@@ -15539,6 +15546,7 @@ export interface components {
             name: string;
             baseCostToman: number;
             isActive: boolean;
+            storefrontEnabled: boolean;
         };
         CreateShippingCarrierDto: {
             name: string;
@@ -15568,6 +15576,8 @@ export interface components {
             deliveryType: "POST" | "COURIER";
             /** @default true */
             isActive: boolean;
+            /** @default true */
+            storefrontEnabled: boolean;
         };
         UpdateShippingCarrierDto: {
             name?: string;
@@ -15597,6 +15607,8 @@ export interface components {
             deliveryType: "POST" | "COURIER";
             /** @default true */
             isActive: boolean;
+            /** @default true */
+            storefrontEnabled: boolean;
         };
         AdminShippingPricingSettingsDto: {
             /** @enum {string} */
@@ -17060,6 +17072,14 @@ export interface components {
             phone: string;
             firstName?: string;
             lastName?: string;
+        };
+        SocialOrderAddressDto: {
+            recipientName: string;
+            phone: string;
+            province: string;
+            city: string;
+            addressLine: string;
+            postalCode?: string;
         };
     };
     responses: never;

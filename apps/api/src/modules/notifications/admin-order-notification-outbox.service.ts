@@ -6,6 +6,20 @@ import { ROLE_CODES } from '../authorization/rbac.constants';
 
 export const PAYMENT_RECONCILIATION_EVENT_PREFIX = 'payment-reconciliation:';
 
+export const orderAlertRecipientUser = {
+  isActive: true,
+  deletedAt: null,
+  roles: {
+    some: {
+      role: {
+        code: { in: [ROLE_CODES.MANAGER, ROLE_CODES.ADMIN] },
+        isActive: true,
+        deletedAt: null,
+      },
+    },
+  },
+} satisfies Prisma.UserWhereInput;
+
 @Injectable()
 export class AdminOrderNotificationOutboxService {
   enqueueOrder(transaction: Prisma.TransactionClient, orderId: string): Promise<void> {
@@ -28,19 +42,7 @@ export class AdminOrderNotificationOutboxService {
     const recipients = await transaction.adminMessageRecipient.findMany({
       where: {
         OR: [{ telegramChatId: { not: null } }, { baleChatId: { not: null } }],
-        user: {
-          isActive: true,
-          deletedAt: null,
-          roles: {
-            some: {
-              role: {
-                code: { in: [ROLE_CODES.MANAGER, ROLE_CODES.ADMIN] },
-                isActive: true,
-                deletedAt: null,
-              },
-            },
-          },
-        },
+        user: orderAlertRecipientUser,
       },
       select: { userId: true, telegramChatId: true, baleChatId: true },
     });

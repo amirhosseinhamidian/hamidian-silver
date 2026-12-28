@@ -516,7 +516,8 @@ export function CustomerOrderDetailView({ orderId }: Readonly<{ orderId: string 
               {toPersianDigits(address.addressLine)}
             </p>
             <p className="mt-3 text-xs leading-6 text-[var(--sf-color-subtle)]" dir="ltr">
-              {toPersianDigits(address.phone)} · {toPersianDigits(address.postalCode)}
+              {toPersianDigits(address.phone)}
+              {address.postalCode && ` · ${toPersianDigits(address.postalCode)}`}
             </p>
           </section>
 

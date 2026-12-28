@@ -39,6 +39,19 @@ describe('AdminOrderNotificationWorker Telegram image fallback', () => {
     );
   });
 
+  it.each(['TELEGRAM', 'BALE'])(
+    'skips an already-queued social order alert for %s',
+    async (channel) => {
+      const { worker, sender, prisma } = createWorker({ channel });
+      prisma.order.findUniqueOrThrow.mockResolvedValue({ ...order(true), channel: 'INSTAGRAM' });
+      await worker.dispatchPending();
+      expect(sender.send).not.toHaveBeenCalled();
+      expect(prisma.adminOrderNotificationDelivery.updateMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'SKIPPED' }) }),
+      );
+    },
+  );
+
   it.each([0, 1, 2])(
     'keeps sending the image after image-fetch failure on prior attempt %i',
     async (attempts) => {

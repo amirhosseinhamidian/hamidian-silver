@@ -41,6 +41,7 @@ export function FinanceAccountPicker({
   value,
   onChange,
   disabled,
+  fieldError,
   onAccountAdded,
 }: {
   accounts: readonly AccountOption[];
@@ -48,13 +49,14 @@ export function FinanceAccountPicker({
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
+  fieldError?: string;
   onAccountAdded?: (account: FinancialAccount) => void;
 }) {
   const id = useId();
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-2">
-      <FormField id={id} label="حساب">
+      <FormField id={id} label="حساب" error={fieldError}>
         {(control) => (
           <Select
             {...control}

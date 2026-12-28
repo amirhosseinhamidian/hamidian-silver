@@ -7,6 +7,7 @@ import { AdminMessageRecipientsService } from './admin-message-recipients.servic
 import { AdminMessageSender } from './admin-message.sender';
 import { AdminOrderNotificationOutboxService } from './admin-order-notification-outbox.service';
 import { AdminOrderNotificationWorker } from './admin-order-notification.worker';
+import { DailyPurchaseDigestWorker } from './daily-purchase-digest.worker';
 import { NotificationOutboxRecoveryController } from './notification-outbox-recovery.controller';
 import { NotificationOutboxRecoveryService } from './notification-outbox-recovery.service';
 import { NotificationOutboxService } from './notification-outbox.service';
@@ -32,6 +33,7 @@ import { WalletCreditNotificationsService } from './wallet-credit-notifications.
     AdminMessageSender,
     AdminOrderNotificationOutboxService,
     AdminOrderNotificationWorker,
+    DailyPurchaseDigestWorker,
     NotificationOutboxRecoveryService,
     NotificationOutboxService,
     NotificationOutboxWorker,

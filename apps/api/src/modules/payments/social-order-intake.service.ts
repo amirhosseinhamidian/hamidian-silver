@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { bankReference as validateBankReference } from '../finance/finance-bank-reference';
 import { OrdersService } from '../orders/orders.service';
+import { socialOrderFieldErrors } from '../orders/social-order-fields';
 import { ShippingCarriersService } from '../shipping/shipping-carriers.service';
 import type {
   SocialOrderIntakeDto,
@@ -102,13 +104,34 @@ export class SocialOrderIntakeService {
   ): Promise<SocialOrderIntakeResultDto> {
     const receipt = input.receipt;
     if (Boolean(receipt) !== Boolean(file)) {
-      throw new BadRequestException('برای ثبت رسید، تصویر و اطلاعات دریافت را وارد کنید.');
+      throw socialOrderFieldErrors(
+        receipt
+          ? { 'receipt.file': 'تصویر بانکی را انتخاب کنید.' }
+          : { 'receipt.amountToman': 'اطلاعات دریافت این تصویر را وارد کنید.' },
+      );
     }
     const bankReference = receipt?.bankReference?.trim();
     if (Boolean(bankReference) !== Boolean(receipt?.receivedAt)) {
-      throw new BadRequestException(
-        'برای تأیید هم‌زمان، مرجع بانک و زمان وصول را با هم وارد کنید.',
+      throw socialOrderFieldErrors(
+        bankReference
+          ? { 'receipt.receivedAt': 'زمان وصول بانکی را وارد کنید.' }
+          : { 'receipt.bankReference': 'مرجع گردش بانک را وارد کنید.' },
       );
+    }
+    if (bankReference) {
+      try {
+        validateBankReference(bankReference);
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        throw socialOrderFieldErrors({
+          'receipt.bankReference': 'مرجع گردش بانک را با حروف انگلیسی، رقم یا خط تیره وارد کنید.',
+        });
+      }
+    }
+    if (receipt?.receivedAt && new Date(receipt.receivedAt) > new Date()) {
+      throw socialOrderFieldErrors({
+        'receipt.receivedAt': 'زمان وصول باید حداکثر زمان فعلی باشد.',
+      });
     }
     const canConfirm = actor.canConfirm;
     const fingerprint = createHash('sha256')
@@ -146,6 +169,7 @@ export class SocialOrderIntakeService {
           amountToman: receipt.amountToman,
           accountId: receipt.accountId.toLowerCase(),
           silent: Boolean(bankReference),
+          fieldErrors: true,
         },
       );
       if (bankReference && receipt.receivedAt) {

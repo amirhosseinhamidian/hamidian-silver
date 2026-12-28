@@ -127,6 +127,7 @@ import { customerOrderOwnership, isSocialOrderChannel, socialOrderChannels } fro
 import { ORDER_INVOICE_SELECT, legacyInvoiceProductId, toOrderInvoice } from './order-invoice-data';
 import { renderOrderInvoice } from './order-invoice';
 import { normalizeSocialOrder, normalizeSocialOrderItem } from './social-order-input';
+import { socialOrderFieldErrors } from './social-order-fields';
 
 const SOCIAL_ORDER_SELECT = {
   id: true,
@@ -1017,12 +1018,14 @@ export class OrdersService {
       if (!warehouse) throw new BadRequestException('انبار پیش‌فرض فعال تعریف نشده است.');
       if (!this.shippingCarriers) throw new BadRequestException('سرویس روش ارسال در دسترس نیست.');
       const items = await this.prepareSocialOrderItems(tx, input.items);
-      const carrier = await this.shippingCarriers.quoteForCheckout(
-        input.shippingCarrierId,
-        0,
-        input.shippingAddress,
-        tx,
-      );
+      const carrier = await this.shippingCarriers
+        .quoteForCheckout(input.shippingCarrierId, 0, input.shippingAddress, tx, 'SOCIAL')
+        .catch((error: unknown) => {
+          if (!(error instanceof BadRequestException)) throw error;
+          throw socialOrderFieldErrors({
+            'order.shippingCarrierId': 'روش ارسال فعال و مناسب نشانی را انتخاب کنید.',
+          });
+        });
       const total = items.reduce((sum, item) => sum + item.lineTotalToman, 0);
       this.assertSafeTomanAmount(total);
 
@@ -1097,6 +1100,7 @@ export class OrdersService {
           socialRequestHash: requestHash,
           socialContact: input.socialContact,
           socialCustomerName: `${input.customer.firstName} ${input.customer.lastName}`,
+          socialOrderDate: input.socialOrderDate,
           shippingPriority: input.shippingPriority,
           customerSmsEnabled: input.customerSmsEnabled,
           customerNote: input.customerNote,
@@ -1105,7 +1109,6 @@ export class OrdersService {
           merchandiseTotalToman: total,
           grandTotalToman: total,
           ...carrier.snapshot,
-          shippingPricingModeSnapshot: 'COLLECT',
           reservationExpiresAt: new Date(Date.now() + STANDARD_ORDER_RESERVATION_MS),
           shippingAddress: { create: input.shippingAddress },
           items: {
@@ -1224,7 +1227,9 @@ export class OrdersService {
     tx: Prisma.TransactionClient,
     items: ReturnType<typeof normalizeSocialOrder>['items'],
   ) {
-    const catalog = items.filter((item) => item.source === OrderItemSource.CATALOG);
+    const catalog = items.flatMap((item, index) =>
+      item.source === OrderItemSource.CATALOG ? [{ ...item, field: `order.items.${index}` }] : [],
+    );
     const catalogItems = catalog.length
       ? (await this.preparePricingItems(tx, catalog)).preparedItems
       : [];
@@ -1261,24 +1266,33 @@ export class OrdersService {
         })
       : [];
     const supplierById = new Map(suppliers.map((supplier) => [supplier.id, supplier]));
-    if (suppliers.length !== supplierIds.length)
-      throw new BadRequestException('تأمین‌کنندهٔ انتخاب‌شده فعال نیست.');
-    if (
-      images.length &&
-      (await tx.media.count({
-        where: { id: { in: images }, mimeType: { startsWith: 'image/' }, deletedAt: null },
-      })) !== images.length
-    ) {
-      throw new BadRequestException('تصویر قلم سفارش معتبر نیست.');
-    }
+    const validImages = new Set(
+      images.length
+        ? (
+            await tx.media.findMany({
+              where: { id: { in: images }, mimeType: { startsWith: 'image/' }, deletedAt: null },
+              select: { id: true },
+            })
+          ).map(({ id }) => id)
+        : [],
+    );
 
     let catalogIndex = 0;
-    return items.map((item) => {
+    return items.map((item, index) => {
+      const field = `order.items.${index}`;
       const prepared = item.source === 'CATALOG' ? catalogItems[catalogIndex++] : null;
       const supplier = item.supplierId ? supplierById.get(item.supplierId) : undefined;
+      if (item.supplierId && !supplier)
+        throw socialOrderFieldErrors({
+          [`${field}.supplierId`]: 'تأمین‌کنندهٔ انتخاب‌شده فعال نیست.',
+        });
+      if (item.source === 'MANUAL' && item.imageMediaId && !validImages.has(item.imageMediaId))
+        throw socialOrderFieldErrors({ [`${field}.imageMediaId`]: 'تصویر این قلم معتبر نیست.' });
       const supplierIdSnapshot = supplier?.id ?? prepared?.supplierIdSnapshot;
       if (item.unitSupplierPriceToman !== undefined && !supplierIdSnapshot) {
-        throw new BadRequestException('برای ثبت بهای تأمین، تأمین‌کننده را مشخص کنید.');
+        throw socialOrderFieldErrors({
+          [`${field}.supplierId`]: 'برای ثبت بهای تأمین، تأمین‌کننده را مشخص کنید.',
+        });
       }
       const supplierCost = supplier
         ? supplier.products.find(({ productId }) => productId === prepared?.productId)
@@ -1331,7 +1345,7 @@ export class OrdersService {
         skuSnapshot: prepared!.skuSnapshot,
         variantNameSnapshot: prepared!.variantNameSnapshot,
         sizeLabelSnapshot: prepared!.sizeLabelSnapshot,
-        unitWeightGrams: prepared!.unitWeightGrams,
+        unitWeightGrams: item.unitWeightGrams ?? prepared!.unitWeightGrams,
         platingWeightGrams: prepared!.platingWeightGrams,
         platingLeadTimeDays: prepared!.platingLeadTimeDays,
       };
@@ -1655,7 +1669,7 @@ export class OrdersService {
 
   private async preparePricingItems(
     transaction: Prisma.TransactionClient,
-    items: CreateOrderItemDto[],
+    items: (CreateOrderItemDto & { field?: string })[],
   ) {
     const variantIds = [...new Set(items.map(({ variantId }) => variantId))];
     const variants = await transaction.productVariant.findMany({
@@ -1709,16 +1723,16 @@ export class OrdersService {
       },
     });
 
-    if (variants.length !== variantIds.length) {
-      throw new NotFoundException('One or more product variants were not found.');
-    }
-
     const variantById = new Map(variants.map((variant) => [variant.id, variant]));
     const preparedItems = items.map((item) => {
       const variant = variantById.get(item.variantId);
 
       if (!variant) {
-        throw new NotFoundException('Product variant was not found.');
+        if (item.field)
+          throw socialOrderFieldErrors({
+            [`${item.field}.variantId`]: 'این محصول یا تنوع در کاتالوگ فعال نیست.',
+          });
+        throw new NotFoundException('One or more product variants were not found.');
       }
 
       return this.prepareOrderItem(item, variant);
@@ -2304,10 +2318,21 @@ export class OrdersService {
                  (extract(epoch FROM ((${query.to ?? null}::date + 1)::timestamp AT TIME ZONE 'Asia/Tehran')) * 1000)::float8 AS end
         `;
           filters.push({
-            createdAt: {
-              gte: limits.start === null ? undefined : new Date(limits.start),
-              lt: limits.end === null ? undefined : new Date(limits.end),
-            },
+            OR: [
+              {
+                socialOrderDate: {
+                  gte: query.from ? new Date(`${query.from}T00:00:00Z`) : undefined,
+                  lte: query.to ? new Date(`${query.to}T00:00:00Z`) : undefined,
+                },
+              },
+              {
+                socialOrderDate: null,
+                createdAt: {
+                  gte: limits.start === null ? undefined : new Date(limits.start),
+                  lt: limits.end === null ? undefined : new Date(limits.end),
+                },
+              },
+            ],
           });
         }
         if (query.priority) filters.push({ shippingPriority: query.priority });
@@ -3644,7 +3669,7 @@ export class OrdersService {
   }
 
   private prepareOrderItem(
-    item: CreateOrderItemDto,
+    item: CreateOrderItemDto & { field?: string },
     variant: {
       id: string;
       productId: string;
@@ -3676,6 +3701,10 @@ export class OrdersService {
   ): PreparedOrderItem {
     const effectiveSalePriceToman = variant.salePriceToman ?? variant.product.salePriceToman;
     if (effectiveSalePriceToman === null) {
+      if (item.field)
+        throw socialOrderFieldErrors({
+          [`${item.field}.variantId`]: 'قیمت فروش این تنوع در کاتالوگ ثبت نشده است.',
+        });
       throw new BadRequestException('Product sale price is not configured.');
     }
 
@@ -3687,10 +3716,18 @@ export class OrdersService {
 
     if (item.platingType) {
       if (!variant.platingEligible) {
+        if (item.field)
+          throw socialOrderFieldErrors({
+            [`${item.field}.platingType`]: 'آبکاری برای این تنوع فعال نیست.',
+          });
         throw new BadRequestException('Plating is not available for this variant.');
       }
 
       if (!variant.weightGrams) {
+        if (item.field)
+          throw socialOrderFieldErrors({
+            [`${item.field}.platingType`]: 'وزن کاتالوگ برای محاسبهٔ آبکاری لازم است.',
+          });
         throw new BadRequestException('Variant weight is required for plating.');
       }
 
@@ -3699,6 +3736,10 @@ export class OrdersService {
       );
 
       if (!option) {
+        if (item.field)
+          throw socialOrderFieldErrors({
+            [`${item.field}.platingType`]: 'این نوع آبکاری برای تنوع انتخاب‌شده فعال نیست.',
+          });
         throw new BadRequestException(
           'The selected plating type is not available for this variant.',
         );

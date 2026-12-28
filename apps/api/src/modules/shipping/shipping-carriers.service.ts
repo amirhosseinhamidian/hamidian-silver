@@ -41,7 +41,7 @@ export class ShippingCarriersService {
 
   async listPublicOptions() {
     const carriers = await this.prisma.shippingCarrier.findMany({
-      where: { isActive: true },
+      where: { isActive: true, storefrontEnabled: true },
       orderBy: [{ serviceArea: 'asc' }, { name: 'asc' }],
       include: CARRIER_INCLUDE,
     });
@@ -81,6 +81,7 @@ export class ShippingCarriersService {
           ...input,
           name: input.name,
           isActive: dto.isActive ?? true,
+          storefrontEnabled: dto.storefrontEnabled ?? true,
           updatedByUserId: actorUserId,
         },
         include: CARRIER_INCLUDE,
@@ -93,6 +94,12 @@ export class ShippingCarriersService {
           { field: 'name', label: 'نام شرکت', before: null, after: carrier.name },
           { field: 'subtitle', label: 'زیرعنوان', before: null, after: carrier.subtitle },
           { field: 'isActive', label: 'وضعیت فعال', before: false, after: carrier.isActive },
+          {
+            field: 'storefrontEnabled',
+            label: 'نمایش در سایت',
+            before: null,
+            after: carrier.storefrontEnabled,
+          },
         ],
       });
     } catch (error) {
@@ -128,6 +135,9 @@ export class ShippingCarriersService {
         data: {
           ...input,
           ...(dto.isActive === undefined ? {} : { isActive: dto.isActive }),
+          ...(dto.storefrontEnabled === undefined
+            ? {}
+            : { storefrontEnabled: dto.storefrontEnabled }),
           updatedByUserId: actorUserId,
         },
         include: CARRIER_INCLUDE,
@@ -148,6 +158,16 @@ export class ShippingCarriersService {
                   label: 'زیرعنوان',
                   before: current.subtitle,
                   after: carrier.subtitle,
+                },
+              ]),
+          ...(current.storefrontEnabled === carrier.storefrontEnabled
+            ? []
+            : [
+                {
+                  field: 'storefrontEnabled',
+                  label: 'نمایش در سایت',
+                  before: current.storefrontEnabled,
+                  after: carrier.storefrontEnabled,
                 },
               ]),
           ...(current.isActive === carrier.isActive
@@ -190,12 +210,17 @@ export class ShippingCarriersService {
     cartSubtotalToman: number,
     destination: Readonly<{ province: string; city: string }>,
     reader: CarrierReader = this.prisma,
+    channel: 'WEBSITE' | 'SOCIAL' = 'WEBSITE',
   ) {
     if (!isNonNegativeTomanInt(cartSubtotalToman)) {
       throw new BadRequestException('Cart subtotal is outside the supported Toman range.');
     }
     const carrier = await reader.shippingCarrier.findFirst({
-      where: { id: carrierId, isActive: true },
+      where: {
+        id: carrierId,
+        isActive: true,
+        ...(channel === 'WEBSITE' ? { storefrontEnabled: true } : {}),
+      },
       select: {
         id: true,
         name: true,
@@ -217,7 +242,7 @@ export class ShippingCarriersService {
       throw new BadRequestException('Selected shipping carrier is only available in Tehran.');
     }
     const costToman =
-      carrier.pricingMode === 'FIXED'
+      channel === 'WEBSITE' && carrier.pricingMode === 'FIXED'
         ? carrier.thresholdToman !== null && cartSubtotalToman >= carrier.thresholdToman
           ? (carrier.discountedCostToman ?? carrier.baseCostToman)
           : carrier.baseCostToman
@@ -229,7 +254,7 @@ export class ShippingCarriersService {
         shippingCarrierNameSnapshot: carrier.name,
         shippingCarrierTrackingUrlSnapshot: carrier.trackingUrl,
         shippingCarrierLogoMediaIdSnapshot: carrier.logoMediaId,
-        shippingPricingModeSnapshot: carrier.pricingMode,
+        shippingPricingModeSnapshot: channel === 'SOCIAL' ? 'COLLECT' : carrier.pricingMode,
         shippingServiceAreaSnapshot: carrier.serviceArea,
         shippingDeliveryTypeSnapshot: carrier.deliveryType,
       },
@@ -276,9 +301,6 @@ export class ShippingCarriersService {
     const baseCostToman = dto.baseCostToman ?? 0;
     const thresholdToman = dto.thresholdToman ?? null;
     const discountedCostToman = dto.discountedCostToman ?? null;
-    if (pricingMode === 'COLLECT' && serviceArea !== 'TEHRAN_ONLY') {
-      throw new BadRequestException('Collect-on-delivery shipping is only available in Tehran.');
-    }
     if (pricingMode !== 'FIXED') {
       if (baseCostToman !== 0 || thresholdToman !== null || discountedCostToman !== null) {
         throw new BadRequestException('Free or collect shipping cannot have a prepaid cost.');
@@ -339,6 +361,7 @@ export class ShippingCarriersService {
       serviceArea: carrier.serviceArea as 'NATIONWIDE' | 'TEHRAN_ONLY',
       deliveryType: carrier.deliveryType as 'POST' | 'COURIER',
       isActive: carrier.isActive,
+      storefrontEnabled: carrier.storefrontEnabled,
       createdAt: carrier.createdAt.toISOString(),
       updatedAt: carrier.updatedAt.toISOString(),
     };

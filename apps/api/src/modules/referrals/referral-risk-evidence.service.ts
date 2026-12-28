@@ -11,7 +11,9 @@ const addressSelect = {
   addressLine: true,
   postalCode: true,
 } as const;
-type Address = Record<keyof typeof addressSelect, string>;
+type Address = Record<Exclude<keyof typeof addressSelect, 'postalCode'>, string> & {
+  postalCode: string | null;
+};
 type Candidate = {
   id: string;
   referrerUserId: string;
@@ -32,7 +34,7 @@ function normalize(value: string) {
 }
 
 function addressKey(address: Address) {
-  return [address.province, address.city, address.addressLine, address.postalCode]
+  return [address.province, address.city, address.addressLine, address.postalCode ?? '']
     .map(normalize)
     .join('|');
 }

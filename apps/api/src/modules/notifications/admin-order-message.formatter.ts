@@ -22,7 +22,7 @@ type OrderMessageSource = Readonly<{
     province: string;
     city: string;
     addressLine: string;
-    postalCode: string;
+    postalCode: string | null;
   }> | null;
   items: readonly Readonly<{
     productNameSnapshot: string;
@@ -77,7 +77,7 @@ export function formatAdminOrderMessage(order: OrderMessageSource, adminOrigin: 
       ? [
           `تحویل‌گیرنده: ${address.recipientName} — ${address.phone}`,
           `آدرس: ${address.province}، ${address.city}، ${address.addressLine}`,
-          `کد پستی: ${address.postalCode}`,
+          ...(address.postalCode ? [`کد پستی: ${address.postalCode}`] : []),
         ]
       : []),
     '',

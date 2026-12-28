@@ -52,10 +52,12 @@ export function OrderRow({
         </div>
         <p className="col-start-1 row-start-2 xl:col-start-auto xl:row-start-auto">
           <time
-            dateTime={order.createdAt}
+            dateTime={order.socialOrderDate ?? order.createdAt}
             className="block text-sm leading-5 font-medium text-[var(--admin-color-muted)]"
           >
-            {formatAdminDateTime(order.createdAt)}
+            {order.socialOrderDate
+              ? formatPlanningDay(order.socialOrderDate)
+              : formatAdminDateTime(order.createdAt)}
           </time>
         </p>
         <div className="col-span-2 flex min-w-0 flex-wrap gap-1.5 xl:col-span-1">
