@@ -47,6 +47,10 @@ export function campaignListPath(view?: CampaignListView, params?: CampaignQuery
   return campaignsPath(view, view ? params : { ...params, panel: 'activities' });
 }
 
+export function publicCampaignLandingPath(slug: string | undefined) {
+  return slug ? `/campaigns/${slug}` : '';
+}
+
 export function campaignDetailView(campaign: {
   activityRole?: string;
   kind: string;

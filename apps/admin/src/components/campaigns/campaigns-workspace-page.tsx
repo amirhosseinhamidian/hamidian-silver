@@ -187,6 +187,7 @@ export async function CampaignsWorkspacePage({
       : undefined;
   const sort = orderSort === 'oldest' ? 'oldest' : 'newest';
   const canWrite = user.permissions.includes('settings.write');
+  const canWriteBasePrice = user.permissions.includes('pricing.write');
   const canReadFinance = user.permissions.includes('finance.read');
   const canWriteCosts = canReadFinance && user.permissions.includes('finance.write');
   const client = createAdminApiClient(token);
@@ -262,6 +263,7 @@ export async function CampaignsWorkspacePage({
         <MarketingCampaignEditor listQuery={listQuery} />
       ) : (
         <SalesOfferWizard
+          canWriteBasePrice={canWriteBasePrice}
           accountId={user.id}
           client={client}
           canWrite={canWrite}
@@ -488,6 +490,7 @@ export async function CampaignsWorkspacePage({
                 : (festivalStep(step) ?? (festivalManagementId ? 'overview' : 'review'));
       content = (
         <FestivalWizard
+          canWriteBasePrice={canWriteBasePrice}
           campaign={campaign}
           client={client}
           accountId={user.id}
@@ -519,6 +522,7 @@ export async function CampaignsWorkspacePage({
       returnView = 'sales';
       content = (
         <SalesOfferWizard
+          canWriteBasePrice={canWriteBasePrice}
           accountId={user.id}
           client={client}
           campaign={campaign}
@@ -636,6 +640,7 @@ export async function CampaignsWorkspacePage({
       } else if (currentStep === 'promotion') {
         panel = (
           <CampaignSalesPanel
+            canWriteBasePrice={canWriteBasePrice}
             campaign={campaign}
             rule={promotion?.data?.rule}
             canWrite={canWrite}

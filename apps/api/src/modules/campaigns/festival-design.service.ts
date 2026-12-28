@@ -215,19 +215,27 @@ function automaticSection(section: FestivalSectionDto) {
   );
 }
 
-function matchesSection(section: FestivalSectionDto, product: CampaignProduct, campaignId: string) {
-  const { campaignOffer, campaignQuota } = product;
+function matchesSection(
+  section: FestivalSectionDto,
+  product: CampaignProduct,
+  campaignIds: ReadonlySet<string>,
+) {
+  const { campaignOffer, variantCampaignOffer, campaignQuota } = product;
   if (section.kind === 'PICKS') return true;
+  if (!product.isAvailable) return false;
   if (section.kind === 'LOW_QUOTA')
-    return (
-      campaignQuota?.campaignId === campaignId &&
+    return Boolean(
+      campaignQuota &&
+      campaignIds.has(campaignQuota.campaignId) &&
       campaignQuota.remaining > 0 &&
-      campaignQuota.remaining <= (section.threshold ?? 3)
+      campaignQuota.remaining <= (section.threshold ?? 3),
     );
-  return (
-    campaignOffer?.campaignId === campaignId &&
-    (section.kind === 'OFFERS' ||
-      (campaignOffer.price?.discountPercent ?? 0) >= (section.threshold ?? 10))
+  return [campaignOffer, variantCampaignOffer].some(
+    (offer) =>
+      offer?.campaignId &&
+      campaignIds.has(offer.campaignId) &&
+      (section.kind === 'OFFERS' ||
+        (offer.price?.discountPercent ?? 0) >= (section.threshold ?? 10)),
   );
 }
 
@@ -456,6 +464,9 @@ export class FestivalDesignService {
         const offersVisible = timing === undefined || timing === 'ACTIVE';
         const pricing = {
           ...(offersVisible ? { previewCampaignId: campaignId } : {}),
+          ...(offersVisible && campaign.kind === 'FESTIVAL' && this.salesLandingEnabled
+            ? { festivalPreview: { id: campaignId, at: previewTime } }
+            : {}),
           campaignPromotions: offersVisible
             ? await this.catalog.campaignCollectionPromotions(tx, campaignId)
             : [],
@@ -485,7 +496,12 @@ export class FestivalDesignService {
             : {
                 ...products,
                 items: products.items.map(
-                  ({ campaignQuota: _quota, campaignOffer: _offer, ...product }) => product,
+                  ({
+                    campaignQuota: _quota,
+                    campaignOffer: _offer,
+                    variantCampaignOffer: _variantOffer,
+                    ...product
+                  }) => product,
                 ),
               },
           ...(timing ? { timing, previewTime: previewTime.toISOString() } : {}),
@@ -553,6 +569,28 @@ export class FestivalDesignService {
     const sections = preview
       ? configured
       : windows.filter(({ start, end }) => start <= now && end > now).map(({ section }) => section);
+    const linkedOfferIds =
+      campaign.kind === 'FESTIVAL' &&
+      this.salesLandingEnabled &&
+      (!preview || pricing?.festivalPreview) &&
+      sections.some(({ kind }) => kind === 'DISCOUNTS' || kind === 'LOW_QUOTA' || kind === 'OFFERS')
+        ? (
+            await tx.campaign.findMany({
+              where: {
+                salesFestivalId: campaign.id,
+                activityVersion: 2,
+                managementPurpose: 'SALES',
+                status: 'ACTIVE',
+                archivedAt: null,
+                startsAt: { lte: now },
+                endsAt: { gt: now },
+                promotion: { isNot: null },
+              },
+              select: { id: true },
+            })
+          ).map(({ id }) => id)
+        : [];
+    const sectionCampaignIds = new Set([campaign.id, ...linkedOfferIds]);
     const readSource = (source: 'MEMBERS' | 'BEST_SELLING') => {
       if (!sections.some(({ kind, productSource }) => kind === 'PICKS' && productSource === source))
         return [];
@@ -576,7 +614,14 @@ export class FestivalDesignService {
             { includeFilterOptions: true },
           )
         : products,
-      this.automaticProducts(tx, campaign, landing, sections.filter(automaticSection), pricing),
+      this.automaticProducts(
+        tx,
+        campaign,
+        landing,
+        sections.filter(automaticSection),
+        sectionCampaignIds,
+        pricing,
+      ),
       readSource('MEMBERS'),
       readSource('BEST_SELLING'),
     ]);
@@ -665,7 +710,7 @@ export class FestivalDesignService {
         kind === 'LOW_QUOTA' ||
         kind === 'OFFERS'
       ) {
-        let matching = automatic.get(kind) ?? [];
+        let matching = automatic.get(sectionId(section)) ?? [];
         if (section.productSource === 'MEMBERS') matching = members;
         else if (section.productSource === 'BEST_SELLING') matching = ranked;
         else if (section.slugs?.length) {
@@ -685,7 +730,7 @@ export class FestivalDesignService {
               {},
               { pickedIds: section.slugs.flatMap((slug) => ids.get(slug) ?? []), pricing },
             )
-          ).items.filter((product) => matchesSection(section, product, campaign.id));
+          ).items.filter((product) => matchesSection(section, product, sectionCampaignIds));
         }
         projected.push({
           ...view,
@@ -730,15 +775,19 @@ export class FestivalDesignService {
     campaign: Campaign,
     landing: CampaignLanding,
     sections: FestivalSectionDto[],
+    campaignIds: ReadonlySet<string>,
     pricing?: CampaignCollectionPricing,
   ) {
-    const results = new Map<FestivalSectionDto['kind'], CampaignProduct[]>();
+    const results = new Map<string, CampaignProduct[]>();
     if (!sections.length) return results;
     const [campaignPromotions, quotas] = await Promise.all([
       pricing?.campaignPromotions ?? this.catalog.campaignCollectionPromotions(tx),
       sections.some(({ kind }) => kind === 'LOW_QUOTA')
         ? tx.campaignQuota.findMany({
-            where: { campaignId: campaign.id, campaign: { promotion: { isNot: null } } },
+            where: {
+              campaignId: { in: [...campaignIds] },
+              campaign: { promotion: { isNot: null } },
+            },
             select: { productId: true },
           })
         : [],
@@ -752,6 +801,7 @@ export class FestivalDesignService {
       : 0;
     let pending = sections.filter((section) => {
       if (section.kind === 'LOW_QUOTA') return quotas.length > 0;
+      if (campaignIds.size > 1) return true;
       if (!promotion) return false;
       if (section.kind === 'OFFERS') return true;
       return (
@@ -766,7 +816,7 @@ export class FestivalDesignService {
     if (!pending.length) return results;
     const candidateIds = pending.every(({ kind }) => kind === 'LOW_QUOTA')
       ? quotas.map(({ productId }) => productId)
-      : promotion?.kind === 'BUNDLE'
+      : campaignIds.size === 1 && promotion?.kind === 'BUNDLE'
         ? [...new Set([...promotion.bundleProductIds, ...quotas.map(({ productId }) => productId)])]
         : undefined;
     let page = 1;
@@ -779,23 +829,24 @@ export class FestivalDesignService {
         page,
         sectionScanSize,
         {},
-        { candidateIds, pricing: { ...pricing, campaignPromotions } },
+        { candidateIds, pricing },
       );
       for (const section of pending) {
-        const selected = results.get(section.kind) ?? [];
+        const key = sectionId(section);
+        const selected = results.get(key) ?? [];
         const remaining = (section.itemLimit ?? sectionProductLimit) - selected.length;
         selected.push(
           ...products.items
-            .filter((product) => matchesSection(section, product, campaign.id))
+            .filter((product) => matchesSection(section, product, campaignIds))
             .slice(0, remaining),
         );
-        results.set(section.kind, selected);
+        results.set(key, selected);
       }
       if (page >= products.totalPages) break;
       page += 1;
       pending = pending.filter(
         (section) =>
-          results.get(section.kind)?.length !== (section.itemLimit ?? sectionProductLimit),
+          results.get(sectionId(section))?.length !== (section.itemLimit ?? sectionProductLimit),
       );
     }
     return results;

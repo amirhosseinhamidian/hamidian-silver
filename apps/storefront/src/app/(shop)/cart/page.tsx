@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { CartPersonalLists } from '@/components/cart/cart-personal-lists';
 import { CartRecoveryPanel } from '@/components/cart/cart-recovery-panel';
-import { CartReviewNotice } from '@/components/cart/cart-review-notice';
+import { CartCalculatingNotice, CartReviewNotice } from '@/components/cart/cart-review-notice';
 import { CartLinePricing } from '@/components/cart/cart-line-pricing';
 import { CatalogMedia } from '@/components/catalog/catalog-media';
 import { DiscountBadge } from '@/components/catalog/discount-badge';
@@ -94,6 +94,7 @@ export default function CartPage() {
       window.removeEventListener('pageshow', refresh);
     };
   }, [request, cartRequest]);
+  const pricingPending = review.checking || (request !== null && estimate?.request !== request);
   const currentEstimate = estimate?.request === request ? estimate.value : null;
   const lines = new Map(currentEstimate?.pricingLines?.map((line) => [line.lineId, line]));
   const cartTotal = currentEstimate?.payableToman ?? subtotalToman;
@@ -107,12 +108,13 @@ export default function CartPage() {
     </p>
   );
   function checkoutAction(className: string) {
-    return checkoutBlocked ? (
-      <Button disabled variant="solid" className={className}>
+    const actionClassName = `whitespace-nowrap ${className}`;
+    return checkoutBlocked || pricingPending ? (
+      <Button disabled variant="solid" className={actionClassName}>
         ثبت سفارش
       </Button>
     ) : (
-      <ButtonLink href="/checkout" variant="solid" className={className}>
+      <ButtonLink href="/checkout" variant="solid" className={actionClassName}>
         ثبت سفارش
       </ButtonLink>
     );
@@ -212,7 +214,7 @@ export default function CartPage() {
                             : ''}
                         </p>
                       ) : null}
-                      {!pricing && discountPercent !== null ? (
+                      {!pricingPending && !pricing && discountPercent !== null ? (
                         <div className="mt-2 flex items-center gap-2 text-xs text-(--sf-color-muted)">
                           <span className="line-through">
                             {formatTomanPrice(item.unitCompareAtPriceToman)}
@@ -220,7 +222,7 @@ export default function CartPage() {
                           <DiscountBadge percent={discountPercent} />
                         </div>
                       ) : null}
-                      {!pricing && (
+                      {!pricingPending && !pricing && (
                         <p
                           className={
                             discountPercent !== null
@@ -233,7 +235,7 @@ export default function CartPage() {
                       )}
                     </div>
 
-                    {pricing && (
+                    {!pricingPending && pricing && (
                       <div className="w-full max-w-md">
                         <CartLinePricing line={pricing} estimate />
                       </div>
@@ -250,8 +252,9 @@ export default function CartPage() {
 
                       <Button
                         type="button"
-                        variant="text"
+                        variant="ghost"
                         size="sm"
+                        className="min-h-8! bg-(--sf-color-surface-emphasis)! px-2! text-[0.6875rem]! text-(--sf-color-muted)! hover:text-(--sf-color-ink)!"
                         onClick={() =>
                           setLaterMessage(
                             saveForLater(item.key)
@@ -263,7 +266,7 @@ export default function CartPage() {
                         بعداً می‌خرم
                       </Button>
 
-                      {!pricing && (
+                      {!pricingPending && !pricing && (
                         <div>
                           <p className="text-xs text-(--sf-color-muted)">جمع این مورد</p>
                           <p className="mt-1 text-sm">{formatTomanPrice(lineTotal)}</p>
@@ -280,27 +283,33 @@ export default function CartPage() {
             <div className="contents lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-6">
               <aside className="hidden shrink-0 border border-[var(--sf-color-border)] p-5 lg:block">
                 <h2 className="text-lg font-medium">خلاصه سبد</h2>
-                {discount && (
-                  <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                    <span className="text-[var(--sf-color-muted)]">جمع پیش از تخفیف</span>
-                    <bdi>{formatTomanPrice(regularTotal)}</bdi>
+                {pricingPending ? (
+                  <div className="mt-5">
+                    <CartCalculatingNotice />
                   </div>
-                )}
-                <div className="mt-5 flex items-center justify-between gap-4 text-sm">
-                  <span className="text-[var(--sf-color-muted)]">
-                    {currentEstimate ? 'جمع برآوردی سبد' : 'مجموع کالاها'}
-                  </span>
-                  <span className="text-xl font-semibold">{formatTomanPrice(cartTotal)}</span>
-                </div>
-                {discount}
-                {currentEstimate && (
-                  <p className="mt-2 text-xs text-[var(--sf-color-muted)]">
-                    مبلغ نهایی در تسویه‌حساب دوباره بررسی می‌شود.
-                  </p>
+                ) : (
+                  <>
+                    {discount && (
+                      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                        <span className="text-[var(--sf-color-muted)]">جمع پیش از تخفیف</span>
+                        <bdi>{formatTomanPrice(regularTotal)}</bdi>
+                      </div>
+                    )}
+                    <div className="mt-5 flex items-center justify-between gap-4 text-sm">
+                      <span className="text-[var(--sf-color-muted)]">مجموع سبد خرید</span>
+                      <span className="text-xl font-semibold">{formatTomanPrice(cartTotal)}</span>
+                    </div>
+                    {discount}
+                    {currentEstimate && (
+                      <p className="mt-2 text-xs text-[var(--sf-color-muted)]">
+                        مبلغ نهایی در تسویه‌حساب دوباره بررسی می‌شود.
+                      </p>
+                    )}
+                  </>
                 )}
                 <div className="mt-6 grid gap-3">{checkoutAction('w-full')}</div>
               </aside>
-              {!checkoutBlocked && (
+              {!checkoutBlocked && !pricingPending && (
                 <CartWalletPreview request={cartRequest} pricingKey={pricingKey} />
               )}
             </div>
@@ -315,17 +324,17 @@ export default function CartPage() {
             lg:hidden
           "
           >
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-[var(--sf-color-muted)]">
-                  {currentEstimate ? 'جمع برآوردی' : 'مجموع'}
-                </p>
-
-                <p className="text-xl font-bold">{formatTomanPrice(cartTotal)}</p>
-                {discount}
-              </div>
-
-              {checkoutAction('flex-1')}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+              {pricingPending ? (
+                <CartCalculatingNotice />
+              ) : (
+                <div className="min-w-0">
+                  <p className="text-xs text-[var(--sf-color-muted)]">مجموع سبد خرید</p>
+                  <p className="text-lg font-bold sm:text-xl">{formatTomanPrice(cartTotal)}</p>
+                </div>
+              )}
+              {checkoutAction('px-4')}
+              {!pricingPending && discount && <div className="col-span-2">{discount}</div>}
             </div>
           </div>
           <div className="contents lg:col-start-1 lg:row-start-2 lg:block lg:min-w-0">

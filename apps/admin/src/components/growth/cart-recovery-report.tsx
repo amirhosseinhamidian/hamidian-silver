@@ -23,19 +23,28 @@ export function CartRecoveryReport({ canEdit }: { canEdit: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(endpoint, { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
+    let pending = true;
+    async function loadReport() {
+      try {
+        const response = await fetch(endpoint, { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('Could not load the cart recovery report.');
         const value = (await response.json()) as Report;
-        if (!controller.signal.aborted) {
-          setReport(value);
-          setError(null);
-        }
-      })
-      .catch(() => {
+        if (controller.signal.aborted) return;
+        setReport(value);
+        setError(null);
+      } catch {
         if (!controller.signal.aborted) setError('گزارش بازیابی سبد در دسترس نیست.');
-      });
-    return () => controller.abort();
+      } finally {
+        pending = false;
+      }
+    }
+    void loadReport();
+    return () => {
+      if (pending)
+        controller.abort(
+          new DOMException('Cart recovery report request superseded.', 'AbortError'),
+        );
+    };
   }, [reload]);
 
   async function save(event: FormEvent<HTMLFormElement>) {

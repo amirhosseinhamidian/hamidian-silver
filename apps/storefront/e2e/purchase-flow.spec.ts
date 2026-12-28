@@ -16,6 +16,7 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
   }
   const active = await request.post('http://127.0.0.1:4311/__e2e/cart-campaign', {
     data: { enabled: true },
+    maxRetries: 1,
   });
   expect(active.ok()).toBe(true);
   const line = (variantId: string, quantity: number, discountToman = 80_000) => ({
@@ -38,8 +39,10 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
     payableToman: quantity * 800_000 - discountToman,
     campaignName: 'پیشنهاد جشنواره',
   });
-  await page.route('**/api/cart/promotion-estimate', (route) => {
+  const cartCalculation = Promise.withResolvers<void>();
+  await page.route('**/api/cart/promotion-estimate', async (route) => {
     const [{ variantId, quantity }] = route.request().postDataJSON().items;
+    if (quantity === 2) await cartCalculation.promise;
     return route.fulfill({
       json: {
         ...totals(quantity, 80_000),
@@ -55,10 +58,12 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
     });
   });
   let quotes = 0;
-  await page.route('**/api/checkout/price-quote', (route) => {
+  const checkoutCalculation = Promise.withResolvers<void>();
+  await page.route('**/api/checkout/price-quote', async (route) => {
     const [{ variantId, quantity }] = route.request().postDataJSON().items;
     quotes += 1;
     const discount = quotes === 1 ? 80_000 : 50_000;
+    if (quotes === 1) await checkoutCalculation.promise;
     return route.fulfill({
       json: {
         ...totals(quantity, discount),
@@ -118,10 +123,23 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
     await page.getByRole('button', { name: 'افزودن به سبد خرید' }).click();
     await page.getByRole('link', { name: 'مشاهده سبد خرید' }).click();
     await page.getByRole('button', { name: 'افزایش تعداد' }).click();
+    const pending = page
+      .getByText('در حال محاسبهٔ سبد…', { exact: true })
+      .filter({ visible: true });
+    await expect(pending).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'ثبت سفارش', exact: true }).filter({ visible: true }),
+    ).toBeDisabled();
+    await expect(page.getByText('مجموع سبد خرید', { exact: true })).toHaveCount(0);
+    cartCalculation.resolve();
     await expect(page.getByText('۱ واحد مازاد سهمیه با قیمت عادی محاسبه شده است.')).toBeVisible();
     await expect(page.getByText('نیاز به کد تخفیف')).toBeVisible();
     await expect(page.getByText('قیمت پایه هر واحد')).toBeVisible();
     await expect(page.getByText('جمع برآوردی این ردیف')).toBeVisible();
+    await expect(
+      page.getByText('مجموع سبد خرید', { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'ثبت سفارش' })).toHaveCSS('white-space', 'nowrap');
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: testInfo.outputPath('festival-cart-pricing.png') });
 
@@ -132,6 +150,10 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
     await page.getByRole('textbox', { name: 'کد تخفیف' }).fill('FESTIVAL');
     const review = page.getByRole('button', { name: 'بررسی مبلغ نهایی' });
     await review.click();
+    await expect(pending).toBeVisible();
+    await expect(review).toBeDisabled();
+    await expect(page.getByText('مبلغ قابل پرداخت', { exact: true })).toHaveCount(0);
+    checkoutCalculation.resolve();
     const details = page.getByRole('region', { name: 'جزئیات مبلغ کالاها' });
     await expect(details.getByText('۱,۵۲۰,۰۰۰ تومان')).toBeVisible();
     const consent = page.getByRole('checkbox', { name: /واحدهای مازاد سهمیه/ });
@@ -168,7 +190,12 @@ test('shows mixed festival pricing and asks for fresh consent when the checkout 
     await details.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('festival-checkout-pricing.png') });
   } finally {
-    await request.post('http://127.0.0.1:4311/__e2e/cart-campaign', { data: { enabled: false } });
+    cartCalculation.resolve();
+    checkoutCalculation.resolve();
+    await request.post('http://127.0.0.1:4311/__e2e/cart-campaign', {
+      data: { enabled: false },
+      maxRetries: 1,
+    });
   }
 });
 

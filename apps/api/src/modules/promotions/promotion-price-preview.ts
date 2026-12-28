@@ -104,7 +104,9 @@ export function projectProductPricePreview(
           ...(v2
             ? {
                 campaignBasePriceToman: baseToman,
-                campaignBasePriceValid: hasValidCampaignBase(ordinaryToman, baseToman),
+                ...(inScope && kind && kind !== 'FIXED_PRICE' && kind !== 'FREE_SHIPPING'
+                  ? { campaignBasePriceValid: hasValidCampaignBase(ordinaryToman, baseToman) }
+                  : {}),
                 ...(specialPrice
                   ? {
                       specialPriceStatus: specialPrice.status,

@@ -234,6 +234,9 @@ export class PublicCatalogProductSummaryDto {
   @ApiPropertyOptional({ type: () => CatalogCampaignOfferDto, nullable: true })
   campaignOffer?: CatalogCampaignOfferDto | null;
 
+  @ApiPropertyOptional({ type: () => CatalogCampaignOfferDto })
+  variantCampaignOffer?: CatalogCampaignOfferDto;
+
   @ApiPropertyOptional({ type: () => PublicCampaignQuotaDto })
   campaignQuota?: PublicCampaignQuotaDto;
 

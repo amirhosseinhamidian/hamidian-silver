@@ -387,7 +387,8 @@ function SuccessState({ digits }: Readonly<{ digits: readonly string[] }>) {
 export function AccountAuthButton({
   authenticated = false,
   className,
-}: Readonly<{ authenticated?: boolean; className?: string }>) {
+  hideTrigger = false,
+}: Readonly<{ authenticated?: boolean; className?: string; hideTrigger?: boolean }>) {
   const [authenticationOverride, setAuthenticationOverride] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<AuthStep>('phone');
@@ -402,6 +403,7 @@ export function AccountAuthButton({
   const [remainingSeconds, setRemainingSeconds] = useState(OTP_LIFETIME_SECONDS);
   const [shakeKey, setShakeKey] = useState(0);
   const trigger = useRef<HTMLElement | null>(null);
+  const externalTrigger = useRef<HTMLElement | null>(null);
   const otpRequest = useRef<AbortController | null>(null);
   const cancelOtpRequest = useCallback(() => {
     otpRequest.current?.abort();
@@ -416,6 +418,9 @@ export function AccountAuthButton({
     function openFromExternalAction() {
       // The desktop and mobile header both mount this component.
       if (!trigger.current?.getClientRects().length) return;
+      if (hideTrigger && document.activeElement instanceof HTMLElement) {
+        externalTrigger.current = document.activeElement;
+      }
       cancelOtpRequest();
       setAuthenticationOverride(false);
       setStep('phone');
@@ -434,7 +439,7 @@ export function AccountAuthButton({
 
     window.addEventListener(OPEN_AUTH_MODAL_EVENT, openFromExternalAction);
     return () => window.removeEventListener(OPEN_AUTH_MODAL_EVENT, openFromExternalAction);
-  }, [cancelOtpRequest]);
+  }, [cancelOtpRequest, hideTrigger]);
 
   useEffect(() => {
     const markAuthenticated = () => setAuthenticationOverride(true);
@@ -613,7 +618,9 @@ export function AccountAuthButton({
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
-      {isAuthenticated ? (
+      {hideTrigger ? (
+        <span ref={trigger} className="pointer-events-none absolute size-0" aria-hidden="true" />
+      ) : isAuthenticated ? (
         <Link
           href="/account"
           ref={(element) => {
@@ -655,6 +662,11 @@ export function AccountAuthButton({
         />
         <DialogPrimitive.Content
           dir="rtl"
+          onCloseAutoFocus={(event) => {
+            if (!hideTrigger || !externalTrigger.current?.isConnected) return;
+            event.preventDefault();
+            externalTrigger.current.focus();
+          }}
           aria-describedby="auth-dialog-description"
           className="
             fixed left-1/2 top-1/2 z-[100] w-[min(29rem,calc(100vw-2rem))]
@@ -809,6 +821,13 @@ export function AccountAuthButton({
 export function AccountHeaderAction({
   authenticated,
   className,
-}: Readonly<{ authenticated: boolean; className?: string }>) {
-  return <AccountAuthButton authenticated={authenticated} className={className} />;
+  hideTrigger,
+}: Readonly<{ authenticated: boolean; className?: string; hideTrigger?: boolean }>) {
+  return (
+    <AccountAuthButton
+      authenticated={authenticated}
+      className={className}
+      hideTrigger={hideTrigger}
+    />
+  );
 }

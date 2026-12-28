@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { DetailedBadRequest } from '../../common/errors/detailed-bad-request';
 import { ConfigService } from '@nestjs/config';
 import {
   Prisma,
@@ -50,6 +51,7 @@ import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import { catalogCampaignConditions } from '../promotions/promotion-presentation';
 import {
   assertUnreservedCampaignPath,
+  campaignLandingPath,
   isV2SalesOffer,
   lockCampaignLandingPath,
   salesPageScope,
@@ -1004,7 +1006,11 @@ export class CampaignLandingsService {
             : {}),
           active: Boolean(live),
           media: this.media(landing.campaign.media),
-          ctaPath: showOffer ? (landing.campaign.ctaPath ?? '/products') : '/products',
+          ctaPath: showOffer
+            ? campaign.kind === 'FESTIVAL'
+              ? campaignLandingPath(landing.slug)
+              : (landing.campaign.ctaPath ?? '/products')
+            : '/products',
           ctaLabel: showOffer
             ? (landing.campaign.ctaLabel ?? 'مشاهدهٔ محصولات')
             : 'مشاهدهٔ محصولات فروشگاه',
@@ -1659,9 +1665,11 @@ export class CampaignLandingsService {
       ctaPath:
         display?.showCta === false
           ? null
-          : (canCustomizeCta && display?.ctaPath) ||
-            (announcement && campaign.ctaPath) ||
-            `/campaigns/${landing.slug}`,
+          : campaign.kind === 'FESTIVAL'
+            ? campaignLandingPath(landing.slug)
+            : (canCustomizeCta && display?.ctaPath) ||
+              (announcement && campaign.ctaPath) ||
+              campaignLandingPath(landing.slug),
       ctaLabel:
         display?.showCta === false
           ? null
@@ -1774,24 +1782,33 @@ export class CampaignLandingsService {
     const placements = [];
     for (const inputPlacement of input.placements) {
       const { slot, priority } = inputPlacement;
-      if (slot === 'HOME_HERO' && campaign.kind !== 'FESTIVAL')
-        throw new BadRequestException('The main homepage slide belongs to a festival.');
-      const targetSlug = inputPlacement.targetSlug?.trim();
-      if (slot !== 'CATEGORY' && slot !== 'PRODUCT' && targetSlug)
-        throw new BadRequestException('This placement does not take a target.');
-      const targetId = await this.resolveTarget(tx, slot, targetSlug);
-      if (targetSlug && !targetId)
-        throw new BadRequestException('Select a published banner target.');
-      const placement = {
-        slot,
-        priority,
-        targetId,
-        ...(await validateCampaignPlacementAppearance(tx, slot, inputPlacement.appearance)),
-        startsAt: inputPlacement.startsTehran ? parseTehranDate(inputPlacement.startsTehran) : null,
-        endsAt: inputPlacement.endsTehran ? parseTehranDate(inputPlacement.endsTehran) : null,
-      };
-      this.checkWindow(campaign, placement);
-      placements.push(placement);
+      try {
+        if (slot === 'HOME_HERO' && campaign.kind !== 'FESTIVAL')
+          throw new BadRequestException('The main homepage slide belongs to a festival.');
+        const targetSlug = inputPlacement.targetSlug?.trim();
+        if (slot !== 'CATEGORY' && slot !== 'PRODUCT' && targetSlug)
+          throw new BadRequestException('This placement does not take a target.');
+        const targetId = await this.resolveTarget(tx, slot, targetSlug);
+        if (targetSlug && !targetId)
+          throw new BadRequestException('Select a published banner target.');
+        const placement = {
+          slot,
+          priority,
+          targetId,
+          ...(await validateCampaignPlacementAppearance(tx, slot, inputPlacement.appearance)),
+          startsAt: inputPlacement.startsTehran
+            ? parseTehranDate(inputPlacement.startsTehran)
+            : null,
+          endsAt: inputPlacement.endsTehran ? parseTehranDate(inputPlacement.endsTehran) : null,
+        };
+        this.checkWindow(campaign, placement);
+        placements.push(placement);
+      } catch (error) {
+        if (error instanceof BadRequestException) {
+          throw new DetailedBadRequest(error.message, { placementSlot: slot });
+        }
+        throw error;
+      }
     }
     const storedFilters = {
       ...(collectionMode === 'FILTERED'

@@ -5,6 +5,8 @@ import { CampaignLandingsService } from '../src/modules/campaigns/campaign-landi
 import { CampaignOperationsCenterService } from '../src/modules/campaigns/campaign-operations-center.service';
 import { CampaignQuotasService } from '../src/modules/campaigns/campaign-quotas.service';
 import { CampaignsService } from '../src/modules/campaigns/campaigns.service';
+import type { FestivalDesignDto } from '../src/modules/campaigns/dto/festival-design.dto';
+import { FestivalDesignService } from '../src/modules/campaigns/festival-design.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { PublicMediaUrlService } from '../src/modules/catalog/public-media-url.service';
 import { NotificationOutboxService } from '../src/modules/notifications/notification-outbox.service';
@@ -34,7 +36,8 @@ it('reserves and settles a signed mixed plan once, while preserving the original
     const promotions = new PromotionsService(db, config);
     const media = new PublicMediaUrlService(config);
     const catalog = new CatalogService(db, media, undefined, promotions);
-    const landings = new CampaignLandingsService(db, catalog, media);
+    const design = new FestivalDesignService(db, catalog, media, config);
+    const landings = new CampaignLandingsService(db, catalog, media, design, config);
     const campaigns = new CampaignsService(db, media, landings, config);
     const operations = new CampaignOperationsCenterService(db, catalog, landings, media);
     const quotas = new CampaignQuotasService(db, promotions);
@@ -127,11 +130,39 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       },
       buyer.id,
     );
+    const designEditor = await design.editor(festival.id);
+    const plannedDesign = {
+      schemaVersion: 1,
+      theme: designEditor.presets[0].theme,
+      sections: [
+        { kind: 'PRODUCTS', title: 'همهٔ محصولات', enabled: true, layout: 'GRID' },
+        {
+          kind: 'DISCOUNTS',
+          title: 'تخفیف‌های بزرگ',
+          enabled: true,
+          layout: 'GRID',
+          threshold: 10,
+        },
+        {
+          kind: 'LOW_QUOTA',
+          title: 'نزدیک پایان سهمیه',
+          enabled: true,
+          layout: 'GRID',
+          threshold: 3,
+        },
+        { kind: 'OFFERS', title: 'پیشنهادها', enabled: true, layout: 'GRID', slugs: [ring.slug] },
+      ],
+    } satisfies FestivalDesignDto;
+    const savedDesign = await design.save(
+      festival.id,
+      { ...plannedDesign, expectedRevision: landing.revision },
+      buyer.id,
+    );
     await campaigns.transition(
       festival.id,
       {
         action: 'APPROVE',
-        expectedRevision: landing.revision,
+        expectedRevision: savedDesign.revision,
         requestId: randomUUID(),
       },
       buyer.id,
@@ -209,13 +240,63 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       festival.id,
       {
         action: 'PUBLISH_NOW',
-        expectedRevision: landing.revision + 1,
+        expectedRevision: savedDesign.revision + 1,
         requestId: randomUUID(),
       },
       buyer.id,
     );
     expect(await campaigns.advance()).toBe(1);
     await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'ACTIVE' });
+    const qualifyingSections = (await landings.publicLanding(festival.slug, 1)).design?.sections;
+    expect(qualifyingSections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'DISCOUNTS',
+          products: [
+            expect.objectContaining({
+              id: ring.id,
+              campaignOffer: expect.objectContaining({ campaignId: first.id }),
+            }),
+          ],
+        }),
+        expect.objectContaining({
+          kind: 'LOW_QUOTA',
+          products: [
+            expect.objectContaining({
+              id: ring.id,
+              campaignQuota: expect.objectContaining({ campaignId: first.id, remaining: 1 }),
+            }),
+          ],
+        }),
+        expect.objectContaining({
+          kind: 'OFFERS',
+          products: [expect.objectContaining({ id: ring.id })],
+        }),
+      ]),
+    );
+    const activePreview = await landings.previewDesign(festival.id, {
+      ...plannedDesign,
+      timing: 'ACTIVE',
+    });
+    for (const kind of ['DISCOUNTS', 'LOW_QUOTA', 'OFFERS'] as const) {
+      expect(
+        activePreview.design.sections.find((section) => section.kind === kind)?.products,
+      ).toMatchObject([{ id: ring.id }]);
+    }
+    await expect(
+      landings.publicLanding(festival.slug, 1, new Date(), { maxPriceToman: 5_000_000 }),
+    ).resolves.toMatchObject({
+      products: {
+        items: [
+          expect.objectContaining({
+            id: ring.id,
+            campaignOffer: expect.objectContaining({
+              price: expect.objectContaining({ finalToman: 4_000_000 }),
+            }),
+          }),
+        ],
+      },
+    });
     expect(await promotions.publicPromotions()).toMatchObject({ available: true, items: [] });
     const basket = {
       couponCode: 'QUOTE10',
@@ -446,7 +527,7 @@ it('reserves and settles a signed mixed plan once, while preserving the original
       festival.id,
       {
         action: 'PAUSE',
-        expectedRevision: landing.revision + 2,
+        expectedRevision: savedDesign.revision + 2,
         requestId: randomUUID(),
       },
       buyer.id,
@@ -465,8 +546,28 @@ it('reserves and settles a signed mixed plan once, while preserving the original
     await campaigns.transition(
       festival.id,
       {
+        action: 'RESUME',
+        expectedRevision: savedDesign.revision + 3,
+        requestId: randomUUID(),
+      },
+      buyer.id,
+    );
+    await campaigns.advance();
+    const resumed = await campaigns.detail(festival.id, 1);
+    expect(resumed.status).toBe('ACTIVE');
+    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'SCHEDULED' });
+    await campaigns.advance();
+    await expect(campaigns.detail(first.id, 1)).resolves.toMatchObject({ status: 'ACTIVE' });
+    expect(
+      (await landings.publicLanding(festival.slug, 1)).design?.sections.some(
+        ({ kind }) => kind === 'LOW_QUOTA',
+      ),
+    ).toBe(false);
+    await campaigns.transition(
+      festival.id,
+      {
         action: 'END',
-        expectedRevision: landing.revision + 3,
+        expectedRevision: resumed.revision,
         requestId: randomUUID(),
       },
       buyer.id,

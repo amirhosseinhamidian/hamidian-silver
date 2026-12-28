@@ -14,6 +14,13 @@ import { FormField } from '@/components/ui/form-field';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Select } from '@/components/ui/select';
 import { campaignError } from '@/lib/campaigns/campaign-api-errors';
+import {
+  focusPlacementError,
+  readPlacementErrors,
+  validatePlacementFields,
+  type PlacementErrors,
+} from '@/lib/campaigns/campaign-placement-errors';
+import { publicCampaignLandingPath } from '@/lib/campaigns/campaign-routes';
 import type { CampaignDetail } from '@/lib/campaigns/campaign-model';
 import { addCampaignSelection, useCampaignTaxonomy } from '@/lib/campaigns/campaign-selection';
 import {
@@ -128,6 +135,10 @@ export function CampaignLandingEditor({
   const showDetails = view !== 'placements' && !(view === 'collection' && continueHref);
   const showCollection = view === 'all' || view === 'collection';
   const festivalV2 = campaign.kind === 'FESTIVAL' && campaign.activityVersion === 2;
+  const festivalPath =
+    campaign.kind === 'FESTIVAL'
+      ? publicCampaignLandingPath(draft?.slug ?? campaign.slug)
+      : undefined;
   const showPlacements = view === 'all' || view === 'placements';
   const title =
     view === 'placements'
@@ -191,6 +202,7 @@ export function CampaignLandingEditor({
   const [busy, setBusy] = useState<'save' | 'preview' | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [placementErrors, setPlacementErrors] = useState<PlacementErrors>({});
   const [stored, setStored] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [formChanges, setFormChanges] = useState(0);
@@ -311,7 +323,9 @@ export function CampaignLandingEditor({
                     mediaId: placementMedia[slot]?.media?.id ?? null,
                     mobileMediaId: placementMedia[slot]?.mobileMedia?.id ?? null,
                     stillMediaId: placementMedia[slot]?.stillMedia?.id ?? null,
-                    ...(slot !== 'HOME' ? readCampaignPlacementStyle(slot, text) : {}),
+                    ...(slot !== 'HOME'
+                      ? readCampaignPlacementStyle(slot, text, festivalPath)
+                      : {}),
                     ...(slot === 'COUNTDOWN'
                       ? {
                           desktopHeight: readOptionalNumber(text('countdown-desktop-height')),
@@ -329,23 +343,28 @@ export function CampaignLandingEditor({
     form?: HTMLFormElement | null,
     advance = false,
   ) {
-    if (busy || uploads.length || (editable && !form?.reportValidity())) return;
+    if (busy || uploads.length || (editable && !form)) return;
+    if (editable && form && showPlacements) {
+      const errors = validatePlacementFields(
+        form,
+        enabledSlots,
+        campaign,
+        Boolean(placementMedia.HOME_HERO?.media),
+      );
+      setPlacementErrors(errors);
+      if (Object.keys(errors).length) {
+        setError(null);
+        focusPlacementError(form, errors);
+        return;
+      }
+    }
+    if (editable && !form?.reportValidity()) return;
     setBusy(action);
     setCount(null);
     setError(null);
     try {
       const body = editable && form ? currentDraft(form) : draft;
       if (!body) return;
-      if (
-        editable &&
-        body.placements.some(
-          ({ startsTehran, endsTehran }) =>
-            (startsTehran ?? campaign.startsTehran) >= (endsTehran ?? campaign.endsTehran),
-        )
-      ) {
-        setError('زمان پایان هر جایگاه باید پس از زمان آغاز آن باشد.');
-        return;
-      }
       const endpoint = `/api/campaigns/${campaign.id}/landing`;
       const response = await fetch(action === 'preview' ? `${endpoint}/preview` : endpoint, {
         method: action === 'preview' ? 'POST' : 'PUT',
@@ -355,7 +374,12 @@ export function CampaignLandingEditor({
         ),
       });
       if (!response.ok) {
-        setError(await campaignError(response));
+        if (form && showPlacements) {
+          const { errors, message } = await readPlacementErrors(response, body.placements);
+          setPlacementErrors(errors);
+          if (Object.keys(errors).length) focusPlacementError(form, errors);
+          else setError(message);
+        } else setError(await campaignError(response));
         return;
       }
       if (action === 'preview') {
@@ -453,9 +477,18 @@ export function CampaignLandingEditor({
       <form
         ref={formRef}
         onSubmit={save}
+        noValidate={showPlacements}
         className="space-y-4"
         onChange={(event) => {
           if (event.target instanceof HTMLElement && event.target.getAttribute('name')) changed();
+          if (
+            event.target instanceof HTMLElement &&
+            Object.hasOwn(placementErrors, event.target.id)
+          ) {
+            const cleared = { ...placementErrors };
+            delete cleared[event.target.id];
+            setPlacementErrors(cleared);
+          }
           setStored(false);
           setCount(null);
           if (onPreviewChange) setFormChanges((value) => value + 1);
@@ -895,7 +928,7 @@ export function CampaignLandingEditor({
                 )
                   return null;
                 return (
-                  <div key={slot} className="grid gap-3">
+                  <div key={slot} data-placement-slot={slot} className="grid gap-3">
                     <label className="flex items-center gap-2 text-sm font-semibold">
                       <input
                         type="checkbox"
@@ -913,7 +946,23 @@ export function CampaignLandingEditor({
                     {enabledSlots.includes(slot) && (
                       <div className="grid gap-3 sm:grid-cols-2">
                         {(slot === 'CATEGORY' || slot === 'PRODUCT') && (
-                          <div className="space-y-2 sm:col-span-2">
+                          <div
+                            id={`${slot}-target`}
+                            tabIndex={-1}
+                            aria-invalid={Boolean(placementErrors[`${slot}-target`]) || undefined}
+                            aria-describedby={
+                              placementErrors[`${slot}-target`] ? `${slot}-target-error` : undefined
+                            }
+                            className="space-y-2 sm:col-span-2"
+                          >
+                            {placementErrors[`${slot}-target`] && (
+                              <p
+                                id={`${slot}-target-error`}
+                                className="text-sm text-[var(--admin-color-danger)]"
+                              >
+                                {placementErrors[`${slot}-target`]}
+                              </p>
+                            )}
                             <p className="text-xs text-[var(--admin-color-muted)]">
                               بدون انتخاب مقصد، جایگاه برای همهٔ صفحات این نوع فعال است.
                             </p>
@@ -959,7 +1008,12 @@ export function CampaignLandingEditor({
                             )}
                           </div>
                         )}
-                        <FormField id={`priority-${slot}`} label="اولویت" hint="از ۰ تا ۱۰۰">
+                        <FormField
+                          id={`priority-${slot}`}
+                          label="اولویت"
+                          hint="از ۰ تا ۱۰۰"
+                          error={placementErrors[`priority-${slot}`]}
+                        >
                           {(control) => (
                             <Input
                               {...control}
@@ -971,18 +1025,24 @@ export function CampaignLandingEditor({
                         </FormField>
                         <DualCalendarPicker
                           label="زمان آغاز جایگاه"
+                          error={placementErrors[`start-${slot}`]}
                           name={`start-${slot}`}
                           defaultValue={saved?.startsTehran ?? ''}
                           onChange={changed}
                         />
                         <DualCalendarPicker
                           label="زمان پایان جایگاه"
+                          error={placementErrors[`end-${slot}`]}
                           name={`end-${slot}`}
                           defaultValue={saved?.endsTehran ?? ''}
                           onChange={changed}
                         />
                         {slot === 'NAVIGATION' && (
-                          <FormField id="navigation-effect" label="ظاهر پایهٔ منو">
+                          <FormField
+                            id="navigation-effect"
+                            label="ظاهر پایهٔ منو"
+                            error={placementErrors['navigation-effect']}
+                          >
                             {(control) => (
                               <Select
                                 {...control}
@@ -998,6 +1058,8 @@ export function CampaignLandingEditor({
                             slot={slot}
                             saved={saved?.appearance}
                             inheritByDefault={festivalV2 && !saved}
+                            festivalPath={festivalPath}
+                            errors={placementErrors}
                           />
                         )}
                         {slot === 'COUNTDOWN' && (
@@ -1016,7 +1078,13 @@ export function CampaignLandingEditor({
                                 ],
                               ] as const
                             ).map(([id, label, value]) => (
-                              <FormField key={id} id={id} label={label} hint="از ۴۸ تا ۳۲۰">
+                              <FormField
+                                key={id}
+                                id={id}
+                                label={label}
+                                hint="از ۴۸ تا ۳۲۰"
+                                error={placementErrors[id]}
+                              >
                                 {(control) => (
                                   <Input
                                     {...control}
@@ -1042,7 +1110,11 @@ export function CampaignLandingEditor({
                             const altText = altTexts[id] ?? media?.altText ?? '';
                             return (
                               <div key={key} className="space-y-2">
-                                <FormField id={id} label={`متن جایگزین برای بارگذاری ${label}`}>
+                                <FormField
+                                  id={id}
+                                  label={`متن جایگزین برای بارگذاری ${label}`}
+                                  error={placementErrors[id]}
+                                >
                                   {(control) => (
                                     <Input
                                       {...control}

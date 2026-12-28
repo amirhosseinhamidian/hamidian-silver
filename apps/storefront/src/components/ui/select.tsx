@@ -119,7 +119,7 @@ export function Select({
           disabled:bg-[var(--sf-color-surface)]
           disabled:opacity-60
 
-          aria-[invalid=true]:border-[var(--sf-color-ink)]
+          aria-[invalid=true]:border-red-600
           `,
           className,
         )}

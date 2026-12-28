@@ -31,6 +31,7 @@ export function QuantityControl({
 
   return (
     <div
+      dir="ltr"
       role="group"
       aria-label={label}
       className={`inline-flex items-center ${compact ? 'gap-1' : 'gap-2'}`}

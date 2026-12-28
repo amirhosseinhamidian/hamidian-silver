@@ -282,6 +282,20 @@ describe('ProductPurchasePanel', () => {
       expect.objectContaining({ variantId: addedItem.variantId, platingType: 'GOLD', quantity: 1 }),
     );
 
+    cartStoreMock.items = [{ ...cartStoreMock.items[0]!, quantity: 2 }];
+    view.rerender(<ProductPurchasePanel product={product} />);
+    const decrement = bar.getByRole('button', { name: 'کاهش تعداد' });
+    const increment = bar.getByRole('button', { name: 'افزودن یک عدد' });
+    expect(decrement.compareDocumentPosition(increment) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(bar.queryByRole('button', { name: 'حذف این قلم از سبد خرید' })).not.toBeInTheDocument();
+    fireEvent.click(decrement);
+    expect(cartStoreMock.setQuantity).toHaveBeenCalledWith(`${addedItem.variantId}:GOLD`, 1);
+    expect(cartStoreMock.removeItem).not.toHaveBeenCalled();
+
+    cartStoreMock.items = [{ ...cartStoreMock.items[0]!, quantity: 1 }];
+    view.rerender(<ProductPurchasePanel product={product} />);
     fireEvent.click(bar.getByRole('button', { name: 'حذف این قلم از سبد خرید' }));
     expect(cartStoreMock.removeItem).toHaveBeenCalledWith(`${addedItem.variantId}:GOLD`);
   });

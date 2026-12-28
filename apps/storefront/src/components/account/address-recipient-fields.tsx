@@ -49,6 +49,33 @@ export function addressRecipient(draft: RecipientDraft, profile: RecipientProfil
   };
 }
 
+export function addressRecipientErrors(draft: RecipientDraft, profile: RecipientProfile | null) {
+  const names = accountNames(draft, profile);
+  const recipient = addressRecipient(draft, profile);
+  return {
+    'account-first': names.firstName ? undefined : 'نام صاحب حساب را وارد کنید.',
+    'account-last': !names.lastName
+      ? 'نام خانوادگی صاحب حساب را وارد کنید.'
+      : draft.self && recipient.recipientName.length > 150
+        ? 'نام و نام خانوادگی در مجموع باید حداکثر ۱۵۰ نویسه باشد.'
+        : undefined,
+    first:
+      !draft.self && !draft.savedName && !draft.firstName.trim()
+        ? 'نام گیرنده را وارد کنید.'
+        : undefined,
+    last:
+      !draft.self && !draft.savedName && !draft.lastName.trim()
+        ? 'نام خانوادگی گیرنده را وارد کنید.'
+        : !draft.self && recipient.recipientName.length > 150
+          ? 'نام و نام خانوادگی گیرنده در مجموع باید حداکثر ۱۵۰ نویسه باشد.'
+          : undefined,
+    phone:
+      !draft.self && !/^(?:0|\+98|0098|98)?9\d{9}$/.test(recipient.phone)
+        ? 'شمارهٔ همراه معتبر گیرنده را وارد کنید.'
+        : undefined,
+  };
+}
+
 export async function completeAddressIdentity(
   draft: RecipientDraft,
   profile: RecipientProfile | null,
@@ -84,16 +111,23 @@ export function AddressRecipientFields({
   draft,
   profile,
   onChange,
+  errors,
 }: {
   prefix: string;
   draft: RecipientDraft;
   profile: RecipientProfile | null;
   onChange: (draft: RecipientDraft) => void;
+  errors?: ReturnType<typeof addressRecipientErrors>;
 }) {
   return (
     <fieldset className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
       <legend className="mb-2 text-sm font-medium">صاحب حساب و گیرنده</legend>
-      <FormField id={`${prefix}-account-first`} label="نام صاحب حساب" required>
+      <FormField
+        id={`${prefix}-account-first`}
+        label="نام صاحب حساب"
+        error={errors?.['account-first']}
+        required
+      >
         {(props) => (
           <Input
             {...props}
@@ -105,7 +139,12 @@ export function AddressRecipientFields({
           />
         )}
       </FormField>
-      <FormField id={`${prefix}-account-last`} label="نام خانوادگی صاحب حساب" required>
+      <FormField
+        id={`${prefix}-account-last`}
+        label="نام خانوادگی صاحب حساب"
+        error={errors?.['account-last']}
+        required
+      >
         {(props) => (
           <Input
             {...props}
@@ -132,7 +171,7 @@ export function AddressRecipientFields({
         </p>
       ) : (
         <>
-          <FormField id={`${prefix}-first`} label="نام گیرنده" required>
+          <FormField id={`${prefix}-first`} label="نام گیرنده" error={errors?.first} required>
             {(props) => (
               <Input
                 {...props}
@@ -145,7 +184,12 @@ export function AddressRecipientFields({
               />
             )}
           </FormField>
-          <FormField id={`${prefix}-last`} label="نام خانوادگی گیرنده" required>
+          <FormField
+            id={`${prefix}-last`}
+            label="نام خانوادگی گیرنده"
+            error={errors?.last}
+            required
+          >
             {(props) => (
               <Input
                 {...props}
@@ -158,7 +202,12 @@ export function AddressRecipientFields({
               />
             )}
           </FormField>
-          <FormField id={`${prefix}-phone`} label="شماره همراه گیرنده" required>
+          <FormField
+            id={`${prefix}-phone`}
+            label="شماره همراه گیرنده"
+            error={errors?.phone}
+            required
+          >
             {(props) => (
               <Input
                 {...props}

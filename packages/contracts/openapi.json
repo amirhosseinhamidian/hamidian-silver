@@ -16074,6 +16074,37 @@
         ]
       }
     },
+    "/api/v1/orders/checkout-purchase-reward-estimate": {
+      "post": {
+        "operationId": "OrdersController_estimateCheckoutPurchaseReward_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRewardEstimateDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Orders"
+        ]
+      }
+    },
     "/api/v1/orders/purchase-reward-estimate/public": {
       "post": {
         "operationId": "OrdersController_estimatePublicPurchaseReward_v1",
@@ -26816,6 +26847,9 @@
               }
             ]
           },
+          "variantCampaignOffer": {
+            "$ref": "#/components/schemas/CatalogCampaignOfferDto"
+          },
           "campaignQuota": {
             "$ref": "#/components/schemas/PublicCampaignQuotaDto"
           },
@@ -31335,6 +31369,9 @@
                 "$ref": "#/components/schemas/CatalogCampaignOfferDto"
               }
             ]
+          },
+          "variantCampaignOffer": {
+            "$ref": "#/components/schemas/CatalogCampaignOfferDto"
           },
           "campaignQuota": {
             "$ref": "#/components/schemas/PublicCampaignQuotaDto"
@@ -55015,6 +55052,9 @@
                 "$ref": "#/components/schemas/CatalogCampaignOfferDto"
               }
             ]
+          },
+          "variantCampaignOffer": {
+            "$ref": "#/components/schemas/CatalogCampaignOfferDto"
           },
           "campaignQuota": {
             "$ref": "#/components/schemas/PublicCampaignQuotaDto"

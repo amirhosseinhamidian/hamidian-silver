@@ -106,7 +106,7 @@ import {
 } from '../wallet/checkout-benefit-segments';
 import { quoteReferralCheckout } from '../referrals/referral-checkout';
 import { lockReferralBuyer } from '../referrals/referral-eligibility';
-import type { PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
+import { purchaseRewardLines, type PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
 import type { CustomerPurchaseRewardDto } from './dto/customer-order-response.dto';
 import { CancelOrderDto } from './dto/cancel-order.dto';
 import { CreateOrderAddressDto, CreateOrderDto, CreateOrderItemDto } from './dto/create-order.dto';
@@ -1506,6 +1506,22 @@ export class OrdersService {
   }
 
   async quotePrice(userId: string, dto: CreateOrderDto): Promise<CheckoutPriceQuoteDto> {
+    return this.checkoutQuote(userId, dto);
+  }
+
+  async estimateCheckoutPurchaseReward(userId: string, dto: CreateOrderDto) {
+    if (!this.config?.get<boolean>('PURCHASE_REWARD_WORKER_ENABLED', false)) {
+      return { estimatedRewardToman: 0 };
+    }
+    const quote = await this.checkoutQuote(userId, dto, true);
+    return { estimatedRewardToman: quote.estimatedRewardToman ?? 0 };
+  }
+
+  private async checkoutQuote(
+    userId: string,
+    dto: CreateOrderDto,
+    includeReward = false,
+  ): Promise<CheckoutPriceQuoteDto & { estimatedRewardToman?: number }> {
     if (dto.items.length > 100)
       throw new BadRequestException('A quote can contain up to 100 lines.');
     this.assertUniqueItemSelections(dto.items);
@@ -1524,9 +1540,44 @@ export class OrdersService {
         if (priced.binding.coupon && !priced.promotion && priced.quoteVersion === 1) {
           throw new BadRequestException('The coupon is unavailable for this basket.');
         }
+        const estimatedRewardToman =
+          includeReward && this.walletCheckout && priced.referral?.allowPurchaseReward !== false
+            ? await this.walletCheckout.estimateBasketPurchaseReward(tx, userId, new Date(), {
+                lines: purchaseRewardLines(
+                  priced.lines.flatMap((line, index) => {
+                    const segments = priced.benefits[index];
+                    const walletToman = priced.wallet?.lineAmounts[index] ?? 0;
+                    return (
+                      segments
+                        ? recordCheckoutBenefitSegments(
+                            segments,
+                            line.unitSalePriceToman,
+                            walletToman,
+                          )
+                        : [
+                            {
+                              quantity: line.quantity,
+                              directDiscountToman: priced.discounts[index],
+                              walletAppliedToman: walletToman,
+                            },
+                          ]
+                    ).map((segment) => ({
+                      ...line,
+                      ...segment,
+                      categoryIds: [...line.categoryIds],
+                      returnedQuantity: 0,
+                    }));
+                  }),
+                  0,
+                ),
+                couponApplied: priced.promotion?.rule.coupon ?? priced.couponStatus === 'APPLIED',
+                shippingDiscountToman: priced.totals.shippingDiscountToman,
+              })
+            : 0;
         return {
           ...priced.totals,
           pricingLines: priced.pricingLines,
+          ...(estimatedRewardToman > 0 ? { estimatedRewardToman } : {}),
           ...(priced.quoteVersion === 2
             ? {
                 quoteVersion: priced.quoteVersion,

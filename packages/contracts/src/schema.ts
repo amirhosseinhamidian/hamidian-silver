@@ -5286,6 +5286,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/checkout-purchase-reward-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_estimateCheckoutPurchaseReward_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/purchase-reward-estimate/public": {
         parameters: {
             query?: never;
@@ -8944,6 +8960,7 @@ export interface components {
             defaultSalePriceToman?: number | null;
             defaultCompareAtPriceToman?: number | null;
             campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
+            variantCampaignOffer?: components["schemas"]["CatalogCampaignOfferDto"];
             campaignQuota?: components["schemas"]["PublicCampaignQuotaDto"];
             compareAtPriceToman: number | null;
             /** @enum {string} */
@@ -9972,6 +9989,7 @@ export interface components {
             defaultSalePriceToman?: number | null;
             defaultCompareAtPriceToman?: number | null;
             campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
+            variantCampaignOffer?: components["schemas"]["CatalogCampaignOfferDto"];
             campaignQuota?: components["schemas"]["PublicCampaignQuotaDto"];
             compareAtPriceToman: number | null;
             /** @enum {string} */
@@ -15817,6 +15835,7 @@ export interface components {
             defaultSalePriceToman?: number | null;
             defaultCompareAtPriceToman?: number | null;
             campaignOffer?: components["schemas"]["CatalogCampaignOfferDto"] | null;
+            variantCampaignOffer?: components["schemas"]["CatalogCampaignOfferDto"];
             campaignQuota?: components["schemas"]["PublicCampaignQuotaDto"];
             compareAtPriceToman: number | null;
             /** @enum {string} */
@@ -26357,6 +26376,29 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateOrderItemDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRewardEstimateDto"];
+                };
+            };
+        };
+    };
+    OrdersController_estimateCheckoutPurchaseReward_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrderDto"];
             };
         };
         responses: {

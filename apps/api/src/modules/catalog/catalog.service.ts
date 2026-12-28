@@ -181,6 +181,7 @@ export type CampaignCollectionPricing = {
   independentOffersAt?: Date;
   campaignPromotions?: readonly CatalogPromotionCandidate[];
   previewCampaignId?: string;
+  festivalPreview?: { id: string; at: Date };
 };
 
 function promotionTarget(product: {
@@ -2115,12 +2116,13 @@ export class CatalogService {
               pricing?.previewCampaignId,
               Boolean(pricing?.independentOffersAt),
             ),
-            pricing?.previewCampaignId || pricing?.campaignPromotions
+            (pricing?.previewCampaignId || pricing?.campaignPromotions) && !pricing.festivalPreview
               ? undefined
               : this.promotions.catalogOfferPrices?.(
                   reader,
                   pageProductIds,
                   pricing?.independentOffersAt,
+                  pricing?.festivalPreview,
                 ),
           ])
         : [];
@@ -2188,6 +2190,8 @@ export class CatalogService {
           legacyQuota,
           checkoutOffers?.productQuotas.get(product.id),
         );
+        const variantCampaignOffer =
+          availableQuantity > 0 ? checkoutOffers?.variantCardOffers.get(product.id) : undefined;
 
         return {
           id: product.id,
@@ -2206,6 +2210,7 @@ export class CatalogService {
           defaultSalePriceToman: product.salePriceToman,
           defaultCompareAtPriceToman: product.compareAtPriceToman,
           ...(campaignQuota ? { campaignQuota } : {}),
+          ...(variantCampaignOffer ? { variantCampaignOffer } : {}),
           campaignOffer,
           sizeMode: product.sizeMode,
           brand,
@@ -3200,6 +3205,8 @@ export class CatalogService {
         legacyQuota,
         checkoutOffers?.productQuotas.get(product.id),
       );
+      const variantCampaignOffer =
+        availableQuantity > 0 ? checkoutOffers?.variantCardOffers.get(product.id) : undefined;
       return {
         id: product.id,
         name: product.name,
@@ -3212,6 +3219,7 @@ export class CatalogService {
         defaultSalePriceToman: product.salePriceToman,
         defaultCompareAtPriceToman: product.compareAtPriceToman,
         ...(campaignQuota ? { campaignQuota } : {}),
+        ...(variantCampaignOffer ? { variantCampaignOffer } : {}),
         campaignOffer,
         sizeMode: product.sizeMode,
         brand:

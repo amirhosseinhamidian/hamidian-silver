@@ -36,6 +36,8 @@ it('saves the festival and its public identity together while preserving the sav
       budgetToman: 0,
       bannerEnabled: true,
       bannerPriority: 0,
+      ctaPath: '/',
+      ctaLabel: 'مشاهده جشنواره',
     };
     const festivalPage = {
       slug: draft.slug,
@@ -82,6 +84,11 @@ it('saves the festival and its public identity together while preserving the sav
         expectedRevision: 1,
         placements: [
           { slot: 'NAVIGATION', priority: 1 },
+          {
+            slot: 'COUNTDOWN',
+            priority: 1,
+            appearance: { display: { ctaPath: '/', ctaLabel: 'مشاهده جشنواره' } },
+          },
           {
             slot: 'HOME_HERO',
             priority: 1,
@@ -189,6 +196,8 @@ it('saves the festival and its public identity together while preserving the sav
         ...draft,
         kind: 'MARKETING',
         slug: 'mcr-festival-t31-linked',
+        ctaPath: undefined,
+        ctaLabel: undefined,
         channel: 'email',
         bannerEnabled: false,
         startsTehran: draft.startsTehran,
@@ -291,6 +300,9 @@ it('saves the festival and its public identity together while preserving the sav
           homePosition: 2,
           title: 'اسلاید اختصاصی خانه',
         });
+        expect(sample.homepageSlide?.ctaPath).toBe(`/campaigns/${festivalPage.slug}`);
+        expect(sample.navigation?.ctaPath).toBe(`/campaigns/${festivalPage.slug}`);
+        expect(sample.announcement?.ctaPath).toBe(`/campaigns/${festivalPage.slug}`);
         expect(sample.catalogBanner).toMatchObject({
           ctaPath: null,
           display: { textBackgroundOpacity: 0 },
@@ -341,7 +353,10 @@ it('saves the festival and its public identity together while preserving the sav
     const budget = await landings.publicLanding(renamed.slug, 1, now, { maxPriceToman: 100_000 });
     expect(budget.products.items).toEqual([]);
     expect(await landings.placement('NAVIGATION', undefined, now)).toMatchObject({
-      banner: { name: renamed.title },
+      banner: { name: renamed.title, ctaPath: `/campaigns/${renamed.slug}` },
+    });
+    expect(await landings.placement('COUNTDOWN', undefined, now)).toMatchObject({
+      banner: { ctaPath: `/campaigns/${renamed.slug}` },
     });
     expect(await landings.placement('HOME_HERO', undefined, now)).toMatchObject({
       banner: {

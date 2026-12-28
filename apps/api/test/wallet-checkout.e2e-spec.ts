@@ -25,6 +25,7 @@ it('reserves once, restores credit on returns and reconciles a late payment with
     OTP_PEPPER: 'wallet-checkout-test',
     SHIPPING_PROVIDER: 'disabled',
     MANUAL_SHIPPING_COST_TOMAN: 0,
+    PURCHASE_REWARD_WORKER_ENABLED: true,
   });
   const { db, close } = await createIsolatedTestDatabase();
   const ledger = new WalletLedgerService(db);
@@ -219,6 +220,11 @@ it('reserves once, restores credit on returns and reconciles a late payment with
         postalCode: '1234567890',
       },
     };
+    await db.growthCreditIssuanceControl.update({ where: { id: 1 }, data: { mode: 'LIVE' } });
+    await expect(
+      orders.estimateCheckoutPurchaseReward(user.id, { ...body, useWalletCredit: false }),
+    ).resolves.toEqual({ estimatedRewardToman: 3_800 });
+    expect(await db.order.count({ where: { userId: user.id } })).toBe(1);
     const freshQuote = () => orders.quotePrice(user.id, body);
     const create = (quoteToken: string) => orders.createOrder(user.id, { ...body, quoteToken });
     const [firstQuote, secondQuote] = await Promise.all([freshQuote(), freshQuote()]);

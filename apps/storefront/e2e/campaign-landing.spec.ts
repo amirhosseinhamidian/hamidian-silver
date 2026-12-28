@@ -440,16 +440,18 @@ test('renders the responsive festival hero and timer with reduced motion', async
     const headerCart = page
       .getByRole('link', { name: /^سبد خرید/ })
       .and(page.locator('a:not([data-storefront-bottom-nav] a)'));
-    const cart = await headerCart.boundingBox();
-    expect(cart).not.toBeNull();
-    expect(cart!.x).toBeGreaterThanOrEqual(0);
-    expect(cart!.x + cart!.width).toBeLessThanOrEqual(width);
     if (width < 1024) {
+      await expect(headerCart).toHaveCount(0);
       await expect(
         page
           .getByRole('navigation', { name: 'ناوبری پایین فروشگاه' })
           .getByRole('link', { name: 'سبد خرید', exact: true }),
       ).toHaveAttribute('href', '/cart');
+    } else {
+      const cart = await headerCart.boundingBox();
+      expect(cart).not.toBeNull();
+      expect(cart!.x).toBeGreaterThanOrEqual(0);
+      expect(cart!.x + cart!.width).toBeLessThanOrEqual(width);
     }
     expect(
       await page.evaluate(
@@ -477,12 +479,13 @@ test('renders the responsive festival hero and timer with reduced motion', async
 });
 
 test('shows a placeholder when the festival hero image fails', async ({ page }) => {
-  const heroPath = page.viewportSize()!.width < 640 ? 'gift-intro-mobile' : 'gift-intro-desktop';
-  await page.route(/\/_next\/image\?/, async (route) => {
-    const original = new URL(route.request().url()).searchParams.get('url');
-    if (original?.includes(heroPath)) await route.abort();
-    else await route.continue();
-  });
+  await page.route(
+    (url) =>
+      /\/media\/gift-intro-(?:mobile|desktop)\.png$/.test(
+        url.searchParams.get('url') ?? url.pathname,
+      ),
+    (route) => route.abort(),
+  );
   await page.goto('/campaigns/festival-nowruz');
   const hero = page.getByRole('region', { name: 'اسلایدهای جشنواره' });
   await expect(hero.getByRole('heading', { name: 'جشنوارهٔ فروش نقره' })).toBeVisible();
@@ -536,6 +539,7 @@ test('applies festival card colors to real prices and quotas only inside the des
     });
   await card.screenshot({ path: testInfo.outputPath('festival-product-card.png') });
   await expect(card).toHaveCSS('background-color', 'rgb(33, 22, 45)');
+  await expect(card).toHaveCSS('transition-property', 'border-color');
   await expect(card.getByText('جشنوارهٔ نوروز', { exact: true })).toHaveCSS(
     'background-color',
     'rgb(255, 212, 154)',
@@ -560,25 +564,52 @@ test('applies festival card colors to real prices and quotas only inside the des
     'background-color',
     'rgb(208, 185, 255)',
   );
-  await expect(card.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  const wishlist = card.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها' });
+  await expect(wishlist).toHaveAttribute('aria-pressed', 'false');
   await expect(card.getByText('انگشتر نقره برای آزمون کامل فرایند خرید.')).toBeHidden();
-  if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+  const action = card.locator('.sf-catalog-card__action');
+  const image = card.locator('.sf-catalog-card__media img').first();
+  if (await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)) {
     const alternate = card.locator('.sf-catalog-card__secondary');
+    await expect(card.locator('xpath=ancestor::main')).toHaveAttribute(
+      'data-festival-card-hover',
+      'quiet',
+    );
     await expect(alternate).toHaveCSS('opacity', '0');
+    await expect(image).toHaveCSS('transform', 'none');
+    await expect(action).toHaveCSS('opacity', '0');
+    await expect(action).toHaveCSS('transition-duration', '0.56s, 0.56s');
+    await expect(wishlist).toHaveCSS('opacity', '0');
+    await expect(wishlist).toHaveCSS('transition-duration', '0.42s, 0.42s, 0.3s');
+    const border = await card.evaluate((element) => getComputedStyle(element).borderColor);
     await card.hover();
+    await expect(image).toHaveCSS('transform', 'matrix(1.15, 0, 0, 1.15, 0, 0)');
+    await expect(action).toHaveCSS('opacity', '1');
+    await expect(wishlist).toHaveCSS('opacity', '1');
+    await expect(card).toHaveCSS('border-color', border);
     await expect(alternate).toHaveCSS('opacity', '1');
     await expect
       .poll(() =>
         alternate.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth),
       )
       .toBeGreaterThan(0);
+    await card.screenshot({ path: testInfo.outputPath('festival-product-card-hover.png') });
     await page.mouse.move(0, 0);
+    await expect(action).toHaveCSS('opacity', '0');
     await page.keyboard.press('Tab');
     await card.getByRole('link').first().focus();
     await expect(alternate).toHaveCSS('opacity', '1');
+    await expect(action).toHaveCSS('opacity', '1');
+    await expect(wishlist).toHaveCSS('opacity', '1');
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(
+      await image.evaluate((element) => parseFloat(getComputedStyle(element).transitionDuration)),
+    ).toBeLessThan(0.001);
+  } else {
+    await expect(action).toHaveCSS('opacity', '1');
+    await expect(wishlist).toHaveCSS('opacity', '1');
+    await expect(image).toHaveCSS('transform', 'none');
   }
 
   await page.goto('/campaigns/nowruz');

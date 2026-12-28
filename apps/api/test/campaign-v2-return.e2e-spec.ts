@@ -83,7 +83,18 @@ it('returns only the funded units once, and publishes only purchasable V2 prices
         campaignBasePriceToman: 75_000,
         variants: {
           create: [
-            { sku: 'multi-no-stock', salePriceToman: 90_000, campaignBasePriceToman: 90_000 },
+            {
+              sku: 'multi-no-stock',
+              salePriceToman: 90_000,
+              campaignBasePriceToman: 90_000,
+              inventories: { create: { warehouseId: warehouse.id, onHand: 2 } },
+            },
+            {
+              sku: 'multi-outside-quota',
+              salePriceToman: 92_000,
+              campaignBasePriceToman: 92_000,
+              inventories: { create: { warehouseId: warehouse.id, onHand: 2 } },
+            },
             {
               sku: 'multi-no-base',
               salePriceToman: 95_000,
@@ -95,9 +106,16 @@ it('returns only the funded units once, and publishes only purchasable V2 prices
               campaignBasePriceToman: 100_000,
               inventories: { create: { warehouseId: warehouse.id, onHand: 2 } },
             },
+            {
+              sku: 'multi-eligible-higher',
+              salePriceToman: 110_000,
+              campaignBasePriceToman: 110_000,
+              inventories: { create: { warehouseId: warehouse.id, onHand: 2 } },
+            },
           ],
         },
       },
+      include: { variants: true },
     });
     const draft = {
       goal: 'آزمون بودجه و مرجوعی',
@@ -160,6 +178,28 @@ it('returns only the funded units once, and publishes only purchasable V2 prices
       },
       buyer.id,
     );
+    for (const variant of multiple.variants.filter(({ sku }) => sku !== 'multi-outside-quota')) {
+      await quotas.save(
+        campaign.id,
+        {
+          slug: multiple.slug,
+          variantId: variant.id,
+          limit: 2,
+          manualSold: 0,
+          expectedRevision: 0,
+          requestId: randomUUID(),
+          reason: 'آزمون سهمیهٔ واریانت',
+        },
+        buyer.id,
+      );
+    }
+    await db.inventory.updateMany({
+      where: {
+        warehouseId: warehouse.id,
+        variant: { productId: multiple.id, sku: 'multi-no-stock' },
+      },
+      data: { onHand: 0 },
+    });
     await db.campaign.updateMany({
       where: { id: { in: [campaign.id, ship.id] } },
       data: { status: 'ACTIVE' },
@@ -184,6 +224,19 @@ it('returns only the funded units once, and publishes only purchasable V2 prices
           slug: product.slug,
           campaignOffer: expect.objectContaining({ campaignId: campaign.id }),
         }),
+        expect.objectContaining({
+          slug: multiple.slug,
+          campaignOffer: null,
+          variantCampaignOffer: expect.objectContaining({
+            campaignId: campaign.id,
+            price: {
+              regularToman: 100_000,
+              discountToman: 20_000,
+              discountPercent: 20,
+              finalToman: 80_000,
+            },
+          }),
+        }),
       ]),
     });
     await expect(catalog.getPublicProduct(multiple.slug)).resolves.toMatchObject({
@@ -200,6 +253,7 @@ it('returns only the funded units once, and publishes only purchasable V2 prices
           },
           { sku: 'multi-no-base', campaignOffer: null },
           { sku: 'multi-no-stock', campaignOffer: null },
+          { sku: 'multi-outside-quota', campaignOffer: null },
         ].map((entry) => expect.objectContaining(entry)),
       ),
     });

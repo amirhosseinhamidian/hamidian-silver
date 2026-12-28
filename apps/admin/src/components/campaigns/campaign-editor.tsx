@@ -47,6 +47,7 @@ import {
 } from '@/lib/presentation/formatters';
 
 import { CampaignPreview } from './campaign-preview';
+import { publicCampaignLandingPath } from '@/lib/campaigns/campaign-routes';
 import { CampaignDestinationPicker } from './campaign-destination-picker';
 import { CampaignProductSearch } from './campaign-product-search';
 import { CampaignTaxonomyPicker } from './campaign-taxonomy-picker';
@@ -135,6 +136,7 @@ export function CampaignEditor({
   const slugSuffix = useRef<string>(null);
   const isSalesOffer = campaign ? campaign.managementPurpose === 'SALES' : createKind === 'SALES';
   const isFestival = classifyFestival || (campaign?.kind ?? createKind) === 'FESTIVAL';
+  const festivalPath = publicCampaignLandingPath(festivalPage?.slug ?? campaign?.slug);
   const basics = view === 'all' || view === 'basics';
   const publicIdentity = festivalWizard && view === 'basics';
   const products = view === 'all' || view === 'products';
@@ -219,7 +221,7 @@ export function CampaignEditor({
       return invalid(draftServerFields['Enter a valid campaign channel.']);
     if (placements && !message.trim())
       return invalid({ field: 'message', message: 'پیام کمپین را وارد کنید.' });
-    if (placements && Boolean(value('ctaPath')) !== Boolean(ctaLabel.trim()))
+    if (placements && !isFestival && Boolean(value('ctaPath')) !== Boolean(ctaLabel.trim()))
       return invalid(draftServerFields['Supply both the banner link and its label.']);
     const draft: Omit<CampaignDraft, 'kind' | 'slug' | 'trackingId' | 'trackingLabel'> = {
       name,
@@ -250,7 +252,9 @@ export function CampaignEditor({
         : [],
       mediaId: media?.id ?? null,
       ctaLabel: ctaLabel.trim() || null,
-      ctaPath: placements ? value('ctaPath') || null : (campaign?.ctaPath ?? null),
+      ctaPath: placements
+        ? (isFestival ? (ctaLabel.trim() ? festivalPath : '') : value('ctaPath')) || null
+        : (campaign?.ctaPath ?? null),
     };
     let slug = value('slug');
     if ((!campaign || publicIdentity) && slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
@@ -795,14 +799,24 @@ export function CampaignEditor({
                   />
                 )}
               </FormField>
-              <CampaignDestinationPicker
-                name="ctaPath"
-                label="مقصد دکمهٔ بنر"
-                defaultValue={campaign?.ctaPath ?? ''}
-                hint="اگر دکمه لازم نیست، مقصد و متن دکمه را خالی بگذارید."
-                error={errorFor('ctaPath')}
-                disabled={disabled}
-              />
+              {isFestival ? (
+                <FormField
+                  id="campaign-festival-destination"
+                  label="مقصد دکمهٔ بنر"
+                  hint="مسیر از اسلاگ صفحهٔ جشنواره ساخته می‌شود."
+                >
+                  {(control) => <Input {...control} dir="ltr" value={festivalPath} readOnly />}
+                </FormField>
+              ) : (
+                <CampaignDestinationPicker
+                  name="ctaPath"
+                  label="مقصد دکمهٔ بنر"
+                  defaultValue={campaign?.ctaPath ?? ''}
+                  hint="اگر دکمه لازم نیست، مقصد و متن دکمه را خالی بگذارید."
+                  error={errorFor('ctaPath')}
+                  disabled={disabled}
+                />
+              )}
               <div className="sm:col-span-2">
                 <SiteMediaField
                   label="بنر کمپین"

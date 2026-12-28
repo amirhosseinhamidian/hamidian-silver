@@ -34,12 +34,17 @@ const ctaStyle = [
   { value: 'OUTLINE', label: 'دکمهٔ حاشیه‌دار' },
 ] as const;
 
-export function readCampaignPlacementStyle(slot: Slot, text: (name: string) => string) {
+export function readCampaignPlacementStyle(
+  slot: Slot,
+  text: (name: string) => string,
+  festivalPath?: string,
+) {
   const read = (name: string) => text(`${slot}-${name}`);
   const useTheme = read('useTheme') === 'on';
   const effect = read('motion');
   const icon = read('icon');
   const opacity = read('textBackgroundOpacity');
+  const ctaLabel = read('ctaLabel') || undefined;
   return {
     textColor: useTheme ? undefined : read('textColor') || undefined,
     display: {
@@ -66,8 +71,12 @@ export function readCampaignPlacementStyle(slot: Slot, text: (name: string) => s
             mediaFit: mediaFit.find(({ value }) => value === read('mediaFit'))?.value,
             overlay: overlay.find(({ value }) => value === read('overlay'))?.value,
             ctaStyle: ctaStyle.find(({ value }) => value === read('ctaStyle'))?.value,
-            ctaPath: read('ctaPath') || undefined,
-            ctaLabel: read('ctaLabel') || undefined,
+            ctaPath: festivalPath
+              ? ctaLabel
+                ? festivalPath
+                : undefined
+              : read('ctaPath') || undefined,
+            ctaLabel,
             showCta: read('showCta') === 'on',
             textBackgroundColor: read('textBackgroundColor') || undefined,
             textBackgroundOpacity: opacity ? Number(opacity) : undefined,
@@ -80,10 +89,14 @@ export function CampaignPlacementStyleFields({
   slot,
   saved,
   inheritByDefault = false,
+  festivalPath,
+  errors = {},
 }: {
   slot: Slot;
   saved?: Appearance;
   inheritByDefault?: boolean;
+  festivalPath?: string;
+  errors?: Readonly<Record<string, string>>;
 }) {
   const display = saved?.display;
   const [useTheme, setUseTheme] = useState(
@@ -118,6 +131,7 @@ export function CampaignPlacementStyleFields({
       {slot === 'HOME_HERO' && (
         <FormField
           id={`${slot}-homePosition`}
+          error={errors[`${slot}-homePosition`]}
           label="شمارهٔ اسلاید در صفحهٔ نخست"
           hint="از ۱ تا ۱۰۰. اگر شماره از تعداد اسلایدها بیشتر باشد، بنر در انتها می‌آید."
         >
@@ -133,17 +147,27 @@ export function CampaignPlacementStyleFields({
           )}
         </FormField>
       )}
+      {navigation && festivalPath && (
+        <FormField id={`${slot}-ctaPath`} label="مسیر آیتم منو">
+          {(control) => <Input {...control} value={festivalPath} dir="ltr" readOnly />}
+        </FormField>
+      )}
       {textFields.map(([key, label, value, maxLength]) =>
-        key === 'ctaPath' ? (
+        key === 'ctaPath' && festivalPath ? (
+          <FormField key={key} id={`${slot}-${key}`} label={label} error={errors[`${slot}-${key}`]}>
+            {(control) => <Input {...control} value={festivalPath} dir="ltr" readOnly />}
+          </FormField>
+        ) : key === 'ctaPath' ? (
           <CampaignDestinationPicker
             key={key}
             name={`${slot}-${key}`}
             label={label}
             defaultValue={value ?? ''}
+            error={errors[`${slot}-${key}`]}
             maxLength={maxLength}
           />
         ) : (
-          <FormField key={key} id={`${slot}-${key}`} label={label}>
+          <FormField key={key} id={`${slot}-${key}`} label={label} error={errors[`${slot}-${key}`]}>
             {(control) => (
               <Input
                 {...control}
@@ -165,7 +189,7 @@ export function CampaignPlacementStyleFields({
         استفاده از رنگ‌های تم لندینگ
       </label>
       {colors.map(([key, label, value]) => (
-        <FormField key={key} id={`${slot}-${key}`} label={label}>
+        <FormField key={key} id={`${slot}-${key}`} label={label} error={errors[`${slot}-${key}`]}>
           {(control) => (
             <Input
               {...control}
@@ -180,7 +204,7 @@ export function CampaignPlacementStyleFields({
           )}
         </FormField>
       ))}
-      <FormField id={`${slot}-motion`} label="شدت جلوهٔ حرکتی">
+      <FormField id={`${slot}-motion`} error={errors[`${slot}-motion`]} label="شدت جلوهٔ حرکتی">
         {(control) => (
           <Select
             {...control}
@@ -191,7 +215,7 @@ export function CampaignPlacementStyleFields({
         )}
       </FormField>
       {options.map(([key, label, choices, value]) => (
-        <FormField key={key} id={`${slot}-${key}`} label={label}>
+        <FormField key={key} id={`${slot}-${key}`} label={label} error={errors[`${slot}-${key}`]}>
           {(control) => (
             <Select {...control} name={control.id} options={choices} defaultValue={value} />
           )}
@@ -199,7 +223,11 @@ export function CampaignPlacementStyleFields({
       ))}
       {!navigation && (
         <>
-          <FormField id={`${slot}-textBackgroundColor`} label="رنگ پشت نوشته">
+          <FormField
+            id={`${slot}-textBackgroundColor`}
+            error={errors[`${slot}-textBackgroundColor`]}
+            label="رنگ پشت نوشته"
+          >
             {(control) => (
               <Input
                 {...control}
@@ -214,6 +242,7 @@ export function CampaignPlacementStyleFields({
           </FormField>
           <FormField
             id={`${slot}-textBackgroundOpacity`}
+            error={errors[`${slot}-textBackgroundOpacity`]}
             label="درصد پوشش پشت نوشته"
             hint="از ۰ تا ۱۰۰. صفر پس‌زمینهٔ نوشته را حذف می‌کند."
           >
