@@ -110,6 +110,7 @@ export class AdminOrderOverviewDto {
         },
         status: { type: 'string', enum: Object.values(OrderStatus) },
         createdAt: { type: 'string', format: 'date-time' },
+        socialOrderDate: { type: 'string', format: 'date-time', nullable: true },
       },
       additionalProperties: true,
     },

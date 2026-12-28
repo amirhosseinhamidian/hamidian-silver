@@ -73,6 +73,11 @@ export class CreateShippingCarrierDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  storefrontEnabled?: boolean;
 }
 
 export class UpdateShippingCarrierDto extends PartialType(CreateShippingCarrierDto) {}
@@ -113,6 +118,8 @@ export class ShippingCarrierDto {
   deliveryType!: 'POST' | 'COURIER';
 
   isActive!: boolean;
+
+  storefrontEnabled!: boolean;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

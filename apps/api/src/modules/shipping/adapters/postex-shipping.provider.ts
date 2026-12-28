@@ -1,4 +1,9 @@
-import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type {
   CreateProviderShipmentInput,
@@ -149,6 +154,12 @@ export class PostexShippingProvider implements ShippingProvider {
 
   async createShipment(input: CreateProviderShipmentInput): Promise<CreateProviderShipmentResult> {
     this.assertConfigured();
+    const postalCode = input.destination.postalCode;
+    if (!postalCode || !/^\d{10}$/.test(postalCode)) {
+      throw new BadRequestException(
+        'برای ثبت خودکار مرسولهٔ پستکس، کد پستی ده‌رقمی گیرنده لازم است.',
+      );
+    }
 
     const [courierCode, serviceType] = this.parseServiceCode(input.serviceCode);
     const [destinationCityCode, box] = await Promise.all([
@@ -198,7 +209,7 @@ export class PostexShippingProvider implements ShippingProvider {
                 telephone_no: destinationMobile,
               },
               location: {
-                post_code: input.destination.postalCode,
+                post_code: postalCode,
                 city_id: destinationCityCode,
                 city_name: input.destination.city,
                 address: input.destination.addressLine,

@@ -11,6 +11,7 @@ import {
   isSocialOrderChannel,
   socialOrderChannels,
 } from '../orders/order-channel';
+import { socialOrderFieldErrors } from '../orders/social-order-fields';
 import type { ConfirmCardToCardReceiptDto } from './dto/confirm-card-to-card-receipt.dto';
 import {
   DuplicatePaymentReceiptException,
@@ -747,6 +748,7 @@ export class PaymentsService {
       accountId: string;
       silent?: boolean;
       allowExcess?: boolean;
+      fieldErrors?: boolean;
     },
   ) {
     return this.storeCardToCardReceipt(orderId, idempotencyKey, null, file, intake);
@@ -763,9 +765,19 @@ export class PaymentsService {
       accountId: string;
       silent?: boolean;
       allowExcess?: boolean;
+      fieldErrors?: boolean;
     },
   ) {
-    const receipt = this.validatePaymentReceipt(file);
+    const receipt = (() => {
+      try {
+        return this.validatePaymentReceipt(file);
+      } catch (error) {
+        if (!intake?.fieldErrors || !(error instanceof BadRequestException)) throw error;
+        throw socialOrderFieldErrors({
+          'receipt.file': 'تصویر JPEG، PNG یا WebP معتبر تا ۱۰ مگابایت انتخاب کنید.',
+        });
+      }
+    })();
 
     const store = async (transaction: Prisma.TransactionClient) => {
       const maintenance = await this.maintenance?.enter(transaction);
@@ -850,7 +862,11 @@ export class PaymentsService {
           },
           select: { id: true },
         });
-        if (!bank) throw new BadRequestException('حساب بانکی مقصد فعال نیست.');
+        if (!bank) {
+          if (intake.fieldErrors)
+            throw socialOrderFieldErrors({ 'receipt.accountId': 'حساب بانکی مقصد فعال نیست.' });
+          throw new BadRequestException('حساب بانکی مقصد فعال نیست.');
+        }
       }
       const settledExtra =
         !websiteBalance && intake?.allowExcess === true && this.isSettledOrder(order.status);
@@ -1041,7 +1057,9 @@ export class PaymentsService {
           },
         });
 
-      await this.adminOrderOutbox?.enqueueOrder(transaction, order.id);
+      if (order.channel === OrderChannel.WEBSITE) {
+        await this.adminOrderOutbox?.enqueueOrder(transaction, order.id);
+      }
 
       return {
         attemptId: attempt.id,
@@ -2278,7 +2296,7 @@ export class PaymentsService {
           },
         });
 
-      if (!isManualReceipt) {
+      if (!isManualReceipt && order.channel === OrderChannel.WEBSITE) {
         await this.adminOrderOutbox?.enqueueOrder(transaction, order.id);
       }
 

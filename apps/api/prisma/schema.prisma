@@ -636,6 +636,7 @@ model ShippingCarrier {
   serviceArea     String   @default("NATIONWIDE") @db.VarChar(16)
   deliveryType    String   @default("POST") @db.VarChar(16)
   isActive        Boolean  @default(true)
+  storefrontEnabled   Boolean  @default(true)
   updatedByUserId String?  @db.Uuid
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
@@ -1957,6 +1958,7 @@ model Order {
   socialRequestId       String?                       @unique @db.Uuid
   socialRequestHash     String?                       @db.VarChar(64)
   socialContact         String?                       @db.VarChar(160)
+  socialOrderDate       DateTime?                     @db.Date
   socialCustomerName    String?                       @db.VarChar(201)
   shippingPriority      OrderShippingPriority         @default(NORMAL)
   orderNumber           String                        @unique @db.VarChar(32)
@@ -2954,7 +2956,7 @@ model OrderAddress {
   province      String @db.VarChar(100)
   city          String @db.VarChar(100)
   addressLine   String @db.VarChar(1000)
-  postalCode    String @db.VarChar(20)
+  postalCode    String? @db.VarChar(20)
   order         Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@map("order_addresses")
@@ -3682,6 +3684,19 @@ model AdminMessageRecipient {
 
   @@index([updatedByUserId])
   @@map("admin_message_recipients")
+}
+
+model DailyPurchaseDigestDelivery {
+  day            DateTime                 @db.Date
+  part           Int
+  telegramChatId String                   @db.VarChar(32)
+  message        String?
+  status         NotificationOutboxStatus @default(PENDING)
+  claimedAt      DateTime?                @db.Timestamptz(3)
+  processedAt    DateTime?                @db.Timestamptz(3)
+
+  @@id([day, part])
+  @@map("daily_purchase_digest_deliveries")
 }
 
 model AdminOrderNotificationDelivery {

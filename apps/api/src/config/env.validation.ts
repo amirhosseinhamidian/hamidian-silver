@@ -146,6 +146,10 @@ export const envValidationSchema = Joi.object({
     .allow('')
     .optional(),
   TELEGRAM_RELAY_SECRET: Joi.string().min(32).allow('').optional(),
+  ADMIN_DAILY_PURCHASE_TELEGRAM_CHAT_ID: Joi.string()
+    .pattern(/^-100[0-9]{6,25}$/)
+    .empty('')
+    .optional(),
   BALE_BOT_TOKEN: Joi.string().min(20).allow('').optional(),
   ADMIN_MESSAGING_REQUEST_TIMEOUT_MS: Joi.number().integer().min(1000).max(60000).default(8000),
   ADMIN_MESSAGING_OUTBOX_BATCH_SIZE: Joi.number().integer().min(1).max(200).default(50),

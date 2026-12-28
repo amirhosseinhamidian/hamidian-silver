@@ -37,6 +37,7 @@ export function SocialOrderLineFields({
   onRemove,
   onSupplierCreated,
   onUploadImage,
+  errors,
 }: Readonly<{
   line: SocialOrderLine;
   index: number;
@@ -47,6 +48,7 @@ export function SocialOrderLineFields({
   onRemove: () => void;
   onSupplierCreated: (supplier: IntakeSupplier) => void;
   onUploadImage: (file: File, signal: AbortSignal) => Promise<string>;
+  errors?: Readonly<Record<string, string>>;
 }>) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<CatalogVariant[] | null>(null);
@@ -55,6 +57,7 @@ export function SocialOrderLineFields({
   const [error, setError] = useState('');
   const id = line.id;
   const manual = line.source === 'MANUAL';
+  const issue = (field: string) => errors?.[`order.items.${index}.${field}`];
   const allowedPlating = manual
     ? platingTypes
     : platingTypes.filter(({ value }) => line.catalog?.platingTypes.includes(value));
@@ -115,7 +118,7 @@ export function SocialOrderLineFields({
       {error && <Alert tone="danger">{error}</Alert>}
       {manual ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <FormField id={`${id}-name`} label="نام محصول" required>
+          <FormField id={`${id}-name`} label="نام محصول" error={issue('name')} required>
             {(control) => (
               <Input
                 {...control}
@@ -126,7 +129,12 @@ export function SocialOrderLineFields({
               />
             )}
           </FormField>
-          <FormField id={`${id}-weight`} label="وزن واحد (گرم)" required>
+          <FormField
+            id={`${id}-weight`}
+            label="وزن واحد (گرم)"
+            error={issue('unitWeightGrams')}
+            required
+          >
             {(control) => (
               <Input
                 {...control}
@@ -137,7 +145,7 @@ export function SocialOrderLineFields({
               />
             )}
           </FormField>
-          <FormField id={`${id}-size`} label="سایز">
+          <FormField id={`${id}-size`} label="سایز" error={issue('sizeLabel')}>
             {(control) => (
               <Input
                 {...control}
@@ -162,12 +170,17 @@ export function SocialOrderLineFields({
               onChange({ imageMediaId: undefined });
               setImageFile(null);
             }}
+            fieldError={issue('imageMediaId')}
           />
         </div>
       ) : (
         <>
           <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
-            <FormField id={`${id}-query`} label="نام محصول یا SKU">
+            <FormField
+              id={`${id}-query`}
+              label="نام محصول یا SKU"
+              error={!matches?.length ? issue('variantId') : undefined}
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -188,7 +201,7 @@ export function SocialOrderLineFields({
             </Button>
           </div>
           {matches?.length ? (
-            <FormField id={`${id}-variant`} label="تنوع محصول" required>
+            <FormField id={`${id}-variant`} label="تنوع محصول" error={issue('variantId')} required>
               {(control) => (
                 <Select
                   {...control}
@@ -213,6 +226,7 @@ export function SocialOrderLineFields({
                         unitPrice: String(catalog.unitSalePriceToman),
                         supplierId: catalog.supplierId ?? '',
                         platingType: '',
+                        weight: '',
                       });
                   }}
                 />
@@ -243,8 +257,33 @@ export function SocialOrderLineFields({
         </>
       )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {!manual && (
+          <FormField
+            id={`${id}-weight`}
+            label="وزن واقعی واحد (گرم)"
+            error={issue('unitWeightGrams')}
+            hint="اگر خالی باشد، وزن کاتالوگ برای این قلم ثبت می‌شود."
+          >
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="decimal"
+                value={line.weight}
+                placeholder={
+                  line.catalog?.weightGrams ? toPersianDigits(line.catalog.weightGrams) : undefined
+                }
+                onChange={(event) => onChange({ weight: event.target.value })}
+              />
+            )}
+          </FormField>
+        )}
         <div className="space-y-2">
-          <FormField id={`${id}-supplier`} label="تأمین‌کننده" required={manual}>
+          <FormField
+            id={`${id}-supplier`}
+            label="تأمین‌کننده"
+            error={issue('supplierId')}
+            required={manual}
+          >
             {(control) => (
               <Select
                 {...control}
@@ -277,7 +316,7 @@ export function SocialOrderLineFields({
             />
           )}
         </div>
-        <FormField id={`${id}-quantity`} label="تعداد" required>
+        <FormField id={`${id}-quantity`} label="تعداد" error={issue('quantity')} required>
           {(control) => (
             <Input
               {...control}
@@ -288,7 +327,12 @@ export function SocialOrderLineFields({
             />
           )}
         </FormField>
-        <FormField id={`${id}-price`} label="مبلغ نهایی واحد (تومان)" required>
+        <FormField
+          id={`${id}-price`}
+          label="مبلغ نهایی واحد (تومان)"
+          error={issue('unitSalePriceToman')}
+          required
+        >
           {(control) => (
             <MoneyInput
               {...control}
@@ -298,7 +342,7 @@ export function SocialOrderLineFields({
             />
           )}
         </FormField>
-        <FormField id={`${id}-plating`} label="آبکاری">
+        <FormField id={`${id}-plating`} label="آبکاری" error={issue('platingType')}>
           {(control) => (
             <Select
               {...control}

@@ -6,7 +6,7 @@ export type ShippingAddressSnapshot = {
   province: string;
   city: string;
   addressLine: string;
-  postalCode: string;
+  postalCode: string | null;
 };
 
 export type ShippingQuoteInput = {

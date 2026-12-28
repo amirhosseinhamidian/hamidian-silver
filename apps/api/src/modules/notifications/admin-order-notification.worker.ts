@@ -5,6 +5,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { NotificationOutboxStatus, PaymentStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { PublicMediaUrlService } from '../catalog/public-media-url.service';
+import { isSocialOrderChannel } from '../orders/order-channel';
 import { formatAdminOrderMessage } from './admin-order-message.formatter';
 import { AdminMessageSender } from './admin-message.sender';
 import { PAYMENT_RECONCILIATION_EVENT_PREFIX } from './admin-order-notification-outbox.service';
@@ -153,6 +154,7 @@ export class AdminOrderNotificationWorker {
     if (claimed.count !== 1) return;
 
     try {
+      let sent = true;
       if (eventKey?.startsWith(PAYMENT_RECONCILIATION_EVENT_PREFIX)) {
         const order = await this.prisma.order.findUniqueOrThrow({
           where: { id: orderId },
@@ -166,7 +168,13 @@ export class AdminOrderNotificationWorker {
           {},
         );
       } else {
-        await this.sendOrderNotification(orderId, channel, chatId, previousAttempts, previousError);
+        sent = await this.sendOrderNotification(
+          orderId,
+          channel,
+          chatId,
+          previousAttempts,
+          previousError,
+        );
       }
 
       await this.prisma.adminOrderNotificationDelivery.updateMany({
@@ -176,7 +184,7 @@ export class AdminOrderNotificationWorker {
           claimedAt,
         },
         data: {
-          status: NotificationOutboxStatus.SENT,
+          status: sent ? NotificationOutboxStatus.SENT : NotificationOutboxStatus.SKIPPED,
           processedAt: new Date(),
           claimedAt: null,
           lastError: null,
@@ -214,11 +222,12 @@ export class AdminOrderNotificationWorker {
     chatId: string,
     previousAttempts: number,
     previousError: string | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const order = await this.prisma.order.findUniqueOrThrow({
       where: { id: orderId },
       select: {
         id: true,
+        channel: true,
         orderNumber: true,
         createdAt: true,
         merchandiseTotalToman: true,
@@ -288,6 +297,8 @@ export class AdminOrderNotificationWorker {
       },
     });
 
+    if (isSocialOrderChannel(order.channel)) return false;
+
     if (
       order.payment?.status !== PaymentStatus.PAID &&
       order.payment?.status !== PaymentStatus.AWAITING_REVIEW
@@ -316,6 +327,7 @@ export class AdminOrderNotificationWorker {
       formatAdminOrderMessage(order, this.adminOrigin),
       sendOptions,
     );
+    return true;
   }
 
   private shouldUseTextFallback(

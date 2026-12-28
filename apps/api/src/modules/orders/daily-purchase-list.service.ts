@@ -6,7 +6,7 @@ import { PublicMediaUrlService } from '../catalog/public-media-url.service';
 import type { DailyPurchaseListDto, DailyPurchaseQueryDto } from './dto/daily-purchase-list.dto';
 import { ORDER_ITEM_PRODUCT_PRESENTATION_SELECT } from './order-item-presentation';
 import { asTehranDay, civilDay, dateForDay, isValidDay } from './order-planning-calendar';
-import { settledOrdersAwaitingFulfillment } from './order-supply-evidence';
+import { dailyPurchaseScope } from './daily-purchase-scope';
 
 const unassigned = 'unassigned';
 const select = {
@@ -48,21 +48,7 @@ export class DailyPurchaseListService {
     const window = query.window ?? 'day';
     const date = dateForDay(day);
     const where: Prisma.OrderItemWhereInput = {
-      removedAt: null,
-      quantity: { gt: 0 },
-      OR: [{ stockSource: null }, { stockSource: 'SUPPLIER' }],
-      order: {
-        is: {
-          ...settledOrdersAwaitingFulfillment,
-          supplyCompletedAt: null,
-          fulfillmentPlan:
-            window === 'unplanned'
-              ? { is: null }
-              : {
-                  is: { supplyDay: window === 'before' ? { lt: date } : date },
-                },
-        },
-      },
+      ...dailyPurchaseScope(date, window),
       AND: (query.q?.trim() ?? '')
         .split(/\s+/)
         .filter(Boolean)

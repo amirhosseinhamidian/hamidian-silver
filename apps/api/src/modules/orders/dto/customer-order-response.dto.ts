@@ -188,7 +188,8 @@ export class CustomerOrderShippingAddressDto {
   province!: string;
   city!: string;
   addressLine!: string;
-  postalCode!: string;
+  @ApiProperty({ type: String, nullable: true })
+  postalCode!: string | null;
 }
 
 export class CustomerOrderStatusHistoryDto {

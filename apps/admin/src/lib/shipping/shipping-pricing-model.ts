@@ -19,6 +19,7 @@ export type AdminShippingCarrier = Readonly<{
   serviceArea: ShippingCarrierServiceArea;
   deliveryType: ShippingDeliveryType;
   isActive: boolean;
+  storefrontEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 }>;
@@ -114,8 +115,7 @@ export function parseAdminShippingCarrier(value: unknown): AdminShippingCarrier 
         (thresholdToman !== null &&
           (thresholdToman <= 0 ||
             discountedCostToman === null ||
-            discountedCostToman >= baseCostToman)))) ||
-    (pricingMode === 'COLLECT' && serviceArea !== 'TEHRAN_ONLY')
+            discountedCostToman >= baseCostToman))))
   )
     return null;
   return {
@@ -132,6 +132,7 @@ export function parseAdminShippingCarrier(value: unknown): AdminShippingCarrier 
     serviceArea,
     deliveryType,
     isActive: source.isActive,
+    storefrontEnabled: source.storefrontEnabled !== false,
     createdAt: source.createdAt,
     updatedAt: source.updatedAt,
   };

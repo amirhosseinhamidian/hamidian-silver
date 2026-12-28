@@ -19,7 +19,7 @@ export default async function ShippingSettingsPage() {
         <Badge tone="info">مرحله {formatAdminInteger(38)}</Badge>
         <h1 className="mt-3 text-2xl font-black sm:text-3xl">تنظیمات ارسال</h1>
         <p className="mt-2 max-w-3xl text-sm leading-7 text-[var(--admin-color-muted)]">
-          شرکت‌های قابل انتخاب در checkout، هزینه و محدوده ارسال هر شرکت را مدیریت کنید.
+          هزینه، محدودهٔ ارسال و نمایش هر شرکت در فروشگاه را مدیریت کنید.
         </p>
       </header>
       <div className="space-y-8 pt-6">

@@ -246,7 +246,10 @@ export function OrderDetails({
       <Card title="خلاصه سفارش">
         <DetailRows
           rows={[
-            ['تاریخ ثبت', formatAdminDateTime(order.createdAt)],
+            ...(order.socialOrderDate
+              ? ([['تاریخ سفارش سوشال', formatPlanningDay(order.socialOrderDate)]] as const)
+              : []),
+            ['زمان ثبت در سامانه', formatAdminDateTime(order.createdAt)],
             ['تعداد کالا', `${formatAdminInteger(orderItemCount(order))} عدد`],
             ['اولویت', order.shippingPriority === 'URGENT' ? 'فوری' : 'عادی'],
             ...(order.planning

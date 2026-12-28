@@ -37,6 +37,9 @@ import { OrderFinanceService } from '../src/modules/finance/order-finance.servic
 import { growthRevenueEvents } from '../src/modules/growth-attribution/growth-revenue-events';
 import { NotificationOutboxService } from '../src/modules/notifications/notification-outbox.service';
 import { NotificationOutboxWorker } from '../src/modules/notifications/notification-outbox.worker';
+import type { AdminMessageSender } from '../src/modules/notifications/admin-message.sender';
+import { AdminOrderNotificationOutboxService } from '../src/modules/notifications/admin-order-notification-outbox.service';
+import { DailyPurchaseDigestWorker } from '../src/modules/notifications/daily-purchase-digest.worker';
 import { OrdersController } from '../src/modules/orders/orders.controller';
 import { OrdersService } from '../src/modules/orders/orders.service';
 import { OrderCompletionController } from '../src/modules/orders/order-completion.controller';
@@ -210,7 +213,7 @@ describe('shared social and site orders', () => {
       outbox,
       new OrderFinanceService(db),
       undefined,
-      undefined,
+      new AdminOrderNotificationOutboxService(),
       undefined,
       new PaymentAccountingService(db, accounts, journal),
       maintenance,
@@ -1298,6 +1301,41 @@ describe('shared social and site orders', () => {
       ]),
     );
     expect(result.groups[1]).toMatchObject({ key: 'unassigned', items: [{ quantity: 1 }] });
+
+    const chatId = '-1001234567890';
+    const manager = await db.role.upsert({
+      where: { code: 'MANAGER' },
+      create: { code: 'MANAGER', name: 'Manager fixture' },
+      update: {},
+    });
+    await db.userRole.create({ data: { roleId: manager.id, userId: actorId } });
+    await db.adminMessageRecipient.create({
+      data: { telegramChatId: chatId, baleChatId: '-987654321', userId: actorId },
+    });
+    const send = jest.fn<AdminMessageSender['send']>().mockResolvedValue(undefined);
+    const sender = { send } as unknown as AdminMessageSender;
+    const digestConfig = new ConfigService({
+      ADMIN_DAILY_PURCHASE_TELEGRAM_CHAT_ID: chatId,
+      ADMIN_APP_ORIGIN: 'https://admin.example.test',
+    });
+    const reportTime = new Date(`${today}T04:30:00Z`);
+    const worker = new DailyPurchaseDigestWorker(db, digestConfig, sender);
+    await Promise.all([
+      worker.sendDailyReport(reportTime),
+      new DailyPurchaseDigestWorker(db, digestConfig, sender).sendDailyReport(reportTime),
+    ]);
+    await worker.sendDailyReport(reportTime);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [channel, destination, message] = send.mock.calls[0];
+    expect([channel, destination]).toEqual(['TELEGRAM', chatId]);
+    expect(message).toContain('تعداد کل اقلام: ۶');
+    expect(message).toContain(address.addressLine);
+    for (const included of [website, social, manual])
+      expect(message).toContain(`https://admin.example.test/orders/${included.id}`);
+    expect(message).not.toContain(deposit.id);
+    expect(
+      await db.dailyPurchaseDigestDelivery.findFirst({ where: { day: dateForDay(today) } }),
+    ).toMatchObject({ status: 'SENT', message: null });
     expect((await read(purchase, { day: today, q: 'دست‌ساز 62' }).expect(200)).body.quantity).toBe(
       2,
     );
@@ -1992,6 +2030,88 @@ describe('shared social and site orders', () => {
     expect(await db.shipment.count({ where: { orderId: { in: [whatsapp, bale] } } })).toBe(0);
   });
 
+  it('accepts yesterday, a measured catalog weight, and an optional postal code on an admin-only carrier', async () => {
+    const carriers = new ShippingCarriersService(db);
+    const measuredProduct = await db.product.create({
+      data: {
+        slug: 'social-measured-fixture',
+        name: 'قلم وزن‌شدهٔ آزمایشی',
+        status: 'ACTIVE',
+        salePriceToman: 50_000,
+        variants: { create: { sku: 'SOCIAL-MEASURED-FIXTURE', weightGrams: '4.125' } },
+      },
+      include: { variants: true },
+    });
+    const measuredVariantId = measuredProduct.variants[0].id;
+    const warehouse = await db.warehouse.findFirstOrThrow({ where: { isDefault: true } });
+    await db.inventory.create({
+      data: { warehouseId: warehouse.id, variantId: measuredVariantId, onHand: 2 },
+    });
+    const carrier = await db.shippingCarrier.create({
+      data: {
+        name: 'حامل خصوصی آزمایشی',
+        serviceArea: 'NATIONWIDE',
+        pricingMode: 'COLLECT',
+        storefrontEnabled: false,
+      },
+    });
+    const yesterday = asTehranDay(new Date(Date.now() - 86_400_000));
+    const order = payload('INSTAGRAM', {
+      socialOrderDate: yesterday,
+      customer: { firstName: 'مشتری', lastName: 'آزمایشی', phone: '09122009973' },
+      shippingAddress: { ...address, province: 'اصفهان', city: 'کاشان', postalCode: undefined },
+      shippingCarrierId: carrier.id,
+      items: [
+        {
+          source: 'CATALOG',
+          variantId: measuredVariantId,
+          unitWeightGrams: '4.279',
+          unitSalePriceToman: 50_000,
+          quantity: 1,
+        },
+      ],
+    });
+    expect((await carriers.listActive()).some(({ id }) => id === carrier.id)).toBe(true);
+    expect((await carriers.listPublicOptions()).some(({ id }) => id === carrier.id)).toBe(false);
+    await expect(
+      carriers.quoteForCheckout(carrier.id, 50_000, order.shippingAddress),
+    ).rejects.toThrow('not active');
+    const invalid = await intake(
+      { ...order, shippingAddress: { ...order.shippingAddress, postalCode: '123' } },
+      'intake-manager',
+    ).expect(400);
+    expect(invalid.body.error.details.fields).toHaveProperty(['order.shippingAddress.postalCode']);
+    const { body } = await intake(order, 'intake-manager').expect(201);
+    const stored = await db.order.findUniqueOrThrow({
+      where: { id: body.id },
+      include: { shippingAddress: true, items: true },
+    });
+    expect(stored.socialOrderDate).toEqual(dateForDay(yesterday));
+    expect(asTehranDay(stored.createdAt)).toBe(asTehranDay(new Date()));
+    expect(stored.shippingAddress?.postalCode).toBeNull();
+    expect(stored.items[0].unitWeightGrams?.toString()).toBe('4.279');
+    expect(stored.shippingPricingModeSnapshot).toBe('COLLECT');
+    expect(stored.shippingTotalToman).toBe(0);
+    expect(stored.grandTotalToman).toBe(50_000);
+    const overview = (day: string) =>
+      api()
+        .get(base + '/orders/overview')
+        .set('x-test-actor', 'reader')
+        .query({ q: stored.orderNumber, from: day, to: day });
+    expect((await overview(yesterday).expect(200)).body.stats.total).toBe(1);
+    expect((await overview(asTehranDay(stored.createdAt)).expect(200)).body.stats.total).toBe(0);
+    await db.shippingCarrier.update({
+      where: { id: carrier.id },
+      data: { storefrontEnabled: true },
+    });
+    await expect(
+      carriers.quoteForCheckout(carrier.id, 50_000, order.shippingAddress),
+    ).resolves.toMatchObject({
+      costToman: 0,
+      snapshot: { shippingPricingModeSnapshot: 'COLLECT' },
+    });
+  });
+
   it('registers a mixed order and confirmed deposit atomically, retaining only one payment and one customer message', async () => {
     const order = payload('WHATSAPP', {
       customer: { firstName: 'آزمایشی', lastName: 'بیعانه', phone: '09122001512' },
@@ -2013,6 +2133,9 @@ describe('shared social and site orders', () => {
       intake(order, 'intake-manager', receipt).expect(201),
     ]);
     expect(first.body).toEqual(retry.body);
+    expect(
+      await db.adminOrderNotificationDelivery.count({ where: { orderId: first.body.id } }),
+    ).toBe(0);
     expect(first.body).toMatchObject({
       status: 'PENDING_PAYMENT',
       receivedToman: 20_000,

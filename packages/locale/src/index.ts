@@ -3,6 +3,13 @@
  * this package. Storefront and Admin design tokens/components must stay inside
  * their respective applications.
  */
+export {
+  cityOptionsFor,
+  IRAN_PROVINCES,
+  PROVINCE_OPTIONS,
+  type IranProvince,
+} from './iran-locations';
+
 const ONES = [
   '',
   'یک',

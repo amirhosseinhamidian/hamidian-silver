@@ -21,6 +21,7 @@ import { PERMISSION_CODES } from '../authorization/rbac.constants';
 import { CatalogMediaService } from '../catalog/catalog-media.service';
 import { UploadMediaDto } from '../catalog/dto/upload-media.dto';
 import type { CatalogUploadFile } from '../catalog/local-media-storage.service';
+import { socialOrderValidationErrors } from '../orders/social-order-fields';
 import {
   SocialCatalogQueryDto,
   SocialIntakeMultipartDto,
@@ -34,6 +35,7 @@ const validateInput = new ValidationPipe({
   transform: true,
   whitelist: true,
   forbidNonWhitelisted: true,
+  exceptionFactory: socialOrderValidationErrors,
 });
 
 @Controller('orders/social')

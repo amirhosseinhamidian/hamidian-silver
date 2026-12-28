@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -106,6 +106,14 @@ export class SocialOrderItemDto {
   platingType?: PlatingType;
 }
 
+export class SocialOrderAddressDto extends OmitType(CreateOrderAddressDto, ['postalCode']) {
+  @ApiPropertyOptional({ pattern: '^\\d{10}$' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{10}$/)
+  postalCode?: string;
+}
+
 export class CreateSocialOrderDto {
   @IsUUID('4')
   requestId!: string;
@@ -113,6 +121,15 @@ export class CreateSocialOrderDto {
   @ApiProperty({ enum: socialOrderChannels })
   @IsIn(socialOrderChannels)
   channel!: (typeof socialOrderChannels)[number];
+
+  @ApiPropertyOptional({
+    format: 'date',
+    description: 'Social order date in the Tehran calendar day.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  socialOrderDate?: string;
 
   @IsDefined()
   @IsObject()
@@ -123,8 +140,8 @@ export class CreateSocialOrderDto {
   @IsDefined()
   @IsObject()
   @ValidateNested()
-  @Type(() => CreateOrderAddressDto)
-  shippingAddress!: CreateOrderAddressDto;
+  @Type(() => SocialOrderAddressDto)
+  shippingAddress!: SocialOrderAddressDto;
 
   @IsUUID('4')
   shippingCarrierId!: string;

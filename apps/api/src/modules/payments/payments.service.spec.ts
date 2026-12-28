@@ -210,6 +210,7 @@ describe('PaymentsService', () => {
             status: PaymentStatus.PENDING,
             order: {
               id: orderId,
+              channel: 'WEBSITE',
               warehouseId: '70000000-0000-4000-8000-000000000001',
               grandTotalToman: 1_000_000,
               status: OrderStatus.PENDING_PAYMENT,
@@ -316,6 +317,7 @@ describe('PaymentsService', () => {
       order: {
         findFirst: jest.fn().mockResolvedValue({
           id: orderId,
+          channel: 'WEBSITE',
           orderNumber: 'HS-TEST',
           status: OrderStatus.PENDING_PAYMENT,
           grandTotalToman: 1_000_000,

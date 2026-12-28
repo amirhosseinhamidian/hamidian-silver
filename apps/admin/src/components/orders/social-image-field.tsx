@@ -18,6 +18,7 @@ type SocialImageFieldProps = Readonly<{
   imageLabel: string;
   uploadedLabel: string;
   documentPreview?: boolean;
+  fieldError?: string;
   onSelect: (file: File, signal: AbortSignal) => void | Promise<void>;
   onRemove: () => void;
 }>;
@@ -28,6 +29,7 @@ export function SocialImageField({
   imageLabel,
   uploadedLabel,
   documentPreview = false,
+  fieldError,
   onSelect,
   onRemove,
 }: SocialImageFieldProps) {
@@ -160,7 +162,7 @@ export function SocialImageField({
         </Button>
       )}
       <p className="text-xs text-[var(--admin-color-muted)]">JPEG، PNG یا WebP تا ۱۰ مگابایت</p>
-      {error && <Alert tone="danger">{error}</Alert>}
+      {(fieldError || error) && <Alert tone="danger">{fieldError || error}</Alert>}
       {retry && !pending && (
         <Button variant="outline" size="sm" onClick={() => void select(retry)}>
           تلاش مجدد برای بارگذاری
