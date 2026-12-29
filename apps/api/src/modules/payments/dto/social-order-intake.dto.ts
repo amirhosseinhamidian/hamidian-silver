@@ -1,7 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsISO8601,
+  IsDefined,
   IsInt,
   IsObject,
   IsOptional,
@@ -33,10 +34,10 @@ export class SocialInitialReceiptDto {
   @Length(4, 120)
   bankReference?: string;
 
-  @IsOptional()
+  @IsDefined()
   @IsISO8601({ strict: true, strictSeparator: true })
   @Matches(/T\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/)
-  receivedAt?: string;
+  receivedAt!: string;
 }
 
 export class SocialOrderIntakeDto {
@@ -50,11 +51,11 @@ export class SocialOrderIntakeDto {
   @Length(3, 300)
   duplicateReason?: string;
 
-  @IsOptional()
+  @IsDefined()
   @IsObject()
   @ValidateNested()
   @Type(() => SocialInitialReceiptDto)
-  receipt?: SocialInitialReceiptDto;
+  receipt!: SocialInitialReceiptDto;
 }
 
 export class SocialIntakeMultipartDto {
@@ -70,8 +71,8 @@ export class SocialOrderIntakeResultDto extends SocialOrderResultDto {
   @ApiProperty()
   balanceToman!: number;
 
-  @ApiPropertyOptional({ type: String, nullable: true })
-  receiptStatus!: string | null;
+  @ApiProperty({ enum: ['VERIFIED'] })
+  receiptStatus!: 'VERIFIED';
 }
 
 export class SocialCatalogQueryDto {

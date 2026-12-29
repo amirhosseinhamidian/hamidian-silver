@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { cityOptionsFor, PROVINCE_OPTIONS } from '@hamidian/locale';
+import type { components } from '@hamidian/contracts';
 import {
   FinanceAccountPicker,
   requestFinanceAccount,
@@ -36,15 +37,7 @@ import { SocialOrderLineFields } from './social-order-line-fields';
 
 const maxToman = 2_147_483_647;
 
-type IntakeResult = {
-  id: string;
-  orderNumber: string;
-  status: string;
-  grandTotalToman: number;
-  receivedToman: number;
-  balanceToman: number;
-  receiptStatus: string | null;
-};
+type IntakeResult = components['schemas']['SocialOrderIntakeResultDto'];
 
 function readText(form: FormData, key: string) {
   return String(form.get(key) ?? '').trim();
@@ -55,6 +48,17 @@ function normalizedPhone(value: string) {
 }
 
 const iranianMobile = /^(?:0098|\+98|98|0)?9\d{9}$/;
+const tehranTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Tehran',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+function currentTehranOrderTime() {
+  const now = new Date();
+  return `${formatCalendarDay(todayInTehran(now), 'persian')} ${tehranTime.format(now)}`;
+}
 
 export function SocialOrderForm({
   canConfirm,
@@ -85,8 +89,7 @@ export function SocialOrderForm({
   const [lookingUp, setLookingUp] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptAmount, setReceiptAmount] = useState('');
-  const [confirm, setConfirm] = useState(false);
-  const [receivedAt, setReceivedAt] = useState('');
+  const [orderTime] = useState(currentTehranOrderTime);
   const [uploading, setUploading] = useState(0);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<IntakeResult | null>(null);
@@ -196,10 +199,10 @@ export function SocialOrderForm({
     });
     if (total > maxToman) fields['order.items'] = 'جمع سفارش خارج از محدودهٔ تومان قابل ثبت است.';
     if (!carrier) fields['order.shippingCarrierId'] = 'روش ارسال را انتخاب کنید.';
-    const socialOrderDate = readText(form, 'socialOrderDate');
-    const today = formatCalendarDay(todayInTehran(new Date()), 'gregory');
-    if (!socialOrderDate || socialOrderDate > today)
-      fields['order.socialOrderDate'] = 'تاریخ ثبت را انتخاب کنید. تاریخ آینده مجاز نیست.';
+    const receivedAt = paymentTehranTimestamp(readText(form, 'socialOrderDate'));
+    const socialOrderDate = receivedAt.slice(0, 10);
+    if (!receivedAt || +new Date(receivedAt) > Date.now())
+      fields['order.socialOrderDate'] = 'تاریخ و ساعت سفارش را انتخاب کنید. زمان آینده مجاز نیست.';
     const number = normalizedPhone(phone);
     const recipientPhone = normalizedPhone(readText(form, 'recipientPhone'));
     const postalCode = toAsciiDigits(readText(form, 'postalCode')).replace(/\s/g, '');
@@ -240,41 +243,40 @@ export function SocialOrderForm({
     const duplicateReason = readText(form, 'duplicateReason');
     if (duplicate && duplicateReason.length < 3)
       fields.duplicateReason = 'دلیل ادامه پس از هشدار را وارد کنید.';
-    let receipt;
-    if (receiptAmount.trim() || receiptFile || confirm) {
-      if (!requestedReceipt || requestedReceipt > total)
-        fields['receipt.amountToman'] = 'مبلغ دریافتی باید مثبت و حداکثر برابر جمع سفارش باشد.';
-      if (!accountId) fields['receipt.accountId'] = 'حساب مقصد را انتخاب کنید.';
-      if (!receiptFile) fields['receipt.file'] = 'تصویر رسید را بارگذاری کنید.';
-      else if (receiptFile.size > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES)
-        fields['receipt.file'] = 'اندازهٔ رسید نباید از ۱۰ مگابایت بیشتر باشد.';
-      const bankReference = confirm ? readText(form, 'bankReference') : undefined;
-      const timestamp = confirm ? paymentTehranTimestamp(receivedAt) : undefined;
-      if (confirm && (!bankReference || bankReference.length < 4))
-        fields['receipt.bankReference'] = 'مرجع معتبر گردش بانکی را وارد کنید.';
-      if (confirm && !timestamp) fields['receipt.receivedAt'] = 'تاریخ و زمان وصول را انتخاب کنید.';
-      receipt = {
-        requestId: (receiptId.current ??= globalThis.crypto.randomUUID()),
-        amountToman: requestedReceipt,
-        accountId,
-        bankReference,
-        receivedAt: timestamp,
-      };
-    }
+    if (!requestedReceipt || requestedReceipt > total)
+      fields['receipt.amountToman'] = 'مبلغ دریافتی باید مثبت و حداکثر برابر جمع سفارش باشد.';
+    if (!accountId) fields['receipt.accountId'] = 'حساب مقصد را انتخاب کنید.';
+    if (!receiptFile) fields['receipt.file'] = 'تصویر رسید را بارگذاری کنید.';
+    else if (receiptFile.size > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES)
+      fields['receipt.file'] = 'اندازهٔ رسید نباید از ۱۰ مگابایت بیشتر باشد.';
+    const bankReference = readText(form, 'bankReference') || undefined;
+    if (
+      bankReference &&
+      !/^[A-Za-z0-9][A-Za-z0-9-]{2,118}[A-Za-z0-9]$/.test(toAsciiDigits(bankReference))
+    )
+      fields['receipt.bankReference'] =
+        'مرجع گردش بانک را با حروف انگلیسی، رقم یا خط تیره وارد کنید.';
     if (Object.keys(fields).length)
       throw new SocialIntakeError(400, 'فیلدهای مشخص‌شده در فرم سفارش را بررسی کنید.', fields);
+    const receipt = {
+      requestId: (receiptId.current ??= globalThis.crypto.randomUUID()),
+      amountToman: requestedReceipt,
+      accountId,
+      bankReference,
+      receivedAt,
+    };
     const body = new FormData();
     body.set(
       'input',
       JSON.stringify({ order, receipt, duplicateReason: duplicateReason || undefined }),
     );
-    if (receipt && receiptFile) body.set('receipt', receiptFile);
+    if (receiptFile) body.set('receipt', receiptFile);
     return body;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current || uploading) return;
+    if (!canConfirm || !canSelectAccount || submitting.current || uploading) return;
     setError('');
     setFieldErrors({});
     submitting.current = true;
@@ -317,7 +319,7 @@ export function SocialOrderForm({
           <p>شمارهٔ سفارش {result.orderNumber}</p>
           <p>دریافتی تأییدشده {formatAdminToman(result.receivedToman)}</p>
           <p>مانده {formatAdminToman(result.balanceToman)}</p>
-          {result.receiptStatus === 'AWAITING_REVIEW' && <p>رسید در انتظار بررسی است.</p>}
+          {result.status === 'PROCESSING' && <p>سفارش وارد مرحلهٔ آماده‌سازی شد.</p>}
           <ButtonLink href={`/orders/${encodeURIComponent(result.id)}`}>مشاهدهٔ سفارش</ButtonLink>
         </div>
       </Card>
@@ -383,10 +385,9 @@ export function SocialOrderForm({
           <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <DualCalendarPicker
               name="socialOrderDate"
-              kind="date"
-              label="تاریخ ثبت سفارش"
-              defaultValue={formatCalendarDay(todayInTehran(new Date()), 'gregory')}
-              error={fieldErrors['order.socialOrderDate']}
+              label="تاریخ و ساعت سفارش (وقت تهران)"
+              defaultValue={orderTime}
+              error={fieldErrors['order.socialOrderDate'] ?? fieldErrors['receipt.receivedAt']}
               required
             />
             <FormField
@@ -484,8 +485,8 @@ export function SocialOrderForm({
             <Checkbox
               id="social-sms"
               name="sendSms"
-              label="ارسال پیامک تراکنشی سفارش"
-              description="پس از ثبت موفق، پیام ثبت به شمارهٔ مشتری ارسال می‌شود. این گزینه پیامک‌های بعدی همین سفارش را هم فعال می‌کند."
+              label="فعال بودن پیامک مراحل بعدی سفارش"
+              description="ارسال پیامک هر مرحله در تکمیل سفارش قابل تنظیم است."
               defaultChecked
             />
           </div>
@@ -619,13 +620,14 @@ export function SocialOrderForm({
                   <FormField
                     id="social-receipt-amount"
                     label="مبلغ دریافتی (تومان)"
-                    hint="برای ثبت بدون دریافت، خالی بگذارید."
                     error={fieldErrors['receipt.amountToman']}
+                    required
                   >
                     {(control) => (
                       <MoneyInput
                         {...control}
                         value={receiptAmount}
+                        required
                         onChange={(event) => setReceiptAmount(event.target.value)}
                       />
                     )}
@@ -636,6 +638,7 @@ export function SocialOrderForm({
                       purpose="SOCIAL_RECEIPT"
                       value={accountId}
                       fieldError={fieldErrors['receipt.accountId']}
+                      required
                       onChange={setAccountId}
                       onAccountAdded={
                         canCreateAccount
@@ -662,6 +665,7 @@ export function SocialOrderForm({
                     documentPreview
                     fieldError={fieldErrors['receipt.file']}
                     imageLabel="تصویر رسید بانکی"
+                    required
                     file={receiptFile}
                     uploadedLabel={
                       pending ? 'در حال ارسال همراه سفارش…' : 'آمادهٔ ارسال با ثبت سفارش'
@@ -671,46 +675,25 @@ export function SocialOrderForm({
                   />
                 </div>
                 {requestedReceipt > 0 && requestedReceipt <= total && (
-                  <p>مانده پس از تأیید {formatAdminToman(total - requestedReceipt)}</p>
+                  <p>مانده پس از ثبت {formatAdminToman(total - requestedReceipt)}</p>
                 )}
-                {canConfirm && (
-                  <Checkbox
-                    id="social-confirm"
-                    label="تأیید پرداخت هم‌زمان با ثبت سفارش"
-                    checked={confirm}
-                    onChange={(event) => setConfirm(event.target.checked)}
-                  />
-                )}
-                {confirm && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <FormField
-                      id="social-bank-reference"
-                      label="مرجع تأییدشدهٔ گردش بانکی"
-                      error={fieldErrors['receipt.bankReference']}
-                      required
-                    >
-                      {(control) => (
-                        <Input
-                          {...control}
-                          name="bankReference"
-                          required
-                          minLength={4}
-                          maxLength={120}
-                        />
-                      )}
-                    </FormField>
-                    <DualCalendarPicker
-                      label="تاریخ و زمان وصول"
-                      error={fieldErrors['receipt.receivedAt']}
-                      value={receivedAt}
-                      onChange={setReceivedAt}
-                      required
-                    />
-                  </div>
-                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <FormField
+                    id="social-bank-reference"
+                    label="مرجع گردش بانکی (اختیاری)"
+                    error={fieldErrors['receipt.bankReference']}
+                  >
+                    {(control) => (
+                      <Input {...control} name="bankReference" minLength={4} maxLength={120} />
+                    )}
+                  </FormField>
+                </div>
               </>
             ) : (
-              <p className="text-sm">ثبت دریافت به دسترسی انتخاب حساب مالی نیاز دارد.</p>
+              <Alert tone="warning">ثبت سفارش به دسترسی انتخاب حساب مالی نیاز دارد.</Alert>
+            )}
+            {!canConfirm && (
+              <Alert tone="warning">ثبت پرداخت به مجوز تغییر وضعیت سفارش نیاز دارد.</Alert>
             )}
           </div>
         </Card>
@@ -760,7 +743,7 @@ export function SocialOrderForm({
       {error && <Alert tone="danger">{error}</Alert>}
       <Button
         type="submit"
-        disabled={!options || uploading > 0 || (Boolean(duplicate) && !canConfirm)}
+        disabled={!options || !canSelectAccount || !canConfirm || uploading > 0}
         loading={pending}
       >
         {retry ? 'پیگیری همان ثبت' : 'ثبت سفارش'}

@@ -92,6 +92,7 @@ export class FinanceOpeningTransitionService {
         receiptProof: {
           select: {
             effectiveAt: true,
+            socialReceiptImageDigest: true,
             accountId: true,
             amountToman: true,
             journaled: true,
@@ -159,11 +160,9 @@ export class FinanceOpeningTransitionService {
       }
       bankEvidence.delete(attempt.id);
       const effectiveAt = rawBank ? new Date(rawBank.receivedAt) : knownAt;
-      if (
-        !Number.isFinite(+effectiveAt) ||
-        effectiveAt < order.createdAt ||
-        effectiveAt > knownAt
-      ) {
+      // Social intake captures the business order time and receipt time together.
+      const orderAt = proof?.socialReceiptImageDigest ? proof.effectiveAt : order.createdAt;
+      if (!Number.isFinite(+effectiveAt) || effectiveAt < orderAt || effectiveAt > knownAt) {
         throw new ConflictException(
           'تاریخ وصول انتقالی با زمان سفارش یا تأیید پرداخت سازگار نیست.',
         );
@@ -171,7 +170,7 @@ export class FinanceOpeningTransitionService {
       const beforeStart = effectiveAt < startAt;
       if (
         beforeStart &&
-        (order.createdAt >= startAt ||
+        (orderAt >= startAt ||
           (order.deliveredAt && order.deliveredAt < startAt) ||
           (order.cancelledAt && order.cancelledAt < startAt))
       )
@@ -269,13 +268,17 @@ export class FinanceOpeningTransitionService {
       historicalBankReceipts,
       deliveries: [...deliveries.values()],
       // Keep rows affecting the plan in the preview signature, including a change from open to delivered.
-      attempts: attempts.map(({ payment, ...attempt }) => ({
+      attempts: attempts.map(({ payment, receiptProof, ...attempt }) => ({
         ...attempt,
         verifiedAt: attempt.verifiedAt?.toISOString() ?? null,
-        receiptProof: attempt.receiptProof
+        receiptProof: receiptProof
           ? {
-              ...attempt.receiptProof,
-              effectiveAt: attempt.receiptProof.effectiveAt.toISOString(),
+              effectiveAt: receiptProof.effectiveAt.toISOString(),
+              accountId: receiptProof.accountId,
+              amountToman: receiptProof.amountToman,
+              journaled: receiptProof.journaled,
+              unallocated: receiptProof.unallocated,
+              settlementId: receiptProof.settlementId,
             }
           : null,
         orderStatus: payment.order.status,

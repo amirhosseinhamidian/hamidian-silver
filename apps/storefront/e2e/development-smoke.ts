@@ -2275,6 +2275,7 @@ test('phase F admin market rates stay compact and expose accessible controls', a
     await page.setViewportSize({ width: 320, height: 780 });
   }
   let showAvailableFirst = true;
+  let showDashboardRates = false;
   const availableRate = {
     symbol: 'SILVER_925',
     unit: 'GRAM',
@@ -2291,36 +2292,77 @@ test('phase F admin market rates stay compact and expose accessible controls', a
     status: 'UNAVAILABLE',
     snapshot: null,
   };
+  const dashboardRates = [
+    {
+      ...availableRate,
+      snapshot: { ...availableRate.snapshot, amountToman: '366990' },
+      status: 'STALE',
+    },
+    unavailableRate,
+    ...[
+      ['USD', 'DOLLAR', '292395'],
+      ['GOLD_18', 'GRAM', '25840388'],
+      ['GOLD_24', 'GRAM', '33669800'],
+      ['SILVER_999', 'GRAM', '421280'],
+      ['COIN_EMAMI', 'COIN', '255940500'],
+      ['COIN_BAHAR', 'COIN', '250030000'],
+      ['COIN_HALF', 'COIN', '133930000'],
+      ['COIN_QUARTER', 'COIN', '73330000'],
+    ].map(([symbol, unit, amountToman]) => ({
+      symbol,
+      unit,
+      status: 'FRESH',
+      snapshot: { ...availableRate.snapshot, source: 'NERKHARA', amountToman },
+    })),
+  ];
   await page.route('**/api/finance/market-rates', (route) =>
     route.fulfill({
-      json: showAvailableFirst
-        ? [availableRate, unavailableRate]
-        : [unavailableRate, availableRate],
+      json: showDashboardRates
+        ? dashboardRates
+        : showAvailableFirst
+          ? [availableRate, unavailableRate]
+          : [unavailableRate, availableRate],
     }),
   );
-  await page.route('**/api/finance/market-rates/history?*', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/finance/market-rates/history?*', (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const rows =
+      searchParams.get('symbol') === 'SILVER_925'
+        ? Array.from({ length: 6 }, (_, index) => ({
+            id: `rate-${index}`,
+            amountToman: String([366990, 366871, 366475, 366965, 366180, 364925][index]),
+            source: 'GTA_SILVER',
+            observedAt: new Date(Date.UTC(2026, 11, 26, 8, 0) - index * 10 * 60_000).toISOString(),
+            reason: null,
+          }))
+        : [];
+    return route.fulfill({ json: rows });
+  });
   await signInAdmin(page, '/inventory', '09120000002');
   const menu = page.getByRole('button', { name: 'بازکردن منوی مدیریت' });
   if (await menu.isVisible()) await menu.click();
   const widget = page.getByRole('region', { name: 'نرخ بازار' });
   await expect(widget).toBeVisible();
   await widget.getByRole('button', { name: 'توقف چرخش' }).click();
-  expect((await widget.boundingBox())?.height).toBeCloseTo(40);
   await expect(widget).toHaveCSS('direction', 'rtl');
   const price = widget.getByText('۱۲۳٬۴۵۶٬۷۸۹٬۰۱۲٬۳۴۵', { exact: true });
   await expect(price).toBeVisible();
-  await expect(price).toHaveCSS('font-size', '12.5px');
+  await expect(price).toHaveCSS('font-size', '14px');
   await expect(price).toHaveCSS('font-weight', '700');
   const priceBox = (await price.boundingBox())!;
   const widgetBox = (await widget.boundingBox())!;
   const history = widget.getByRole('link', { name: 'نرخ‌ها و سابقه' });
   const historyBox = (await history.boundingBox())!;
-  const unitBox = (await widget.getByText('تومان هر گرم', { exact: true }).boundingBox())!;
+  const titleBox = (await widget.getByText('نقرهٔ ۹۲۵', { exact: true }).boundingBox())!;
+  const unitBox = (await widget.getByText('تومان', { exact: true }).boundingBox())!;
+  expect(titleBox.x).toBeGreaterThanOrEqual(historyBox.x + historyBox.width);
+  expect(priceBox.y).toBeGreaterThanOrEqual(historyBox.y + historyBox.height);
+  expect(priceBox.y).toBeCloseTo(unitBox.y, -1);
   expect(historyBox.width).toBeCloseTo(28);
   expect(historyBox.height).toBeCloseTo(28);
-  expect(priceBox.x).toBeGreaterThanOrEqual(historyBox.x + historyBox.width);
+  expect(priceBox.x).toBeGreaterThanOrEqual(widgetBox.x);
   expect(priceBox.x + priceBox.width).toBeLessThanOrEqual(widgetBox.x + widgetBox.width);
-  expect(unitBox.x).toBeGreaterThanOrEqual(historyBox.x + historyBox.width);
+  expect(unitBox.x).toBeGreaterThanOrEqual(widgetBox.x);
   await expect(widget.locator('svg[data-market-asset="silver"]')).toBeVisible();
   await widget.screenshot({ path: testInfo.outputPath('market-rate-available.png') });
 
@@ -2330,10 +2372,10 @@ test('phase F admin market rates stay compact and expose accessible controls', a
   if (await menu.isVisible()) await menu.click();
   const unavailable = widget.getByText('نرخ نامشخص', { exact: true });
   await expect(unavailable).toBeVisible();
-  await expect(unavailable).toHaveCSS('font-size', '11px');
+  await expect(unavailable).toHaveCSS('font-size', '12px');
   await expect(widget.locator('svg[data-market-asset="silver"]')).toBeVisible();
   const unavailableBox = (await widget.boundingBox())!;
-  expect(unavailableBox.height).toBeCloseTo(40);
+  expect(unavailableBox.height).toBeCloseTo(widgetBox.height);
   expect(unavailableBox.width).toBeCloseTo(widgetBox.width);
   await widget.getByRole('button', { name: 'توقف چرخش' }).click();
   await widget.screenshot({ path: testInfo.outputPath('market-rate-unavailable.png') });
@@ -2350,6 +2392,91 @@ test('phase F admin market rates stay compact and expose accessible controls', a
   await history.click();
   await expect(page).toHaveURL(adminOrigin + '/finance/market-rates');
   await expect(page.getByRole('heading', { name: 'نرخ بازار', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: /نمودار نرخ نقرهٔ ۹۲۵/ })).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(6);
+  await page.getByRole('button', { name: 'مشاهده بیشتر' }).click();
+  await expect(page.getByRole('row')).toHaveCount(7);
+  await page.getByRole('button', { name: /نقرهٔ ۹۹۰/ }).click();
+  await expect(page.getByText('هنوز نرخی برای این دارایی ثبت نشده است.')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'دارایی نمودار' })).toHaveText('نقرهٔ ۹۹۰');
+  await page
+    .getByRole('list', { name: 'نرخ‌های اصلی بازار به تومان' })
+    .getByRole('button', { name: 'نقرهٔ ۹۲۵', exact: true })
+    .click();
+  await expect(page.getByRole('img', { name: /نمودار نرخ نقرهٔ ۹۲۵/ })).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(6);
+  showDashboardRates = true;
+  await page.getByRole('button', { name: 'به‌روزرسانی' }).click();
+  await expect(page.getByText('۲۵٬۸۴۰٬۳۸۸', { exact: true })).toBeVisible();
+  await expect(page.getByText('نیازمند به‌روزرسانی', { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: /نمودار نرخ نقرهٔ ۹۲۵/ })).toBeVisible();
+  const historyChange = page.getByRole('table').getByText(/۱٬۲۵۵/);
+  await expect(historyChange).toBeVisible();
+  expect(
+    await historyChange.evaluate((change) => {
+      const fragments = [...change.getClientRects()];
+      const cell = change.closest('td')!.getBoundingClientRect();
+      return fragments.every(
+        ({ top, left, right }) =>
+          Math.abs(top - fragments[0].top) < 1 && left >= cell.left && right <= cell.right,
+      );
+    }),
+  ).toBe(true);
+  await expect(page.getByRole('button', { name: 'ثبت نرخ دستی' })).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({
+    path: testInfo.outputPath('market-rates-dashboard.png'),
+    fullPage: true,
+  });
+});
+
+test('phase F admin market rates saves a manual rate through the dialog', async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === 'Mobile Chrome') {
+    await page.setViewportSize({ width: 320, height: 780 });
+  }
+  await page.route('**/api/finance/market-rates', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/finance/market-rates/history?*', (route) => route.fulfill({ json: [] }));
+  const requests: Array<{ id: string; symbol: string; amountToman: string; reason: string }> = [];
+  await page.route('**/api/finance/market-rates/manual', (route) => {
+    requests.push(route.request().postDataJSON());
+    return requests.length === 1
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fulfill({ json: {} });
+  });
+  await signInAdmin(page, '/finance/market-rates', '09120000008');
+  const trigger = page.getByRole('button', { name: 'ثبت نرخ دستی' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'ثبت نرخ دستی' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('نرخ هر واحد (تومان)').fill('366990');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await expect(dialog.getByLabel('نرخ هر واحد (تومان)')).toHaveValue('');
+  await dialog.getByRole('combobox', { name: /دارایی/ }).click();
+  await page.getByRole('option', { name: 'طلای ۱۸ عیار' }).click();
+  await dialog.getByLabel('نرخ هر واحد (تومان)').fill('25840388');
+  await dialog.getByLabel('دلیل و مرجع نرخ').fill('نرخ آزمایشی');
+  await page.screenshot({ path: testInfo.outputPath('market-rate-dialog.png') });
+  const submit = dialog.getByRole('button', { name: 'ثبت نرخ دستی' });
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(page.getByText(/نرخ دستی در سابقه ثبت شد/)).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'دارایی نمودار' })).toHaveText('طلای ۱۸ عیار');
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toEqual(requests[0]);
+  expect(requests[1]).toMatchObject({
+    symbol: 'GOLD_18',
+    amountToman: '25840388',
+    reason: 'نرخ آزمایشی',
+  });
   await expectNoHorizontalOverflow(page);
 });
 

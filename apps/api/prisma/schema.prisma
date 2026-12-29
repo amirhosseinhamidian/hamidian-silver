@@ -4399,6 +4399,7 @@ model PaymentReceiptProof {
   attempt         PaymentAttempt            @relation(fields: [attemptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   issuer          String                    @db.VarChar(96)
   reference       String                    @db.VarChar(255)
+  socialReceiptImageDigest String?           @unique @db.VarChar(64)
   accountId       String?                   @db.Uuid
   account         FinanceAccount?           @relation(fields: [accountId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   amountToman     Int

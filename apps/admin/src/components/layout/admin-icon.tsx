@@ -16,9 +16,28 @@ export type AdminIconName =
   | 'chart'
   | 'pause'
   | 'play'
-  | 'trash';
+  | 'trash'
+  | 'plus'
+  | 'refresh'
+  | 'layers'
+  | 'gem'
+  | 'dollar'
+  | 'coins';
 
 const iconPaths: Record<AdminIconName, ReactNode> = {
+  plus: <path d="M12 5v14M5 12h14" />,
+  refresh: (
+    <path d="M20 4v5h-5M4 20v-5h5M4.8 9a8 8 0 0 1 13-3.1L20 9M4 15l2.2 3.1A8 8 0 0 0 19.2 15" />
+  ),
+  layers: <path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" />,
+  gem: <path d="M7 4h10l4 6-9 10-9-10 4-6ZM3 10h18M10 4l-2 6 4 10 4-10-2-6" />,
+  dollar: <path d="M12 2v20m6-16h-8a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H6" />,
+  coins: (
+    <>
+      <circle cx="9" cy="15" r="6" />
+      <path d="M11 6a6 6 0 1 1 7 8M9 13v4m7-11v4" />
+    </>
+  ),
   chart: <path d="M3 3v18h18M7 15l4-5 4 2 5-6" />,
   pause: <path d="M9 5v14m6-14v14" />,
   play: <path d="m8 5 12 7-12 7V5Z" />,

@@ -503,11 +503,12 @@ describe('shared social and site orders', () => {
           expect(body.error.code).toBe('STORE_MAINTENANCE');
         });
       await register(payload('INSTAGRAM')).expect(503);
-      await api()
-        .post(base + '/orders/social/intake')
-        .set('x-test-actor', 'intake-manager')
-        .field('input', JSON.stringify({ order: payload('WHATSAPP') }))
-        .expect(503);
+      await intake(payload('WHATSAPP'), 'intake-manager', {
+        requestId: randomUUID(),
+        accountId: bankId,
+        amountToman: 70_000,
+        receivedAt: new Date().toISOString(),
+      }).expect(503);
       await initiate(pending.id, randomUUID()).expect(503);
       await initiate(site.id, startedKey)
         .expect(201)
@@ -1134,19 +1135,30 @@ describe('shared social and site orders', () => {
   function intake(
     order: object,
     actor: string,
-    receipt?: object,
+    receipt?: {
+      requestId: string;
+      accountId: string;
+      amountToman: number;
+      bankReference?: string;
+      receivedAt?: string;
+    },
     reason?: string,
     includeFile = true,
+    image?: Buffer,
   ) {
     const call = api()
       .post(base + '/orders/social/intake')
       .set('x-test-actor', actor)
       .field('input', JSON.stringify({ order, receipt, duplicateReason: reason }));
     return receipt && includeFile
-      ? call.attach('receipt', receiptImage, {
-          filename: 'local-receipt.jpg',
-          contentType: 'image/jpeg',
-        })
+      ? call.attach(
+          'receipt',
+          image ?? Buffer.concat([receiptImage, Buffer.from(receipt.requestId)]),
+          {
+            filename: 'local-receipt.jpg',
+            contentType: 'image/jpeg',
+          },
+        )
       : call;
   }
 
@@ -1582,7 +1594,7 @@ describe('shared social and site orders', () => {
       });
       const expectedStatus = fixture.channel === 'WHATSAPP' ? 'SKIPPED' : 'PENDING';
       const expected = [
-        ...(fixture.channel === 'INSTAGRAM' ? [] : ['ORDER_PROCESSING']),
+        ...(fixture.channel === 'WEBSITE' ? ['ORDER_PROCESSING'] : []),
         ...(fixture.channel === 'TELEGRAM' ? [] : ['ORDER_SHIPPED', 'SHIPMENT_TRACKING_AVAILABLE']),
         'ORDER_DELIVERED',
       ];
@@ -1685,7 +1697,13 @@ describe('shared social and site orders', () => {
     expect(retried.map(({ body }) => body.changed).sort()).toEqual([0, 2]);
     const supplied = (await list({ view: 'dispatch', orderId: paid }).expect(200)).body;
     expect(supplied.orders).toMatchObject([
-      { orderId: paid, status: 'PAID', funding: 'settled', issueReason: null, dispatch: 'manual' },
+      {
+        orderId: paid,
+        status: 'PROCESSING',
+        funding: 'settled',
+        issueReason: null,
+        dispatch: 'manual',
+      },
     ]);
     expect(supplied.history).toMatchObject([
       { action: 'ORDER_SUPPLIED' },
@@ -2076,12 +2094,26 @@ describe('shared social and site orders', () => {
     await expect(
       carriers.quoteForCheckout(carrier.id, 50_000, order.shippingAddress),
     ).rejects.toThrow('not active');
+    const receipt = {
+      requestId: randomUUID(),
+      accountId: bankId,
+      amountToman: 50_000,
+      receivedAt: `${yesterday}T12:10:00+03:30`,
+    };
+    await intake(order, 'intake-manager').expect(400);
     const invalid = await intake(
       { ...order, shippingAddress: { ...order.shippingAddress, postalCode: '123' } },
       'intake-manager',
+      receipt,
     ).expect(400);
     expect(invalid.body.error.details.fields).toHaveProperty(['order.shippingAddress.postalCode']);
-    const { body } = await intake(order, 'intake-manager').expect(201);
+    const { body } = await intake(order, 'intake-manager', receipt).expect(201);
+    expect(body).toMatchObject({
+      status: 'PROCESSING',
+      receivedToman: 50_000,
+      balanceToman: 0,
+      receiptStatus: 'VERIFIED',
+    });
     const stored = await db.order.findUniqueOrThrow({
       where: { id: body.id },
       include: { shippingAddress: true, items: true },
@@ -2093,6 +2125,22 @@ describe('shared social and site orders', () => {
     expect(stored.shippingPricingModeSnapshot).toBe('COLLECT');
     expect(stored.shippingTotalToman).toBe(0);
     expect(stored.grandTotalToman).toBe(50_000);
+    const proof = await db.paymentReceiptProof.findFirstOrThrow({
+      where: { attempt: { idempotencyKey: receipt.requestId } },
+    });
+    expect(proof).toMatchObject({
+      issuer: 'social-intake:image',
+      accountId: bankId,
+      effectiveAt: new Date(receipt.receivedAt),
+      journaled: true,
+      amountToman: 50_000,
+    });
+    expect(
+      await db.financeJournalEvent.findFirstOrThrow({
+        where: { sourceNamespace: 'payment.receipt', sourceId: proof.attemptId },
+      }),
+    ).toMatchObject({ effectiveAt: new Date(receipt.receivedAt) });
+    expect(await db.notificationOutboxEvent.count({ where: { aggregateId: stored.id } })).toBe(0);
     const overview = (day: string) =>
       api()
         .get(base + '/orders/overview')
@@ -2112,7 +2160,7 @@ describe('shared social and site orders', () => {
     });
   });
 
-  it('registers a mixed order and confirmed deposit atomically, retaining only one payment and one customer message', async () => {
+  it('registers a mixed order and confirmed deposit atomically without an initial customer message', async () => {
     const order = payload('WHATSAPP', {
       customer: { firstName: 'آزمایشی', lastName: 'بیعانه', phone: '09122001512' },
       items: [...payload('WHATSAPP').items, { source: 'CATALOG', variantId, quantity: 1 }],
@@ -2152,12 +2200,7 @@ describe('shared social and site orders', () => {
         where: { aggregateId: first.body.id },
         select: { type: true, payload: true },
       }),
-    ).toEqual([
-      {
-        type: 'SOCIAL_ORDER_REGISTERED',
-        payload: { receivedToman: 20_000, balanceToman: 100_000 },
-      },
-    ]);
+    ).toEqual([]);
     expect(
       await new OrderExpirationService(db).expireOrder(
         first.body.id,
@@ -2201,14 +2244,24 @@ describe('shared social and site orders', () => {
         },
       ],
     });
-    await intake(first, 'operator').expect(201);
+    const firstReceipt = {
+      requestId: randomUUID(),
+      accountId: bankId,
+      amountToman: 65_000,
+      receivedAt: new Date().toISOString(),
+    };
+    await intake(first, 'intake-manager', firstReceipt).expect(201);
     const second = { ...first, requestId: randomUUID(), channel: 'BALE' };
-    const warning = await intake(second, 'operator').expect(409);
+    const secondReceipt = { ...firstReceipt, requestId: randomUUID() };
+    const warning = await intake(second, 'intake-manager', secondReceipt).expect(409);
     expect(warning.body.error.message).toMatch(/^سفارش مشابه/);
-    await intake(second, 'operator', undefined, 'سفارش مستقل مشتری').expect(403);
-    const accepted = await intake(second, 'intake-manager', undefined, 'سفارش مستقل مشتری').expect(
-      201,
-    );
+    await intake(second, 'operator', secondReceipt, 'سفارش مستقل مشتری').expect(403);
+    const accepted = await intake(
+      second,
+      'intake-manager',
+      secondReceipt,
+      'سفارش مستقل مشتری',
+    ).expect(201);
     expect(
       await db.orderStatusHistory.findFirstOrThrow({ where: { orderId: accepted.body.id } }),
     ).toMatchObject({
@@ -2216,54 +2269,49 @@ describe('shared social and site orders', () => {
     });
   });
 
-  it('submits a receipt for review and initializes a fully confirmed order in one request', async () => {
-    const order = payload('TELEGRAM', {
-      customer: { firstName: 'آزمایشی', lastName: 'رسید برای بررسی', phone: '09122001515' },
-    });
-    const pending = { requestId: randomUUID(), accountId: bankId, amountToman: 13_000 };
-    const review = await intake(order, 'operator', pending).expect(201);
-    expect(review.body).toMatchObject({
-      receivedToman: 0,
-      balanceToman: 70_000,
-      receiptStatus: 'AWAITING_REVIEW',
-    });
-    const transaction = await db.paymentAttempt.findUniqueOrThrow({
-      where: { idempotencyKey: pending.requestId },
-    });
-    expect(transaction).toMatchObject({
-      amountToman: 13_000,
-      receiptAccountId: bankId,
-      status: 'AWAITING_REVIEW',
-    });
-    await api()
-      .post(base + '/payments/attempts/' + transaction.id + '/receipt/confirm')
-      .set('x-test-actor', 'approver')
-      .send({
-        accountId: bankId,
-        amountToman: 13_000,
-        bankReference: 'SOF016-REVIEW',
-        receivedAt: new Date(Date.now() - 1500).toISOString(),
-      })
-      .expect(201);
+  it('accepts an optional bank reference, blocks reusing the same photo, and preserves the SMS preference', async () => {
     const paid = payload('BALE', {
       customer: { firstName: 'آزمایشی', lastName: 'پرداخت کامل', phone: '09122001516' },
     });
-    const submitted = await intake(paid, 'intake-manager', {
-      ...pending,
+    const photo = Buffer.concat([receiptImage, Buffer.from('same-photo-across-orders')]);
+    const receipt = {
       requestId: randomUUID(),
+      accountId: bankId,
       amountToman: 70_000,
       bankReference: 'SOF016-PAID',
       receivedAt: new Date(Date.now() - 1500).toISOString(),
-    }).expect(201);
+    };
+    const other = payload('TELEGRAM', {
+      customer: { firstName: 'آزمایشی', lastName: 'تصویر تکراری', phone: '09122001515' },
+    });
+    await intake(paid, 'operator', { ...receipt, bankReference: undefined }).expect(403);
+    const first = intake(paid, 'intake-manager', receipt, undefined, true, photo);
+    const second = intake(
+      other,
+      'intake-manager',
+      { ...receipt, requestId: randomUUID(), bankReference: undefined },
+      undefined,
+      true,
+      photo,
+    );
+    const concurrent = await Promise.all([first, second]);
+    expect(concurrent.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const submitted = concurrent.find(({ status }) => status === 201)!;
     expect(submitted.body).toMatchObject({
       receivedToman: 70_000,
-      status: 'PAID',
+      status: 'PROCESSING',
       balanceToman: 0,
       receiptStatus: 'VERIFIED',
     });
     expect(
       await db.notificationOutboxEvent.count({ where: { aggregateId: submitted.body.id } }),
-    ).toBe(1);
+    ).toBe(0);
+    const winningRequest = concurrent[0].status === 201 ? paid.requestId : other.requestId;
+    const rejectedRequest = winningRequest === paid.requestId ? other.requestId : paid.requestId;
+    expect(await db.order.findUnique({ where: { socialRequestId: rejectedRequest } })).toBeNull();
+    expect(
+      await db.order.findUniqueOrThrow({ where: { socialRequestId: winningRequest } }),
+    ).toMatchObject({ customerSmsEnabled: true });
   });
 
   it('uses verified receipts for supplemental payments, overpayment and one cancellation refund', async () => {

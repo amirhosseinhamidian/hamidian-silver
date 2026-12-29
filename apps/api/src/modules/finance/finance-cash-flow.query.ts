@@ -29,8 +29,9 @@ export function cashFlow(query: FinanceCashRangeDto, recoveryIds: readonly strin
       "journalId", reference, amount, debit, credit, "externalIn", "externalOut", fee
     ) AS (
       SELECT r."attemptId", 'RECEIPT', 'دریافت سفارش', ${dateOf(Prisma.sql`r."effectiveAt"`)}, p."verifiedAt",
-        CASE WHEN r.issuer LIKE 'bank:%' THEN 'CARD' ELSE 'GATEWAY' END, 'CONFIRMED', 'IN', NULL::uuid,
-        r."accountId", o."orderId", j.id, r.reference, r."amountToman"::bigint,
+        CASE WHEN p.provider = 'card_to_card' THEN 'CARD' ELSE 'GATEWAY' END, 'CONFIRMED', 'IN', NULL::uuid,
+        r."accountId", o."orderId", j.id,
+        CASE WHEN r.issuer = 'social-intake:image' THEN NULL ELSE r.reference END, r."amountToman"::bigint,
         0::bigint, r."amountToman"::bigint, r."amountToman"::bigint, 0::bigint, 0::bigint
       FROM payment_receipt_proofs r JOIN payment_attempts p ON p.id = r."attemptId"
       JOIN payments o ON o.id = p."paymentId"

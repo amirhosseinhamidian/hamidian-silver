@@ -26,6 +26,12 @@ type Receipt = {
   evidenceRef?: string;
 };
 
+export type CardReceiptEvidence = Omit<ConfirmCardToCardReceiptDto, 'bankReference'> & {
+  bankReference?: string;
+};
+
+const socialImageIssuer = 'social-intake:image';
+
 const unallocatedReceipts = 'customer:unallocated-receipts';
 const feeExpense = 'expense:gateway-fees';
 const maxToman = 9_223_372_036_854_775_807n;
@@ -219,20 +225,25 @@ export class PaymentAccountingService {
 
   async checkBankReplay(
     attemptId: string,
-    input: ConfirmCardToCardReceiptDto,
+    input: CardReceiptEvidence,
     tx?: Prisma.TransactionClient,
+    imageDigest?: string,
   ): Promise<void> {
     if (!tx) {
       return this.prisma.$transaction(async (connection) => {
         await connection.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
-        await this.checkBankReplay(attemptId, input, connection);
+        await this.checkBankReplay(attemptId, input, connection, imageDigest);
       });
     }
     const recorded = await tx.paymentReceiptProof.findUnique({ where: { attemptId } });
+    const reference = input.bankReference ? bankReference(input.bankReference) : imageDigest;
     if (
       recorded &&
       (recorded.accountId !== input.accountId.toLowerCase() ||
-        recorded.reference !== bankReference(input.bankReference) ||
+        recorded.reference !== reference ||
+        (imageDigest !== undefined &&
+          recorded.socialReceiptImageDigest != null &&
+          recorded.socialReceiptImageDigest !== imageDigest) ||
         recorded.amountToman !== input.amountToman ||
         +recorded.effectiveAt !== +new Date(input.receivedAt))
     ) {
@@ -245,28 +256,52 @@ export class PaymentAccountingService {
     receipt: Receipt,
     input: ConfirmCardToCardReceiptDto,
   ) {
+    return this.recordCardReceipt(tx, receipt, input);
+  }
+
+  async confirmSocialIntake(
+    tx: Prisma.TransactionClient,
+    receipt: Receipt,
+    input: CardReceiptEvidence,
+    imageDigest: string,
+  ) {
+    return this.recordCardReceipt(tx, receipt, input, imageDigest);
+  }
+
+  private async recordCardReceipt(
+    tx: Prisma.TransactionClient,
+    receipt: Receipt,
+    input: CardReceiptEvidence,
+    imageDigest?: string,
+  ) {
     if (input.amountToman !== receipt.amountToman) {
       throw new ConflictException('مبلغ گردش تأییدشدهٔ بانک با مبلغ سفارش مطابقت ندارد.');
     }
     const effectiveAt = validPastTimestamp(input.receivedAt);
     const journaled = await this.inAccountingPeriod(tx, effectiveAt);
     const account = await this.requireBank(tx, input.accountId.toLowerCase());
-    const reference = bankReference(input.bankReference);
-    await lockBankReference(tx, account.id, reference);
-    const priorSettlement = await tx.paymentGatewaySettlement.findUnique({
-      where: { bankAccountId_bankRef: { bankAccountId: account.id, bankRef: reference } },
-      select: { id: true },
-    });
-    if (
-      priorSettlement ||
-      (await hasManualReference(tx, account.id, reference)) ||
-      (await hasRefundBankReference(tx, account.id, reference))
-    )
-      throw new DuplicatePaymentReceiptException();
+    const bankRef =
+      input.bankReference === undefined ? undefined : bankReference(input.bankReference);
+    if (bankRef) {
+      await lockBankReference(tx, account.id, bankRef);
+      const priorSettlement = await tx.paymentGatewaySettlement.findUnique({
+        where: { bankAccountId_bankRef: { bankAccountId: account.id, bankRef } },
+        select: { id: true },
+      });
+      if (
+        priorSettlement ||
+        (await hasManualReference(tx, account.id, bankRef)) ||
+        (await hasRefundBankReference(tx, account.id, bankRef))
+      )
+        throw new DuplicatePaymentReceiptException();
+    }
+    const reference = bankRef ?? imageDigest;
+    if (!reference) throw new BadRequestException('مرجع گردش بانک لازم است.');
     await this.claim(tx, {
       attemptId: receipt.attemptId,
-      issuer: `bank:${account.id}`,
+      issuer: bankRef ? `bank:${account.id}` : socialImageIssuer,
       reference,
+      socialReceiptImageDigest: imageDigest,
       accountId: account.id,
       amountToman: receipt.amountToman,
       feeToman: null,
@@ -443,7 +478,9 @@ export class PaymentAccountingService {
 
   private async claim(
     tx: Prisma.TransactionClient,
-    data: Omit<PaymentReceiptProof, 'settlementId'>,
+    data: Omit<PaymentReceiptProof, 'settlementId' | 'socialReceiptImageDigest'> & {
+      socialReceiptImageDigest?: string;
+    },
   ) {
     const { count } = await tx.paymentReceiptProof.createMany({ data, skipDuplicates: true });
     if (count !== 1) throw new DuplicatePaymentReceiptException();

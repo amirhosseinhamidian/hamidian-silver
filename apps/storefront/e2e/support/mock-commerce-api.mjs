@@ -110,6 +110,10 @@ const adminAccounts = [
     user: { ...adminUser, phone: '09120000003', permissions: ['settings.read'] },
   },
   {
+    token: 'e2e-market-rate-approver-token',
+    user: { ...adminUser, phone: '09120000008', permissions: ['finance.read', 'finance.approve'] },
+  },
+  {
     token: 'e2e-order-planner-token',
     user: {
       ...adminUser,
