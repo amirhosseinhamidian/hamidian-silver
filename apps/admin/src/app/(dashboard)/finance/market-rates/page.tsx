@@ -12,7 +12,6 @@ export default async function MarketRatesPage() {
 
   return (
     <main className="admin-container space-y-5 py-6 sm:py-8">
-      <h1 className="text-2xl font-black sm:text-3xl">نرخ بازار</h1>
       <MarketRatesView canApprove={user.permissions.includes('finance.approve')} />
     </main>
   );

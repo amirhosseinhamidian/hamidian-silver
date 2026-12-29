@@ -43,7 +43,7 @@ it('rotates without fetches and shares one read for both sidebar presentations',
   expect(fetch).toHaveBeenCalledTimes(1);
   const region = screen.getAllByRole('region', { name: 'نرخ بازار' })[0];
   const first = within(region);
-  expect(region).toHaveClass('h-10');
+  expect(first.getByText('نقرهٔ ۹۲۵', { exact: true })).toBeVisible();
   const history = first.getByRole('link', { name: 'نرخ‌ها و سابقه' });
   expect(history).toHaveAttribute('href', '/finance/market-rates');
   expect(history).toHaveAccessibleDescription('نرخ‌ها و سابقه');
