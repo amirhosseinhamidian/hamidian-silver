@@ -18509,12 +18509,13 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "input"
+                  "input",
+                  "receipt"
                 ],
                 "properties": {
                   "input": {
                     "type": "string",
-                    "description": "JSON with order, optional duplicateReason, and optional receipt"
+                    "description": "JSON with order, receipt, and optional duplicateReason"
                   },
                   "receipt": {
                     "type": "string",
@@ -51787,7 +51788,9 @@
           },
           "receiptStatus": {
             "type": "string",
-            "nullable": true
+            "enum": [
+              "VERIFIED"
+            ]
           },
           "id": {
             "type": "string"
@@ -51807,6 +51810,7 @@
           "channel",
           "receivedToman",
           "balanceToman",
+          "receiptStatus",
           "id",
           "orderNumber",
           "grandTotalToman",

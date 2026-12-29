@@ -12,8 +12,8 @@ import {
   socialOrderChannels,
 } from '../orders/order-channel';
 import { socialOrderFieldErrors } from '../orders/social-order-fields';
-import type { ConfirmCardToCardReceiptDto } from './dto/confirm-card-to-card-receipt.dto';
 import {
+  type CardReceiptEvidence,
   DuplicatePaymentReceiptException,
   PaymentAccountingService,
 } from './payment-accounting.service';
@@ -1132,13 +1132,16 @@ export class PaymentsService {
   async confirmCardToCardReceipt(
     attemptId: string,
     actorUserId: string,
-    bankEvidence?: ConfirmCardToCardReceiptDto,
-    intakeTx?: Prisma.TransactionClient,
+    bankEvidence?: CardReceiptEvidence,
+    intake?: { tx: Prisma.TransactionClient; imageDigest: string },
   ) {
-    if (this.paymentAccounting && !bankEvidence) {
+    if (intake && (!this.paymentAccounting || !bankEvidence)) {
+      throw new ConflictException('ثبت مالی رسید سوشال در دسترس نیست.');
+    }
+    if (this.paymentAccounting && !intake && !bankEvidence?.bankReference) {
       throw new BadRequestException('برای تأیید رسید، شواهد گردش واقعی بانک لازم است.');
     }
-    const attempt = await (intakeTx ?? this.prisma).paymentAttempt.findUnique({
+    const attempt = await (intake?.tx ?? this.prisma).paymentAttempt.findUnique({
       where: { id: attemptId },
       select: {
         id: true,
@@ -1161,7 +1164,12 @@ export class PaymentsService {
 
     if (attempt.status === PaymentAttemptStatus.VERIFIED) {
       if (bankEvidence)
-        await this.paymentAccounting?.checkBankReplay(attemptId, bankEvidence, intakeTx);
+        await this.paymentAccounting?.checkBankReplay(
+          attemptId,
+          bankEvidence,
+          intake?.tx,
+          intake?.imageDigest,
+        );
       return { success: true, alreadyVerified: true };
     }
 
@@ -1180,7 +1188,7 @@ export class PaymentsService {
       actorUserId,
       undefined,
       bankEvidence,
-      intakeTx,
+      intake,
     );
   }
 
@@ -1617,8 +1625,8 @@ export class PaymentsService {
     actualFeeToman?: number,
     actorUserId: string | null = null,
     recovery?: HistoricalRecovery,
-    bankEvidence?: ConfirmCardToCardReceiptDto,
-    intakeTx?: Prisma.TransactionClient,
+    bankEvidence?: CardReceiptEvidence,
+    intake?: { tx: Prisma.TransactionClient; imageDigest: string },
   ) {
     const isManualReceipt = authority === null;
     const finalize = async (transaction: Prisma.TransactionClient) => {
@@ -1669,6 +1677,26 @@ export class PaymentsService {
 
       const order = attempt.payment.order;
       const isSocial = isSocialOrderChannel(order.channel);
+      if (intake && !isSocial) {
+        throw new ConflictException('ثبت مستقیم رسید فقط برای سفارش سوشال مجاز است.');
+      }
+      const recordCardReceipt = (
+        receipt: Parameters<PaymentAccountingService['confirmBank']>[1],
+      ) => {
+        if (!bankEvidence) return;
+        if (intake)
+          return this.paymentAccounting?.confirmSocialIntake(
+            transaction,
+            receipt,
+            bankEvidence,
+            intake.imageDigest,
+          );
+        if (bankEvidence.bankReference)
+          return this.paymentAccounting?.confirmBank(transaction, receipt, {
+            ...bankEvidence,
+            bankReference: bankEvidence.bankReference,
+          });
+      };
       const websiteBalance = order.channel === OrderChannel.WEBSITE && order.manualBalanceRequired;
       if (!isManualReceipt && isSocial) {
         throw new DomainException(
@@ -1716,7 +1744,12 @@ export class PaymentsService {
       if (attempt.status === PaymentAttemptStatus.VERIFIED) {
         if (recovery) throw new ConflictException('این تلاش قبلاً تعیین تکلیف شده است.');
         if (bankEvidence) {
-          await this.paymentAccounting?.checkBankReplay(attemptId, bankEvidence, transaction);
+          await this.paymentAccounting?.checkBankReplay(
+            attemptId,
+            bankEvidence,
+            transaction,
+            intake?.imageDigest,
+          );
         }
         return {
           success: true,
@@ -1786,17 +1819,13 @@ export class PaymentsService {
           throw new ConflictException('مبلغ دریافتی از سقف قابل ثبت خارج است.');
         }
         const verifiedAt = new Date();
-        await this.paymentAccounting.confirmBank(
-          transaction,
-          {
-            attemptId,
-            orderId: order.id,
-            amountToman: attempt.amountToman,
-            effectiveAt: verifiedAt,
-            actorId: actorUserId,
-          },
-          bankEvidence,
-        );
+        await recordCardReceipt({
+          attemptId,
+          orderId: order.id,
+          amountToman: attempt.amountToman,
+          effectiveAt: verifiedAt,
+          actorId: actorUserId,
+        });
         await transaction.paymentAttempt.update({
           where: { id: attemptId, status: PaymentAttemptStatus.AWAITING_REVIEW },
           data: {
@@ -2063,17 +2092,13 @@ export class PaymentsService {
           );
         }
         const verifiedAt = new Date();
-        await this.paymentAccounting.confirmBank(
-          transaction,
-          {
-            attemptId,
-            orderId: order.id,
-            amountToman: attempt.amountToman,
-            actorId: actorUserId,
-            effectiveAt: verifiedAt,
-          },
-          bankEvidence,
-        );
+        await recordCardReceipt({
+          attemptId,
+          orderId: order.id,
+          amountToman: attempt.amountToman,
+          actorId: actorUserId,
+          effectiveAt: verifiedAt,
+        });
         await transaction.paymentAttempt.update({
           where: { id: attemptId, status: PaymentAttemptStatus.AWAITING_REVIEW },
           data: {
@@ -2088,7 +2113,7 @@ export class PaymentsService {
           where: { id: attempt.paymentId, status: PaymentStatus.AWAITING_REVIEW },
           data: { status: PaymentStatus.PENDING, verifiedReceivedToman: socialReceived },
         });
-        if (!intakeTx)
+        if (!intake)
           await this.outbox?.enqueueOrderEvent(transaction, {
             type: NotificationOutboxEventType.SOCIAL_ORDER_REGISTERED,
             orderId: order.id,
@@ -2104,13 +2129,14 @@ export class PaymentsService {
 
       await assertReferralPayment(transaction, order);
       const paidAt = recovery ? attempt.verifiedAt! : new Date();
+      const paidStatus = intake ? OrderStatus.PROCESSING : OrderStatus.PAID;
       const claimed = await transaction.order.updateMany({
         where: {
           id: order.id,
           status: order.status,
         },
         data: {
-          status: OrderStatus.PAID,
+          status: paidStatus,
           manualBalanceRequired: websiteBalance ? false : undefined,
           paidAt,
         },
@@ -2145,14 +2171,16 @@ export class PaymentsService {
       await transaction.orderStatusHistory.create({
         data: {
           orderId: order.id,
-          actorUserId: recovery ? actorUserId : null,
+          actorUserId: recovery || intake ? actorUserId : null,
           fromStatus: order.status,
-          toStatus: OrderStatus.PAID,
-          reason: isManualReceipt
-            ? 'Card-to-card receipt approved'
-            : restoreExpiredOrder
-              ? 'Late payment verified and available inventory secured'
-              : 'Payment verified',
+          toStatus: paidStatus,
+          reason: intake
+            ? 'ثبت رسید تأییدشده و شروع آماده‌سازی سفارش سوشال'
+            : isManualReceipt
+              ? 'Card-to-card receipt approved'
+              : restoreExpiredOrder
+                ? 'Late payment verified and available inventory secured'
+                : 'Payment verified',
         },
       });
 
@@ -2222,8 +2250,7 @@ export class PaymentsService {
       };
       let verifiedFee = actualFeeToman;
       if (isManualReceipt) {
-        if (bankEvidence)
-          await this.paymentAccounting?.confirmBank(transaction, receipt, bankEvidence);
+        await recordCardReceipt(receipt);
       } else {
         const proof = await this.paymentAccounting?.confirmGateway(transaction, {
           ...receipt,
@@ -2284,7 +2311,7 @@ export class PaymentsService {
         });
       }
 
-      if (!intakeTx)
+      if (!intake)
         await this.outbox?.enqueueOrderEvent(transaction, {
           type: NotificationOutboxEventType.PAYMENT_VERIFIED,
           orderId: order.id,
@@ -2307,7 +2334,7 @@ export class PaymentsService {
         referenceId,
       };
     };
-    return intakeTx ? finalize(intakeTx) : this.prisma.$transaction(finalize);
+    return intake ? finalize(intake.tx) : this.prisma.$transaction(finalize);
   }
 
   private isSettledOrder(status: OrderStatus) {

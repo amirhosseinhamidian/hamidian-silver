@@ -15011,7 +15011,8 @@ export interface components {
             channel: "WEBSITE" | "INSTAGRAM" | "TELEGRAM" | "WHATSAPP" | "BALE";
             receivedToman: number;
             balanceToman: number;
-            receiptStatus?: string | null;
+            /** @enum {string} */
+            receiptStatus: "VERIFIED";
             id: string;
             orderNumber: string;
             grandTotalToman: number;
@@ -27868,10 +27869,10 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /** @description JSON with order, optional duplicateReason, and optional receipt */
+                    /** @description JSON with order, receipt, and optional duplicateReason */
                     input: string;
                     /** Format: binary */
-                    receipt?: string;
+                    receipt: string;
                 };
             };
         };

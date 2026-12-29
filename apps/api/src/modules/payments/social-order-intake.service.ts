@@ -3,6 +3,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import { bankReference as validateBankReference } from '../finance/finance-bank-reference';
+import { asTehranDay } from '../orders/order-planning-calendar';
 import { OrdersService } from '../orders/orders.service';
 import { socialOrderFieldErrors } from '../orders/social-order-fields';
 import { ShippingCarriersService } from '../shipping/shipping-carriers.service';
@@ -99,25 +100,12 @@ export class SocialOrderIntakeService {
 
   async create(
     input: SocialOrderIntakeDto,
-    actor: { userId: string; canConfirm: boolean },
+    actorUserId: string,
     file?: PaymentReceiptUpload,
   ): Promise<SocialOrderIntakeResultDto> {
     const receipt = input.receipt;
-    if (Boolean(receipt) !== Boolean(file)) {
-      throw socialOrderFieldErrors(
-        receipt
-          ? { 'receipt.file': 'تصویر بانکی را انتخاب کنید.' }
-          : { 'receipt.amountToman': 'اطلاعات دریافت این تصویر را وارد کنید.' },
-      );
-    }
-    const bankReference = receipt?.bankReference?.trim();
-    if (Boolean(bankReference) !== Boolean(receipt?.receivedAt)) {
-      throw socialOrderFieldErrors(
-        bankReference
-          ? { 'receipt.receivedAt': 'زمان وصول بانکی را وارد کنید.' }
-          : { 'receipt.bankReference': 'مرجع گردش بانک را وارد کنید.' },
-      );
-    }
+    if (!file) throw socialOrderFieldErrors({ 'receipt.file': 'تصویر بانکی را انتخاب کنید.' });
+    const bankReference = receipt.bankReference?.trim() || undefined;
     if (bankReference) {
       try {
         validateBankReference(bankReference);
@@ -128,38 +116,45 @@ export class SocialOrderIntakeService {
         });
       }
     }
-    if (receipt?.receivedAt && new Date(receipt.receivedAt) > new Date()) {
+    const receivedAt = new Date(receipt.receivedAt);
+    if (!Number.isFinite(+receivedAt) || receivedAt > new Date()) {
       throw socialOrderFieldErrors({
-        'receipt.receivedAt': 'زمان وصول باید حداکثر زمان فعلی باشد.',
+        'order.socialOrderDate': 'زمان سفارش و وصول باید حداکثر زمان فعلی باشد.',
       });
     }
-    const canConfirm = actor.canConfirm;
+    if (input.order.socialOrderDate && asTehranDay(receivedAt) !== input.order.socialOrderDate) {
+      throw socialOrderFieldErrors({
+        'order.socialOrderDate': 'زمان وصول باید متعلق به روز انتخاب‌شدهٔ سفارش باشد.',
+      });
+    }
     const fingerprint = createHash('sha256')
       .update(
         JSON.stringify([
           input.duplicateReason?.trim(),
-          receipt?.requestId.toLowerCase(),
-          receipt?.accountId.toLowerCase(),
-          receipt?.amountToman,
+          receipt.requestId.toLowerCase(),
+          receipt.accountId.toLowerCase(),
+          receipt.amountToman,
           bankReference,
-          receipt?.receivedAt,
+          receipt.receivedAt,
         ]),
       )
-      .update(file?.buffer ?? Buffer.alloc(0))
+      .update(file.buffer)
       .digest('hex');
+    const imageDigest = createHash('sha256').update(file.buffer).digest('hex');
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SET LOCAL TIME ZONE 'UTC'`;
-      const order = await this.orders.createSocialOrder(actor.userId, input.order, {
+      const order = await this.orders.createSocialOrder(actorUserId, input.order, {
         tx,
-        silent: Boolean(bankReference),
+        silent: true,
         duplicateReason: input.duplicateReason,
-        canRepeat: canConfirm,
+        canRepeat: true,
         requestFingerprint: fingerprint,
       });
-      if (!receipt)
-        return Object.assign(order, await this.orders.socialReceiptAmounts(tx, order.id), {
-          receiptStatus: null,
+      if (receipt.amountToman > order.grandTotalToman) {
+        throw socialOrderFieldErrors({
+          'receipt.amountToman': 'مبلغ دریافتی نباید از جمع سفارش بیشتر باشد.',
         });
+      }
       const stored = await this.payments.submitSocialCardToCardReceipt(
         order.id,
         receipt.requestId.toLowerCase(),
@@ -168,31 +163,24 @@ export class SocialOrderIntakeService {
           tx,
           amountToman: receipt.amountToman,
           accountId: receipt.accountId.toLowerCase(),
-          silent: Boolean(bankReference),
+          silent: true,
           fieldErrors: true,
         },
       );
-      if (bankReference && receipt.receivedAt) {
-        await this.payments.confirmCardToCardReceipt(
-          stored.attemptId,
-          actor.userId,
-          {
-            accountId: receipt.accountId,
-            amountToman: receipt.amountToman,
-            bankReference,
-            receivedAt: receipt.receivedAt,
-          },
-          tx,
-        );
-      }
+      await this.payments.confirmCardToCardReceipt(
+        stored.attemptId,
+        actorUserId,
+        {
+          accountId: receipt.accountId,
+          amountToman: receipt.amountToman,
+          bankReference,
+          receivedAt: receipt.receivedAt,
+        },
+        { tx, imageDigest },
+      );
       const totals = await this.orders.socialReceiptAmounts(tx, order.id);
-      if (bankReference)
-        await this.orders.enqueueSocialRegistration(tx, order.id, {
-          receivedToman: totals.receivedToman,
-          balanceToman: totals.balanceToman,
-        });
       return attachHumanAuditEvent(
-        { ...totals, receiptStatus: bankReference ? 'VERIFIED' : stored.status },
+        { ...totals, receiptStatus: 'VERIFIED' as const },
         {
           title: `ثبت سفارش سوشال ${order.orderNumber} و رسید بانکی`,
           operationType: 'CREATE',

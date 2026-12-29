@@ -48,6 +48,7 @@ describe('finance opening transition', () => {
       paidAt: Date,
       provider = 'zarinpal',
       delivered = false,
+      socialIntake = false,
     ) {
       const order = await db.order.create({
         data: {
@@ -58,7 +59,14 @@ describe('finance opening transition', () => {
           merchandiseTotalToman: amount,
           grandTotalToman: amount,
           reservationExpiresAt: new Date('2026-04-01T10:00:00Z'),
-          createdAt: new Date('2026-03-19T10:00:00Z'),
+          createdAt: socialIntake ? after : new Date('2026-03-19T10:00:00Z'),
+          ...(socialIntake && {
+            channel: 'INSTAGRAM' as const,
+            socialRequestId: randomUUID(),
+            socialRequestHash: 'c'.repeat(64),
+            socialCustomerName: 'Social fixture',
+            shippingPricingModeSnapshot: 'COLLECT',
+          }),
           paidAt,
           ...(delivered ? { deliveredAt } : {}),
           payment: {
@@ -116,6 +124,21 @@ describe('finance opening transition', () => {
     const atBank = await paidOrder(300_000, after, 'card_to_card');
     const oldBank = await paidOrder(40_000, after, 'card_to_card');
     const shipped = await paidOrder(120_000, after, 'zarinpal', true);
+    const social = await paidOrder(31_000, after, 'card_to_card', false, true);
+    await db.$transaction((tx) =>
+      payments.confirmSocialIntake(
+        tx,
+        {
+          attemptId: social.attempt.id,
+          orderId: social.id,
+          amountToman: 31_000,
+          effectiveAt: after,
+          actorId: actor.id,
+        },
+        { accountId: bank.id, amountToman: 31_000, receivedAt: startAt.toISOString() },
+        'd'.repeat(64),
+      ),
+    );
     await db.paymentReceiptProof.create({
       data: {
         attemptId: shipped.attempt.id,
@@ -130,7 +153,14 @@ describe('finance opening transition', () => {
 
     const candidates = await opening.transitionCandidates(startDay);
     expect(candidates.advances).toMatchObject([{ orderId: legacy.id, amountToman: '100000' }]);
-    expect(candidates.receipts).toHaveLength(4);
+    expect(candidates.receipts).toHaveLength(5);
+    expect(candidates.receipts).toContainEqual(
+      expect.objectContaining({
+        attemptId: social.attempt.id,
+        effectiveAt: startAt,
+        needsBankEvidence: false,
+      }),
+    );
 
     const draft = {
       startDay,
@@ -183,7 +213,7 @@ describe('finance opening transition', () => {
     await expect(opening.confirm(duplicateBank.token, actor.id)).rejects.toThrow();
     expect(await db.financeOpening.count()).toBe(0);
     expect(await db.financeJournalEvent.count()).toBe(0);
-    expect(await db.paymentReceiptProof.count()).toBe(1);
+    expect(await db.paymentReceiptProof.count()).toBe(2);
 
     const refreshed = await opening.preview(draft, actor.id);
     const lateVerified = await paidOrder(51_000, after);
@@ -202,7 +232,12 @@ describe('finance opening transition', () => {
       where: { kind: { in: ['CUSTOMER_RECEIPT', 'SALE_RECOGNITION'] } },
       include: { postings: true },
     });
-    expect(linked.filter(({ kind }) => kind === 'CUSTOMER_RECEIPT')).toHaveLength(4);
+    expect(linked.filter(({ kind }) => kind === 'CUSTOMER_RECEIPT')).toHaveLength(5);
+    expect(linked.find(({ sourceId }) => sourceId === social.attempt.id)).toMatchObject({
+      kind: 'CUSTOMER_RECEIPT',
+      effectiveAt: startAt,
+      totalToman: 31_000n,
+    });
     expect(linked.find(({ sourceId }) => sourceId === atStart.attempt.id)).toMatchObject({
       kind: 'CUSTOMER_RECEIPT',
       orderId: atStart.id,
@@ -220,7 +255,7 @@ describe('finance opening transition', () => {
     expect(
       await db.paymentReceiptProof.findUnique({ where: { attemptId: shipped.attempt.id } }),
     ).toMatchObject({ journaled: true, feeToman: 1_000 });
-    expect(await db.paymentReceiptProof.count()).toBe(5);
+    expect(await db.paymentReceiptProof.count()).toBe(6);
     expect(
       await db.paymentReceiptProof.findUnique({ where: { attemptId: oldBank.attempt.id } }),
     ).toMatchObject({ journaled: false, effectiveAt: before });
@@ -250,6 +285,6 @@ describe('finance opening transition', () => {
     );
     expect(delivered?.kind).toBe('SALE_RECOGNITION');
     await expect(opening.confirm(preview.token, actor.id)).rejects.toThrow();
-    expect(await db.paymentReceiptProof.count()).toBe(5);
+    expect(await db.paymentReceiptProof.count()).toBe(6);
   });
 });

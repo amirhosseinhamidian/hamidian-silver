@@ -18,6 +18,7 @@ type SocialImageFieldProps = Readonly<{
   imageLabel: string;
   uploadedLabel: string;
   documentPreview?: boolean;
+  required?: boolean;
   fieldError?: string;
   onSelect: (file: File, signal: AbortSignal) => void | Promise<void>;
   onRemove: () => void;
@@ -29,6 +30,7 @@ export function SocialImageField({
   imageLabel,
   uploadedLabel,
   documentPreview = false,
+  required = false,
   fieldError,
   onSelect,
   onRemove,
@@ -94,6 +96,12 @@ export function SocialImageField({
     <div role="group" aria-labelledby={id + '-label'} className="min-w-0 space-y-2">
       <p id={id + '-label'} className="text-sm font-semibold text-[var(--admin-color-ink)]">
         {label}
+        {required && (
+          <span aria-hidden="true" className="text-[var(--admin-color-danger)]">
+            {' '}
+            *
+          </span>
+        )}
       </p>
       <input
         ref={input}

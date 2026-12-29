@@ -82,11 +82,11 @@ export class SocialOrderIntakeController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['input'],
+      required: ['input', 'receipt'],
       properties: {
         input: {
           type: 'string',
-          description: 'JSON with order, optional duplicateReason, and optional receipt',
+          description: 'JSON with order, receipt, and optional duplicateReason',
         },
         receipt: { type: 'string', format: 'binary' },
       },
@@ -112,15 +112,14 @@ export class SocialOrderIntakeController {
       metatype: SocialOrderIntakeDto,
     });
     const canConfirm = principal.permissionCodes.includes(PERMISSION_CODES.ORDERS_STATUS_WRITE);
-    if (
-      input.receipt &&
-      !principal.permissionCodes.includes(PERMISSION_CODES.FINANCE_ACCOUNTS_SELECT)
-    ) {
+    if (!principal.permissionCodes.includes(PERMISSION_CODES.FINANCE_ACCOUNTS_SELECT)) {
       throw new ForbiddenException('انتخاب حساب مقصد به مجوز دسترسی به حساب‌های مالی نیاز دارد.');
     }
-    if (input.receipt?.bankReference?.trim() && !canConfirm) {
-      throw new ForbiddenException('تأیید پرداخت به مجوز تغییر وضعیت سفارش نیاز دارد.');
+    if (!canConfirm) {
+      throw new ForbiddenException(
+        'ثبت سفارش سوشال با پرداخت به مجوز تغییر وضعیت سفارش نیاز دارد.',
+      );
     }
-    return this.intake.create(input, { userId: principal.userId, canConfirm }, file);
+    return this.intake.create(input, principal.userId, file);
   }
 }

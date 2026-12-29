@@ -7,13 +7,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('preselects a business date, leaves postal code optional and reports the fields that block submission', async () => {
-  const fetch = vi.fn().mockResolvedValue(Response.json({ suppliers: [], carriers: [] }));
+it('preselects the order time, requires receipt data, and leaves the tracking reference and postal code optional', async () => {
+  const fetch = vi.fn((path: string) =>
+    Promise.resolve(
+      Response.json(path.startsWith('/api/finance/') ? [] : { suppliers: [], carriers: [] }),
+    ),
+  );
   vi.stubGlobal('fetch', fetch);
   const { container } = render(
     <SocialOrderForm
-      canConfirm={false}
-      canSelectAccount={false}
+      canConfirm
+      canSelectAccount
       canCreateAccount={false}
       canCreateSupplier={false}
     />,
@@ -21,12 +25,14 @@ it('preselects a business date, leaves postal code optional and reports the fiel
   const submit = screen.getByRole('button', { name: 'ثبت سفارش' });
   await waitFor(() => expect(submit).toBeEnabled());
   expect(container.querySelector<HTMLInputElement>('input[name="socialOrderDate"]')?.value).toMatch(
-    /^\d{4}-\d{2}-\d{2}$/,
+    /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/,
   );
   expect(screen.getByRole('combobox', { name: /^شهر/ })).toBeDisabled();
   const postalCode = screen.getByRole('textbox', { name: /کد پستی/ });
   expect(postalCode).not.toBeRequired();
-  expect(screen.getByRole('checkbox', { name: /ارسال پیامک تراکنشی/ })).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: /فعال بودن پیامک مراحل بعدی/ })).toBeChecked();
+  expect(screen.getByRole('textbox', { name: /مرجع گردش بانکی/ })).not.toBeRequired();
+  expect(screen.getByRole('textbox', { name: /مبلغ دریافتی/ })).toBeRequired();
 
   fireEvent.click(submit);
 
@@ -36,6 +42,8 @@ it('preselects a business date, leaves postal code optional and reports the fiel
     'true',
   );
   expect(screen.getByRole('combobox', { name: /^استان/ })).toHaveAttribute('aria-invalid', 'true');
+  expect(await screen.findByText('حساب مقصد را انتخاب کنید.')).toBeVisible();
+  expect(await screen.findByText('تصویر رسید را بارگذاری کنید.')).toBeVisible();
   expect(postalCode).not.toHaveAttribute('aria-invalid', 'true');
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });

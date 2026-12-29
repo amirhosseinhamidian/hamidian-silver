@@ -41,6 +41,7 @@ export function FinanceAccountPicker({
   value,
   onChange,
   disabled,
+  required = false,
   fieldError,
   onAccountAdded,
 }: {
@@ -49,6 +50,7 @@ export function FinanceAccountPicker({
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
+  required?: boolean;
   fieldError?: string;
   onAccountAdded?: (account: FinancialAccount) => void;
 }) {
@@ -56,17 +58,24 @@ export function FinanceAccountPicker({
   const [adding, setAdding] = useState(false);
   return (
     <div className="space-y-2">
-      <FormField id={id} label="حساب" error={fieldError}>
+      <FormField
+        id={id}
+        label={required ? 'حساب مقصد' : 'حساب'}
+        error={fieldError}
+        required={required}
+      >
         {(control) => (
           <Select
             {...control}
-            value={value || noAccount}
+            value={value || (required ? '' : noAccount)}
+            placeholder="انتخاب حساب"
+            required={required}
             disabled={disabled}
             onValueChange={(id) => {
               if (id) onChange(id === noAccount ? '' : id);
             }}
             options={[
-              { value: noAccount, label: 'بدون حساب' },
+              ...(required ? [] : [{ value: noAccount, label: 'بدون حساب' }]),
               ...accounts
                 .filter((account) => purpose !== 'SOCIAL_RECEIPT' || account.kind === 'BANK')
                 .map((account) => ({
