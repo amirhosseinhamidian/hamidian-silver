@@ -37,22 +37,23 @@ for (const { path, heading } of [
 }
 
 test('missing media uses the local placeholder without hiding the product', async ({ page }) => {
-  await page.route('**/_next/image?**', async (route) => {
-    const source = new URL(route.request().url()).searchParams.get('url');
-    if (source === `${mockApiOrigin}/media/silver-ring.png`) {
-      await route.fulfill({ status: 404 });
-    } else {
-      await route.continue();
-    }
-  });
+  const imageUrl = `${mockApiOrigin}/media/silver-ring.png`;
+  await page.route(
+    (url) =>
+      url.href === imageUrl ||
+      (url.pathname === '/_next/image' && url.searchParams.get('url') === imageUrl),
+    (route) => route.fulfill({ status: 404 }),
+  );
   await page.goto('/products/silver-ring');
 
   await expect(page.getByRole('heading', { name: 'انگشتر نقره حمیدیان' })).toBeVisible();
-  await expect(
-    page.locator(
-      'section[aria-label="رسانه محصول"] img[src="/images/image-unavailable.svg"]:visible',
-    ),
-  ).toBeVisible();
+  const placeholder = page.locator(
+    'section[aria-label="رسانه محصول"] img[src="/images/image-unavailable.svg"]:visible',
+  );
+  await expect(placeholder).toBeVisible();
+  await expect
+    .poll(() => placeholder.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
 });
 
 test('an unverified gateway callback never claims payment was successful or failed', async ({
