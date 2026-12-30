@@ -131,6 +131,13 @@ export class CreateSocialOrderDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   socialOrderDate?: string;
 
+  @IsOptional()
+  @Type(() => Object)
+  @IsInt()
+  @Min(0)
+  @Max(TOMAN_INT_MAX)
+  discountToman?: number;
+
   @IsDefined()
   @IsObject()
   @ValidateNested()
@@ -179,6 +186,40 @@ export class SocialOrderPreferencesDto {
   @Type(() => Object)
   @IsBoolean()
   customerSmsEnabled!: boolean;
+}
+
+export class UpdateSocialOrderDiscountDto {
+  @Type(() => Object)
+  @IsInt()
+  @Min(0)
+  @Max(TOMAN_INT_MAX)
+  discountToman!: number;
+
+  @Type(() => Object)
+  @IsInt()
+  @Min(1)
+  @Max(TOMAN_INT_MAX)
+  expectedGrandTotalToman!: number;
+
+  @Type(() => Object)
+  @IsInt()
+  @Min(0)
+  @Max(TOMAN_INT_MAX)
+  expectedDiscountToman!: number;
+
+  @IsString()
+  @Length(3, 500)
+  reason!: string;
+}
+
+export class SocialOrderDiscountResultDto {
+  @ApiProperty({ enum: OrderStatus })
+  status!: OrderStatus;
+
+  discountToman!: number;
+  grandTotalToman!: number;
+  receivedToman!: number;
+  balanceToman!: number;
 }
 
 export class SocialCustomerLookupInputDto {

@@ -49,6 +49,7 @@ export function normalizeSocialOrder(dto: CreateSocialOrderDto) {
     customerSmsEnabled: dto.customerSmsEnabled ?? true,
     socialContact: trimmed(dto.socialContact),
     customerNote: trimmed(dto.customerNote),
+    ...(dto.discountToman ? { discountToman: dto.discountToman } : {}),
     items,
   };
 }

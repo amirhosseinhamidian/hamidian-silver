@@ -1028,6 +1028,13 @@ export class OrdersService {
         });
       const total = items.reduce((sum, item) => sum + item.lineTotalToman, 0);
       this.assertSafeTomanAmount(total);
+      const discount = input.discountToman ?? 0;
+      if (discount >= total || !isNonNegativeTomanInt(discount)) {
+        throw socialOrderFieldErrors({
+          'order.discountToman': 'تخفیف کل باید کمتر از جمع اقلام سفارش باشد.',
+        });
+      }
+      const payable = total - discount;
 
       // OTP and admin intake share the database's canonical phone identity.
       await tx.user.createMany({ data: input.customer, skipDuplicates: true });
@@ -1054,7 +1061,7 @@ export class OrdersService {
             channel: { in: [...socialOrderChannels] },
             createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
             status: { notIn: ['CANCELLED', 'EXPIRED'] },
-            grandTotalToman: total,
+            merchandiseTotalToman: total,
           },
           select: {
             orderNumber: true,
@@ -1107,7 +1114,8 @@ export class OrdersService {
           userId: customer.id,
           warehouseId: warehouse.id,
           merchandiseTotalToman: total,
-          grandTotalToman: total,
+          discountTotalToman: discount,
+          grandTotalToman: payable,
           ...carrier.snapshot,
           reservationExpiresAt: new Date(Date.now() + STANDARD_ORDER_RESERVATION_MS),
           shippingAddress: { create: input.shippingAddress },
@@ -1116,7 +1124,7 @@ export class OrdersService {
               itemIds.length ? { ...item, id: itemIds[index] } : item,
             ),
           },
-          payment: { create: { amountToman: total } },
+          payment: { create: { amountToman: payable } },
           statusHistory: {
             create: {
               actorUserId,

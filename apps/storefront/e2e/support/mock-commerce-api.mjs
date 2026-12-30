@@ -114,6 +114,14 @@ const adminAccounts = [
     user: { ...adminUser, phone: '09120000008', permissions: ['finance.read', 'finance.approve'] },
   },
   {
+    token: 'e2e-social-intake-token',
+    user: {
+      ...adminReportsUser,
+      phone: '09120000010',
+      permissions: [...adminReportsUser.permissions, 'orders.status.write'],
+    },
+  },
+  {
     token: 'e2e-order-planner-token',
     user: {
       ...adminUser,

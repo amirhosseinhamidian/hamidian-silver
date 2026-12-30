@@ -157,6 +157,53 @@ describe('OrderManagementView', () => {
     refreshMock.mockClear();
   });
 
+  it('shows the social invoice discount in both financial sections and submits its adjustment', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) =>
+      Response.json(String(url).endsWith('/social-discount') ? { balanceToman: 0 } : []),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderDetails(
+      {
+        ...order,
+        channel: 'INSTAGRAM',
+        status: 'PENDING_PAYMENT',
+        payment: {
+          ...order.payment!,
+          status: 'PENDING',
+          receivedToman: 1_300_000,
+          balanceToman: 30_000,
+        },
+      },
+      { canReadFinance: true, canWriteSocialOrders: true, canUpdateStatus: true },
+    );
+
+    expect(screen.getAllByText('تخفیف', { exact: true })).toHaveLength(2);
+    const button = screen.getByRole('button', { name: 'ویرایش تخفیف سفارش سوشال' });
+    fireEvent.click(button);
+    const dialog = within(screen.getByRole('dialog', { name: 'ویرایش تخفیف کل فاکتور' }));
+    const amount = dialog.getByRole('textbox', { name: /تخفیف کل فاکتور/ });
+    const submit = dialog.getByRole('button', { name: 'ذخیرهٔ تخفیف' });
+    fireEvent.change(amount, { target: { value: '80001' } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(amount, { target: { value: '80000' } });
+    fireEvent.change(dialog.getByRole('textbox', { name: /دلیل اصلاح تخفیف/ }), {
+      target: { value: 'تخفیف توافق‌شده با مشتری' },
+    });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    const request = fetchMock.mock.calls.find(
+      ([url]) => url === '/api/orders/order-1/social-discount',
+    );
+    expect(request?.[1].method).toBe('PATCH');
+    expect(JSON.parse(String(request?.[1]?.body))).toEqual({
+      discountToman: 80_000,
+      expectedGrandTotalToman: 1_330_000,
+      expectedDiscountToman: 50_000,
+      reason: 'تخفیف توافق‌شده با مشتری',
+    });
+  });
+
   it('previews and recovers a matched payment from order details with an audit note', async () => {
     const note = 'پرداخت و نبود استرداد بررسی شد.';
     const fetchMock = vi

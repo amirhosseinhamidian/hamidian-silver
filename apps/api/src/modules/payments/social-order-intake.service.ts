@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { attachHumanAuditEvent } from '../audit/audit-event';
 import { bankReference as validateBankReference } from '../finance/finance-bank-reference';
 import { asTehranDay } from '../orders/order-planning-calendar';
+import type { UpdateSocialOrderDiscountDto } from '../orders/dto/social-order.dto';
 import { OrdersService } from '../orders/orders.service';
 import { socialOrderFieldErrors } from '../orders/social-order-fields';
 import { ShippingCarriersService } from '../shipping/shipping-carriers.service';
@@ -21,6 +22,10 @@ export class SocialOrderIntakeService {
     private readonly payments: PaymentsService,
     private readonly carriers: ShippingCarriersService,
   ) {}
+
+  updateDiscount(orderId: string, actorUserId: string, dto: UpdateSocialOrderDiscountDto) {
+    return this.payments.updateSocialOrderDiscount(orderId, actorUserId, dto);
+  }
 
   async options() {
     const [suppliers, carriers] = await Promise.all([
@@ -152,7 +157,7 @@ export class SocialOrderIntakeService {
       });
       if (receipt.amountToman > order.grandTotalToman) {
         throw socialOrderFieldErrors({
-          'receipt.amountToman': 'مبلغ دریافتی نباید از جمع سفارش بیشتر باشد.',
+          'receipt.amountToman': 'مبلغ دریافتی نباید از مبلغ نهایی پس از تخفیف بیشتر باشد.',
         });
       }
       const stored = await this.payments.submitSocialCardToCardReceipt(
