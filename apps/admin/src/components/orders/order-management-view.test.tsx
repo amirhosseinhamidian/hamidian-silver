@@ -194,9 +194,10 @@ describe('OrderManagementView', () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
     const request = fetchMock.mock.calls.find(
       ([url]) => url === '/api/orders/order-1/social-discount',
-    );
-    expect(request?.[1].method).toBe('PATCH');
-    expect(JSON.parse(String(request?.[1]?.body))).toEqual({
+    )?.[1];
+    expect(request?.method).toBe('PATCH');
+    if (typeof request?.body !== 'string') throw new Error('Expected a JSON request body');
+    expect(JSON.parse(request.body)).toEqual({
       discountToman: 80_000,
       expectedGrandTotalToman: 1_330_000,
       expectedDiscountToman: 50_000,
