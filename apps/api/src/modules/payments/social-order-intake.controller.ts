@@ -5,6 +5,9 @@ import {
   ForbiddenException,
   Get,
   Header,
+  Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UploadedFile,
@@ -12,7 +15,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBody, ApiConsumes, ApiCreatedResponse } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { MEDIA_UPLOAD_LIMIT_BYTES } from '../../config/media-storage';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
@@ -22,6 +25,10 @@ import { CatalogMediaService } from '../catalog/catalog-media.service';
 import { UploadMediaDto } from '../catalog/dto/upload-media.dto';
 import type { CatalogUploadFile } from '../catalog/local-media-storage.service';
 import { socialOrderValidationErrors } from '../orders/social-order-fields';
+import {
+  SocialOrderDiscountResultDto,
+  UpdateSocialOrderDiscountDto,
+} from '../orders/dto/social-order.dto';
 import {
   SocialCatalogQueryDto,
   SocialIntakeMultipartDto,
@@ -45,6 +52,21 @@ export class SocialOrderIntakeController {
     private readonly intake: SocialOrderIntakeService,
     private readonly media: CatalogMediaService,
   ) {}
+
+  @Patch(':orderId/discount')
+  @RequirePermissions(
+    PERMISSION_CODES.ORDERS_SOCIAL_WRITE,
+    PERMISSION_CODES.ORDERS_STATUS_WRITE,
+    PERMISSION_CODES.FINANCE_READ,
+  )
+  @ApiOkResponse({ type: SocialOrderDiscountResultDto })
+  updateDiscount(
+    @Param('orderId', new ParseUUIDPipe({ version: '4' })) orderId: string,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+    @Body() dto: UpdateSocialOrderDiscountDto,
+  ) {
+    return this.intake.updateDiscount(orderId, principal.userId, dto);
+  }
 
   @Get('options')
   @Header('Cache-Control', 'private, no-store')

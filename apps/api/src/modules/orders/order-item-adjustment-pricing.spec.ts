@@ -48,6 +48,7 @@ const rule = {
 };
 const order = {
   items: [old, retained],
+  channel: 'WEBSITE' as const,
   status: 'PAID' as const,
   taxTotalToman: 0,
   referralCheckoutAttributionId: null,
@@ -63,6 +64,29 @@ const order = {
 };
 
 describe('recorded order item adjustment', () => {
+  it('keeps the fixed social invoice discount when a line is removed', () => {
+    const socialLine = { ...old, walletAppliedToman: 0, campaignIdSnapshot: null };
+    expect(
+      priceOrderItemAdjustment(
+        {
+          ...order,
+          channel: 'INSTAGRAM',
+          items: [socialLine, { ...retained, walletAppliedToman: 0, campaignIdSnapshot: null }],
+          priceQuote: null,
+          purchaseRewardBasis: null,
+          walletAppliedToman: 0,
+          grandTotalToman: 28_500,
+        },
+        socialLine,
+        null,
+      ),
+    ).toMatchObject({
+      grandTotalToman: 18_500,
+      discountTotalToman: 1_500,
+      removedDiscountToman: 0,
+    });
+  });
+
   it('uses the stored discount and wallet allocations and preserves the retained reward basis', () => {
     expect(priceOrderItemAdjustment(order, old, null)).toEqual({
       grandTotalToman: 17_000,

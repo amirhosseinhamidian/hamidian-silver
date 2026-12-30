@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { isNonNegativeTomanInt } from '../../common/toman';
 import type { Order, OrderItem, OrderPriceQuote } from '../../generated/prisma/client';
 import type { PurchaseRewardBasis } from '../wallet/purchase-reward-basis';
+import { isSocialOrderChannel } from './order-channel';
 
 type Quote = {
   rule?: {
@@ -46,6 +47,7 @@ type AdjustmentLine = Pick<
 type AdjustmentOrder = Pick<
   Order,
   | 'status'
+  | 'channel'
   | 'taxTotalToman'
   | 'referralCheckoutAttributionId'
   | 'referralDiscountToman'
@@ -74,8 +76,9 @@ export function priceOrderItemAdjustment(
   }
 
   const quote = order.priceQuote?.snapshot as Quote | null;
+  const hasOrderLevelSocialDiscount = isSocialOrderChannel(order.channel) && !order.priceQuote;
   const benefits = Boolean(
-    order.discountTotalToman ||
+    (order.discountTotalToman && !hasOrderLevelSocialDiscount) ||
     order.campaignQuotaRestricted ||
     order.walletAppliedToman ||
     order.priceQuote?.shippingDiscountToman ||
@@ -97,7 +100,7 @@ export function priceOrderItemAdjustment(
       needsReview();
   } else if (
     order.priceQuote?.shippingDiscountToman ||
-    (order.discountTotalToman > 0 && !quote?.rule) ||
+    (order.discountTotalToman > 0 && !hasOrderLevelSocialDiscount && !quote?.rule) ||
     (quote?.rule && quote.rule.kind !== 'PERCENT')
   ) {
     needsReview();

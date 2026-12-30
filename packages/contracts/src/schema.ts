@@ -5206,6 +5206,22 @@ export interface paths {
         patch: operations["OrdersController_updateSocialOrderPreferences_v1"];
         trace?: never;
     };
+    "/api/v1/orders/social/{orderId}/discount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SocialOrderIntakeController_updateDiscount_v1"];
+        trace?: never;
+    };
     "/api/v1/orders/promotion-estimate": {
         parameters: {
             query?: never;
@@ -14357,6 +14373,7 @@ export interface components {
              * @description Social order date in the Tehran calendar day.
              */
             socialOrderDate?: string;
+            discountToman?: number;
         };
         SocialOrderResultDto: {
             /** @enum {string} */
@@ -17081,6 +17098,20 @@ export interface components {
             city: string;
             addressLine: string;
             postalCode?: string;
+        };
+        UpdateSocialOrderDiscountDto: {
+            discountToman: number;
+            expectedGrandTotalToman: number;
+            expectedDiscountToman: number;
+            reason: string;
+        };
+        SocialOrderDiscountResultDto: {
+            /** @enum {string} */
+            status: "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "EXPIRED";
+            discountToman: number;
+            grandTotalToman: number;
+            receivedToman: number;
+            balanceToman: number;
         };
     };
     responses: never;
@@ -26297,6 +26328,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SocialOrderResultDto"];
+                };
+            };
+        };
+    };
+    SocialOrderIntakeController_updateDiscount_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSocialOrderDiscountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialOrderDiscountResultDto"];
                 };
             };
         };

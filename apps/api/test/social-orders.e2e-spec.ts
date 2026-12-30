@@ -280,15 +280,17 @@ describe('shared social and site orders', () => {
                     'orders.tracking.write',
                     'orders.cancel',
                   ]
-                : fixture === 'supply-staff'
-                  ? ['orders.read', 'orders.status.write']
-                  : fixture === 'approver'
-                    ? ['orders.status.write']
-                    : fixture === 'finance'
-                      ? ['orders.read', 'finance.read']
-                      : fixture === 'reader'
-                        ? ['orders.read']
-                        : [];
+                : fixture === 'discount-manager'
+                  ? ['orders.read', 'orders.social.write', 'orders.status.write', 'finance.read']
+                  : fixture === 'supply-staff'
+                    ? ['orders.read', 'orders.status.write']
+                    : fixture === 'approver'
+                      ? ['orders.status.write']
+                      : fixture === 'finance'
+                        ? ['orders.read', 'finance.read']
+                        : fixture === 'reader'
+                          ? ['orders.read']
+                          : [];
         return {
           userId:
             fixture === 'outsider'
@@ -299,6 +301,7 @@ describe('shared social and site orders', () => {
                     'approver',
                     'intake-manager',
                     'finance',
+                    'discount-manager',
                     'supply-staff',
                     'stock-manager',
                     'maintenance-manager',
@@ -2158,6 +2161,148 @@ describe('shared social and site orders', () => {
       costToman: 0,
       snapshot: { shippingPricingModeSnapshot: 'COLLECT' },
     });
+  });
+
+  it('applies a fixed invoice discount before comparing the receipt and prints it on the PDF', async () => {
+    const order = payload('INSTAGRAM', {
+      customer: { firstName: 'مشتری', lastName: 'تخفیف', phone: '09122001621' },
+      discountToman: 10_000,
+    });
+    const receipt = {
+      requestId: randomUUID(),
+      accountId: bankId,
+      amountToman: 60_000,
+      receivedAt: new Date(Date.now() - 1500).toISOString(),
+    };
+    await intake({ ...order, discountToman: 70_000 }, 'intake-manager', receipt).expect(400);
+    await intake(order, 'intake-manager', { ...receipt, amountToman: 70_000 }).expect(400);
+    expect(await db.order.findUnique({ where: { socialRequestId: order.requestId } })).toBeNull();
+    const { body } = await intake(order, 'intake-manager', receipt).expect(201);
+    expect(body).toMatchObject({ status: 'PROCESSING', grandTotalToman: 60_000, balanceToman: 0 });
+    const stored = await db.order.findUniqueOrThrow({
+      where: { id: body.id },
+      include: { items: true, payment: true },
+    });
+    expect(stored).toMatchObject({
+      merchandiseTotalToman: 70_000,
+      discountTotalToman: 10_000,
+      grandTotalToman: 60_000,
+      items: [{ unitSalePriceToman: 70_000, lineTotalToman: 70_000 }],
+      payment: { status: 'PAID', amountToman: 60_000, verifiedReceivedToman: 60_000 },
+    });
+    const printText = jest.spyOn(PDFDocument.prototype, 'text');
+    try {
+      await readPdf(api().get(`${base}/orders/${body.id}/invoice`).set('x-test-actor', 'finance'))
+        .expect(200)
+        .expect('Content-Type', /application\/pdf/);
+      const printed = printText.mock.calls.map(([text]) => text).join('');
+      expect(printed).toContain('تخفیف');
+      expect(printed).toContain('۱۰,۰۰۰');
+    } finally {
+      printText.mockRestore();
+    }
+  });
+
+  it('corrects the balance of an existing social order and settles it once using the original receipt', async () => {
+    const warehouse = await db.warehouse.findFirstOrThrow({ where: { isDefault: true } });
+    const product = await db.product.create({
+      data: {
+        slug: 'discount-correction-fixture',
+        name: 'قلم آزمایشی اصلاح تخفیف',
+        status: 'ACTIVE',
+        salePriceToman: 80_000,
+        variants: { create: { sku: 'SOF-DISCOUNT-SKU' } },
+      },
+      include: { variants: true },
+    });
+    const lineVariant = product.variants[0].id;
+    const inventory = await db.inventory.create({
+      data: { warehouseId: warehouse.id, variantId: lineVariant, onHand: 2 },
+    });
+    const order = payload('TELEGRAM', {
+      customer: { firstName: 'مشتری', lastName: 'اصلاح تخفیف', phone: '09122001622' },
+      items: [
+        {
+          source: 'CATALOG',
+          variantId: lineVariant,
+          quantity: 1,
+          supplierId,
+          unitSupplierPriceToman: 45_000,
+        },
+      ],
+    });
+    const receipt = {
+      requestId: randomUUID(),
+      accountId: bankId,
+      amountToman: 65_000,
+      receivedAt: new Date(Date.now() - 1500).toISOString(),
+    };
+    const { body: created } = await intake(order, 'intake-manager', receipt).expect(201);
+    expect(created).toMatchObject({ status: 'PENDING_PAYMENT', balanceToman: 15_000 });
+    const patch = (data: object, actor = 'discount-manager') =>
+      api()
+        .patch(`${base}/orders/social/${created.id}/discount`)
+        .set('x-test-actor', actor)
+        .send(data);
+    const initial = {
+      discountToman: 8_000,
+      expectedGrandTotalToman: 80_000,
+      expectedDiscountToman: 0,
+      reason: 'اصلاح تخفیف توافق‌شده',
+    };
+    await patch(initial, 'operator').expect(403);
+    await patch({ ...initial, discountToman: 16_000 }).expect(409);
+    expect((await patch(initial).expect(200)).body).toMatchObject({
+      status: 'PENDING_PAYMENT',
+      grandTotalToman: 72_000,
+      balanceToman: 7_000,
+    });
+    await patch({ ...initial, discountToman: 15_000 }).expect(409);
+    const final = {
+      ...initial,
+      discountToman: 15_000,
+      expectedGrandTotalToman: 72_000,
+      expectedDiscountToman: 8_000,
+    };
+    const [changed, retried] = await Promise.all([
+      patch(final).expect(200),
+      patch(final).expect(200),
+    ]);
+    expect(changed.body).toEqual(retried.body);
+    expect(changed.body).toMatchObject({
+      status: 'PROCESSING',
+      discountToman: 15_000,
+      grandTotalToman: 65_000,
+      receivedToman: 65_000,
+      balanceToman: 0,
+    });
+    await patch({ ...final, discountToman: 14_000 }).expect(409);
+    const details = await api()
+      .get(base + '/orders')
+      .set('x-test-actor', 'finance')
+      .query({ orderId: created.id })
+      .expect(200);
+    expect(details.body).toMatchObject([
+      {
+        discountTotalToman: 15_000,
+        payment: { status: 'PAID', receivedToman: 65_000, balanceToman: 0 },
+      },
+    ]);
+    expect(await db.inventory.findUniqueOrThrow({ where: { id: inventory.id } })).toMatchObject({
+      onHand: 1,
+      reserved: 0,
+    });
+    expect(
+      await db.inventoryMovement.count({ where: { referenceId: created.id, type: 'SALE' } }),
+    ).toBe(1);
+    expect(await db.paymentAttempt.count({ where: { payment: { orderId: created.id } } })).toBe(1);
+    expect(
+      await db.orderFinanceSnapshot.findUnique({ where: { orderId: created.id } }),
+    ).toMatchObject({
+      discountToman: 15_000,
+      customerTotalToman: 65_000,
+    });
+    expect(await db.notificationOutboxEvent.count({ where: { aggregateId: created.id } })).toBe(0);
   });
 
   it('registers a mixed order and confirmed deposit atomically without an initial customer message', async () => {

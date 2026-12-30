@@ -9,6 +9,7 @@ import { OrderStockSource } from '@/components/orders/order-stock-source';
 import { OrderOperations } from '@/components/orders/order-operations';
 import { OrderPaymentReconciliations } from '@/components/orders/order-payment-reconciliations';
 import { SocialOrderPreference } from '@/components/orders/social-order-preference';
+import { SocialOrderDiscount } from '@/components/orders/social-order-discount';
 import { PaymentReceiptReview } from '@/components/orders/payment-receipt-review';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -435,6 +436,9 @@ export function OrderDetails({
                   rows={[
                     ['وضعیت', paymentStatusPresentation[order.payment.status].label],
                     ['شیوه پرداخت', paymentMethodLabel(latestAttempt?.provider)],
+                    ...(isSocial
+                      ? [['تخفیف', formatAdminToman(order.discountTotalToman)] as const]
+                      : []),
                     ...(order.payment.receivedToman != null && order.payment.balanceToman != null
                       ? ([
                           ['دریافتی تأییدشده', formatAdminToman(order.payment.receivedToman)],
@@ -465,6 +469,20 @@ export function OrderDetails({
                     ['مرجع پرداخت', latestAttempt?.providerReference ?? 'ثبت نشده'],
                   ]}
                 />
+                {isSocial &&
+                  canWriteSocialOrders &&
+                  canUpdateStatus &&
+                  order.status === 'PENDING_PAYMENT' &&
+                  order.payment.status === 'PENDING' &&
+                  order.payment.receivedToman != null &&
+                  !order.payment.refundedAmountToman && (
+                    <SocialOrderDiscount
+                      orderId={order.id}
+                      discountToman={order.discountTotalToman}
+                      grandTotalToman={order.grandTotalToman}
+                      receivedToman={order.payment.receivedToman}
+                    />
+                  )}
                 {order.payment.attempts.length ? (
                   <div>
                     <h4 className="text-xs font-bold text-[var(--admin-color-muted)]">

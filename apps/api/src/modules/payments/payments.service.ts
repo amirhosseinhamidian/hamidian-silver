@@ -6,6 +6,11 @@ import {
 } from '../inventory/dedicated-order-stock';
 import { createSupplierPayables } from '../finance/create-supplier-payables';
 import { enqueueOrderRefund, orderCashReceived } from '../finance/order-refund-queue';
+import { attachHumanAuditEvent } from '../audit/audit-event';
+import type {
+  SocialOrderDiscountResultDto,
+  UpdateSocialOrderDiscountDto,
+} from '../orders/dto/social-order.dto';
 import {
   customerOrderOwnership,
   isSocialOrderChannel,
@@ -2335,6 +2340,153 @@ export class PaymentsService {
       };
     };
     return intake ? finalize(intake.tx) : this.prisma.$transaction(finalize);
+  }
+
+  async updateSocialOrderDiscount(
+    orderId: string,
+    actorUserId: string,
+    dto: UpdateSocialOrderDiscountDto,
+  ): Promise<SocialOrderDiscountResultDto> {
+    const reason = dto.reason.trim();
+    if (reason.length < 3 || reason.includes('\0')) {
+      throw new BadRequestException('دلیل اصلاح تخفیف باید دست‌کم سه نویسهٔ معتبر باشد.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await lockOrderRowForUpdate(tx, orderId);
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: {
+          payment: true,
+          financeSnapshot: { select: { id: true } },
+          items: { where: { removedAt: null } },
+        },
+      });
+      if (!order || !isSocialOrderChannel(order.channel)) {
+        throw new NotFoundException('سفارش سوشال پیدا نشد.');
+      }
+      const { payment } = order;
+      if (
+        !payment ||
+        payment.amountToman !== order.grandTotalToman ||
+        payment.refundAllocatedToman ||
+        payment.refundedAmountToman
+      ) {
+        throw new ConflictException('وضعیت پرداخت سفارش به بررسی مالی نیاز دارد.');
+      }
+
+      const gross = order.grandTotalToman + order.discountTotalToman;
+      if (!isNonNegativeTomanInt(dto.discountToman) || dto.discountToman >= gross) {
+        throw new BadRequestException('مبلغ تخفیف باید کمتر از جمع پیش از تخفیف باشد.');
+      }
+      const receivedToman = await orderCashReceived(tx, payment.id);
+      const grandTotalToman = gross - dto.discountToman;
+      if (grandTotalToman < receivedToman) {
+        throw new ConflictException('مبلغ نهایی پس از تخفیف نباید از دریافتی تأییدشده کمتر باشد.');
+      }
+      const balanceToman = grandTotalToman - receivedToman;
+
+      if (
+        dto.discountToman === order.discountTotalToman &&
+        dto.expectedGrandTotalToman + dto.expectedDiscountToman === gross
+      ) {
+        return {
+          status: order.status,
+          discountToman: dto.discountToman,
+          grandTotalToman,
+          receivedToman,
+          balanceToman,
+        };
+      }
+      if (
+        order.status !== OrderStatus.PENDING_PAYMENT ||
+        payment.status !== PaymentStatus.PENDING ||
+        order.paidAt ||
+        order.financeSnapshot
+      ) {
+        throw new ConflictException('تخفیف فقط برای سفارش سوشال در انتظار تسویه قابل اصلاح است.');
+      }
+      if (
+        order.grandTotalToman !== dto.expectedGrandTotalToman ||
+        order.discountTotalToman !== dto.expectedDiscountToman
+      ) {
+        throw new ConflictException(
+          'مبالغ سفارش تغییر کرده‌اند. جزئیات سفارش را دوباره بارگذاری کنید.',
+        );
+      }
+      const openAttempt = await tx.paymentAttempt.findFirst({
+        where: {
+          paymentId: payment.id,
+          status: { in: ['CREATED', 'REDIRECTED', 'AWAITING_REVIEW', 'RECONCILIATION_REQUIRED'] },
+        },
+        select: { id: true },
+      });
+      if (openAttempt)
+        throw new ConflictException('ابتدا وضعیت رسید یا تلاش پرداخت باز را مشخص کنید.');
+      if (
+        payment.verifiedReceivedToman !== null &&
+        payment.verifiedReceivedToman !== receivedToman
+      ) {
+        throw new ConflictException('دریافتی تأییدشده با سوابق پرداخت مطابقت ندارد.');
+      }
+
+      const paidAt = balanceToman === 0 ? new Date() : null;
+      const status = paidAt ? OrderStatus.PROCESSING : OrderStatus.PENDING_PAYMENT;
+      const discountTotalToman = dto.discountToman;
+      await tx.order.update({
+        where: { id: orderId },
+        data: { discountTotalToman, grandTotalToman, status, paidAt },
+      });
+      await tx.payment.update({
+        where: { id: payment.id, status: PaymentStatus.PENDING },
+        data: {
+          amountToman: grandTotalToman,
+          status: paidAt ? PaymentStatus.PAID : PaymentStatus.PENDING,
+          paidAt,
+          verifiedReceivedToman: receivedToman,
+        },
+      });
+      if (paidAt) {
+        await this.commitInventory(tx, order.warehouseId, orderId, order.items, false, actorUserId);
+        await tx.orderStatusHistory.create({
+          data: { orderId, actorUserId, fromStatus: order.status, toStatus: status, reason },
+        });
+        await createSupplierPayables(tx, orderId, order.items);
+        if (order.items.every((item) => item.unitSupplierPriceToman !== null)) {
+          await this.orderFinance?.createSnapshot(tx, {
+            ...order,
+            orderId,
+            paidAt,
+            discountTotalToman,
+            grandTotalToman,
+          });
+        }
+      }
+
+      return attachHumanAuditEvent(
+        { status, discountToman: discountTotalToman, grandTotalToman, receivedToman, balanceToman },
+        {
+          title: `تخفیف سفارش سوشال ${order.orderNumber} اصلاح شد.`,
+          operationType: 'UPDATE',
+          entityName: order.orderNumber,
+          changes: [
+            {
+              field: 'discountTotalToman',
+              label: 'تخفیف کل',
+              before: order.discountTotalToman,
+              after: discountTotalToman,
+            },
+            {
+              field: 'grandTotalToman',
+              label: 'مبلغ نهایی',
+              before: order.grandTotalToman,
+              after: grandTotalToman,
+            },
+            { field: 'reason', label: 'دلیل اصلاح', before: null, after: reason },
+          ],
+        },
+      );
+    });
   }
 
   private isSettledOrder(status: OrderStatus) {

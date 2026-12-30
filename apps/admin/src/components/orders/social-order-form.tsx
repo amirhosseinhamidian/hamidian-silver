@@ -29,7 +29,11 @@ import {
   type SocialOrderOptions,
 } from '@/lib/orders/social-order-intake';
 import { paymentTehranTimestamp } from '@/lib/payments/payment-accounting-client';
-import { formatAdminToman, toAsciiDigits } from '@/lib/presentation/formatters';
+import {
+  formatAdminToman,
+  parseAdminWholeToman,
+  toAsciiDigits,
+} from '@/lib/presentation/formatters';
 import { formatCalendarDay, todayInTehran } from '@/lib/presentation/dual-calendar';
 import { ADMIN_MEDIA_UPLOAD_LIMIT_BYTES } from '@/lib/security/media-upload';
 import { SocialImageField } from './social-image-field';
@@ -89,6 +93,7 @@ export function SocialOrderForm({
   const [lookingUp, setLookingUp] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptAmount, setReceiptAmount] = useState('');
+  const [discount, setDiscount] = useState('');
   const [orderTime] = useState(currentTehranOrderTime);
   const [uploading, setUploading] = useState(0);
   const [pending, setPending] = useState(false);
@@ -142,6 +147,8 @@ export function SocialOrderForm({
     0,
   );
   const requestedReceipt = socialOrderWholeToman(receiptAmount);
+  const discountToman = discount.trim() ? parseAdminWholeToman(discount) : 0;
+  const payable = discountToman !== null && discountToman < total ? total - discountToman : null;
 
   async function findCustomer() {
     const number = normalizedPhone(phone);
@@ -198,6 +205,8 @@ export function SocialOrderForm({
       }
     });
     if (total > maxToman) fields['order.items'] = 'جمع سفارش خارج از محدودهٔ تومان قابل ثبت است.';
+    if (discount.trim() && payable === null)
+      fields['order.discountToman'] = 'تخفیف را به تومان و کمتر از جمع اقلام وارد کنید.';
     if (!carrier) fields['order.shippingCarrierId'] = 'روش ارسال را انتخاب کنید.';
     const receivedAt = paymentTehranTimestamp(readText(form, 'socialOrderDate'));
     const socialOrderDate = receivedAt.slice(0, 10);
@@ -238,13 +247,14 @@ export function SocialOrderForm({
       socialContact: readText(form, 'socialContact') || undefined,
       customerNote: readText(form, 'notes') || undefined,
       customerSmsEnabled: form.get('sendSms') === 'on',
+      ...(discountToman ? { discountToman } : {}),
       items,
     };
     const duplicateReason = readText(form, 'duplicateReason');
     if (duplicate && duplicateReason.length < 3)
       fields.duplicateReason = 'دلیل ادامه پس از هشدار را وارد کنید.';
-    if (!requestedReceipt || requestedReceipt > total)
-      fields['receipt.amountToman'] = 'مبلغ دریافتی باید مثبت و حداکثر برابر جمع سفارش باشد.';
+    if (!requestedReceipt || (payable !== null && requestedReceipt > payable))
+      fields['receipt.amountToman'] = 'مبلغ دریافتی باید مثبت و حداکثر برابر مبلغ نهایی باشد.';
     if (!accountId) fields['receipt.accountId'] = 'حساب مقصد را انتخاب کنید.';
     if (!receiptFile) fields['receipt.file'] = 'تصویر رسید را بارگذاری کنید.';
     else if (receiptFile.size > ADMIN_MEDIA_UPLOAD_LIMIT_BYTES)
@@ -612,7 +622,25 @@ export function SocialOrderForm({
         </Card>
         <Card title="پرداخت کارت‌به‌کارت">
           <div className="space-y-4">
-            <p className="font-bold">جمع سفارش {formatAdminToman(total)}</p>
+            <p className="font-bold">جمع اقلام {formatAdminToman(total)}</p>
+            <FormField
+              id="social-order-discount"
+              label="تخفیف کل فاکتور (تومان)"
+              className="max-w-sm"
+              error={fieldErrors['order.discountToman']}
+            >
+              {(control) => (
+                <MoneyInput
+                  {...control}
+                  value={discount}
+                  wholeToman
+                  onChange={(event) => setDiscount(event.target.value)}
+                />
+              )}
+            </FormField>
+            {payable !== null && (
+              <p className="font-bold">مبلغ نهایی {formatAdminToman(payable)}</p>
+            )}
             {canSelectAccount ? (
               <>
                 {accountError && <Alert tone="danger">{accountError}</Alert>}
@@ -674,8 +702,8 @@ export function SocialOrderForm({
                     onRemove={() => setReceiptFile(null)}
                   />
                 </div>
-                {requestedReceipt > 0 && requestedReceipt <= total && (
-                  <p>مانده پس از ثبت {formatAdminToman(total - requestedReceipt)}</p>
+                {payable !== null && requestedReceipt > 0 && requestedReceipt <= payable && (
+                  <p>مانده پس از ثبت {formatAdminToman(payable - requestedReceipt)}</p>
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <FormField

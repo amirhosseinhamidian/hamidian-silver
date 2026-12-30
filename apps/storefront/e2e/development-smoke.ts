@@ -2514,15 +2514,15 @@ test('phase F admin shows independent previews and only sends the receipt with t
       json: {
         id: 'smoke-order',
         orderNumber: 'HS-SMOKE',
-        status: 'AWAITING_PAYMENT',
-        grandTotalToman: 50000,
-        receivedToman: 0,
-        balanceToman: 50000,
-        receiptStatus: 'PENDING',
+        status: 'PROCESSING',
+        grandTotalToman: 25000,
+        receivedToman: 25000,
+        balanceToman: 0,
+        receiptStatus: 'VERIFIED',
       },
     });
   });
-  await signInAdmin(page, '/orders/social/new', '09120000002');
+  await signInAdmin(page, '/orders/social/new', '09120000010');
   await page.getByRole('combobox', { name: 'نوع قلم' }).click();
   await page.getByRole('option', { name: 'ثبت دستی' }).click();
   const product = page.getByRole('group', { name: 'آپلود تصویر محصول' });
@@ -2584,25 +2584,28 @@ test('phase F admin shows independent previews and only sends the receipt with t
     ['شمارهٔ همراه مشتری', '09120000009'],
     ['نام', 'نام آزمایشی'],
     ['نام خانوادگی', 'مشتری'],
-    ['استان', 'تهران'],
-    ['شهر', 'تهران'],
     ['نشانی', 'نشانی ساختگی آزمون'],
-    ['کد پستی', '1234567890'],
+    ['کد پستی (اختیاری)', '1234567890'],
     ['مبلغ دریافتی (تومان)', '25000'],
   ])
     await page.getByRole('textbox', { name: label, exact: true }).fill(value);
   for (const [label, option] of [
+    ['استان', 'تهران'],
+    ['شهر', 'تهران'],
     ['تأمین‌کننده', 'تأمین‌کنندهٔ آزمایشی'],
     ['روش ارسال پس‌کرایه', 'پست آزمایشی'],
   ]) {
     await page.getByRole('combobox', { name: label, exact: true }).click();
     await page.getByRole('option', { name: option }).click();
   }
+  await expect(page.getByText('مانده پس از ثبت ۲۵٬۰۰۰ تومان')).toBeVisible();
+  await page.getByRole('textbox', { name: 'تخفیف کل فاکتور (تومان)', exact: true }).fill('25000');
+  await expect(page.getByText('مانده پس از ثبت ۰ تومان')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.getByRole('button', { name: 'ثبت سفارش', exact: true }).click();
   await expect.poll(() => receivedOrder?.get('receipt')).toMatchObject({ name: 'receipt.png' });
   expect(JSON.parse(String(receivedOrder?.get('input')))).toMatchObject({
-    order: { items: [{ imageMediaId: 'uploaded-image' }] },
+    order: { discountToman: 25000, items: [{ imageMediaId: 'uploaded-image' }] },
     receipt: { accountId: 'account', amountToman: 25000 },
   });
 });
