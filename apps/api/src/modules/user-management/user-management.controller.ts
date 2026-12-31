@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseUUIDPipe,
@@ -15,14 +16,17 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { TransactionalAudit } from '../audit/transactional-audit.decorator';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
 import type { AuthenticatedPrincipal } from '../authorization/authorization.types';
 import { RequirePermissions } from '../authorization/permissions.decorator';
-import { PERMISSION_CODES } from '../authorization/rbac.constants';
+import { PERMISSION_CODES, ROLE_CODES } from '../authorization/rbac.constants';
 import { ListAdminUsersQueryDto } from './dto/list-admin-users-query.dto';
 import {
   AdminManagedUserDto,
@@ -30,6 +34,7 @@ import {
   RevokeAdminUserSessionsResultDto,
 } from './dto/admin-user-management.dto';
 import { CreateAdminUserDto } from './dto/create-admin-user.dto';
+import { UpdateAdminUserProfileDto } from './dto/update-admin-user-profile.dto';
 import { UpdateAdminUserRolesDto } from './dto/update-admin-user-roles.dto';
 import { UpdateAdminUserStatusDto } from './dto/update-admin-user-status.dto';
 import { UserManagementService } from './user-management.service';
@@ -55,6 +60,29 @@ export class UserManagementController {
   @ApiForbiddenResponse({ description: 'Only a manager can create user accounts.' })
   create(@Body() dto: CreateAdminUserDto, @CurrentPrincipal() principal: AuthenticatedPrincipal) {
     return this.userManagementService.create(dto, principal.roleCodes);
+  }
+
+  @Patch(':userId/profile')
+  @TransactionalAudit(true)
+  @RequirePermissions(PERMISSION_CODES.USERS_WRITE)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update one or both name fields of a user.' })
+  @ApiOkResponse({ type: AdminManagedUserDto })
+  @ApiBadRequestResponse({ description: 'At least one valid name must be provided.' })
+  @ApiUnauthorizedResponse({ description: 'Authentication is required.' })
+  @ApiForbiddenResponse({ description: 'Administrative access and users.write are required.' })
+  @ApiNotFoundResponse({ description: 'User was not found.' })
+  updateProfile(
+    @Param('userId', new ParseUUIDPipe({ version: '4' })) userId: string,
+    @Body() dto: UpdateAdminUserProfileDto,
+    @CurrentPrincipal() principal: AuthenticatedPrincipal,
+  ) {
+    if (
+      !principal.roleCodes.some((role) => role === ROLE_CODES.ADMIN || role === ROLE_CODES.MANAGER)
+    ) {
+      throw new ForbiddenException('Administrative access is required.');
+    }
+    return this.userManagementService.updateProfile(userId, principal, dto);
   }
 
   @Patch(':userId/status')

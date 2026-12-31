@@ -1,14 +1,19 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { UserManagementService } from './user-management.service';
+
+function createService(prisma = {} as PrismaService) {
+  return new UserManagementService(prisma, new AuditService(prisma));
+}
 
 const userId = '10000000-0000-4000-8000-000000000001';
 const actorUserId = '20000000-0000-4000-8000-000000000001';
 
 describe('UserManagementService', () => {
   it('prevents an operator from deactivating their own account', async () => {
-    const service = new UserManagementService({} as PrismaService);
+    const service = createService();
 
     await expect(service.updateStatus(userId, userId, { isActive: false })).rejects.toBeInstanceOf(
       BadRequestException,
@@ -31,7 +36,7 @@ describe('UserManagementService', () => {
         callback(transaction),
       ),
     };
-    const service = new UserManagementService(prisma as unknown as PrismaService);
+    const service = createService(prisma as unknown as PrismaService);
 
     await expect(
       service.updateStatus(userId, actorUserId, { isActive: false }),
@@ -39,7 +44,7 @@ describe('UserManagementService', () => {
   });
 
   it('prevents operators from changing their own roles', async () => {
-    const service = new UserManagementService({} as PrismaService);
+    const service = createService();
 
     await expect(
       service.updateRoles(userId, { userId, roleCodes: ['MANAGER'] }, { roleCodes: ['ADMIN'] }),
@@ -47,7 +52,7 @@ describe('UserManagementService', () => {
   });
 
   it('prevents operators with user-management access from granting the manager role', async () => {
-    const service = new UserManagementService({} as PrismaService);
+    const service = createService();
 
     await expect(
       service.updateRoles(
@@ -63,7 +68,7 @@ describe('UserManagementService', () => {
       user: { findUnique: jest.fn().mockResolvedValue({ id: userId, deletedAt: null }) },
       authSession: { updateMany: jest.fn().mockResolvedValue({ count: 3 }) },
     };
-    const service = new UserManagementService(prisma as unknown as PrismaService);
+    const service = createService(prisma as unknown as PrismaService);
 
     await expect(service.revokeSessions(userId, actorUserId)).resolves.toEqual({
       userId,

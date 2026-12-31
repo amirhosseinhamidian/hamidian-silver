@@ -6,12 +6,14 @@ import {
   Logger,
   NestInterceptor,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import type { Observable } from 'rxjs';
 import { catchError, concatMap, from, map, mergeMap, throwError } from 'rxjs';
 import type { RequestWithAuth } from '../authorization/authorization.types';
 import { resolveHumanAuditEvent, sanitizeAuditText } from './audit-event';
 import { AuditService, type RecordAuditLogInput } from './audit.service';
+import { TransactionalAudit } from './transactional-audit.decorator';
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const NON_AUDITED_ACTIONS = new Set([
@@ -61,6 +63,7 @@ export function describeAuditTarget(path: string, method: string) {
 @Injectable()
 export class AuditTrailInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AuditTrailInterceptor.name);
+  private readonly reflector = new Reflector();
 
   constructor(private readonly auditService: AuditService) {}
 
@@ -76,6 +79,9 @@ export class AuditTrailInterceptor implements NestInterceptor {
     const startedAt = Date.now();
     const target = describeAuditTarget(request.originalUrl || request.url, method);
     if (NON_AUDITED_ACTIONS.has(target.action)) return next.handle();
+    const hasTransactionalAudit =
+      target.action === 'PUT /site-settings/maintenance' ||
+      this.reflector.get(TransactionalAudit, context.getHandler());
     const base = {
       actorUserId: principal.userId,
       action: target.action,
@@ -91,7 +97,7 @@ export class AuditTrailInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       concatMap((value) =>
-        target.action === 'PUT /site-settings/maintenance'
+        hasTransactionalAudit
           ? [value]
           : from(
               this.safeRecord({

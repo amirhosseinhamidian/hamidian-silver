@@ -41,6 +41,7 @@ const JWT_PATTERN = /\beyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}(?:\.[a-z0-9_-]{8,})?\b/
 
 const RESOURCE_NAMES: Readonly<Record<string, string>> = {
   'admin-roles': 'نقش کاربری',
+  'admin-users': 'کاربر',
   catalog: 'کاتالوگ',
   finance: 'اطلاعات مالی',
   inventory: 'موجودی',

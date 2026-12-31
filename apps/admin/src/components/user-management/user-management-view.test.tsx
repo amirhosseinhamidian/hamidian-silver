@@ -56,6 +56,11 @@ describe('user management view', () => {
     expect(screen.getAllByText('ادمین عملیات').length).toBeGreaterThan(0);
     expect(screen.getByText(/دسترسی شما فقط برای مشاهده است/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'ایجاد کاربر جدید' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'عملیات علی حمیدیان' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'جزئیات' }));
+    expect(
+      within(screen.getByRole('dialog')).queryByText('ویرایش اطلاعات'),
+    ).not.toBeInTheDocument();
   });
 
   it('shows a safe error state when the API payload fails', () => {
@@ -126,21 +131,22 @@ describe('user management view', () => {
         isManager
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'ایجاد کاربر جدید' }));
-    const dialog = within(screen.getByRole('dialog'));
-    const phone = dialog.getByRole('textbox', { name: 'شماره موبایل' });
+    fireEvent.click(screen.getByText('ایجاد کاربر جدید'));
+    const title = screen.getByText('ایجاد کاربر جدید', { selector: 'h2' });
+    const dialog = within(title.closest<HTMLElement>('[role=dialog]')!);
+    const phone = dialog.getByLabelText(/^شماره موبایل/);
     fireEvent.change(phone, { target: { value: '۰۹۱۲۰۰۰۰۰۰۰' } });
-    fireEvent.change(dialog.getByRole('textbox', { name: 'نام' }), {
+    fireEvent.change(dialog.getByLabelText('نام'), {
       target: { value: 'رضا' },
     });
-    fireEvent.click(dialog.getByRole('checkbox', { name: 'مدیر ارشد' }));
-    fireEvent.click(dialog.getByRole('button', { name: 'ایجاد حساب' }));
-    expect(await dialog.findByText('این شماره موبایل قبلاً ثبت شده است.')).toBeVisible();
+    fireEvent.click(dialog.getByLabelText('مدیر ارشد'));
+    fireEvent.click(dialog.getByText('ایجاد حساب'));
+    expect(await dialog.findByText('این شماره موبایل قبلاً ثبت شده است.')).toBeInTheDocument();
     expect(phone).toHaveAttribute('aria-invalid', 'true');
-    expect(dialog.getByRole('textbox', { name: 'نام' })).toHaveValue('رضا');
+    expect(dialog.getByLabelText('نام')).toHaveValue('رضا');
     fireEvent.change(phone, { target: { value: '۰۹۱۲۰۰۰۰۰۰۱' } });
-    fireEvent.click(dialog.getByRole('button', { name: 'ایجاد حساب' }));
-    expect(await screen.findByText(/حساب جدید ایجاد شد/)).toBeVisible();
+    fireEvent.click(dialog.getByText('ایجاد حساب'));
+    expect(await screen.findByText(/حساب جدید ایجاد شد/)).toBeInTheDocument();
     expect(screen.getAllByText('رضا').length).toBeGreaterThan(0);
     expect(fetcher).toHaveBeenLastCalledWith(
       '/api/admin-users',

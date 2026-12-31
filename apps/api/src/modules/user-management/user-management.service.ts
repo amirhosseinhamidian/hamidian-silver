@@ -19,9 +19,11 @@ import {
   type RoleCode,
 } from '../authorization/rbac.constants';
 import { attachHumanAuditEvent } from '../audit/audit-event';
+import { AuditService } from '../audit/audit.service';
 import { CreateAdminUserDto } from './dto/create-admin-user.dto';
 import { ListAdminUsersQueryDto } from './dto/list-admin-users-query.dto';
 import { UpdateAdminRolePermissionsDto } from './dto/update-admin-role-permissions.dto';
+import { UpdateAdminUserProfileDto } from './dto/update-admin-user-profile.dto';
 import { UpdateAdminUserRolesDto } from './dto/update-admin-user-roles.dto';
 import { UpdateAdminUserStatusDto } from './dto/update-admin-user-status.dto';
 
@@ -47,7 +49,10 @@ type UserRecord = Prisma.UserGetPayload<{ include: typeof userInclude }>;
 
 @Injectable()
 export class UserManagementService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   async create(dto: CreateAdminUserDto, actorRoleCodes: readonly RoleCode[]) {
     if (!this.hasManagerRole(actorRoleCodes)) {
@@ -244,6 +249,71 @@ export class UserManagementService {
               },
             ],
     });
+  }
+
+  async updateProfile(
+    userId: string,
+    actor: Pick<AuthenticatedPrincipal, 'userId' | 'roleCodes'>,
+    dto: UpdateAdminUserProfileDto,
+  ) {
+    if (dto.firstName === undefined && dto.lastName === undefined) {
+      throw new BadRequestException('At least one name field is required.');
+    }
+
+    const startedAt = Date.now();
+    return this.prisma.$transaction(
+      async (tx) => {
+        // Serialize edits while allowing foreign-key checks on the audit actor.
+        const [previous] = await tx.$queryRaw<Pick<UserRecord, 'firstName' | 'lastName'>[]>`
+        SELECT "firstName", "lastName" FROM "users"
+        WHERE id = ${userId}::uuid AND "deletedAt" IS NULL FOR NO KEY UPDATE
+      `;
+        if (!previous) throw new NotFoundException('User was not found.');
+
+        const data: UpdateAdminUserProfileDto = {};
+        const changes = (
+          [
+            ['firstName', 'نام'],
+            ['lastName', 'نام خانوادگی'],
+          ] as const
+        ).flatMap(([field, label]) => {
+          const after = dto[field];
+          if (after === undefined || after === previous[field]) return [];
+          data[field] = after;
+          return [{ field, label, before: previous[field], after }];
+        });
+        const where = { id: userId };
+        if (!changes.length) {
+          return this.projectUser(await tx.user.findUniqueOrThrow({ where, include: userInclude }));
+        }
+
+        const updated = await tx.user.update({ where, data, include: userInclude });
+        await this.audit.record(
+          {
+            actorUserId: actor.userId,
+            action: 'PATCH /admin-users/:id/profile',
+            title: 'اطلاعات هویتی کاربر ویرایش شد.',
+            operationType: 'UPDATE',
+            entityName: userId,
+            resource: 'admin-users',
+            resourceId: userId,
+            changes,
+            method: 'PATCH',
+            path: `/api/v1/admin-users/${userId}/profile`,
+            statusCode: 200,
+            outcome: 'SUCCESS',
+            ipAddress: null,
+            userAgent: null,
+            requestId: null,
+            durationMs: Date.now() - startedAt,
+            metadata: { roleCodes: [...actor.roleCodes] },
+          },
+          tx,
+        );
+        return this.projectUser(updated);
+      },
+      { isolationLevel: 'ReadCommitted' },
+    );
   }
 
   async updateStatus(userId: string, actorUserId: string, dto: UpdateAdminUserStatusDto) {

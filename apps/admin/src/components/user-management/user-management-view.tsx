@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
@@ -10,11 +10,18 @@ import { Checkbox } from '@/components/ui/checkbox';
 import type { DataTableColumn } from '@/components/ui/data-table';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { DonutChart } from '@/components/ui/donut-chart';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { FilterBar, SearchField } from '@/components/ui/filter-bar';
 import { MobileDataCard } from '@/components/ui/mobile-data-card';
 import { ResponsiveDataView } from '@/components/ui/responsive-data-view';
 import { Select } from '@/components/ui/select';
 import { CreateUserDialog } from '@/components/user-management/create-user-dialog';
+import { EditUserProfileDialog } from '@/components/user-management/edit-user-profile-dialog';
 import type { AdminPermission, AdminRole } from '@/lib/auth/access-control';
 import {
   formatAdminDateTime,
@@ -70,6 +77,60 @@ const PERMISSION_GROUPS: readonly Readonly<{
 
 function userName(user: ManagedUser): string {
   return [user.firstName, user.lastName].filter(Boolean).join(' ') || 'کاربر بدون نام';
+}
+
+function matchesSearch(user: ManagedUser, needle: string): boolean {
+  return (
+    !needle ||
+    [userName(user), user.phone, ...user.roles.map((item) => ROLE[item.code].label)].some((value) =>
+      toAsciiDigits(value).toLocaleLowerCase('fa').includes(needle),
+    )
+  );
+}
+
+function UserRowActions({
+  user,
+  onDetails,
+  onEdit,
+}: Readonly<{
+  user: ManagedUser;
+  onDetails: (trigger: HTMLButtonElement | null) => void;
+  onEdit: (trigger: HTMLButtonElement | null) => void;
+}>) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openingDialog = useRef(false);
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button ref={trigger} size="sm" variant="outline" aria-label={`عملیات ${userName(user)}`}>
+          عملیات
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        onCloseAutoFocus={(event) => {
+          if (openingDialog.current) event.preventDefault();
+          openingDialog.current = false;
+        }}
+      >
+        <DropdownMenuItem
+          onSelect={() => {
+            openingDialog.current = true;
+            onDetails(trigger.current);
+          }}
+        >
+          جزئیات
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            openingDialog.current = true;
+            onEdit(trigger.current);
+          }}
+        >
+          ویرایش اطلاعات
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function RoleBadges({ roles }: Readonly<{ roles: readonly ManagedUserRole[] }>) {
@@ -226,6 +287,10 @@ export function UserManagementView({
   const [role, setRole] = useState<RoleFilter>('all');
   const [selected, setSelected] = useState<ManagedUser | null>(null);
   const [detailMode, setDetailMode] = useState<DetailMode>(null);
+  const [edit, setEdit] = useState<{ user: ManagedUser; trigger: HTMLButtonElement | null } | null>(
+    null,
+  );
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const [action, setAction] = useState<Action | null>(null);
   const [roleCodes, setRoleCodes] = useState<AdminRole[]>([]);
   const [pending, setPending] = useState(false);
@@ -239,12 +304,7 @@ export function UserManagementView({
         if (status === 'active' && !user.isActive) return false;
         if (status === 'inactive' && user.isActive) return false;
         if (role !== 'all' && !user.roles.some((item) => item.code === role)) return false;
-        if (!needle) return true;
-        return [
-          userName(user),
-          user.phone,
-          ...user.roles.map((item) => ROLE[item.code].label),
-        ].some((value) => toAsciiDigits(value).toLocaleLowerCase('fa').includes(needle));
+        return matchesSearch(user, needle);
       }),
     [needle, role, status, users],
   );
@@ -262,6 +322,7 @@ export function UserManagementView({
   );
 
   function openDetails(user: ManagedUser, mode: Exclude<DetailMode, null>) {
+    setSuccess('');
     setSelected(user);
     setDetailMode(mode);
   }
@@ -289,6 +350,26 @@ export function UserManagementView({
 
   function updateUser(next: ManagedUser) {
     setUsers((current) => current.map((user) => (user.id === next.id ? next : user)));
+  }
+
+  function openEdit(user: ManagedUser, trigger: HTMLButtonElement | null) {
+    setSuccess('');
+    setEdit({ user, trigger });
+  }
+
+  function saveProfile(user: ManagedUser) {
+    updateUser(user);
+    if (selected?.id === user.id) {
+      if (detailMode === 'mobile' && !matchesSearch(user, needle)) closeDetails();
+      else setSelected(user);
+    }
+    setEdit(null);
+    setSuccess('اطلاعات کاربر ذخیره شد.');
+  }
+
+  function restoreFocus(trigger: HTMLButtonElement | null) {
+    if (trigger?.isConnected) trigger.focus();
+    else document.getElementById('user-management-search')?.focus();
   }
 
   function addUser(user: ManagedUser) {
@@ -393,42 +474,70 @@ export function UserManagementView({
       id: 'actions',
       header: 'عملیات',
       align: 'end',
-      cell: (user) => (
-        <Button size="sm" variant="outline" onClick={() => openDetails(user, 'desktop')}>
-          جزئیات
-        </Button>
-      ),
+      cell: (user) =>
+        canWrite ? (
+          <UserRowActions
+            user={user}
+            onDetails={(trigger) => {
+              detailTrigger.current = trigger;
+              openDetails(user, 'desktop');
+            }}
+            onEdit={(trigger) => openEdit(user, trigger)}
+          />
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={(event) => {
+              detailTrigger.current = event.currentTarget;
+              openDetails(user, 'desktop');
+            }}
+          >
+            جزئیات
+          </Button>
+        ),
     },
   ];
 
   const activeFilters = Number(Boolean(needle)) + Number(status !== 'all') + Number(role !== 'all');
   const detailFooter =
-    selected && canWrite && selected.id !== currentUserId ? (
+    selected && canWrite ? (
       <div className="flex w-full flex-wrap justify-end gap-2">
-        {(isManager || !selected.roles.some(({ code }) => code === 'MANAGER')) && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => openAction({ kind: 'roles', user: selected })}
-          >
-            ویرایش نقش‌ها
-          </Button>
-        )}
         <Button
           size="sm"
           variant="outline"
-          disabled={!selected.activeSessionCount}
-          onClick={() => openAction({ kind: 'sessions', user: selected })}
+          onClick={(event) => openEdit(selected, event.currentTarget)}
         >
-          ابطال نشست‌ها
+          ویرایش اطلاعات
         </Button>
-        <Button
-          size="sm"
-          variant={selected.isActive ? 'danger' : 'primary'}
-          onClick={() => openAction({ kind: 'status', user: selected })}
-        >
-          {selected.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
-        </Button>
+        {selected.id !== currentUserId && (
+          <>
+            {(isManager || !selected.roles.some(({ code }) => code === 'MANAGER')) && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => openAction({ kind: 'roles', user: selected })}
+              >
+                ویرایش نقش‌ها
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!selected.activeSessionCount}
+              onClick={() => openAction({ kind: 'sessions', user: selected })}
+            >
+              ابطال نشست‌ها
+            </Button>
+            <Button
+              size="sm"
+              variant={selected.isActive ? 'danger' : 'primary'}
+              onClick={() => openAction({ kind: 'status', user: selected })}
+            >
+              {selected.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
+            </Button>
+          </>
+        )}
       </div>
     ) : undefined;
 
@@ -441,7 +550,7 @@ export function UserManagementView({
 
   return (
     <div className="space-y-6">
-      {success ? <Alert tone="success">{success}</Alert> : null}
+      {success && !detailMode ? <Alert tone="success">{success}</Alert> : null}
       {canWrite && isManager && snapshot.roles.length > 0 && (
         <div className="flex justify-end">
           <CreateUserDialog
@@ -499,6 +608,7 @@ export function UserManagementView({
         }
       >
         <SearchField
+          id="user-management-search"
           aria-label="جستجوی کاربر"
           placeholder="نام، موبایل یا نقش"
           value={search}
@@ -553,6 +663,11 @@ export function UserManagementView({
             detailsDescription={formatAdminPhone(user.phone)}
             details={
               <>
+                {success && (
+                  <Alert tone="success" className="mb-3">
+                    {success}
+                  </Alert>
+                )}
                 <UserDetails user={user} />
                 {canReadWallet && <WalletLink userId={user.id} />}
               </>
@@ -597,12 +712,30 @@ export function UserManagementView({
             title={userName(selected)}
             description={formatAdminPhone(selected.phone)}
             footer={detailFooter}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              restoreFocus(detailTrigger.current);
+            }}
           >
+            {success && (
+              <Alert tone="success" className="mb-3">
+                {success}
+              </Alert>
+            )}
             <UserDetails user={selected} />
             {canReadWallet && <WalletLink userId={selected.id} />}
           </DialogContent>
         ) : null}
       </Dialog>
+
+      {edit && (
+        <EditUserProfileDialog
+          user={edit.user}
+          onClose={() => setEdit(null)}
+          onSaved={saveProfile}
+          restoreFocus={() => restoreFocus(edit.trigger)}
+        />
+      )}
 
       <Dialog open={action !== null} onOpenChange={(open) => !open && closeAction()}>
         {action ? (

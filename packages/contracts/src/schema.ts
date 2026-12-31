@@ -8054,6 +8054,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin-users/{userId}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update one or both name fields of a user. */
+        patch: operations["UserManagementController_updateProfile_v1"];
+        trace?: never;
+    };
     "/api/v1/admin-users/{userId}/status": {
         parameters: {
             query?: never;
@@ -17088,6 +17105,10 @@ export interface components {
         CreateAdminUserDto: {
             roleCodes: ("MANAGER" | "ADMIN" | "USER")[];
             phone: string;
+            firstName?: string;
+            lastName?: string;
+        };
+        UpdateAdminUserProfileDto: {
             firstName?: string;
             lastName?: string;
         };
@@ -30863,6 +30884,59 @@ export interface operations {
             };
             /** @description Mobile number is already registered. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UserManagementController_updateProfile_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminUserProfileDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminManagedUserDto"];
+                };
+            };
+            /** @description At least one valid name must be provided. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrative access and users.write are required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description User was not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

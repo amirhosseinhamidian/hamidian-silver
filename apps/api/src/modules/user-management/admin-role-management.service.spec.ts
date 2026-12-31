@@ -1,12 +1,17 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import type { PrismaService } from '../../infrastructure/database/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { resolveHumanAuditEvent } from '../audit/audit-event';
 import { UserManagementService } from './user-management.service';
 
+function createService(prisma = {} as PrismaService) {
+  return new UserManagementService(prisma, new AuditService(prisma));
+}
+
 describe('Admin role management', () => {
   it('requires a manager role even when the permission guard has allowed the request', async () => {
-    const service = new UserManagementService({} as PrismaService);
+    const service = createService();
 
     await expect(
       service.updateRolePermissions('ADMIN', { permissionCodes: ['catalog.read'] }, ['ADMIN']),
@@ -14,7 +19,7 @@ describe('Admin role management', () => {
   });
 
   it('keeps system baseline roles immutable', async () => {
-    const service = new UserManagementService({} as PrismaService);
+    const service = createService();
 
     await expect(
       service.updateRolePermissions('MANAGER', { permissionCodes: ['catalog.read'] }, ['MANAGER']),
@@ -22,7 +27,7 @@ describe('Admin role management', () => {
   });
 
   it('requires the matching read permission for every write permission', async () => {
-    const service = new UserManagementService({} as PrismaService);
+    const service = createService();
 
     await expect(
       service.updateRolePermissions('ADMIN', { permissionCodes: ['finance.write'] }, ['MANAGER']),
@@ -63,7 +68,7 @@ describe('Admin role management', () => {
       role: { findMany: jest.fn().mockResolvedValue([]) },
       permission: { findMany: jest.fn().mockResolvedValue([]) },
     };
-    const service = new UserManagementService(prisma as unknown as PrismaService);
+    const service = createService(prisma as unknown as PrismaService);
 
     const result = await service.updateRolePermissions(
       'ADMIN',

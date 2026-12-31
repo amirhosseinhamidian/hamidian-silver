@@ -32,6 +32,7 @@ describe('Audit trail target projection', () => {
       },
     );
     const context = {
+      getHandler: () => jest.fn(),
       getType: () => 'http',
       switchToHttp: () => ({
         getRequest: () => ({
@@ -68,6 +69,7 @@ describe('Audit trail target projection', () => {
     const auditService = { record: jest.fn().mockResolvedValue(undefined) };
     const interceptor = new AuditTrailInterceptor(auditService as unknown as AuditService);
     const context = {
+      getHandler: () => jest.fn(),
       getType: () => 'http',
       switchToHttp: () => ({
         getRequest: () => ({
@@ -103,6 +105,7 @@ describe('Audit trail target projection', () => {
     const auditService = { record: jest.fn().mockResolvedValue(undefined) };
     const interceptor = new AuditTrailInterceptor(auditService as unknown as AuditService);
     const context = {
+      getHandler: () => jest.fn(),
       getType: () => 'http',
       switchToHttp: () => ({
         getRequest: () => ({

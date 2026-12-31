@@ -65,6 +65,7 @@ const RESOURCE_LABELS: Readonly<Record<string, string>> = {
   payments: 'پرداخت',
   'site-settings': 'تنظیمات سایت',
   users: 'کاربران',
+  'admin-users': 'کاربران',
   roles: 'نقش‌ها',
   notifications: 'اعلان‌ها',
   catalog: 'کاتالوگ',

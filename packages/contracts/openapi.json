@@ -23300,6 +23300,64 @@
         ]
       }
     },
+    "/api/v1/admin-users/{userId}/profile": {
+      "patch": {
+        "operationId": "UserManagementController_updateProfile_v1",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminUserProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminManagedUserDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "At least one valid name must be provided."
+          },
+          "401": {
+            "description": "Authentication is required."
+          },
+          "403": {
+            "description": "Administrative access and users.write are required."
+          },
+          "404": {
+            "description": "User was not found."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update one or both name fields of a user.",
+        "tags": [
+          "UserManagement"
+        ]
+      }
+    },
     "/api/v1/admin-users/{userId}/status": {
       "patch": {
         "operationId": "UserManagementController_updateStatus_v1",
@@ -60803,6 +60861,21 @@
           "roleCodes",
           "phone"
         ]
+      },
+      "UpdateAdminUserProfileDto": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
       },
       "SocialOrderAddressDto": {
         "type": "object",
